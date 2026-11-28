@@ -9,6 +9,9 @@ with the events it was given.
 A change is told only by which events an answer cites and by the kind and text
 of the statements that cite them. A reworded sentence and a withdrawn one look
 the same from here, so no value says why something changed.
+
+``statement_change`` tells the same two answers apart statement by statement
+(Epic 37, ADR-0075): what a draft keeps, adds, removes and rewords.
 """
 
 from __future__ import annotations
@@ -167,6 +170,73 @@ def _said(statements: tuple[AnswerStatement, ...]) -> set[tuple[StatementKind, s
 def _views(statements: tuple[AnswerStatement, ...]) -> set[tuple[str, bool]]:
     """Which of the statements are the analyst's view, by what they say."""
     return {(s.text, s.analyst_view) for s in statements}
+
+
+class Reworded(BaseModel):
+    """A statement only the answer before holds, and one only the last answer holds.
+
+    The two cite at least one event in common, which is all that pairs them.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    before: AnswerStatement
+    after: AnswerStatement
+
+
+class StatementChange(BaseModel):
+    """The last answer of a node next to the one before it, statement by statement.
+
+    ``kept`` counts the statements both answers hold. Every other statement of
+    either answer is in exactly one of ``added``, ``removed`` and ``reworded``,
+    in the order its answer wrote it.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    node_id: str
+    first_answer: bool
+    kept: int
+    added: tuple[AnswerStatement, ...]
+    removed: tuple[AnswerStatement, ...]
+    reworded: tuple[Reworded, ...]
+
+
+def statement_change(node: QuestionNode) -> StatementChange:
+    """What the last answer of *node*, which has one, changed in the answer before it.
+
+    Two statements are the same one only when they are equal as a whole, the
+    comparison by which ``tree_io answer`` calls an answer unchanged.
+    """
+    *earlier, last = node.answers
+    only_before = list(earlier[-1].statements) if earlier else []
+    only_after: list[AnswerStatement] = []
+    for statement in last.statements:
+        if statement in only_before:
+            only_before.remove(statement)
+        else:
+            only_after.append(statement)
+    kept = len(last.statements) - len(only_after)
+
+    added: list[AnswerStatement] = []
+    reworded: list[Reworded] = []
+    for statement in only_after:
+        old = next(
+            (s for s in only_before if set(s.cites) & set(statement.cites)), None
+        )
+        if old is None:
+            added.append(statement)
+        else:
+            only_before.remove(old)
+            reworded.append(Reworded(before=old, after=statement))
+    return StatementChange(
+        node_id=node.id,
+        first_answer=not earlier,
+        kept=kept,
+        added=tuple(added),
+        removed=tuple(only_before),
+        reworded=tuple(reworded),
+    )
 
 
 def uncited_below(tree: QuestionTree) -> dict[str, tuple[UncitedBelow, ...]]:

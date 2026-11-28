@@ -15,7 +15,7 @@ Writes go through ``tree_io``, which also carries the CLI for these reads.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
@@ -54,7 +54,12 @@ from skills._shared.theme_report import (
     ThemeReport,
     render_report,
 )
-from skills._shared.tree_changes import answer_changes, cited_above, uncited_below
+from skills._shared.tree_changes import (
+    answer_changes,
+    cited_above,
+    statement_change,
+    uncited_below,
+)
 from skills._shared.tree_check import (
     CitedEvent,
     Violation,
@@ -181,6 +186,17 @@ def changes_of(tree: QuestionTree) -> dict[str, Any]:
         "cited_above": _by_node(cited_above(tree)),
         "uncited_below": _by_node(uncited_below(tree)),
     }
+
+
+def statement_changes_of(
+    tree: QuestionTree, node_ids: Sequence[str]
+) -> list[dict[str, Any]]:
+    """What the last answer of each of *node_ids* changed, statement by statement.
+
+    *tree* need not be the one on disk: ``tree_io answer --dry-run`` passes the
+    tree it would save, and shows the analyst nothing else (ADR-0075).
+    """
+    return [_as_json(statement_change(tree.node(node_id))) for node_id in node_ids]
 
 
 def _as_json(entry: BaseModel) -> dict[str, Any]:
