@@ -168,7 +168,10 @@ class TestResultsNoAnswerAboveRestsOnAreAskedBeforeTheAnswersAreWritten:
     def test_the_offer_never_says_cite_event_or_node_below(self) -> None:
         # Every Japanese run of the offer is text the analyst reads.
         shown = " ".join(re.findall(r"[぀-ヿ一-鿿「」、。（）]+", _offer()))
-        assert "件を根拠に入れて、答えを書いてよいですか。" in shown
+        assert (
+            "件を、上に並べた答えの根拠に足して、答えの文をこちらで書いてよいですか。"
+            in shown
+        )
         for inner in ("引用", "出来事", "下の論点"):
             assert inner not in shown
 

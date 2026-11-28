@@ -74,6 +74,10 @@ CHECK_NOT_DONE = (
     "点検の後に分析コードの結果か分析設計を書き換えたときも、済んでいないと読む。"
 )
 NOTHING_TO_CHECK = "notebook をまだ実行していないので、点検するものが無い。"
+ENDED_UNCHECKED = (
+    "この分析設計は点検する前に終わったので、点検していない。"
+    "終わった分析設計は、点検しない。"
+)
 _DASH = "—"
 # What the note says of a cell it cannot link: the code is read in the file then.
 _IN_THE_FILE = "手元の notebook の .py で読む"
@@ -87,14 +91,16 @@ class NoteCheck:
     checked: bool = False
     checked_by: CheckedBy | None = None
     items: tuple[CheckItem, ...] = ()  # in the order of the subjects
+    ended: bool = False  # the design ended: a check not done never comes
 
     @classmethod
     def of(cls, reading: CheckReading) -> NoteCheck:
         check = reading.check
         if check is None:
-            return cls(has_verdict=reading.has_verdict)
+            return cls(has_verdict=reading.has_verdict, ended=reading.ended)
         return cls(
             has_verdict=reading.has_verdict,
+            ended=reading.ended,
             checked=True,
             checked_by=check.checked_by,
             items=tuple(check.items),
@@ -106,7 +112,7 @@ class NoteCheck:
 
 def check_summary(check: NoteCheck) -> str | None:
     """How the check of a design stands, in one line; None when there is nothing to check."""
-    if not check.has_verdict:
+    if not check.has_verdict or (check.ended and not check.checked):
         return None
     return f"{CHECK_HEADING}: {_standing(check)}"
 
@@ -169,6 +175,8 @@ def check_section(
     """
     if not check.has_verdict:
         body = [el("p", NOTHING_TO_CHECK)]
+    elif not check.checked and check.ended:
+        body = [el("p", CHECK_WHAT), el("p", ENDED_UNCHECKED)]
     elif not check.checked:
         body = [el("p", CHECK_WHAT), el("p", CHECK_NOT_DONE)]
     else:

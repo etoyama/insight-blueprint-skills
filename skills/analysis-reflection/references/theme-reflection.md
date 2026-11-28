@@ -282,7 +282,7 @@ order, and a part with nothing in it is left out:
   文3. 「{text}」 ← 根拠は{what its cited events say}
      残す・弱める・落とすから選べます（書かなければ残します）。
 
-「勧めた{N}件を根拠に入れて、答えを書いてよいですか。
+「勧めた{N}件を、上に並べた答えの根拠に足して、答えの文をこちらで書いてよいですか。
  外す番号、足す番号、見立ての言い直し、前の答えの文の扱いがあれば、あわせて書いてください。」
 ```
 
@@ -292,7 +292,7 @@ order, and a part with nothing in it is left out:
   `question` event as 問い, each before its content; any other event is 分析結果 and takes no
   word before it.
 - `{N}` in the question is the number of results recommended in all blocks. When you
-  recommend none, ask 「どの分析結果も根拠に入れずに、答えを書いてよいですか。」 instead of its
+  recommend none, ask 「どの分析結果も根拠に足さずに、上に並べた答えの文をこちらで書いてよいですか。」 instead of its
   first line.
 - Say what the cited events say in a few words of their content (「冬の3か月の集計1つ」),
   never by their ids. When two or more statements are listed, mark them 文1, 文2, … through

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -316,6 +317,28 @@ class TestACheckNotDone:
         assert "まだ済んでいない" in squash(_section(_note()).text())
 
 
+class TestADesignThatEndedUnchecked:
+    """A design that ended is not checked (/analysis-reflection Step 2).
+
+    The real data of Epic 36: designs that ended before the check existed
+    showed 「まだ済んでいない」 on every card, a check that never comes.
+    """
+
+    def test_it_has_no_line_of_the_check(self) -> None:
+        assert check_summary(NoteCheck(ended=True)) is None
+
+    def test_a_check_done_before_it_ended_still_has_its_line(self) -> None:
+        said = check_summary(replace(_check(), ended=True))
+
+        assert said == f"{CHECK_HEADING}: 済んだ。分析設計と違う所は無い。"
+
+    def test_its_section_says_it_ended_before_a_check(self) -> None:
+        text = squash(_section(_note(NoteCheck(ended=True))).text())
+
+        assert "点検する前に終わった" in text
+        assert "まだ済んでいない" not in text
+
+
 class TestTheReadingOfTheCheck:
     """The screens take whether there is a verdict from the reading, as the check does."""
 
@@ -399,6 +422,24 @@ def _digests_of(design_id: str, insight: Path) -> dict:
     }
 
 
+def _unchecked_design(insight: Path) -> str:
+    design_id = design_io.create_design(
+        theme_id="LIB",
+        title="Holding books longer",
+        hypothesis_statement="A longer hold shortens the wait",
+        hypothesis_background="Seven days leave many unclaimed",
+        methodology={"method": "difference of means"},
+        metrics=[{"target": "mean_diff", "tier": "primary", "comparison": "2 days"}],
+        base_dir=insight,
+    )["id"]
+    design_io.transition_status(design_id, "analyzing", insight)
+    (insight / "notebooks" / f"{design_id}.py").write_text(NOTEBOOK, "utf-8")
+    (insight / "notebooks" / f"{design_id}_verdict.json").write_text(
+        json.dumps(VERDICT), "utf-8"
+    )
+    return design_id
+
+
 def _checked_design(insight: Path) -> str:
     design_id = design_io.create_design(
         theme_id="LIB",
@@ -444,6 +485,22 @@ class TestTheNoteReadsTheCheck:
         assert check.checked_by is CheckedBy.same_session
         assert reading.check is not None
         assert check.items == tuple(reading.check.items)
+
+    def test_a_design_that_ended_unchecked_reads_as_ended(self, insight: Path) -> None:
+        design_id = _unchecked_design(insight)
+        design_io.transition_status(design_id, "supported", insight)
+
+        reading = design_check.check_reading(design_id, insight)
+
+        assert reading.ended is True
+        assert NoteCheck.of(reading).ended is True
+        assert design_check.reading_json(reading)["line"] is None
+
+    def test_a_design_still_open_does_not_read_as_ended(self, insight: Path) -> None:
+        reading = design_check.check_reading(_unchecked_design(insight), insight)
+
+        assert reading.ended is False
+        assert design_check.reading_json(reading)["line"] is not None
 
     def test_a_verdict_written_again_reads_as_a_check_not_done(
         self, insight: Path
@@ -505,6 +562,7 @@ def _shown_words_table() -> str:
         "この分析コードを書いたのと同じエージェント",
         "まだ済んでいない",
         "点検するものが無い",
+        "点検する前に終わった",
         "分析設計と違う所が N つある",
         "分析設計と違う所は無い",
         "見比べるものが無かった: （項目の言葉）",

@@ -267,8 +267,13 @@ class TestTheResultsAreSplitByTheCodeAndRecommendedByTheAgent:
         ]
 
     def test_the_question_asks_to_write_with_the_recommended_results(self) -> None:
+        # The real data of Epic 36: 「答えを書いてよいですか」 did not say whose
+        # answer, nor who writes it. It names the answers above and says who writes.
         shown = _shown(_offer())
-        assert "件を根拠に入れて、答えを書いてよいですか。" in shown
+        assert (
+            "件を、上に並べた答えの根拠に足して、答えの文をこちらで書いてよいですか。"
+            in shown
+        )
         assert (
             "外す番号、足す番号、見立ての言い直し、前の答えの文の扱いがあれば、"
             "あわせて書いてください。" in shown.replace(" ", "")

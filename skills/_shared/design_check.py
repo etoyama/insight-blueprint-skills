@@ -26,7 +26,7 @@ from insight_blueprint.models.check import (
     design_digest,
     file_digest,
 )
-from insight_blueprint.models.design import AnalysisDesign
+from insight_blueprint.models.design import TERMINAL_STATUSES, AnalysisDesign
 from insight_blueprint.validate import validate_schema
 from skills._shared._atomic import atomic_write_yaml, write_lock
 from skills._shared.design_io import DEFAULT_BASE_DIR, load_design, read_yaml
@@ -152,6 +152,9 @@ class CheckReading:
     design_digest: str | None = None  # None without a design that reads
     notebook_digest: str | None = None  # None without a notebook
     check: DesignCheck | None = None
+    # A design that ended is not checked (/analysis-reflection Step 2): the
+    # screens leave out a check that will never come.
+    ended: bool = False
 
     @property
     def checked(self) -> bool:
@@ -324,7 +327,15 @@ def _reading(
         notebook_digest=None if notebook is None else file_digest(notebook),
         # A check of other files says nothing of these, so none of it is shown.
         check=check if done else None,
+        ended=_ended(design),
     )
+
+
+_ENDED = frozenset(status.value for status in TERMINAL_STATUSES)
+
+
+def _ended(design: dict | None) -> bool:
+    return design is not None and design.get("status") in _ENDED
 
 
 def check_reading(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> CheckReading:
