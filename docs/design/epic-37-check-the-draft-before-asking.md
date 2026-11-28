@@ -1,0 +1,454 @@
+# Epic 37: 答えの文を検査してから、前と後で並べて聞く
+
+## Background
+
+本書がこの Epic の要求と背景の正本（[FLOW-0001](../adr/flow/0001-designdoc-owns-requirements.md)）。
+Epic issue（[#325](https://github.com/etoyama/insight-blueprint-skills/issues/325)）には要約と本書へのリンクだけを置く。
+
+- 解く課題: テーマの振り返りで、分析者は答えの文を、論点ツリーに書かれた後に初めて読む。
+  - 課題1: 書いた後に1文でも直すと、`tree_io answer` がもう1回走り、振り返りの回が増える。回は「前の回から変わった答え」を見分ける番号である。
+    言い直しただけの回が、結果で答えが変わった回と同じ形で残る
+    （[#315](https://github.com/etoyama/insight-blueprint-skills/issues/315)）。
+  - 課題2: 書く前に検査する道が無い。書く前に文を見せたいエージェントの動きは3つに割れる。`.insight` を写して検査する
+    （Epic 36 の実データの段で起きた、手順に無い工夫）、検査せずに見せる、書いてから見せる、である。
+  - 課題3: 今の締めの問いは文を1つも見せずに「答えの文をこちらで書いてよいですか」と聞く。Epic 36 の実データの段で、
+    分析者は「ここでいう答えとは何か」と聞き返した。同じ段で、変わる文を前と後で並べて聞いた形は分かりやすかった。
+  - 課題4: `direction: contradicts` の分析結果は「注意すべきこと」で引く決まりがある。`direction` は分析設計の検証仮説への向きで、
+    論点の答えへの向きではない。検証仮説が否定されて論点の答えを支える分析では、決まりどおりに移すと答えの意味が逆になる
+    （[#314](https://github.com/etoyama/insight-blueprint-skills/issues/314)）。
+  - 課題5: テーマの振り返りに入る対話エージェントは、`skills/analysis-reflection/SKILL.md`（458 行）と
+    `references/theme-reflection.md`（657 行）の全部を読む。SKILL.md の大半は単一の分析設計の手順で、テーマの振り返りには要らない
+    （[#313](https://github.com/etoyama/insight-blueprint-skills/issues/313)）。この Epic は Step T3 に段を足すので、先に細くする。
+- PRD の要件: [docs/PRD.md](../PRD.md) のコアバリュー「journal / reflection」「論点ツリー」と、
+  非機能要件「分析者に届く数と結論は、記録に書いてあるものに限る」。
+- 既存手段が不十分な理由:
+  - `tree_io answer` は、候補の論点ツリーを組む、検査する、違反が0件なら保存する、を1つの関数で行う。検査だけを呼べない。
+  - `tree_io changes --with-answers` は、書いたことにした論点ツリーを組むが、journal と照らさない。出力の文は検査の前である。
+  - [ADR-0025](../adr/0025-cited-answers-checked-after-writing.md) の Decision は「違反が0件になるまで分析者に答えを届けない」である。
+    手順と Epic 36 の Decision は、これを「分析者は下書きの文を見ない」と読んだ。書く前に検査する道が無かったからである。
+
+### 起票の経緯
+
+Epic 36（[#302](https://github.com/etoyama/insight-blueprint-skills/issues/302)）の実データで使う段の findings 4〜6 と、
+ゲートのコード品質レビューの指摘（US-7 の長さ）を、人間が1つの Epic に束ねた（2026-11-29、案2）。
+軸は #315 で、#313・#314・#277 を束ねる。#312、#273 の残り、#278〜#280、#316〜#320 は含めない。
+
+### 前提にした事実
+
+初版の前に、合成の論点ツリー（`tests/_wide_tree.py`。論点7つ、分析設計6本）で試した。
+
+- `answer` から保存だけを外した検査で、正しい下書きは違反 0 件、記録に無い数を足した下書きは `number-not-cited` が 1 件だった。
+  論点ツリーのファイルの digest は変わらなかった。
+- 書いた後に1文だけ直すと、振り返りの回は 2 から 3 になった。
+- `cites` の無い文は、モデルが拒む（`AnswerStatement` は引用を1つ以上要る）。見立ての文は根拠を仮に当てないと検査に通せない。
+- `tree_io changes` の `answer_changes` は、出来事ごとの前と後を返す。文ごとの前と後（変えない文の数、前だけにある文、後だけにある文）は、
+  候補の論点ツリーから10行ほどの差分で導けた。
+- [#277](https://github.com/etoyama/insight-blueprint-skills/issues/277) が挙げた2つ（論点の id、「2回目の振り返り」）は、
+  [ADR-0065](../adr/0065-ids-and-reflection-rounds-are-not-counted-as-numbers.md) の実装で、すでに数として数えない。
+  今も数えるのは、別の言い方の回（「振り返りの2回目」「2回目で」）、論点ツリーに無い id、まだ無い回で、ADR-0065 が残すと決めた範囲である。
+- 見本の木では主題の一覧に、この回に初めて入った結果が 9 件、前の回に見せた結果が 17 件あった。文が変わる論点は 7 つ、
+  足す文と変える文は合わせて 14 で、1つの問いは約 70 行になった。
+
+確かめていない前提: 約 70 行の問いを、分析者が実際に読み切れるか。実データで使う段で見る。
+見本は分析結果の本文と答えの文を、読める文に手で書き換えた（合成の本文は作りもので読めない）。件数と引用の形は実行結果のままである。
+
+## User Stories
+
+AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
+
+### US-1: 分析者が、答えの文を書く前に前と後で見て決められる
+
+分析者として、言い直しのために振り返りの回を増やさないために、この回に変わる答えの文を、論点ツリーに書く前に前と後で見たい。
+
+- [ ] AC 1: テーマの振り返りは答えを書く回には必ず、この回に変わる文（足す文、変える文、外す文）を、どの論点のものも
+  論点ツリーに書く前に分析者に見せる。変える文は前の文と並べる。変えない文は数で出す。
+- [ ] AC 2: 分析者に見せる下書きの文は、書くときと同じツリーの検査を通ったものだけである。論点ツリーに書く文は、分析者が見て受けた文と同じである。
+- [ ] AC 3: 分析者が直しを言ったら、直した下書きを検査し、変わった所だけをもう一度並べて聞く。書くのは、分析者が受けた後である。
+- [ ] AC 4: 書く前の直しは何回あっても振り返りの回を増やさない。1回のテーマの振り返りが増やす回は、多くて1つである。
+- [ ] AC 5: 答えを書いた後の提示（Step T5）は、書いた答えを出す。書く前に見せた前と後の並びを、もう一度は出さない。
+
+### US-2: 分析者が、止まる回数を増やさずに、根拠と文を1つの問いで決められる
+
+分析者として、同じ振り返りで何度も止められないために、根拠の推奨と下書きの文を1つの問いで見て答えたい。
+
+- [ ] AC 1: 根拠の推奨、分析者の見立て、言い過ぎに見える前の答えの文、答えの下書きは1つの問いに並ぶ。締めの問いは1つである。
+  分析者が推奨をそのまま受けるとき、答えを書くまでに止まるのは、見立ての問いとこの問いの2回である。
+- [ ] AC 2: 見立ての文は推奨した結果を仮の根拠にして検査を通してから並べる。検査に通らない見立ての文は、エージェントが直さず、
+  分析者に聞く（[ADR-0068](../adr/0068-an-answer-statement-may-be-the-analysts-view.md)）。
+- [ ] AC 3: 言い過ぎに見える前の答えの文は、分析者が選ぶ前は、変えずに並べる。分析者が弱める・落とすを選んだら、
+  その結果の文を、書く前に見せる。
+- [ ] AC 4: 分析者が確かめていない結果を根拠にした文は、書かない。分析者が外した結果を引く文は、下書きから外れる
+  （[ADR-0069](../adr/0069-evidence-is-recommended-and-results-shown-before-are-folded.md) の 4）。
+- [ ] AC 5: `/analysis-auto` から見て、Step T3 が答えを書く前に聞くことは、返事が何回でも1つのゲートのままである。
+
+### US-3: 対話エージェントが、書かずに検査する道を1本だけ持つ
+
+対話エージェントとして、エージェントごとに動きが割れないために、答えの下書きを書かずに検査する命令がほしい。
+
+- [ ] AC 1: `tree_io answer --dry-run` は、`tree_io answer` と同じ入力を同じ関数で検査し、論点ツリーのファイルを変えない。
+- [ ] AC 2: 同じ入力と同じ記録に対して、書かずに検査したときの違反と、書こうとして拒まれたときの違反は同じである。
+- [ ] AC 3: 違反が0件のときだけ、出力は文ごとの前と後を持つ。違反があれば持たない。手順は、この値があるかだけで、文を見せるかを決める
+  （[ADR-0072](../adr/0072-the-output-decides-what-the-chat-and-the-screens-say.md)）。
+- [ ] AC 4: 文ごとの前と後は、コードが候補の論点ツリーから導く。エージェントは手で組まない。同じ文かどうかの比べ方は
+  `tree_io answer` が「変わっていない」と決める比べ方と同じである。
+- [ ] AC 5: 論点ツリーにある id と「N回目の振り返り」の N は、書かずに検査する道でも数として数えない
+  （[ADR-0065](../adr/0065-ids-and-reflection-rounds-are-not-counted-as-numbers.md)、#277）。
+
+### US-4: 分析者が、検証仮説に逆らう結果で、答えの意味を逆にされない
+
+分析者として、検証仮説が否定されたことが論点の答えを支える分析で、答えの文を壊されないために、
+結果をどの種類の文で引くかを、論点の答えへの向きで決めてほしい。
+
+- [ ] AC 1: `direction: contradicts` の分析結果をどの種類の文で引くかは、論点の答えへの向きで決める。分析設計の検証仮説への向きだけでは決めない。
+- [ ] AC 2: 論点に関わる `contradicts` の分析結果は、今までどおり、引用から外さない。
+- [ ] AC 3: 前の答えから残す文は、`contradicts` の分析結果を引いているという理由だけでは、種類も本文も変えない。
+- [ ] AC 4: `contradicts` の分析結果を「注意すべきこと」以外で引く文は、下書きの並びで、検証仮説には逆らう結果を引いていると言葉で示す。
+
+### US-5: 対話エージェントが、要る経路の手順だけを読む
+
+対話エージェントとして、読む量を減らすために、単一の分析設計の振り返りとテーマの振り返りで、要る手順だけを読みたい。
+
+- [ ] AC 1: 入口の `skills/analysis-reflection/SKILL.md` は、振り分け（When to Use、Step 0、命令の表、Chaining、Language Rules）だけを持ち、150 行以下である。
+- [ ] AC 2: どの経路も、最初に読むのは入口と参照ファイル1つである。その参照ファイルは 400 行以下である。
+- [ ] AC 3: 上の2つを構造テストが守る。行数を超えると落ちる。
+- [ ] AC 4: 分けるときは、手順の文を変えない。Step の見出しと、分析者に見せる言葉は、分ける前と同じである。
+
+### 分析者に見せる言葉
+
+内側と画面で言葉が違う語。文書・コード・テストは左の列、分析者に見せる文は右の列を使う。
+右の列は初版の見本の案で、人間が実物の問いを読む段（[FLOW-0019](../adr/flow/0019-human-reads-real-screen-after-first-display-story.md)）で確かめる。
+
+| 内側の用語（文書・コード） | 分析者に見せる言葉 |
+|---|---|
+| 答えの下書きの並びの見出し | 勧めのとおりに書くと、主題の答えはこう変わる（論点のブロックでは「この論点の答えはこう変わる」） |
+| 足す文、変える文、外す文 | 足す、変える（前: 「…」／後: 「…」）、外す |
+| 変えない文の数 | 変えない文: Nつ |
+| 初めて答えを書く論点 | （初めての答え） |
+| 文が引く、推奨した結果 | ← 番号（「← 1、2」「← 4 を足す」） |
+| 文が引く、その論点に結んだ分析設計の新しい結果 | ← この論点の分析の新しい結果 |
+| 下に論点を持たない論点の並びの見出し | 下に論点を持たない論点の答え（自分の分析の新しい結果から書く） |
+| 締めの問い | 上に並べた文は、どれも記録と照らす検査を通っています。この文で、答えを書いてよいですか。 |
+| 締めの問いの2行目 | 外す番号、足す番号、見立ての言い直し、文の直し、前の答えの文の扱いがあれば、あわせて書いてください。 |
+| 締めの問いの3行目 | 直しがあれば、直した文を検査して、変わる所だけをもう一度並べます。 |
+| 直した後の並びの見出し | 直した所 |
+| 直した後の締めの問い | この文で、答えを書いてよいですか。 |
+| 検証仮説には逆らう結果を、注意すべきこと以外で引く文 | （分析設計の検証仮説には逆らう結果。この論点の答えは支える） |
+
+## Stories
+
+Story は PM のセッションが起票する。「触る所」が重なる Story は同じ波に置かない。
+
+| Story issue | 波 | User Story | 扱う AC | 触る所 | 前提 |
+|---|---|---|---|---|---|
+| 37.1 入口を細くする（#313） | 1 | US-5 | AC 1, AC 2, AC 3, AC 4 | `skills/analysis-reflection/SKILL.md`、`skills/analysis-reflection/references/`（単一の分析設計の手順を新しい参照ファイルに移し、`theme-reflection.md` を分ける）、`skills/analysis-reflection/` の Step を名前で指す所（`skills/analysis-auto/SKILL.md`、`skills/analysis-auto/references/handover.md`、`skills/analysis-review/SKILL.md`、`skills/analysis-notebook/SKILL.md`）、`tests/skills/_reflection.py`、`tests/skills/test_skill_references_structure.py` と長さの構造テスト（新規） | — |
+| 37.2 書かずに検査する道（#315、#277） | 1 | US-3 | AC 1, AC 2, AC 3, AC 4, AC 5 | `skills/_shared/tree_io.py`（`answer`、CLI の `--dry-run`、docstring）、`skills/_shared/tree_changes.py`（文ごとの前と後）、`tests/tree_io/`、`tests/test_tree_changes.py`、`tests/test_tree_check.py`（#277 の2つの文）、`tests/_wide_tree.py`、`docs/UBIQUITOUS_LANGUAGE.md`、`docs/ARCHITECTURE.md` の Domain Model | — |
+| 37.3 下書きを検査して、前と後で並べて聞く | 2 | US-1 | AC 1, AC 2, AC 3, AC 4, AC 5 | テーマの振り返りの参照ファイルの Step T3（`Before writing` の小節と `Send the answers`）・T4・T5、`skills/analysis-reflection/SKILL.md` の命令の表（`answer --dry-run` の行）、`tests/skills/test_reflection_questions_structure.py`、`tests/skills/test_view_and_recommendation_structure.py`、`tests/skills/test_theme_reflection_structure.py` | 37.1、37.2 |
+| 37.4 見立てと言い過ぎの文を、同じ問いの下書きに入れる | 3 | US-2 | AC 1, AC 2, AC 3, AC 4, AC 5 | テーマの振り返りの参照ファイルの Step T2・T3、`skills/analysis-auto/SKILL.md` の巡回の item 8、`tests/skills/test_overstated_statement_structure.py`、`tests/skills/test_answer_keeps_its_words_structure.py`、`tests/skills/test_auto_walk_structure.py` | 37.3 |
+| 37.5 `contradicts` の結果を、論点の答えへの向きで引く（#314） | 4 | US-4 | AC 1, AC 2, AC 3, AC 4 | テーマの振り返りの参照ファイルの Step T2 と T3 の下書きの並び、`tests/skills/test_evidence_direction_structure.py`、`tests/skills/test_answer_keeps_its_words_structure.py` | 37.4 |
+| 人間が実物の問いと言い回しの一覧を読む（FLOW-0019） | 4 の後 | — | — | 合成の論点ツリーで手順どおりに組んだ問いと、「分析者に見せる言葉」の表 | 37.5 |
+
+- 波 1 の 37.1 と 37.2 は並行で進められる。37.1 は SKILL と参照ファイルだけ、37.2 はコードと用語集だけを触る。
+  命令の表の `answer --dry-run` の行は、37.1 と重ならないように 37.3 が足す。
+- 37.3・37.4・37.5 は同じ参照ファイル（テーマの振り返りの Step T2・T3）を触るので、順に進める。1つのセッションが続けて受け持ってよい。
+- 37.1 は振る舞いを変えない。分けた後のファイルの名前と見出しは 37.1 が決め、37.3 以降はその置き場に書く。
+- 見立てのモデル: 37.2 と 37.3 は未決の設計判断（出力の鍵の名前、問いの組み方）が残るので上位のモデル、37.1・37.4・37.5 は手順がはっきりしているので標準のモデル。
+- どの Story も `CHANGELOG.md` の `[Unreleased]` に1行足す。重なるのはそこだけである。
+- 用語集は、コード上の名前を入れた Story（37.2）が直す。
+
+同じ値を出す所。書く前の検査と Step T3 の問いを変える Story は、この全部を同じ規則に揃える（v0.23.0 を `grep` で確かめた）。
+
+| 出す値 | 規則を持つ所 | 出している所 |
+|---|---|---|
+| 答えの違反と、書いたか | `skills/_shared/tree_io.py` の `answer`、`skills/_shared/tree_check.py` の `check_tree`・`reported` | コマンドは `tree_io answer`（`--dry-run` を足す）と `tree_check`。docstring は `tree_io.py` の冒頭（使い方と終了コード）。手順は `skills/analysis-reflection/references/theme-reflection.md` の Step T3 の `Send the answers` と Step T4 |
+| 書く前に分析者に見せてよい文 | `tree_io answer --dry-run` の出力（新規） | 手順は `theme-reflection.md` の Step T3 の `Before writing` の2つの小節（195 行目の「`statements` は見せない」を含む）と Step T5。命令の表は `skills/analysis-reflection/SKILL.md` の `tree_io / tree_check Reference`（`changes --with-answers` の行の隣） |
+| 締めの問いと、答えを書く前に止まる回数 | `theme-reflection.md` の Step T3 の **The question** | `skills/analysis-auto/SKILL.md` の巡回の item 8（「T3 が書く前に聞くことは全部1つのゲート」）。構造テストは `tests/skills/test_reflection_questions_structure.py`・`test_overstated_statement_structure.py`・`test_answer_keeps_its_words_structure.py`・`test_view_and_recommendation_structure.py` |
+| `contradicts` の結果を引く種類 | `theme-reflection.md` の Step T2 の決まり | 同じ Step T2 の「残す文を変えてよい場合」と、下書きの並びから除く例外（Step T2 の冒頭、Step T3 の **After the reply**）。構造テストは `tests/skills/test_evidence_direction_structure.py` |
+| 数として数えないもの | `skills/_shared/tree_check.py` の `_counted_in`・`NUMBER_FIX` | `theme-reflection.md` の Step T2 と Step T7 の表。変えない |
+
+Story が使う既存の helper（作り直さない。足りなければ同じ場所に足す）。
+
+| ほしいもの | 既にある所 |
+|---|---|
+| 実データと同じ大きさの合成の論点ツリー | `tests/_wide_tree.py`（`build`、`add_round_2_events`、`round_2_drafts`、`round_2_answers`） |
+| 構造テストで節を切り出す | `tests/skills/_markdown.py`（`section`・`bold_item`・`table_rows`・`unwrap`） |
+| 振り返りの SKILL と参照ファイルを読む | `tests/skills/_reflection.py`（`reflection`・`reflection_all`・`reflection_section`） |
+| 候補の論点ツリーを組んで検査する | `skills/_shared/tree_io.py` の `_append_round`・`_checked`、`skills/_shared/tree_check.py` の `check_tree` |
+| 答えの変化を導く | `skills/_shared/tree_changes.py`、`skills/_shared/tree_read.py` の `changes_of` |
+
+## Ubiquitous Language
+
+この Epic で追加・変更する語。定義の正本は [docs/UBIQUITOUS_LANGUAGE.md](../UBIQUITOUS_LANGUAGE.md) で、表は名前を入れた Story（37.2）が直す。
+
+- 追加: 答えの下書き、下書きの検査、文の変化
+- 変更: ツリーの検査（書く前の答えの下書きにも通す。[ADR-0073](../adr/0073-a-checked-draft-may-be-shown-before-it-is-written.md)）、
+  根拠の推奨（答えの下書きと同じ問いに並ぶ。[ADR-0074](../adr/0074-the-draft-is-shown-in-the-one-question-before-writing.md)）
+- 使わない: ドライラン・試し書き（下書きの検査を指すとき。命令のフラグの名前としてだけ `--dry-run` を使う）、草稿・案（答えの下書きを指すとき）
+
+## Scope
+
+[docs/PRD.md](../PRD.md) のコアバリュー「journal / reflection」「論点ツリー」を前進させる。
+[docs/ARCHITECTURE.md](../ARCHITECTURE.md) では、Question tree（`tree_io answer`）と Skill layer（`/analysis-reflection`、`/analysis-auto` の巡回）を直す。
+
+- Epic 範囲内:
+  - 検査を通った答えの下書きを、書く前に分析者に見せること（[ADR-0073](../adr/0073-a-checked-draft-may-be-shown-before-it-is-written.md)）。
+  - 答えを書く前の問いに下書きを並べ、1つの問いで聞くこと（[ADR-0074](../adr/0074-the-draft-is-shown-in-the-one-question-before-writing.md)）。
+  - 書かずに検査する命令と、文ごとの前と後（[ADR-0075](../adr/0075-answer-dry-run-checks-without-writing-and-gives-what-is-shown.md)）。
+  - `contradicts` の結果を引く種類の決まりを直すこと（[ADR-0076](../adr/0076-a-contradicting-result-is-placed-by-its-direction-to-the-answer.md)）。
+  - `analysis-reflection` の入口を細くし、長さを構造テストで守ること（振る舞いは変えない）。
+  - #277 を、書かずに検査する道のテストで固めて閉じること。
+- Epic 範囲外:
+  - 分析者が「残す」と選んだ言い過ぎの文を覚えること（[#312](https://github.com/etoyama/insight-blueprint-skills/issues/312)。記録の型を変えるかを先に決める）。
+  - 表示のコードの直し（#273 の残り、#278〜#280）と、#316〜#320。
+  - 見せた下書きと同じものだけを書けるように、入力の digest で縛ること。`answer` がいつも検査するので守りは落ちず、呼び手が1つしかない。
+  - 別の言い方の回（「振り返りの2回目」）を数えないようにすること。ADR-0065 が残すと決めた。
+  - 論点ツリーの決定（`tree_io decide`）を書かずに検査する道。決定は Step T7 で読み上げて確かめる手順がすでにある。
+  - 数を含まない言い過ぎを機械で止めること（ADR-0025 の Negative のまま）。
+- 触らない所:
+  - `skills/_shared/tree_check.py` の規則（理由: 検査が何を数えるかは変えない。書かずに検査する道は、同じ関数を呼ぶだけである。#277 は ADR-0065 で通っている）。
+  - `tree_io changes --with-answers`（理由: 根拠の一覧を作る呼び出しは、未完成の下書きでも値を返す必要がある。検査の判定を混ぜると、
+    検査の前の文を出す命令と判定を出す命令が同じになる。ADR-0075）。
+  - `src/insight_blueprint/models/tree.py` の `AnswerStatement`・`Answer`（理由: 下書きは保存しない。記録の型を変えると、
+    この Epic の前に書かれた論点ツリーに効かなくなる）。
+  - 論点ツリーの HTML とレポート（理由: 下書きはチャットにだけ出す。書いた後の表示は変わらない）。
+  - Step T6・T7 の手順の文（理由: 次の候補と決定は、この Epic の課題に入らない。37.1 が置き場を動かすだけである）。
+  - 単一の分析設計の振り返り（Step 1〜5）の手順の文（理由: 37.1 が別の参照ファイルに移すだけで、振る舞いを変えない）。
+  - 閉じた Epic の DesignDoc と ADR（理由: 追記しない。[ADR-0009](../adr/0009-adopt-repo-template-flow.md)）。
+
+## Architecture
+
+```mermaid
+flowchart TD
+    subgraph Skill["/analysis-reflection（テーマの振り返り）"]
+        T2["Step T2<br/>論点ごとに答えの下書きを書く"]
+        T3a["Step T3<br/>主題への見立てを聞く"]
+        T3b["Step T3<br/>根拠の推奨を作る"]
+        T3c["Step T3<br/>下書きを検査して、前と後で並べて聞く"]
+        T3d["Step T3<br/>答えを書く"]
+        T4["Step T4<br/>書いた後の検査"]
+        T5["Step T5<br/>書いた答えを出す"]
+    end
+    subgraph TreeIO["skills/_shared/tree_io.py"]
+        CH["changes --with-answers<br/>引用していない下の結果"]
+        DRY["answer --dry-run<br/>違反と、文ごとの前と後"]
+        ANS["answer<br/>検査して保存する"]
+    end
+    CHK["skills/_shared/tree_check.py<br/>check_tree"]
+    TC["skills/_shared/tree_changes.py<br/>文ごとの前と後を導く"]
+    FILE[(".insight/themes/{theme}_tree.yaml")]
+    J[(".insight/designs/*_journal.yaml")]
+
+    T2 --> T3a --> T3b --> T3c
+    T3b --> CH
+    T3c --> DRY
+    T3c -->|分析者が直しを言う| T3c
+    T3c -->|分析者が受ける| T3d
+    T3d --> ANS
+    T3d --> T4 --> T5
+    DRY --> CHK
+    ANS --> CHK
+    DRY --> TC
+    CHK --> J
+    CH --> FILE
+    DRY -->|読むだけ| FILE
+    ANS -->|違反が0件なら書く| FILE
+```
+
+`answer --dry-run` と `answer` は、同じ関数で候補の論点ツリーを組み、同じ `check_tree` に通す。違うのは保存するかだけである。
+Step T3 の下書きの並びは `answer --dry-run` の出力からだけ作り、`changes --with-answers` の出力の文は今までどおり見せない。
+
+## Domain Model
+
+```mermaid
+classDiagram
+    class QuestionTree {
+        <<Aggregate Root>>
+        +current_round() int
+        +node(id) QuestionNode
+    }
+    class QuestionNode {
+        <<Entity>>
+        +current_answer() Answer
+    }
+    class Answer {
+        <<Value Object>>
+        +round int
+        +root_revision int
+    }
+    class AnswerStatement {
+        <<Value Object>>
+        +kind StatementKind
+        +text str
+        +cites list~str~
+        +analyst_view bool
+    }
+    class AnswerDraft {
+        <<Value Object>>
+        +node_id str
+        +statements list~AnswerStatement~
+    }
+    class DraftCheck {
+        <<Value Object>>
+        +round int
+        +written list
+        +unchanged list~str~
+        +violations list~Violation~
+        +statement_changes list~StatementChange~ or None
+    }
+    class StatementChange {
+        <<Value Object>>
+        +node_id str
+        +first_answer bool
+        +kept int
+        +added list~AnswerStatement~
+        +removed list~AnswerStatement~
+        +reworded list~Reworded~
+    }
+    class Reworded {
+        <<Value Object>>
+        +before AnswerStatement
+        +after AnswerStatement
+    }
+    class Violation {
+        <<Value Object>>
+        +node_id str
+        +statement int
+        +kind ViolationKind
+        +text str
+    }
+    QuestionTree "1" *-- "1..*" QuestionNode
+    QuestionNode "1" *-- "0..*" Answer
+    Answer "1" *-- "1..*" AnswerStatement
+    AnswerDraft "1" *-- "1..*" AnswerStatement
+    AnswerDraft ..> QuestionNode : その論点の次の答えになる
+    DraftCheck ..> AnswerDraft : 検査する
+    DraftCheck "1" *-- "0..*" Violation
+    DraftCheck "1" *-- "0..*" StatementChange
+    StatementChange "1" *-- "0..*" Reworded
+    StatementChange ..> Answer : 現時点の答えと比べる
+```
+
+新しい型の名前（`AnswerDraft`・`DraftCheck`・`StatementChange`・`Reworded`）は初版の案である。37.2 が決め、変えたら人間の承認を取る。
+`AnswerDraft` は今の `tree_io.py` の `_AnswerEntry` に当たる。
+
+| 型 | 種類 | 不変条件 |
+|---|---|---|
+| `AnswerDraft`（答えの下書き） | 値オブジェクト | 保存しない。`tree_io answer` が受ける入力と同じ形で、1つの論点に文を1つ以上持つ。1回の検査で、1つの論点の下書きは1つである |
+| `DraftCheck`（下書きの検査の結果） | 値オブジェクト | 保存しない。同じ入力と同じ記録に対して、`violations` は `tree_io answer` が書かずに返す違反と同じである。`statement_changes` は、`violations` が空のときだけ値を持つ |
+| `StatementChange`（文の変化） | 値オブジェクト | 保存しない。書くことになる論点ごとに1つ。`kept` は、現時点の答えと下書きの両方に、種類・本文・引用・見立ての印が同じまま在る文の数である。`added`・`removed`・`reworded` は、それ以外の文を漏れなく1回ずつ持つ |
+| `Reworded`（変える文） | 値オブジェクト | `before` は現時点の答えにだけ在る文、`after` は下書きにだけ在る文で、同じ出来事を1つ以上引用する |
+| `Answer`・`AnswerStatement`・`Violation` | 既存 | 変えない |
+
+状態を持つ集約は増えない。答えの下書きは保存しないので、State Diagram は描かない。
+
+## Sequence Diagram
+
+```mermaid
+sequenceDiagram
+    actor A as 分析者
+    participant S as 対話エージェント（Step T3）
+    participant IO as tree_io
+    participant F as 論点ツリーと journal（ファイル）
+
+    S->>A: 主題への見立てを聞く
+    A-->>S: 見立て（または下書きから始める）
+    S->>IO: changes --with-answers（見立てを除いた下書き）
+    IO->>F: 読む
+    IO-->>S: 引用していない下の結果（前の回に見せたか）
+    Note over S: 根拠の推奨を作り、推奨を受けた形の下書きを組む。<br/>見立ての文は、推奨した結果を仮の根拠にする
+    loop 違反が0件になるまで（エージェントの文は1回直し、だめなら除く）
+        S->>IO: answer --dry-run（下書きのファイル）
+        IO->>F: 読む（書かない）
+        IO-->>S: 違反、または文ごとの前と後
+    end
+    alt 見立ての文が違反した
+        S->>A: 見立ての文をどう直すかを聞く
+        A-->>S: 言い直し
+    end
+    S->>A: 根拠の推奨、言い過ぎに見える文、前と後で並べた下書き、「この文で、答えを書いてよいですか」
+    loop 分析者が直しを言う間
+        A-->>S: 外す番号、足す番号、見立ての言い直し、文の直し、前の答えの文の扱い
+        S->>IO: answer --dry-run（直した下書きのファイル）
+        IO-->>S: 違反、または文ごとの前と後
+        S->>A: 直した所だけを並べ、「この文で、答えを書いてよいですか」
+    end
+    A-->>S: 受ける
+    S->>IO: answer（検査を通ったのと同じファイル）
+    IO->>F: 検査して、違反が0件なら書く
+    IO-->>S: 書いた論点と振り返りの回
+    S->>IO: tree_check、render、changes
+    S->>A: 書いた答え（Step T5）
+```
+
+- 分析者が止まるのは、見立ての問いと、下書きを並べた問いの2回である。直しを言ったときだけ、同じ問いが続く。
+- 論点ツリーのファイルに書くのは `answer` の1回だけである。`answer --dry-run` と `changes --with-answers` は読むだけである。
+- 変わる文も、推奨する結果も、言い過ぎに見える文も無い回は、問いを出さず、答えも書かない（今と同じ）。
+
+## Module Responsibilities
+
+初版の見込み。Story の実装に合わせて直す。
+
+| モジュール / 関数 | 責務（する） | 境界（しない → 委譲先） |
+|---|---|---|
+| `skills/_shared/tree_io.py::answer` | 答えの下書きを受け、候補の論点ツリーを組んで検査する。`--dry-run` では保存しない。違反が0件のとき、文ごとの前と後を返す | 文を直さない。見せるかを決めない → 手順（Step T3）が、出力の値があるかだけで決める。数の数え方 → `tree_check` |
+| `skills/_shared/tree_io.py` の CLI と docstring | `answer --dry-run` を受け、違反があれば終了コード 3、無ければ 0 を返す。使い方と終了コードを docstring に書く | `--dry-run` をほかの命令に付けない（`decide` は範囲外） |
+| `skills/_shared/tree_changes.py`（文ごとの前と後） | 現時点の答えと下書きを論点ごとに比べ、変えない文の数、足す文、外す文、変える文の対を導く | 出来事ごとの答えの変化（`AnswerChange`）は変えない → 今の `answer_changes`。保存しない |
+| `skills/_shared/tree_check.py` | 候補の論点ツリーを journal と照らす（変えない） | 書くかどうかを知らない → `tree_io.answer` |
+| `skills/_shared/tree_io.py::changes`（`--with-answers`） | 引用していない下の結果と、前の回に見せたかを返す（変えない） | 検査しない。出力の文は分析者に見せない → `answer --dry-run` |
+| テーマの振り返りの参照ファイルの Step T2 | 論点ごとに答えの下書きを書く。`contradicts` の結果を引く種類を、論点の答えへの向きで決める | 言い過ぎに見える文を自分で直さない → Step T3 の問い |
+| テーマの振り返りの参照ファイルの Step T3 | 見立てを聞き、根拠の推奨を作り、下書きを検査して前と後で並べ、1つの問いで聞く。直しを検査して並べ直す。受けた下書きと同じファイルを書く | 前と後を手で組まない → `answer --dry-run` の出力。検査の前の文を見せない |
+| テーマの振り返りの参照ファイルの Step T4・T5 | 書いた後に論点ツリーを検査し、書いた答えを出す | 前と後の並びを繰り返さない → Step T3 で見せた。前の回の答えが記録と合わなくなったときの扱いは変えない |
+| `skills/analysis-reflection/SKILL.md`（入口） | 引数から経路を振り分け、命令の表と Chaining を持つ | 手順を持たない → `references/` の各ファイル |
+| `skills/analysis-auto/SKILL.md` の巡回の item 8 | テーマの振り返りの KEEP ゲートが T3 と T7 であると言う | T3 が何を聞くかを写さない → テーマの振り返りの参照ファイル |
+
+## Decisions
+
+### Decision: the-entry-of-the-reflection-skill-only-routes
+
+- What: `skills/analysis-reflection/SKILL.md` を、振り分けだけの入口にする（When to Use、When NOT to Use、Step 0、`design_io` と `tree_io` の命令の表、
+  Chaining、Language Rules）。上限は 150 行。単一の分析設計の Step 1〜5 は `references/` の新しいファイルに移す。
+  どの経路も、最初に読むのは入口と参照ファイル1つで、その参照ファイルの上限は 400 行。テーマの振り返りの Step T3 の `Before writing`
+  の小節は、Step T3 に着いてから読む別の参照ファイルに分ける。ファイルの名前と、ほかに何を分けるかは 37.1 が決める。
+- Why: 課題5。テーマの振り返りが最初に読む量は、今は 1115 行である（入口 458 行と参照ファイル 657 行）。
+  Epic 36 の US-7 は分けた後の長さを守るテストを持たなかったので、分けた後に参照ファイルが 225 行伸びた。
+- Criteria: #313 の案（入口は 150 行以下、最初に読むのは入口と参照ファイル1つ、構造テストで守る）。400 行は、今の単一の分析設計の手順
+  （約 370 行）が1ファイルに収まり、テーマの振り返りが Step T3 の小節を分ければ収まる値として置いた。決め手は長さをテストで守れること。
+- Affected modules: `skills/analysis-reflection/SKILL.md`、`skills/analysis-reflection/references/`、`tests/skills/`。
+- Alternatives considered: 上限をテストで守らず、分けるだけにする（Epic 36 と同じ伸び方をする）。入口に Step 1〜5 を残し、
+  テーマの振り返りだけを細かく分ける（テーマの経路が単一の分析設計の手順を読むままになる）。
+- Consequences: Step を名前で指す所（`/analysis-auto`、`/analysis-review`、`/analysis-notebook`）のリンクが変わる。
+  37.3 以降は、37.1 が決めた置き場に書く。上限に近づいたら、ファイルを分けるか、文を削る判断が要る。
+
+### Decision: issue-277-is-closed-by-a-test-on-the-way-that-checks-without-writing
+
+- What: #277 のためにツリーの検査は変えない。37.2 が、論点の id と「N回目の振り返り」を書いた下書きが `answer --dry-run` を通ることと、
+  同じ文を書いた決定の理由が `tree_io decide` を通ることをテストで固め、#277 を閉じる。
+- Why: 初版の前に試すと、#277 が挙げた2つは ADR-0065 の実装ですでに通った。今も拒むのは、ADR-0065 が残すと決めた範囲である。
+- Criteria: ADR-0065 の W3（守りに新しい穴を開けない。人間が高と決めた）。人間が決めた（2026-11-29）。
+- Affected modules: `tests/test_tree_check.py`、`tests/tree_io/`。
+- Alternatives considered: 別の言い方の回も数えないようにする（ADR-0065 を改める判断になり、守りを緩めないかの確かめが要る）。
+  Epic から外す（issue が開いたまま残る）。
+- Consequences: 「振り返りの2回目」「2回目で」は今までどおり拒む。拒んだときは、`fix` の文が言い方を示す。
+
+### Cross-epic decisions (links to ADR)
+
+- [ADR-0073: 検査を通った答えの下書きは、書く前に分析者に見せてよい](../adr/0073-a-checked-draft-may-be-shown-before-it-is-written.md): ADR-0025 の「違反が0件になるまで届けない」を、書く前の下書きにも当てる。
+- [ADR-0074: 答えを書く前の問いに下書きを並べ、1つの問いで聞く](../adr/0074-the-draft-is-shown-in-the-one-question-before-writing.md): 止まる回数を増やさず、締めの問いを「この文で、答えを書いてよいですか」にする。
+- [ADR-0075: 書かずに検査する道は `tree_io answer --dry-run` に置き、見せる文はその出力から取る](../adr/0075-answer-dry-run-checks-without-writing-and-gives-what-is-shown.md): 判定は `answer` と同じ関数が出し、違反があれば文を出さない。
+- [ADR-0076: `contradicts` の分析結果は、論点の答えへの向きで引く種類を決める](../adr/0076-a-contradicting-result-is-placed-by-its-direction-to-the-answer.md): 検証仮説への向きと、論点の答えへの向きを分ける。
+
+## Test Design Matrix
+
+| Story \ Layer | Unit | Integration | E2E |
+|---|---|---|---|
+| Story 37.1 | ☐ | ☐ | ☐ |
+| Story 37.2 | ☐ | ☐ | ☐ |
+| Story 37.3 | ☐ | ☐ | ☐ |
+| Story 37.4 | ☐ | ☐ | ☐ |
+| Story 37.5 | ☐ | ☐ | ☐ |
+
+完了時に ✓ を付ける。このマトリクスが Epic PR のレビューゲート。
+
+## Story Timeline
+
+- 2026-11-29 — 初版: 人間が d1〜d3 を推奨どおりに決めた（検査を通った下書きは書く前に見せてよい、下書きは今の問いに並べて1つの問いで聞き葉の論点の文も全部並べる、書かずに検査する道は `tree_io answer --dry-run`）。#277 は検査を変えず、テストで固めて閉じる。
+- 2026-11-29 — 人間が見本（Step T3 の問いの2案）を見比べて、1つの問いに並べる形を選んだ。見本は合成の論点ツリー（`tests/_wide_tree.py`）に実際の命令を通して作り、分析結果の本文と答えの文だけを読める文に書き換えた。約 70 行の問いを読み切れるかは、実データで使う段で確かめる。

@@ -72,6 +72,10 @@ cross-epic な設計判断・長期制約・`docs/ARCHITECTURE.md` への変更�
 | [0070](0070-the-computation-is-checked-against-the-design-before-the-analyst-reads.md) | 計算の点検を、分析者が読む前に済ませる | Accepted |
 | [0071](0071-a-difference-is-shown-before-reading-and-the-review-of-a-result-is-narrowed.md) | 食い違いは読む前に見せて聞き、結果のレビューは解釈と交絡に絞る | Accepted |
 | [0072](0072-the-output-decides-what-the-chat-and-the-screens-say.md) | チャットと画面が同じことを言うときは、命令の出力が決め、SKILL はそれを出す | Accepted |
+| [0073](0073-a-checked-draft-may-be-shown-before-it-is-written.md) | 検査を通った答えの下書きは、書く前に分析者に見せてよい（ADR-0025 の読み方を定める） | Proposed |
+| [0074](0074-the-draft-is-shown-in-the-one-question-before-writing.md) | 答えを書く前の問いに下書きを並べ、1つの問いで聞く | Proposed |
+| [0075](0075-answer-dry-run-checks-without-writing-and-gives-what-is-shown.md) | 書かずに検査する道は `tree_io answer --dry-run` に置き、見せる文はその出力から取る | Proposed |
+| [0076](0076-a-contradicting-result-is-placed-by-its-direction-to-the-answer.md) | `contradicts` の分析結果は、論点の答えへの向きで引く種類を決める | Proposed |
 
 - ADR-0001〜0008 は旧形式のまま残す。ADR-0009 からは新形式（Problem と Decision Analysis の節を持つ）で書く。
 - 開発フローの決定の出典は [flow/](flow/README.md) にある。repo-template の ADR のコピーで、`FLOW-000N` と表記する。
