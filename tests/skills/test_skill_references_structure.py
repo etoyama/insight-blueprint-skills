@@ -91,17 +91,33 @@ class TestAMovedPartIsReadFromItsReference:
         assert [h for h in moved if h in body.splitlines()] == []
 
 
-def test_every_reference_is_named_by_its_skill() -> None:
-    """A reference is linked from its SKILL.md, or from another reference of the skill."""
+def _reached(skill_md: Path) -> set[Path]:
+    """The files of the skill that links reach from its SKILL.md, the SKILL.md included."""
+    skill_dir = skill_md.parent
+    seen, todo = {skill_md}, [skill_md]
+    while todo:
+        here = todo.pop()
+        text = here.read_text(encoding="utf-8")
+        linked = [here.parent / t.split("#", 1)[0] for t in _LINK.findall(text)]
+        # Some skills name a reference as `references/x.md` in code, not as a link.
+        named = [skill_dir / n for n in re.findall(r"references/[\w.-]+\.md", text)]
+        for path in (p.resolve() for p in linked + named):
+            if path.parent == skill_dir / "references" and path.exists():
+                if path not in seen:
+                    seen.add(path)
+                    todo.append(path)
+    return seen
+
+
+def test_every_reference_is_reached_from_its_skill() -> None:
+    """A reference is linked from its SKILL.md, or from a reference the SKILL.md reaches.
+
+    Two references that link each other are not reached unless a chain starts at SKILL.md.
+    """
     orphans = [
         ref.relative_to(SKILLS_DIR).as_posix()
         for ref in sorted(SKILLS_DIR.glob("*/references/*.md"))
-        if f"references/{ref.name}" not in _read_skill(ref.parents[1].name)
-        and not any(
-            f"]({ref.name})" in other.read_text(encoding="utf-8")
-            for other in ref.parent.glob("*.md")
-            if other != ref
-        )
+        if ref.resolve() not in _reached((ref.parents[1] / "SKILL.md").resolve())
     ]
     assert orphans == []
 
