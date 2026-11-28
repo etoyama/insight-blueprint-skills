@@ -98,6 +98,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The hand-over steps of `/analysis-auto` name the theme when they rebuild the page.** Two steps
   wrote `tree_io render --theme` with no theme id, which the command refuses (#311).
 
+### Upgrade note
+
+- **A tree with a statement marked as the analyst's view cannot be read by an earlier version of
+  the plugin.** v0.22.0 and earlier reject a statement that has `analyst_view`
+  ([ADR-0068](docs/adr/0068-an-answer-statement-may-be-the-analysts-view.md), #302). Update the plugin
+  in every project that reads the same `.insight` before a theme reflection writes the view.
 
 ## [0.22.0] - 2026-11-28
 
