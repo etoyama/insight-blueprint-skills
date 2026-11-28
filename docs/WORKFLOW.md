@@ -97,7 +97,9 @@ flowchart LR
      AC・Scope・既存の ADR とかみ合うかを見る。直す点があれば、人間に示して決め直す。
    - **見本**: 利用者が触る成果物（画面、HTML、レポート、CLI の出力、API、生成されるファイルなど）の見本を作り、
      人間とイメージを合わせる。置き場は問わない。成果物が実際に届く場所があればそこに置き、
-     そのホストの制約も確かめる。見本はコミットしない。分かった事実と、確かめていない前提を、
+     そのホストの制約も確かめる。前提を確かめる見本と検証用のもの（ページ、スクリプト）は、本番と同じ形
+     （ファイルの数、モジュールの使い方、公開の仕方）で作る（決定: [FLOW-0021](adr/flow/0021-verify-premises-in-production-shape.md)）。
+     見本はコミットしない。分かった事実と、確かめていない前提（本番と形を変えた所を含む）を、
      DesignDoc か ADR に書き戻す。利用者から見える変化がない Epic では省いてよい。
      省いたら、その理由を Story Timeline に1行書く。
    - **見本の後の整合**: 見本へのコメントを反映して DesignDoc や ADR を変えたら、承認を求める前に、
@@ -127,6 +129,8 @@ flowchart LR
 5. Epic 完了: Test Design Matrix 全✓ が Epic PR のレビューゲート。PR を開く前に §8 の推敲を行う。
    利用者が触る Epic では、ゲートのレビューと直しの後、Epic PR を開く前に、**実データで使ってみる**
    （決定: [FLOW-0016](adr/flow/0016-try-with-real-data-before-epic-pr.md)）。
+   試す前に、Epic で足した道にデータが届くかを確かめ、届かない道の扱いを人間に聞く
+   （決定: [FLOW-0025](adr/flow/0025-check-real-data-reaches-the-paths-before-trying.md)）。
    利用者が実際に使う場所（リポジトリ、データ、環境）で、epic ブランチの成果物を使う。
    このリポジトリでは、実際の分析のリポジトリで epic ブランチの plugin を使う。手順は
    [CONTRIBUTING の「Trying an Epic branch in another project」](../CONTRIBUTING.md#trying-an-epic-branch-in-another-project)。

@@ -1382,6 +1382,61 @@ class TestTryFirstAndReadTheRealScreenFlow:
         assert "見本へのコメントを反映した後にもう一度回す整合" in brief
 
 
+class TestPremisesUnattendedSettingsCountsAndRealDataPathsFlow:
+    """FLOW-0021〜0025: verify premises in production shape, finish an unattended
+    run after one unattended pass, measure shared checkout settings, copy counts
+    and ids from command output, check that real data reaches the new paths."""
+
+    FLOWS = (
+        "0021-verify-premises-in-production-shape.md",
+        "0022-unattended-run-done-after-one-unattended-pass.md",
+        "0023-measure-shared-checkout-settings-before-recommending.md",
+        "0024-copy-counts-and-ids-from-command-output.md",
+        "0025-check-real-data-reaches-the-paths-before-trying.md",
+    )
+    SKILL = ".claude/skills/pm-session/SKILL.md"
+
+    @pytest.mark.parametrize("name", FLOWS)
+    def test_the_flow_copy_is_kept_and_indexed(self, name: str) -> None:
+        copy = (REPO_ROOT / "docs/adr/flow" / name).read_text(encoding="utf-8")
+        assert copy.startswith(f"# FLOW-{name[:4]}: ")
+        assert "ADR-00" not in copy
+        assert f"]({name})" in _read("docs/adr/flow/README.md")
+
+    @pytest.mark.parametrize("name", FLOWS)
+    def test_the_flow_copy_links_resolve(self, name: str) -> None:
+        copy = REPO_ROOT / "docs/adr/flow" / name
+        targets = _LINK.findall(copy.read_text(encoding="utf-8"))
+        assert all((copy.parent / t).is_file() for t in targets if "://" not in t)
+
+    def test_a_check_of_a_premise_is_built_in_the_production_shape(self) -> None:
+        workflow = unwrap(section(_read("docs/WORKFLOW.md"), "## 4."))
+        assert "FLOW-0021" in workflow
+        assert "本番と同じ形" in workflow
+        assert "FLOW-0021" in _read(".claude/rules/design-doc-template.md")
+
+    def test_the_pm_relays_unattended_runs_and_shared_settings(self) -> None:
+        relay = unwrap(section(_read(self.SKILL), "## 5."))
+        assert "FLOW-0022" in relay
+        assert "本番の時刻の1回を無人で通してから完了にする" in relay
+        assert "FLOW-0023" in relay
+        assert "使い捨ての場で測ってから推奨する" in relay
+
+    def test_counts_and_ids_are_copied_from_command_output(self) -> None:
+        skill = _read(self.SKILL)
+        assert "FLOW-0024" in unwrap(section(skill, "## 4."))
+        assert "コマンドで数えて写す" in unwrap(section(skill, "## 7."))
+
+    def test_the_pm_checks_that_real_data_reaches_the_new_paths(self) -> None:
+        workflow = unwrap(section(_read("docs/WORKFLOW.md"), "## 4."))
+        assert "FLOW-0025" in workflow
+        assert "Epic で足した道にデータが届くか" in workflow
+        gate = unwrap(section(_read(self.SKILL), "## 7."))
+        assert "FLOW-0025" in gate
+        assert "データを足す、合成で済ませる、省く" in gate
+        assert "通らなかった道" in gate
+
+
 class TestExplorationAndConfirmationTerms:
     """Epic 32 US-8: the glossary and the canonical docs tell exploration from confirmation."""
 
