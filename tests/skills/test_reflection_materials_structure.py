@@ -17,6 +17,7 @@ import pytest
 
 from skills._shared import tree_io
 from tests.skills._markdown import section, table_row, unwrap
+from tests.skills._reflection import reflection_all, reflection_section
 from tests.skills.test_skill_structure import _read_skill
 from tests.tree_io._support import AIM, ROOT_QUESTION, _add, _design
 
@@ -25,7 +26,7 @@ _RENDER = "`tree_io render --design {design_id}`"
 
 
 def _step() -> str:
-    return section(_read_skill("analysis-reflection"), "### Step 2")
+    return reflection_section("### Step 2")
 
 
 def _block() -> str:
@@ -36,7 +37,7 @@ def _block() -> str:
 
 
 def _rules() -> str:
-    return unwrap(section(_read_skill("analysis-reflection"), "#### 読むもの"))
+    return unwrap(reflection_section("#### 読むもの"))
 
 
 def _returned_keys(tmp_path: Path) -> set[str]:
@@ -188,7 +189,7 @@ class TestAutoAgreesWithTheReflection:
         assert not re.search(r"never reads? the design note", item)
 
     def test_the_reflection_never_reads_the_design_note(self) -> None:
-        text = unwrap(_read_skill("analysis-reflection"))
+        text = unwrap(reflection_all())
         assert re.search(r"never reads? the design note", text)
         assert "the design, the journal and the verdict" in text
 

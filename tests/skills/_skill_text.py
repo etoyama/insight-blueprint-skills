@@ -28,9 +28,11 @@ def skill_text(skill: str) -> str:
 def skill_section(skill: str, heading: str) -> str:
     """The body under ``heading``, read from the reference file that holds it, else SKILL.md.
 
-    A moved part leaves its heading in SKILL.md with a pointer under it, so the reference
-    is read first. ``heading`` must name one heading line: ``### Step 3`` would match both
-    ``### Step 3:`` in SKILL.md and ``### Step 3H:`` in a reference, and is refused.
+    A moved part leaves its heading with a pointer under it, in SKILL.md or in another
+    reference (Story 37.1), so of the files that hold the heading the longest body wins:
+    the pointer is a sentence or two. ``heading`` must name one heading line: ``### Step 3``
+    would match both ``### Step 3:`` in SKILL.md and ``### Step 3H:`` in a reference, and
+    is refused.
     """
     texts = [p.read_text(encoding="utf-8") for p in references(skill)]
     texts.append(_read_skill(skill))
@@ -41,7 +43,11 @@ def skill_section(skill: str, heading: str) -> str:
         if line.startswith("#") and line.startswith(heading)
     }
     assert len(matched) <= 1, f"{heading!r} names several headings: {sorted(matched)}"
-    for text in texts:
-        if any(line.startswith(heading) for line in text.splitlines()):
-            return section(text, heading)
-    raise AssertionError(f"{skill} has no heading that starts with {heading!r}")
+    bodies = [
+        section(text, heading)
+        for text in texts
+        if any(line.startswith(heading) for line in text.splitlines())
+    ]
+    if not bodies:
+        raise AssertionError(f"{skill} has no heading that starts with {heading!r}")
+    return max(bodies, key=len)

@@ -8,6 +8,7 @@ resolve from where Claude Code loads the plugin.
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -19,17 +20,38 @@ from tests.skills.test_skill_structure import SKILLS_DIR, _read_skill
 _LINK = re.compile(r"\]\(([^)\s]+)\)")
 _HEADING = re.compile(r"^#{2,4} .+$", re.MULTILINE)
 
-# (skill, reference file, the body heading that points to it)
+# (skill, reference file, the file that points to it, the heading of the pointer)
 MOVED = [
-    ("analysis-auto", "handover.md", "### Step 3H:"),
-    ("analysis-auto", "execution-brief.md", "### Step 3H:"),
-    ("analysis-reflection", "theme-reflection.md", "## Theme Reflection"),
-    ("analysis-reflection", "computation-check.md", "### Step 2:"),
+    ("analysis-auto", "handover.md", "SKILL.md", "### Step 3H:"),
+    ("analysis-auto", "execution-brief.md", "SKILL.md", "### Step 3H:"),
+    ("analysis-reflection", "design-reflection.md", "SKILL.md", "## Design Reflection"),
+    ("analysis-reflection", "theme-reflection.md", "SKILL.md", "## Theme Reflection"),
+    (
+        "analysis-reflection",
+        "computation-check.md",
+        "references/design-reflection.md",
+        "### Step 2:",
+    ),
+    (
+        "analysis-reflection",
+        "theme-answers.md",
+        "references/theme-reflection.md",
+        "### Step T3:",
+    ),
 ]
 
 
 def _reference(skill: str, name: str) -> str:
     return (SKILLS_DIR / skill / "references" / name).read_text(encoding="utf-8")
+
+
+def _pointing(skill: str, pointing: str) -> str:
+    return (SKILLS_DIR / skill / pointing).read_text(encoding="utf-8")
+
+
+def _link(pointing: str, name: str) -> str:
+    """The link to ``references/name`` as written in ``pointing``, relative to it."""
+    return os.path.relpath(f"references/{name}", os.path.dirname(pointing) or ".")
 
 
 def _prose() -> list[Path]:
@@ -38,29 +60,30 @@ def _prose() -> list[Path]:
     )
 
 
-@pytest.mark.parametrize(("skill", "name", "heading"), MOVED)
+@pytest.mark.parametrize(("skill", "name", "pointing", "heading"), MOVED)
 class TestAMovedPartIsReadFromItsReference:
-    """US-7 AC 1: the body says when to read the reference and links it."""
+    """US-7 AC 1: the pointing file says when to read the reference and links it."""
 
-    def test_the_body_links_the_reference_under_its_heading(
-        self, skill: str, name: str, heading: str
+    def test_the_pointer_links_the_reference_under_its_heading(
+        self, skill: str, name: str, pointing: str, heading: str
     ) -> None:
-        assert f"](references/{name})" in section(_read_skill(skill), heading)
+        pointer = section(_pointing(skill, pointing), heading)
+        assert f"]({_link(pointing, name)})" in pointer
 
-    def test_the_body_says_when_to_read_it(
-        self, skill: str, name: str, heading: str
+    def test_the_pointer_says_when_to_read_it(
+        self, skill: str, name: str, pointing: str, heading: str
     ) -> None:
-        pointer = unwrap(section(_read_skill(skill), heading))
+        pointer = unwrap(section(_pointing(skill, pointing), heading))
         assert re.search(
-            rf"(Read|read)[^.]*\[[^]]+\]\(references/{re.escape(name)}\)[^.]*"
+            rf"(Read|read)[^.]*\[[^]]+\]\({re.escape(_link(pointing, name))}\)[^.]*"
             r"\b(when|before|whenever)\b",
             pointer,
         ), pointer
 
     def test_the_part_is_written_in_one_place_only(
-        self, skill: str, name: str, heading: str
+        self, skill: str, name: str, pointing: str, heading: str
     ) -> None:
-        body = _read_skill(skill)
+        body = _pointing(skill, pointing)
         moved = set(_HEADING.findall(_reference(skill, name))) - {
             line for line in _HEADING.findall(body) if line.startswith(heading)
         }
@@ -69,10 +92,16 @@ class TestAMovedPartIsReadFromItsReference:
 
 
 def test_every_reference_is_named_by_its_skill() -> None:
+    """A reference is linked from its SKILL.md, or from another reference of the skill."""
     orphans = [
         ref.relative_to(SKILLS_DIR).as_posix()
         for ref in sorted(SKILLS_DIR.glob("*/references/*.md"))
         if f"references/{ref.name}" not in _read_skill(ref.parents[1].name)
+        and not any(
+            f"]({ref.name})" in other.read_text(encoding="utf-8")
+            for other in ref.parent.glob("*.md")
+            if other != ref
+        )
     ]
     assert orphans == []
 
@@ -113,3 +142,102 @@ def test_a_command_written_with_theme_names_the_theme(path: Path) -> None:
         for found in re.finditer(r"[\w/{}.-]+ [^`\n]*?--theme(?![ =][\w{<\"$])", text)
     ]
     assert bare == []
+
+
+REFLECTION = SKILLS_DIR / "analysis-reflection"
+ENTRY_LIMIT = 150
+REFERENCE_LIMIT = 400
+
+# Step 0, the command tables, Chaining and Language Rules; a route is only pointed to.
+ENTRY_HEADINGS = [
+    "## When to Use",
+    "## When NOT to Use",
+    "## Workflow",
+    "### Step 0: Pick the reflection",
+    "## Design Reflection",
+    "## Theme Reflection",
+    "## design_io Reference",
+    "## tree_io / tree_check Reference",
+    "## Chaining",
+    "## Language Rules",
+]
+
+STEP_HEADINGS = [
+    "### Step 0: Pick the reflection",
+    "### Step 1: Load Design + Journal",
+    "### Step 2: Present Analysis Summary",
+    "### Step 3: Guided Reflection (3 Questions)",
+    "### Step 4: Record Conclusion",
+    "### Step 5: Derive a Design (when the hypothesis changes)",
+    "### Step T1: Load the tree, its designs and their journals",
+    "### Step T2: Write the statements of each node",
+    "### Step T3: Write the answers through tree_io",
+    "### Step T4: Check the tree after writing",
+    "### Step T5: Present the current answers",
+    "### Step T6: Show the next candidates",
+    "### Step T7: Record what the analyst heard and decided (KEEP gate)",
+]
+
+
+def _lines(path: Path) -> int:
+    return len(path.read_text(encoding="utf-8").splitlines())
+
+
+class TestTheReflectionEntryOnlyRoutes:
+    """US-5: the dialogue agent reads the steps of its route only (#313).
+
+    Epic 36 moved the theme reflection out with no limit on the length, and the reference
+    grew by 225 lines. The limits below fail the build when a file grows past them.
+    """
+
+    def test_the_entry_holds_the_routing_only(self) -> None:
+        """AC 1."""
+        headings = _HEADING.findall(_read_skill("analysis-reflection"))
+        assert headings == ENTRY_HEADINGS
+
+    def test_the_entry_is_at_most_150_lines(self) -> None:
+        """AC 1, AC 3."""
+        assert _lines(REFLECTION / "SKILL.md") <= ENTRY_LIMIT
+
+    def test_each_route_first_reads_one_reference(self) -> None:
+        """AC 2: Step 0 sends a design and a theme to one reference file each."""
+        step_0 = section(_read_skill("analysis-reflection"), "### Step 0:")
+        assert sorted(set(_LINK.findall(step_0))) == [
+            "references/design-reflection.md",
+            "references/theme-reflection.md",
+        ]
+
+    @pytest.mark.parametrize(
+        "path",
+        sorted((REFLECTION / "references").glob("*.md")),
+        ids=lambda p: p.name,
+    )
+    def test_every_reference_is_at_most_400_lines(self, path: Path) -> None:
+        """AC 2, AC 3: also the ones read later, so none grows unseen."""
+        assert _lines(path) <= REFERENCE_LIMIT
+
+    @pytest.mark.parametrize("heading", STEP_HEADINGS)
+    def test_every_step_keeps_its_heading_and_is_written_once(
+        self, heading: str
+    ) -> None:
+        """AC 4: a pointer may repeat the heading of the step it moved, one file holds it."""
+        pointers = {
+            (REFLECTION / pointing, prefix)
+            for skill, name, pointing, prefix in MOVED
+            if skill == "analysis-reflection"
+            and heading in _reference(skill, name).splitlines()
+        }
+        files = [
+            REFLECTION / "SKILL.md",
+            *sorted((REFLECTION / "references").glob("*.md")),
+        ]
+        holders = [
+            path.name
+            for path in files
+            if heading in path.read_text(encoding="utf-8").splitlines()
+            and not any(
+                path == where and heading.startswith(prefix)
+                for where, prefix in pointers
+            )
+        ]
+        assert len(holders) == 1, holders

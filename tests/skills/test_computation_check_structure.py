@@ -28,7 +28,7 @@ from skills._shared.design_note_check import CHECK_LEAVES, CHECK_WHAT
 from skills._shared.notebook_files import CONTRACT_CELLS
 from tests.skills._auto import gate_row, handover_item, handover_part
 from tests.skills._markdown import section, unwrap
-from tests.skills._reflection import reflection, reflection_section
+from tests.skills._reflection import reflection_section
 from tests.skills.test_skill_structure import _read_skill
 from tests.test_design_check import _confirmation, _exploration, _save_result
 
@@ -295,9 +295,9 @@ class TestTheCheckIsDoneBeforeTheAnalystReads:
     def test_step_2_reads_whether_the_check_is_done_before_the_note_is_built(
         self,
     ) -> None:
-        step = section(reflection(), "### Step 2")
+        step = reflection_section("### Step 2")
         assert step.index(BEFORE) < step.index("#### 読むもの")
-        assert "design_io checked --id {design_id}" in section(reflection(), BEFORE)
+        assert "design_io checked --id {design_id}" in reflection_section(BEFORE)
         assert re.search(r"Before the render of 読むもの", _before())
 
     def test_the_keys_it_reads_are_those_the_command_returns(
@@ -376,7 +376,7 @@ class TestTheAnalystReadsTheResultOfTheCheck:
     """US-5 AC 3: one line when nothing differs, in words the analyst reads."""
 
     def test_the_line_stands_above_the_block_of_what_to_read(self) -> None:
-        step = section(reflection(), "### Step 2")
+        step = reflection_section("### Step 2")
         assert step.index("── 点検 ──") < step.index("── 読むもの ──")
 
     def test_the_line_is_shown_as_the_command_gives_it(self, insight: Path) -> None:
@@ -424,7 +424,7 @@ class TestADifferenceIsAskedAboutBeforeTheEndings:
     """US-5 AC 3, ADR-0071: shown at the head of the question, never fixed unasked."""
 
     def test_the_differences_come_before_the_first_question(self) -> None:
-        step = section(reflection(), "### Step 3")
+        step = reflection_section("### Step 3")
         assert step.index(DIFFERENCES) < step.index("#### 結果から何が言えるか")
         assert re.search(r"at the head of the first question", _differences())
 

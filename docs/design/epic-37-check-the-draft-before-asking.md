@@ -419,6 +419,30 @@ sequenceDiagram
 - Consequences: Step を名前で指す所（`/analysis-auto`、`/analysis-review`、`/analysis-notebook`）のリンクが変わる。
   37.3 以降は、37.1 が決めた置き場に書く。上限に近づいたら、ファイルを分けるか、文を削る判断が要る。
 
+### Decision: story-37-1-the-reflection-is-split-by-route-and-by-the-step-that-writes
+
+- What: `analysis-reflection` を4つの参照ファイルと入口に分ける。入口の `SKILL.md`（106 行）は When to Use、When NOT to Use、Step 0、
+  `## Design Reflection` と `## Theme Reflection`（どちらも読む先を言う1文だけ）、2つの命令の表、Chaining、Language Rules を持つ。
+  `references/design-reflection.md`（364 行）は Step 1〜5、`references/theme-reflection.md`（360 行）は Step T1、T2、T5〜T7 と、
+  Step T3 の見出しの下に読む先を言う1文を持つ。`references/theme-answers.md`（306 行）は Step T3 の全部（`Before writing` の2つの小節と
+  `Send the answers`）と Step T4 を持つ。`references/computation-check.md` は変えず、`design-reflection.md` の Step 2 から指す。
+  見出しの文と深さは元のまま。長さの上限 400 行は、最初に読む2つだけでなく、`analysis-reflection` の参照ファイルの全部に当てる。
+- Why: `Before writing` の2つの小節だけを分けると、`theme-reflection.md` は約 430 行で 400 行を超える。Step T3 の残り
+  （`Send the answers`）と Step T4 は、答えを送る、送った答えを検査する、の続きで、37.3 が `Before writing`・`Send the answers`・Step T4 を
+  まとめて触る。1つのファイルに置けば、37.3〜37.5 が書く先が2つ（T2 と T5 は `theme-reflection.md`、T3 と T4 は `theme-answers.md`）に決まる。
+  後から読むファイルにも上限を当てるのは、Epic 36 で後から伸びたのが、テストの無いファイルだったからである。
+- Criteria: US-5 AC 2（最初に読む参照ファイルは 400 行以下）、AC 4（手順の文を変えない）、Decision `the-entry-of-the-reflection-skill-only-routes`
+  （T3 の `Before writing` は T3 に着いてから読む）。決め手は、37.3〜37.5 が足す文の余白（`theme-reflection.md` は 40 行、`theme-answers.md` は 94 行）。
+- Affected modules: `skills/analysis-reflection/SKILL.md`・`references/`、`tests/skills/test_skill_references_structure.py`（`MOVED` に指す側の
+  ファイルを足し、参照ファイルから参照ファイルを指せるようにした）、`tests/skills/_skill_text.py`（見出しが2つのファイルにあれば、本文の長い方を読む）、
+  `tests/skills/_reflection.py`、Step 1〜5 を読む7つの構造テスト（読む先を `reflection_section` に替えた。期待値は変えていない）。
+- Alternatives considered: `Before writing` の2つの小節だけを分ける（`theme-reflection.md` が 400 行を超える）。T3 と T5 を別々に分ける
+  （T3 に着いたときと T5 に着いたときで2回別のファイルを読む。37.3 が触る T4 が残りのファイルに分かれる）。Step T4 の見出しも
+  `theme-reflection.md` に指す文つきで残す（同じ指す文が2つになる。T3 の指す文が「Steps T3 and T4」と言うので足りる）。
+- Consequences: `theme-reflection.md` を頭から読むと、Step T3 の次が Step T5 になる。T3 の指す文が「Then go on to Step T5」と言う。
+  `analysis-auto`・`analysis-review`・`analysis-notebook` とコードのコメントは Step を名前で指し、`computation-check.md` へのリンクの先は動いていないので、
+  直す所は無かった。37.3〜37.5 が上限に近づいたら、ファイルを分けるか文を削るかを、その Story が決める。
+
 ### Decision: issue-277-is-closed-by-a-test-on-the-way-that-checks-without-writing
 
 - What: #277 のためにツリーの検査は変えない。37.2 が、論点の id と「N回目の振り返り」を書いた下書きが `answer --dry-run` を通ることと、
@@ -441,7 +465,7 @@ sequenceDiagram
 
 | Story \ Layer | Unit | Integration | E2E |
 |---|---|---|---|
-| Story 37.1 | ☐ | ☐ | ☐ |
+| Story 37.1 | ✓ | —（SKILL.md と参照ファイルの文だけを動かし、コードは変えていない） | —（振る舞いは変えていない。分ける前の構造テストが期待値を変えずに緑のまま。見出しごとの本文を分ける前と後で `diff` し、違いは指す文、ファイルの頭書き、リンクの先とその名前だけだった。Claude Code のセッションに読み込んで辿ることはしていない） |
 | Story 37.2 | ☐ | ☐ | ☐ |
 | Story 37.3 | ☐ | ☐ | ☐ |
 | Story 37.4 | ☐ | ☐ | ☐ |
@@ -456,3 +480,4 @@ sequenceDiagram
 - 2026-11-29 — 人間が初版を承認した（Domain Model 図、#314 の決まり（ADR-0076）、入口の長さの上限を含む）。ADR-0073〜0076 を Accepted にした。
 - 2026-11-29 — Story を起票した: #326 37.1、#327 37.2、#328 37.3、#329 37.4、#330 37.5。
 - 2026-11-29 — 人間が、実物の問いを読む段を 37.5 の後から 37.3 の後に移すと決めた（FLOW-0019。37.4・37.5 が言葉を足す前に直しを入れる）。
+- 2026-11-29 — Story 37.1 completed: `analysis-reflection` の入口を振り分けだけにした（458→106 行）。Step 1〜5 を `design-reflection.md`（364 行）に、Step T3・T4 を `theme-answers.md`（306 行）に移し、`theme-reflection.md` は 657→360 行。入口 150 行、参照ファイル 400 行の上限を構造テストで守る（#313）。

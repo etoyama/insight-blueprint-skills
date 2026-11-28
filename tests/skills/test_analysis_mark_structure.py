@@ -12,6 +12,7 @@ from pathlib import Path
 
 from tests.docs._changelog import changelog_entry
 from tests.skills._markdown import section, unwrap
+from tests.skills._reflection import reflection_section
 from tests.skills.test_skill_structure import _read_skill
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -66,7 +67,7 @@ class TestReflectionSaysTheRewriteIsRefused:
     """US-3 AC 2: Step 5 of /analysis-reflection sends a changed hypothesis to a derived design."""
 
     def test_step_5_says_design_io_refuses_the_rewrite(self) -> None:
-        step = unwrap(section(_read_skill("analysis-reflection"), "### Step 5:"))
+        step = unwrap(reflection_section("### Step 5:"))
         assert "`design_io` refuses" in step
         assert "ADR-0053" in step
         for held in ("hypothesis", "criterion", "intent"):
@@ -142,7 +143,7 @@ class TestAVerdictNeedsItsCriterion:
     def test_the_reflection_does_not_write_a_criterion_to_pass_the_refusal(
         self,
     ) -> None:
-        step = unwrap(section(_read_skill("analysis-reflection"), "### Step 4:"))
+        step = unwrap(reflection_section("### Step 4:"))
         assert "is refused `supported` and `rejected`" in step
         assert "before recording `conclude`" in step
         assert "do not write a criterion now" in step

@@ -20,6 +20,7 @@ from skills._shared.design_note_read import (
     RESOLVES,
 )
 from tests.skills._markdown import section, unwrap
+from tests.skills._reflection import reflection_section
 
 JOURNAL_SKILL = Path(__file__).resolve().parents[2] / "skills/analysis-journal/SKILL.md"
 
@@ -54,12 +55,5 @@ def test_an_answered_confirmation_is_not_an_open_question() -> None:
     )
 
     assert re.search(r"`asks_analyst`[^.]*`answers`[^.]*not open", board)
-    reflection = unwrap(
-        section(
-            (JOURNAL_SKILL.parents[1] / "analysis-reflection/SKILL.md").read_text(
-                encoding="utf-8"
-            ),
-            "### Step 2",
-        )
-    )
+    reflection = unwrap(reflection_section("### Step 2"))
     assert re.search(r"Open Questions[^.]*/analysis-journal", reflection)

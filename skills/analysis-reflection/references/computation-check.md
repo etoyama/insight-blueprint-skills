@@ -1,6 +1,6 @@
 # /analysis-reflection — Run the check of the computation
 
-Part of Step 2 of [the /analysis-reflection SKILL.md](../SKILL.md), kept here because only
+Part of Step 2 of [the reflection on one design](design-reflection.md), kept here because only
 a result whose check is not done needs it. `/analysis-auto` reads it as well, each time a
 handed-over analysis comes back with a result.
 

@@ -21,6 +21,7 @@ from insight_blueprint.models.design import (
 )
 from insight_blueprint.validate import valid_targets, validate_transition
 from tests.skills._markdown import bold_item, section, unwrap
+from tests.skills._reflection import reflection_section
 from tests.skills.test_skill_structure import SKILLS_DIR, _read_skill
 
 _STATUS = "|".join(s.value for s in DesignStatus)
@@ -114,11 +115,11 @@ class TestReflectionConcludesFromAnalyzing:
     """US-1 AC 4: /analysis-reflection closes the design without a review first."""
 
     def _step(self) -> str:
-        return unwrap(section(_read_skill("analysis-reflection"), "### Step 4"))
+        return unwrap(reflection_section("### Step 4"))
 
     def _form_part(self, label: str) -> str:
         """The bullet ``- **label**`` of Step 4: the end of one form (Epic 32, ADR-0048)."""
-        step = section(_read_skill("analysis-reflection"), "### Step 4")
+        step = reflection_section("### Step 4")
         return unwrap(bold_item(step, label))
 
     @pytest.mark.parametrize("label, form", list(_DIAGRAMS.items()))

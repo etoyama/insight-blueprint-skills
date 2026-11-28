@@ -92,7 +92,7 @@ class TestReflectionTakesAThemeOrADesign:
         assert "Theme Reflection" in mode
 
     def test_the_design_reflection_keeps_its_steps(self) -> None:
-        skill = _skill()
+        skill = reflection_all()
         for heading in (
             "### Step 1: Load Design + Journal",
             "### Step 3: Guided Reflection (3 Questions)",

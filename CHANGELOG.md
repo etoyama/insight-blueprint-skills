@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`/analysis-reflection` reads only the steps of its route.** The SKILL.md only routes (Step 0, the
+  command tables, Chaining). The reflection on one design (Steps 1 to 5) moved to
+  `references/design-reflection.md`, and Steps T3 and T4 of the theme reflection to
+  `references/theme-answers.md`, read once Step T3 is reached. No step changed its words. Structure
+  tests hold the SKILL.md to 150 lines and each reference file to 400 (#313).
+
 ## [0.23.0] - 2026-11-29
 
 ### Added

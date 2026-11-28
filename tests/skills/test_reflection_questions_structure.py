@@ -22,7 +22,7 @@ from skills._shared import design_io
 from tests.docs._changelog import changelog_entry
 from tests.skills._auto import auto_all, gate_row, round_item
 from tests.skills._markdown import bold_item, section, table_row, table_rows, unwrap
-from tests.skills._reflection import reflection_all
+from tests.skills._reflection import reflection_all, reflection_section
 from tests.skills.test_skill_structure import SKILLS_DIR, _read_skill
 
 WHAT_THE_RESULTS_SAY = "#### 結果から何が言えるか"
@@ -35,16 +35,16 @@ def _skill() -> str:
 
 
 def _step(heading: str) -> str:
-    return section(_skill(), heading)
+    return reflection_section(heading)
 
 
 def _beat(heading: str) -> str:
-    return unwrap(section(_skill(), heading))
+    return unwrap(reflection_section(heading))
 
 
 def _part(beat: str, label: str) -> str:
     """The bullet ``- **label**`` of a step or a beat."""
-    return unwrap(bold_item(section(_skill(), beat), label))
+    return unwrap(bold_item(reflection_section(beat), label))
 
 
 class TestTheHeadingsAreTheQuestions:

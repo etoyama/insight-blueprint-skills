@@ -1,7 +1,8 @@
 """Readers for the parts of /analysis-reflection that several structure tests check.
 
-The theme reflection (Steps T1 to T7) lives in ``references/theme-reflection.md``; the
-reflection on one design stays in SKILL.md.
+SKILL.md only routes (Story 37.1). The reflection on one design (Steps 1 to 5) lives in
+``references/design-reflection.md``, the theme reflection in ``references/theme-reflection.md``
+with its Steps T3 and T4 in ``references/theme-answers.md``.
 """
 
 from __future__ import annotations
