@@ -332,6 +332,14 @@ class TestTheCheckIsDoneBeforeTheAnalystReads:
     def test_a_design_that_ended_is_not_checked(self) -> None:
         assert re.search(r"A design that has ended is not checked", _before())
 
+    def test_whether_the_line_is_shown_is_decided_by_the_output(self) -> None:
+        # ADR-0072: the chat shows what `design_io checked` prints and decides
+        # nothing of its own. Epic 36 met the chat and the page showing an ended
+        # design differently, each deciding on its own.
+        before = _before()
+        assert re.search(r"When `line` is null, leave the 点検 block out", before)
+        assert not re.search(r"(?i)line only when", before)
+
     def test_the_note_is_built_after_the_check_is_recorded(self) -> None:
         assert re.search(
             r"the render comes after the check[^.]*the design note shows", _before()

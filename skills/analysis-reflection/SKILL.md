@@ -129,7 +129,7 @@ from the endings of `/analysis-auto`. It asks the analyst nothing. Before the re
 design_io checked --id {design_id}
 ```
 
-- A design that has ended is not checked. Show its 点検 line only when `checked` is true.
+- A design that has ended is not checked: do not run the check for it.
 - `checked` is true: the check is done for the verdict and the design as they are now, so
   never run it again.
 - `has_verdict` is true and `checked` is false: run the check now, before the block. Read
@@ -144,7 +144,8 @@ design_io checked --id {design_id}
 So the render comes after the check, and the design note shows the same result.
 
 Fill `{check_line}` of the 点検 block from that JSON: show its `line` as it is, the line the
-design note shows in its status. When `differences` is not empty, add 「下の問いの前に並べる」
+design note shows in its status. When `line` is null, leave the 点検 block out: the JSON
+decides whether there is a line, as it does for the design note (ADR-0072). When `differences` is not empty, add 「下の問いの前に並べる」
 after it: the differences themselves are shown in Step 3, and not here. Never show the
 names of the JSON.
 

@@ -71,6 +71,7 @@ cross-epic な設計判断・長期制約・`docs/ARCHITECTURE.md` への変更�
 | [0069](0069-evidence-is-recommended-and-results-shown-before-are-folded.md) | 根拠はエージェントが理由を添えて推奨し、前の回に見せた結果はたたむ | Accepted |
 | [0070](0070-the-computation-is-checked-against-the-design-before-the-analyst-reads.md) | 計算の点検を、分析者が読む前に済ませる | Accepted |
 | [0071](0071-a-difference-is-shown-before-reading-and-the-review-of-a-result-is-narrowed.md) | 食い違いは読む前に見せて聞き、結果のレビューは解釈と交絡に絞る | Accepted |
+| [0072](0072-the-output-decides-what-the-chat-and-the-screens-say.md) | チャットと画面が同じことを言うときは、命令の出力が決め、SKILL はそれを出す | Accepted |
 
 - ADR-0001〜0008 は旧形式のまま残す。ADR-0009 からは新形式（Problem と Decision Analysis の節を持つ）で書く。
 - 開発フローの決定の出典は [flow/](flow/README.md) にある。repo-template の ADR のコピーで、`FLOW-000N` と表記する。
