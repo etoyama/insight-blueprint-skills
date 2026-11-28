@@ -21,7 +21,7 @@ def _files(base: Path) -> dict[Path, bytes]:
 
 
 def _dry_run(base: Path, *entries: dict) -> dict:
-    return tree_io.answer("LIB", answers=list(entries), dry_run=True, base_dir=base)
+    return tree_io.check_draft("LIB", answers=list(entries), base_dir=base)
 
 
 def _statement(text: str, cite: str = "LIB-H01-E01") -> dict:
@@ -295,9 +295,7 @@ class TestOverAWideTree:
         base, answers = before_round_2
         before = _files(base)
 
-        result = tree_io.answer(
-            wide.THEME, answers=answers, dry_run=True, base_dir=base
-        )
+        result = tree_io.check_draft(wide.THEME, answers=answers, base_dir=base)
 
         assert (result["round"], result["violations"]) == (1, [])
         assert _files(base) == before
@@ -319,9 +317,7 @@ class TestOverAWideTree:
         base, answers = before_round_2
         answers[-1]["statements"][0]["text"] += "。退会は999人"
 
-        checked = tree_io.answer(
-            wide.THEME, answers=answers, dry_run=True, base_dir=base
-        )
+        checked = tree_io.check_draft(wide.THEME, answers=answers, base_dir=base)
         refused = tree_io.answer(wide.THEME, answers=answers, base_dir=base)
 
         assert [(v["kind"], v["text"]) for v in refused["violations"]] == [

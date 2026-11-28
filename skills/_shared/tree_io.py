@@ -36,7 +36,7 @@ import json
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from ruamel.yaml import YAMLError
@@ -470,7 +470,7 @@ def copy_hearing(
         return {"copied": True, "event": event}
 
 
-class _AnswerDraft(BaseModel):
+class AnswerDraft(BaseModel):
     """The draft of the next answer to one node, as a caller of ``answer`` gives it.
 
     It holds nothing tree_io sets, and it is never stored as it is.
@@ -483,11 +483,7 @@ class _AnswerDraft(BaseModel):
 
 
 def answer(
-    theme_id: str,
-    *,
-    answers: list[dict],
-    dry_run: bool = False,
-    base_dir: Path = DEFAULT_BASE_DIR,
+    theme_id: str, *, answers: list[dict], base_dir: Path = DEFAULT_BASE_DIR
 ) -> dict:
     """Append one reflection round of answers, if the cited-answer check passes.
 
@@ -502,22 +498,7 @@ def answer(
     ``round`` in the result is the last round the tree holds after the call: the
     new round when answers were written, the earlier one when none were. A
     violation carries the round its answer would have had.
-
-    With *dry_run* the same check runs and nothing is written (ADR-0075).
-    ``written`` then names the nodes a write would write, and the result also has
-    ``statement_changes``: for each of those nodes, what its draft changes in its
-    current answer, statement by statement. It is ``None`` with any violation, so
-    a statement that did not pass is never in the result of a dry run.
     """
-    if dry_run:
-        result, candidate_tree = _checked_round(theme_id, answers, base_dir)
-        written = [w["node_id"] for w in result["written"]]
-        passed = not result["violations"]
-        return result | {
-            "statement_changes": (
-                statement_changes_of(candidate_tree, written) if passed else None
-            )
-        }
     with write_lock(base_dir):
         result, candidate_tree = _checked_round(theme_id, answers, base_dir)
         if result["written"]:
@@ -526,16 +507,55 @@ def answer(
         return result
 
 
+class DraftCheck(TypedDict):
+    """What ``check_draft`` gives back: the result of ``answer``, and what may be shown."""
+
+    round: int
+    root_revision: int
+    written: list[dict]
+    unchanged: list[str]
+    violations: list[dict]
+    statement_changes: list[dict[str, Any]] | None
+
+
+def check_draft(
+    theme_id: str, *, answers: list[dict], base_dir: Path = DEFAULT_BASE_DIR
+) -> DraftCheck:
+    """Check the answers ``answer`` takes as it would, and write nothing (ADR-0075).
+
+    The result is the one ``answer`` would give, with two differences. ``round``
+    stays the last round the tree holds, and ``written`` names the nodes a write
+    would write. ``statement_changes`` holds, for each of those nodes, what its
+    draft changes in its current answer, statement by statement. It is ``None``
+    with any violation, so a statement that did not pass is never in the result:
+    a skill shows the analyst a draft only from here.
+    """
+    # No write lock: nothing is written, and each file is replaced whole when it is.
+    result, candidate_tree = _checked_round(theme_id, answers, base_dir)
+    written = [w["node_id"] for w in result["written"]]
+    passed = not result["violations"]
+    return DraftCheck(
+        round=result["round"],
+        root_revision=result["root_revision"],
+        written=result["written"],
+        unchanged=result["unchanged"],
+        violations=result["violations"],
+        statement_changes=(
+            statement_changes_of(candidate_tree, written) if passed else None
+        ),
+    )
+
+
 def _checked_round(
     theme_id: str, answers: list[dict], base_dir: Path
 ) -> tuple[dict[str, Any], QuestionTree]:
     """What ``answer`` gives back before it saves, and the tree it would save.
 
     ``written`` is empty with any violation. The one path to the violations of
-    an answer, written or not, so a dry run reports what a write would.
+    an answer, written or not, so ``check_draft`` reports what a write would.
     """
     # The payload is JSON a model wrote, so it is parsed before anything reads it.
-    entries = TypeAdapter(list[_AnswerDraft]).validate_python(answers)
+    entries = TypeAdapter(list[AnswerDraft]).validate_python(answers)
     tree = load_tree_model(theme_id, base_dir)
     result: dict[str, Any] = {
         "round": tree.current_round(),
@@ -562,7 +582,7 @@ def _checked_round(
 
 
 def _append_round(
-    tree: QuestionTree, entries: list[_AnswerDraft]
+    tree: QuestionTree, entries: list[AnswerDraft]
 ) -> tuple[list[dict], list[str]]:
     """Append the next round to *tree* in place; return what was written and what was not."""
     names = [entry.node_id for entry in entries]
@@ -612,7 +632,7 @@ def changes(
     """
     tree = load_tree_model(theme_id, base_dir)
     if answers is not None:
-        entries = TypeAdapter(list[_AnswerDraft]).validate_python(answers)
+        entries = TypeAdapter(list[AnswerDraft]).validate_python(answers)
         _append_round(tree, entries)
         tree = _checked(tree, theme_id)
     return changes_of(tree)
@@ -715,7 +735,9 @@ _COMMANDS: dict[str, tuple[_Handler, bool]] = {
     ),
     "revise-root": (lambda a, base, p: revise_root(a.theme, base_dir=base, **p), True),
     "answer": (
-        lambda a, base, p: answer(a.theme, dry_run=a.dry_run, base_dir=base, **p),
+        lambda a, base, p: (check_draft if a.dry_run else answer)(
+            a.theme, base_dir=base, **p
+        ),
         True,
     ),
     "get": (_get, False),
