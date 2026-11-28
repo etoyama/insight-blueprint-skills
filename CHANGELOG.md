@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`tree_io answer --dry-run` checks the answers about to be written and writes nothing.** It takes
+  the input of `tree_io answer`, runs the same check, and exits 3 with the violations a write would
+  report, or 0 with none. With no violation the output also has `statement_changes`: for each node a
+  write would write, the count of statements kept and the statements added, removed and reworded next
+  to its current answer. With any violation `statement_changes` is null. A statement that names a node
+  of the tree or says 「N回目の振り返り」 passes the dry run and `tree_io decide` as it passes a write
+  ([ADR-0075](docs/adr/0075-answer-dry-run-checks-without-writing-and-gives-what-is-shown.md), #327, #277).
+
 ### Changed
 
 - **`/analysis-reflection` reads only the steps of its route.** The SKILL.md only routes (Step 0, the

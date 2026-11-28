@@ -82,6 +82,7 @@ flowchart TD
   書き込む前の正本があれば、主題の版が減っていないことと、今の版より前の版が変わっていないことも確かめる。論点ツリーの決定と現時点の答えは足すことだけができる。
   現時点の答えの引用先が実在するか、文の数が引用先の本文にあるかは、ここでは確かめない。journal を読む必要があるので、ツリーの検査（`tree_check`。[ADR-0025](adr/0025-cited-answers-checked-after-writing.md)）が確かめる。
   現時点の答えは `tree_io answer` で書く。`tree_io answer` は書く前にツリーの検査を呼び、違反があれば何も書かない。
+  `tree_io answer --dry-run`（下書きの検査、`check_draft`）は、同じ入力を同じ関数で検査し、論点ツリーを書かない。違反は、書こうとして拒まれるときと同じものが出る。違反が0件のときだけ、書くことになる論点ごとの文の変化（`StatementChange`）を返す。文の変化は保存せず、`tree_changes` が候補の論点ツリーから導く。分析者に書く前に見せる答えの下書きの文は、この出力からだけ取る（[ADR-0073](adr/0073-a-checked-draft-may-be-shown-before-it-is-written.md)、[ADR-0075](adr/0075-answer-dry-run-checks-without-writing-and-gives-what-is-shown.md)）。
   答えの文は分析者の見立ての印（`analyst_view`）を持てる。印のある文も同じ検査を受け、書いた答えの印は後から変えられない（[ADR-0068](adr/0068-an-answer-statement-may-be-the-analysts-view.md)）。
   論点ツリーの決定は `tree_io decide` で書く。決定が理由の根拠にした出来事を引用していれば、書く前にツリーの検査を呼び、違反があれば何も書かない。引用を持たない決定は検査しない（[ADR-0058](adr/0058-a-tree-decision-may-cite-the-events-behind-its-reason.md)）。
   進捗は項目に無いので、保存できない。結んだ分析設計の状態から進捗を導く規則は `QuestionTree.progress` にあり、ページ・`tree_io progress`・レポートがこれを呼ぶ。ファイルを読んで渡すのは `tree_read` で、CLI は `tree_io progress` である。

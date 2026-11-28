@@ -85,13 +85,13 @@ AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
 
 対話エージェントとして、エージェントごとに動きが割れないために、答えの下書きを書かずに検査する命令がほしい。
 
-- [ ] AC 1: `tree_io answer --dry-run` は、`tree_io answer` と同じ入力を同じ関数で検査し、論点ツリーのファイルを変えない。
-- [ ] AC 2: 同じ入力と同じ記録に対して、書かずに検査したときの違反と、書こうとして拒まれたときの違反は同じである。
-- [ ] AC 3: 違反が0件のときだけ、出力は文ごとの前と後を持つ。違反があれば持たない。手順は、この値があるかだけで、文を見せるかを決める
+- [x] AC 1: `tree_io answer --dry-run` は、`tree_io answer` と同じ入力を同じ関数で検査し、論点ツリーのファイルを変えない。
+- [x] AC 2: 同じ入力と同じ記録に対して、書かずに検査したときの違反と、書こうとして拒まれたときの違反は同じである。
+- [x] AC 3: 違反が0件のときだけ、出力は文ごとの前と後を持つ。違反があれば持たない。手順は、この値があるかだけで、文を見せるかを決める
   （[ADR-0072](../adr/0072-the-output-decides-what-the-chat-and-the-screens-say.md)）。
-- [ ] AC 4: 文ごとの前と後は、コードが候補の論点ツリーから導く。エージェントは手で組まない。同じ文かどうかの比べ方は
+- [x] AC 4: 文ごとの前と後は、コードが候補の論点ツリーから導く。エージェントは手で組まない。同じ文かどうかの比べ方は
   `tree_io answer` が「変わっていない」と決める比べ方と同じである。
-- [ ] AC 5: 論点ツリーにある id と「N回目の振り返り」の N は、書かずに検査する道でも数として数えない
+- [x] AC 5: 論点ツリーにある id と「N回目の振り返り」の N は、書かずに検査する道でも数として数えない
   （[ADR-0065](../adr/0065-ids-and-reflection-rounds-are-not-counted-as-numbers.md)、#277）。
 
 ### US-4: 分析者が、検証仮説に逆らう結果で、答えの意味を逆にされない
@@ -183,7 +183,8 @@ Story が使う既存の helper（作り直さない。足りなければ同じ�
 - 追加: 答えの下書き、下書きの検査、文の変化
 - 変更: ツリーの検査（書く前の答えの下書きにも通す。[ADR-0073](../adr/0073-a-checked-draft-may-be-shown-before-it-is-written.md)）、
   根拠の推奨（答えの下書きと同じ問いに並ぶ。[ADR-0074](../adr/0074-the-draft-is-shown-in-the-one-question-before-writing.md)）
-- 使わない: ドライラン・試し書き（下書きの検査を指すとき。命令のフラグの名前としてだけ `--dry-run` を使う）、草稿・案（答えの下書きを指すとき）
+- 使わない: ドライラン・試し書き（下書きの検査を指すとき。命令のフラグの名前としてだけ `--dry-run` を使う）、草稿（答えの下書きを指すとき。
+  「案」は用語集の一覧に入れない。Decision `the-avoid-list-holds-only-words-that-mean-the-draft`）
 
 ## Scope
 
@@ -328,8 +329,9 @@ classDiagram
     StatementChange ..> Answer : 現時点の答えと比べる
 ```
 
-新しい型の名前（`AnswerDraft`・`DraftCheck`・`StatementChange`・`Reworded`）は初版の案である。37.2 が決め、変えたら人間の承認を取る。
-`AnswerDraft` は今の `tree_io.py` の `_AnswerEntry` に当たる。
+新しい型の名前（`AnswerDraft`・`DraftCheck`・`StatementChange`・`Reworded`）は、37.2 が初版の案のまま採った。図は変えていない。
+`AnswerDraft` は `tree_io.py` の `_AnswerEntry` を改名したもの、`DraftCheck` は `tree_io.check_draft` が返す値（`answer` と同じ鍵に `statement_changes` を足した `TypedDict`。図に無い `root_revision` も `answer` と同じく持つ）、
+`StatementChange` と `Reworded` は `tree_changes.py` に在る。
 
 | 型 | 種類 | 不変条件 |
 |---|---|---|
@@ -390,9 +392,10 @@ sequenceDiagram
 
 | モジュール / 関数 | 責務（する） | 境界（しない → 委譲先） |
 |---|---|---|
-| `skills/_shared/tree_io.py::answer` | 答えの下書きを受け、候補の論点ツリーを組んで検査する。`--dry-run` では保存しない。違反が0件のとき、文ごとの前と後を返す | 文を直さない。見せるかを決めない → 手順（Step T3）が、出力の値があるかだけで決める。数の数え方 → `tree_check` |
-| `skills/_shared/tree_io.py` の CLI と docstring | `answer --dry-run` を受け、違反があれば終了コード 3、無ければ 0 を返す。使い方と終了コードを docstring に書く | `--dry-run` をほかの命令に付けない（`decide` は範囲外） |
-| `skills/_shared/tree_changes.py`（文ごとの前と後） | 現時点の答えと下書きを論点ごとに比べ、変えない文の数、足す文、外す文、変える文の対を導く | 出来事ごとの答えの変化（`AnswerChange`）は変えない → 今の `answer_changes`。保存しない |
+| `skills/_shared/tree_io.py::answer` | 答えの下書きを受け、候補の論点ツリーを組んで検査し（`_checked_round`）、違反が0件なら保存する | 文を直さない。数の数え方 → `tree_check`。文の変化を返さない → `check_draft` |
+| `skills/_shared/tree_io.py::check_draft`（`answer --dry-run`） | `answer` と同じ `_checked_round` で検査し、保存しない。書き込みのロックも取らない。違反が0件のとき、書くことになる論点ごとの文の変化を `statement_changes` に返し、違反があれば null にする | 文を直さない。見せるかを決めない → 手順（Step T3）が、`statement_changes` が null かだけで決める。文の比べ方 → `tree_changes.statement_change` |
+| `skills/_shared/tree_io.py` の CLI と docstring | `answer --dry-run` を受け、違反があれば終了コード 3、無ければ 0 を返す。使い方と終了コードを docstring に書く | `--dry-run` をほかの命令に付けない（`decide` は範囲外）。付けたら終了コード 1 で「--dry-run goes with answer only」と言う。標準入力からは下書きの検査に切り替えられない |
+| `skills/_shared/tree_changes.py::statement_change`（文の変化） | 論点の最後の答えとその1つ前の答えを文ごとに比べ、変えない文の数、足す文、外す文、変える文の対を導く。候補の論点ツリーでは、最後の答えが下書きである | 出来事ごとの答えの変化（`AnswerChange`）は変えない → 今の `answer_changes`。保存しない。JSON にするのは `tree_read.statement_changes_of` |
 | `skills/_shared/tree_check.py` | 候補の論点ツリーを journal と照らす（変えない） | 書くかどうかを知らない → `tree_io.answer` |
 | `skills/_shared/tree_io.py::changes`（`--with-answers`） | 引用していない下の結果と、前の回に見せたかを返す（変えない） | 検査しない。出力の文は分析者に見せない → `answer --dry-run` |
 | テーマの振り返りの参照ファイルの Step T2 | 論点ごとに答えの下書きを書く。`contradicts` の結果を引く種類を、論点の答えへの向きで決める | 言い過ぎに見える文を自分で直さない → Step T3 の問い |
@@ -454,6 +457,25 @@ sequenceDiagram
   Epic から外す（issue が開いたまま残る）。
 - Consequences: 「振り返りの2回目」「2回目で」は今までどおり拒む。拒んだときは、`fix` の文が言い方を示す。
 
+### Decision: the-draft-check-takes-no-write-lock
+
+- What: `tree_io.check_draft`（`answer --dry-run`）は、書き込みのロック（`write_lock`）を取らない。
+- Why: US-3 AC 1 は論点ツリーのファイルを変えないことを求める。ロックを取ると、`.insight` に書く命令と同じ道を通り、ほかの書き手を待たせる。
+  読むだけの命令（`tree_io changes`、`tree_check`）もロックを取らない。
+- Criteria: AC 1（何も書かない）と、読むだけの命令との揃い。論点ツリーと journal はファイルごとに丸ごと置き換わるので、読む側は書きかけを見ない。決め手は AC 1。
+- Affected modules: `skills/_shared/tree_io.py`。
+- Alternatives considered: `answer` と同じくロックを取る（検査と書き込みの間に記録が変わる穴は、ロックを取っても塞がらない。ADR-0075 の Negative のとおり、書くときにもう一度検査する）。
+- Consequences: 検査の途中でほかの書き手が journal に足すと、足す前の論点ツリーと足した後の journal を照らすことがある。journal は足すだけなので、通った下書きが通らなくなることはない。
+
+### Decision: the-avoid-list-holds-only-words-that-mean-the-draft
+
+- What: 用語集の「使わない言い換え」には、答えの下書きに「草稿」、下書きの検査に「ドライラン」「試し書き」だけを入れる。初版が挙げた「案」は入れない。
+- Why: 「使わない言い換え」は yomiyasu の語の一覧になり、文書のどこに出ても指摘される。「案」は「案A」「初版の案」のように別の意味で広く使う。
+- Criteria: 一覧に入れた語が、ほかの意味で使われていないこと。
+- Affected modules: `docs/UBIQUITOUS_LANGUAGE.md`、`.yomiyasu-words/`。
+- Alternatives considered: 「案」も入れる（ADR と DesignDoc の Decision Analysis の全部が指摘される）。
+- Consequences: 答えの下書きを「案」と呼ぶ文は、推敲では見つからない。手順の構造テスト（37.3）と人間の読みで見る。
+
 ### Cross-epic decisions (links to ADR)
 
 - [ADR-0073: 検査を通った答えの下書きは、書く前に分析者に見せてよい](../adr/0073-a-checked-draft-may-be-shown-before-it-is-written.md): ADR-0025 の「違反が0件になるまで届けない」を、書く前の下書きにも当てる。
@@ -466,7 +488,7 @@ sequenceDiagram
 | Story \ Layer | Unit | Integration | E2E |
 |---|---|---|---|
 | Story 37.1 | ✓ | —（SKILL.md と参照ファイルの文だけを動かし、コードは変えていない） | —（振る舞いは変えていない。分ける前の構造テストが期待値を変えずに緑のまま。見出しごとの本文を分ける前と後で `diff` し、違いは指す文、ファイルの頭書き、リンクの先とその名前だけだった。Claude Code のセッションに読み込んで辿ることはしていない） |
-| Story 37.2 | ☐ | ☐ | ☐ |
+| Story 37.2 | ✓ | ✓ | —（チャットと画面の文を変えない。手順が下書きを見せるのは 37.3。実データと同じ大きさの合成の論点ツリーで `tree_io answer --dry-run` を CLI から回し、正しい下書きは終了コード 0 で7つの論点の文の変化を返し、記録に無い数を足した下書きは終了コード 3 で `number-not-cited` 1件と null を返し、どちらも `.insight` の全ファイルの digest が変わらないことを確かめた） |
 | Story 37.3 | ☐ | ☐ | ☐ |
 | Story 37.4 | ☐ | ☐ | ☐ |
 | Story 37.5 | ☐ | ☐ | ☐ |
@@ -481,3 +503,4 @@ sequenceDiagram
 - 2026-11-29 — Story を起票した: #326 37.1、#327 37.2、#328 37.3、#329 37.4、#330 37.5。
 - 2026-11-29 — 人間が、実物の問いを読む段を 37.5 の後から 37.3 の後に移すと決めた（FLOW-0019。37.4・37.5 が言葉を足す前に直しを入れる）。
 - 2026-11-29 — Story 37.1 completed: `analysis-reflection` の入口を振り分けだけにした（458→106 行）。Step 1〜5 を `design-reflection.md`（364 行）に、Step T3・T4 を `theme-answers.md`（306 行）に移し、`theme-reflection.md` は 657→360 行。入口 150 行、参照ファイル 400 行の上限を構造テストで守る（#313）。
+- 2026-11-29 — Story 37.2 completed: `tree_io answer --dry-run`（`tree_io.check_draft`）を足した。`answer` と同じ `_checked_round` で候補の論点ツリーを組んで検査し、保存しない。出力は `answer` と同じ鍵に `statement_changes` を足したもので、違反が0件のときだけ論点ごとの `node_id`・`first_answer`・`kept`・`added`・`removed`・`reworded`（`before`・`after`）を持ち、違反があれば null である。型の名前は初版の案のまま採り、Domain Model 図は変えていない。#277 の2つの文が下書きの検査と `tree_io decide` を通ることをテストで固めた。計画外の判断は2件（ロックを取らない、「案」を使わない言い換えに入れない）で、Decisions に書いた。
