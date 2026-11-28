@@ -175,7 +175,8 @@ def _views(statements: tuple[AnswerStatement, ...]) -> set[tuple[str, bool]]:
 class Reworded(BaseModel):
     """A statement only the answer before holds, and one only the last answer holds.
 
-    The two cite at least one event in common, which is all that pairs them.
+    The two cite at least one event in common, which is all that pairs them:
+    a statement pairs with the one sharing the most events with it.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -206,7 +207,9 @@ def statement_change(node: QuestionNode) -> StatementChange:
     """What the last answer of *node*, which has one, changed in the answer before it.
 
     Two statements are the same one only when they are equal as a whole, the
-    comparison by which ``tree_io answer`` calls an answer unchanged.
+    comparison by which ``tree_io answer`` calls an answer unchanged. The order
+    of the statements is not compared here: an answer that only reorders them
+    is written, and keeps every statement.
     """
     *earlier, last = node.answers
     only_before = list(earlier[-1].statements) if earlier else []
@@ -221,14 +224,16 @@ def statement_change(node: QuestionNode) -> StatementChange:
     added: list[AnswerStatement] = []
     reworded: list[Reworded] = []
     for statement in only_after:
-        old = next(
-            (s for s in only_before if set(s.cites) & set(statement.cites)), None
-        )
-        if old is None:
+        cites = set(statement.cites)
+        sharing = [s for s in only_before if cites & set(s.cites)]
+        if not sharing:
             added.append(statement)
-        else:
-            only_before.remove(old)
-            reworded.append(Reworded(before=old, after=statement))
+            continue
+        # The first of those sharing the most events: an old statement that
+        # shares one is passed over for one that cites the same ones.
+        old = max(sharing, key=lambda s: len(cites & set(s.cites)))
+        only_before.remove(old)
+        reworded.append(Reworded(before=old, after=statement))
     return StatementChange(
         node_id=node.id,
         first_answer=not earlier,

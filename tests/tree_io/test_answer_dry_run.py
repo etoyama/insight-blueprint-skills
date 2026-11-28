@@ -7,17 +7,20 @@ may show is what this call gives back, and only when the check found nothing.
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 
 import pytest
 
 from skills._shared import tree_check, tree_io
+from skills._shared._atomic import write_lock
 from tests import _wide_tree as wide
 from tests.tree_io._support import _entry, _run_cli
 
 
-def _files(base: Path) -> dict[Path, bytes]:
-    return {p: p.read_bytes() for p in sorted(base.rglob("*")) if p.is_file()}
+def _files(base: Path) -> dict[Path, bytes | None]:
+    """Every path under *base*: the bytes of a file, ``None`` for a directory."""
+    return {p: p.read_bytes() if p.is_file() else None for p in sorted(base.rglob("*"))}
 
 
 def _dry_run(base: Path, *entries: dict) -> dict:
@@ -35,6 +38,23 @@ class TestADraftThatPasses:
         _dry_run(world, _entry("LIB-Q02", "期限切れは152件"))
 
         assert _files(world) == before
+
+    def test_it_does_not_wait_for_a_writer_that_holds_the_lock(
+        self, world: Path
+    ) -> None:
+        checked: list[dict] = []
+        check = threading.Thread(
+            target=lambda: checked.append(
+                _dry_run(world, _entry("LIB-Q02", "期限切れは152件"))
+            ),
+            daemon=True,
+        )
+
+        with write_lock(world):
+            check.start()
+            check.join(timeout=10)
+
+        assert [c["violations"] for c in checked] == [[]]
 
     def test_the_result_names_what_a_write_would_write_and_keeps_the_round(
         self, world: Path

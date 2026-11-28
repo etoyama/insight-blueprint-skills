@@ -962,6 +962,31 @@ class TestStatementChange:
             "reworded": [("346 件", "346 件を数えた")],
         }
 
+    def test_a_new_statement_pairs_with_the_old_one_sharing_the_most_events(
+        self,
+    ) -> None:
+        change = statement_change_of(
+            answer(
+                1, said("claim", "取消は 12 件", E2), said("claim", "346 件", E1, E2)
+            ),
+            answer(2, said("claim", "346 件のうち取消は 12 件", E1, E2)),
+        )
+
+        assert statements_of(change) == {
+            "added": [],
+            "removed": ["取消は 12 件"],
+            "reworded": [("346 件", "346 件のうち取消は 12 件")],
+        }
+
+    def test_statements_in_another_order_are_all_kept(self) -> None:
+        # ``tree_io answer`` writes such an answer; which statement comes first
+        # is not a change of any statement (#279 is not decided here).
+        first, second = said("claim", "346 件", E1), said("claim", "取消は 12 件", E2)
+        change = statement_change_of(answer(1, first, second), answer(2, second, first))
+
+        assert change.kept == 2
+        assert statements_of(change) == {"added": [], "removed": [], "reworded": []}
+
     @pytest.mark.parametrize(
         "after",
         [
