@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed（[ADR-0025](0025-cited-answers-checked-after-writing.md) の「違反が0件になるまで分析者に答えを届けない」の読み方を定める）
+Accepted（[ADR-0025](0025-cited-answers-checked-after-writing.md) の「違反が0件になるまで分析者に答えを届けない」の読み方を定める）
 
 ## Context
 

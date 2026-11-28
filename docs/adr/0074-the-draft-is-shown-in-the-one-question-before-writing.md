@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed（[ADR-0069](0069-evidence-is-recommended-and-results-shown-before-are-folded.md) の答えを書く前の問いに、答えの下書きを足す。締めの問いの文を変える）
+Accepted（[ADR-0069](0069-evidence-is-recommended-and-results-shown-before-are-folded.md) の答えを書く前の問いに、答えの下書きを足す。締めの問いの文を変える）
 
 ## Context
 
