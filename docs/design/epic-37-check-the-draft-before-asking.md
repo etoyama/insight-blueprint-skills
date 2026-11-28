@@ -145,11 +145,12 @@ Story は PM のセッションが起票する。「触る所」が重なる Sto
 | #328 37.3 下書きを検査して、前と後で並べて聞く | 2 | US-1 | AC 1, AC 2, AC 3, AC 4, AC 5 | テーマの振り返りの参照ファイルの Step T3（`Before writing` の小節と `Send the answers`）・T4・T5、`skills/analysis-reflection/SKILL.md` の命令の表（`answer --dry-run` の行）、`tests/skills/test_reflection_questions_structure.py`、`tests/skills/test_view_and_recommendation_structure.py`、`tests/skills/test_theme_reflection_structure.py` | 37.1、37.2 |
 | #329 37.4 見立てと言い過ぎの文を、同じ問いの下書きに入れる | 3 | US-2 | AC 1, AC 2, AC 3, AC 4, AC 5 | テーマの振り返りの参照ファイルの Step T2・T3、`skills/analysis-auto/SKILL.md` の巡回の item 8、`tests/skills/test_overstated_statement_structure.py`、`tests/skills/test_answer_keeps_its_words_structure.py`、`tests/skills/test_auto_walk_structure.py` | 37.3 |
 | #330 37.5 `contradicts` の結果を、論点の答えへの向きで引く（#314） | 4 | US-4 | AC 1, AC 2, AC 3, AC 4 | テーマの振り返りの参照ファイルの Step T2 と T3 の下書きの並び、`tests/skills/test_evidence_direction_structure.py`、`tests/skills/test_answer_keeps_its_words_structure.py` | 37.4 |
-| 人間が実物の問いと言い回しの一覧を読む（FLOW-0019） | 4 の後 | — | — | 合成の論点ツリーで手順どおりに組んだ問いと、「分析者に見せる言葉」の表 | 37.5 |
+| 人間が実物の問いと言い回しの一覧を読む（FLOW-0019） | 2 の後 | — | — | 合成の論点ツリーで手順どおりに組んだ問いと、「分析者に見せる言葉」の表 | 37.3 |
 
 - 波 1 の 37.1 と 37.2 は並行で進められる。37.1 は SKILL と参照ファイルだけ、37.2 はコードと用語集だけを触る。
   命令の表の `answer --dry-run` の行は、37.1 と重ならないように 37.3 が足す。
 - 37.3・37.4・37.5 は同じ参照ファイル（テーマの振り返りの Step T2・T3）を触るので、順に進める。1つのセッションが続けて受け持ってよい。
+- 人間が実物の問いを読む段は、問いの言葉を初めて変える 37.3 の後に置く（FLOW-0019）。37.4・37.5 は同じ問いに言葉を足すので、この段の後に始める。
 - 37.1 は振る舞いを変えない。分けた後のファイルの名前と見出しは 37.1 が決め、37.3 以降はその置き場に書く。
 - 見立てのモデル: 37.2 と 37.3 は未決の設計判断（出力の鍵の名前、問いの組み方）が残るので上位のモデル、37.1・37.4・37.5 は手順がはっきりしているので標準のモデル。
 - どの Story も `CHANGELOG.md` の `[Unreleased]` に1行足す。重なるのはそこだけである。
@@ -454,3 +455,4 @@ sequenceDiagram
 - 2026-11-29 — 人間が見本（Step T3 の問いの2案）を見比べて、1つの問いに並べる形を選んだ。見本は合成の論点ツリー（`tests/_wide_tree.py`）に実際の命令を通して作り、分析結果の本文と答えの文だけを読める文に書き換えた。約 70 行の問いを読み切れるかは、実データで使う段で確かめる。
 - 2026-11-29 — 人間が初版を承認した（Domain Model 図、#314 の決まり（ADR-0076）、入口の長さの上限を含む）。ADR-0073〜0076 を Accepted にした。
 - 2026-11-29 — Story を起票した: #326 37.1、#327 37.2、#328 37.3、#329 37.4、#330 37.5。
+- 2026-11-29 — 人間が、実物の問いを読む段を 37.5 の後から 37.3 の後に移すと決めた（FLOW-0019。37.4・37.5 が言葉を足す前に直しを入れる）。
