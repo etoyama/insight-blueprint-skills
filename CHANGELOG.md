@@ -25,13 +25,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   よいですか」. The sentences come from `tree_io answer --dry-run`, so every one passed the check a
   write runs. A correction is checked the same way and only what it changed is listed again, under
   直した所; nothing is written, and no reflection round is added, until the analyst takes the
-  sentences. After writing, Step T5 shows the answers as written and no longer their before and after
+  sentences. An earlier answer that the record no longer bears is found by a `tree_check` before the
+  drafts and written again in the same round. After writing, Step T5 shows the answers as written and
+  no longer their before and after
   ([ADR-0073](docs/adr/0073-a-checked-draft-may-be-shown-before-it-is-written.md),
   [ADR-0074](docs/adr/0074-the-draft-is-shown-in-the-one-question-before-writing.md), #328).
 - **`/analysis-reflection` reads only the steps of its route.** The SKILL.md only routes (Step 0, the
   command tables, Chaining). The reflection on one design (Steps 1 to 5) moved to
   `references/design-reflection.md`, and Steps T3 and T4 of the theme reflection to
-  `references/theme-answers.md`, read once Step T3 is reached. No step changed its words. Structure
+  `references/theme-answers.md` and `references/theme-write.md`, read once Step T3 is reached. No step changed its words. Structure
   tests hold the SKILL.md to 150 lines and each reference file to 400 (#313).
 
 ## [0.23.0] - 2026-11-29

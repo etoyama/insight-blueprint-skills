@@ -218,7 +218,7 @@ order, and a part with nothing in it is left out:
   「{text}」 — 「{number}」が、根拠にした分析結果のどれにも書かれていない
 
 ── 論点「{question}」の答え ──
-根拠に入れることを勧める分析結果: 2、4
+根拠に入れることを勧める分析結果: 2（{a few words of its content}）、4（{…}）
 根拠より強く言っているように見える、前の答えの文（{N}件）
   文3. 「{text}」 ← 根拠は{what its cited events say}
      残す・弱める・落とすから選べます（書かなければ残します）。
@@ -238,14 +238,16 @@ order, and a part with nothing in it is left out:
 ```
 
 - Number the results through the whole question, each once: a result written out under the
-  root is not written out again, and the block of another node names it by that number.
+  root is not written out again, and the block of another node names it by that number
+  with a few words of its content in brackets, so the analyst need not look it up above.
 - A `hearing` event is listed as 人に聞いた答え, a `conclude` event as あなたの結論 and a
   `question` event as 問い, each before its content; any other event is 分析結果 and takes no
   word before it.
 - A line of the draft is 足す, 変える or 外す, the word of the `kind` in brackets, then
   （あなたの見立て） for a statement with `analyst_view`, and the `text` as the output
   holds it. A node whose `first_answer` is `true` shows （初めての答え） and its statements
-  without 足す. A block that recommends no result leaves out 勧めのとおりに書くと、.
+  without 足す. A block that recommends no result leaves out 勧めのとおりに書くと、. A
+  statement that goes or changes because Step T1 reported it ends with （記録と合わなくなった）.
 - After ← comes what the statement newly rests on, from its `cites`: the numbers of the
   recommended results (を足す after them for a changed statement) and この論点の分析の新しい結果
   for an event of the node's own design. Under the last heading no line takes ←.
@@ -264,7 +266,8 @@ once the answers are written, another result or another wording needs another ro
   **The draft**. Then list only the lines that differ from the ones shown before, under
   直した所: a line of the new `statement_changes` that was not shown (a pair with the same
   `before` takes the place of the one shown), a line shown before that the new output no
-  longer holds, as 足さない, 変えない or 外さない with why in brackets, and a statement
+  longer holds, as 足すのをやめる, 言い直しをやめる (with the sentence that stays) or
+  外すのをやめる, each with why in brackets, and a statement
   removed in this check as 書かない文; the count 変えない文 is not listed again. 直した所 is
   the same question going on, and it ends with its short form.
 - A statement of the draft the analyst corrects is changed as 弱める below says: their
@@ -276,7 +279,7 @@ once the answers are written, another result or another wording needs another ro
 ```
 直した所（記録と照らす検査は通っている）
 主題「{question}」
-  足さない [注意すべきこと] 「{text}」（{3} を外した）
+  足すのをやめる [注意すべきこと] 「{text}」（{3} を外した）
   変える  [これまでわかっていること]
      前: 「{before}」
      後: 「{after}」（あなたが選んだとおり弱めた）

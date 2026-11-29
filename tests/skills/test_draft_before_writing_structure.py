@@ -13,7 +13,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from skills._shared import tree_io
+from ruamel.yaml import YAML
+
+from skills._shared import tree_check, tree_io
 from tests import _wide_tree
 from tests.skills._markdown import table_row, unwrap
 from tests.skills._reflection import reflection_section
@@ -258,6 +260,31 @@ class TestACorrectionIsCheckedAndOnlyWhatItChangedIsShownAgain:
             unwrap(offer),
         )
 
+    def test_a_line_that_is_gone_says_what_is_no_longer_done(self) -> None:
+        # The human reading: 変えない read like the count 変えない文, with another meaning.
+        offer = _offer()
+        for head in ("足すのをやめる", "言い直しをやめる", "外すのをやめる"):
+            assert head in offer
+        assert "  足すのをやめる [注意すべきこと] 「{text}」（{3} を外した）" in offer
+        assert re.search(
+            r"(?i)言い直しをやめる[^.]*with the sentence that stays", unwrap(offer)
+        )
+
+    def test_a_number_named_in_another_block_carries_a_few_words_of_its_content(
+        self,
+    ) -> None:
+        # The human reading: 「勧める分析結果: 8」 sent the reader up to find what 8 was.
+        offer = _offer()
+        assert (
+            "根拠に入れることを勧める分析結果: 2（{a few words of its content}）、4（{…}）"
+            in offer
+        )
+        assert re.search(
+            r"(?i)block of another node names it by that number,? with a few words of"
+            r" its content in brackets",
+            unwrap(offer),
+        )
+
     def test_a_changed_pair_takes_the_place_of_the_one_shown(self) -> None:
         # Else a corrected 後 shows twice: once as 変える and once as 変えない.
         assert re.search(
@@ -322,6 +349,69 @@ class TestACorrectionBeforeWritingAddsNoRound:
         written = tree_io.answer(_wide_tree.THEME, answers=answers, base_dir=base)
         assert again["round"] == before
         assert written["round"] == before + 1
+
+
+def _drop_event(base: Path, design_id: str, event_id: str) -> None:
+    """Take an event out of a journal by hand, as a record that changed after an answer."""
+    journal = base / "designs" / f"{design_id}_journal.yaml"
+    yaml = YAML()
+    held = yaml.load(journal)
+    held["events"] = [e for e in held["events"] if e["id"] != event_id]
+    yaml.dump(held, journal)
+
+
+class TestAnAnswerTheRecordNoLongerBearsIsWrittenAgainInTheSameRound:
+    """US-1 AC 4: the check before the drafts keeps the reflection to one round."""
+
+    def _load(self) -> str:
+        return unwrap(reflection_section("### Step T1: "))
+
+    def test_the_tree_is_checked_before_any_draft(self) -> None:
+        load = reflection_section("### Step T1: ")
+        assert "`tree_check --theme {theme_id}`" in load
+        assert re.search(
+            r"(?i)`tree_check --theme \{theme_id\}`.{0,160}writes nothing", self._load()
+        )
+
+    def test_a_reported_node_gets_its_draft_in_this_round(self) -> None:
+        assert re.search(
+            r"(?i)exit code 1[^.]*no longer agrees with the record[^.]*\.[^.]*draft in"
+            r" Step T2[^.]*written by the one `tree_io answer` of this reflection",
+            self._load(),
+        )
+
+    def test_a_check_that_could_not_run_stops_before_any_draft(self) -> None:
+        assert re.search(r"(?i)exit code 2[^.]*could not run[^.]*stop", self._load())
+
+    def test_the_line_of_such_a_statement_says_why_it_goes(self) -> None:
+        assert "（記録と合わなくなった）" in reflection_section(OFFER)
+
+    def test_the_check_after_writing_stays_for_what_is_still_wrong(self) -> None:
+        check = unwrap(reflection_section("### Step T4: "))
+        assert re.search(
+            r"(?i)exit code 1[^.]*the current answer of some node violates", check
+        )
+
+    def test_fixing_it_with_the_other_answers_adds_one_round(
+        self, tmp_path: Path
+    ) -> None:
+        base = tmp_path / ".insight"
+        _wide_tree.build(base)
+        new_events = _wide_tree.add_round_2_events(base)
+        _drop_event(base, "GYM-H01", "GYM-H01-E02")
+        stale = tree_check.check_theme(_wide_tree.THEME, base)
+        assert {(v.node_id, v.round) for v in stale} == {("GYM-Q02", 1)}
+
+        answers = _wide_tree.round_2_answers(base, new_events)
+        checked = tree_io.check_draft(_wide_tree.THEME, answers=answers, base_dir=base)
+        (fixed,) = [
+            c for c in checked["statement_changes"] if c["node_id"] == "GYM-Q02"
+        ]
+        assert [s["cites"] for s in fixed["removed"]] == [["GYM-H01-E02"]]
+        written = tree_io.answer(_wide_tree.THEME, answers=answers, base_dir=base)
+
+        assert written["round"] == 2
+        assert tree_check.check_theme(_wide_tree.THEME, base) == []
 
 
 class TestThePresentationAfterWritingShowsTheWrittenAnswer:

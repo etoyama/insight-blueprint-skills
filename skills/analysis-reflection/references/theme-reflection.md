@@ -35,6 +35,13 @@ may be the analyst's view, in the analyst's own words (ADR-0068).
    they are. When they stay, write no answer for this round: skip Steps T2 to T5 and go to
    Step T6. When the analyst wants an answer changed by what a reason says, go on with
    Step T2 as usual.
+5. `tree_check --theme {theme_id}` — whether the current answers still agree with the
+   record. It reads the tree and the journals and writes nothing. Exit code 1: the
+   current answer of each node it reports no longer agrees with the record, which changed
+   after that answer was written. Give each such node a draft in Step T2 that puts the
+   reported statement right, so that it is written by the one `tree_io answer` of this
+   reflection and not in a round of its own after Step T4. Exit code 2: the check could
+   not run (the message is on stderr): report the message to the analyst and stop.
 
 ### Step T2: Write the statements of each node
 
