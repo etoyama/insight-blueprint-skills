@@ -66,8 +66,9 @@ Wait for the reply. What happens next depends on it:
 
 #### Before writing: results no answer above rests on
 
-Ask it once, after the reply to the view and before the `tree_io answer` of this
-reflection. When you come back to this step from Step T4, do not ask again.
+Ask it once, after the reply to the view and before the `tree_io answer` of this reflection.
+When you come back to this step from Step T4, do not ask again for the results: check the
+new draft of that node as **The draft** says and show it under 直した所 before it is sent.
 
 **The list.** First apply the rules of Step T2 to the drafts: a `contradicts` event that
 bears on a node is cited in its `weakening`, not offered. Write the drafts to a temporary
@@ -243,12 +244,11 @@ order, and a part with nothing in it is left out:
   word before it.
 - A line of the draft is 足す, 変える or 外す, the word of the `kind` in brackets, then
   （あなたの見立て） for a statement with `analyst_view`, and the `text` as the output
-  holds it. A node whose entry has `first_answer` shows （初めての答え） and its statements
+  holds it. A node whose `first_answer` is `true` shows （初めての答え） and its statements
   without 足す. A block that recommends no result leaves out 勧めのとおりに書くと、.
-- After ← comes what the statement newly rests on, read from its `cites`: the numbers of
-  the recommended results (を足す after them when the statement is changed), and
-  この論点の分析の新しい結果 for an event of a design linked to the node itself. Under the
-  heading of the nodes without nodes below them, the heading says it and no line takes ←.
+- After ← comes what the statement newly rests on, from its `cites`: the numbers of the
+  recommended results (を足す after them for a changed statement) and この論点の分析の新しい結果
+  for an event of the node's own design. Under the last heading no line takes ←.
 - Say what the cited events say in a few words of their content (「冬の3か月の集計1つ」),
   never by their ids. When two or more statements are listed, mark them 文1, 文2, … through
   the whole question, so the analyst can name each; a single one takes no mark. Leave out
@@ -262,16 +262,16 @@ once the answers are written, another result or another wording needs another ro
   sentence corrected, a statement of **Overstated** weakened or dropped), change the
   file as the points below say, run `tree_io answer --dry-run` again and fix as under
   **The draft**. Then list only the lines that differ from the ones shown before, under
-  直した所: a line of the new `statement_changes` that was not shown, and a line shown
-  before that the new output no longer holds, as 足さない, 変えない or 外さない with why in
-  brackets; the count 変えない文 is not listed again. 直した所 is the same question going
-  on, and it ends with its short form.
+  直した所: a line of the new `statement_changes` that was not shown (a pair with the same
+  `before` takes the place of the one shown), a line shown before that the new output no
+  longer holds, as 足さない, 変えない or 外さない with why in brackets, and a statement
+  removed in this check as 書かない文; the count 変えない文 is not listed again. 直した所 is
+  the same question going on, and it ends with its short form.
 - A statement of the draft the analyst corrects is changed as 弱める below says: their
   words exactly, with the mark, when they give them, and your rewrite under the rules of
   Step T2 when they do not.
 - Send the answers only after the analyst takes the draft as it was last shown. However
-  many times the draft is checked and shown again, it adds no round: only
-  `tree_io answer` writes, once.
+  many times the draft is checked, it adds no round: only `tree_io answer` writes, once.
 
 ```
 直した所（記録と照らす検査は通っている）
@@ -369,7 +369,7 @@ Never edit a journal to make an answer pass, and never add a number to a journal
 analysis did not produce. When a statement you wrote still violates after one rewrite,
 remove the statement from the draft and keep a note of its text and the violation for
 the part **Removed** of the question and for Step T5. When every statement of a node is
-removed, send no answer for that node in this round.
+removed or leaves the draft, send no answer for that node in this round.
 
 A statement with `analyst_view` that violates is never rewritten and never removed by you
 (ADR-0068). Show the analyst the violation and the sentence as they wrote it, and ask how

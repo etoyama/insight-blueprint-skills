@@ -98,14 +98,17 @@ class TestTheChangingStatementsAreShownBeforeTheyAreWritten:
             in offer
         )
         assert re.search(
-            r"(?i)every node of `statement_changes`[^.]*is listed[^.]*never fold",
+            r"(?i)every node of `statement_changes` whose statements change is listed,"
+            r" whatever its depth: never fold[^.]*a node without nodes below it included",
             unwrap(offer),
         )
 
     def test_a_first_answer_says_so(self) -> None:
         offer = _offer()
         assert "（初めての答え）" in offer
-        assert re.search(r"(?i)`first_answer`[^.]*（初めての答え）", unwrap(offer))
+        assert re.search(
+            r"(?i)`first_answer` is `true` shows （初めての答え）", unwrap(offer)
+        )
 
     def test_a_round_that_changes_a_statement_is_asked_even_with_no_result_to_offer(
         self,
@@ -200,14 +203,18 @@ class TestWhatIsShownPassedTheCheckAndIsWhatIsWritten:
             n["id"]: n
             for n in tree_io.load_tree(_wide_tree.THEME, base_dir=base)["nodes"]
         }
-        for change in checked["statement_changes"]:
-            now = [
-                s["text"] for s in nodes[change["node_id"]]["answers"][-1]["statements"]
+        for draft in answers:
+            assert nodes[draft["node_id"]]["answers"][-1]["statements"] == [
+                {k: v for k, v in s.items() if v is not None}
+                for s in draft["statements"]
             ]
-            for statement in change["added"]:
-                assert statement["text"] in now
-            for pair in change["reworded"]:
-                assert pair["after"]["text"] in now
+        for change in checked["statement_changes"]:
+            now = nodes[change["node_id"]]["answers"][-1]["statements"]
+            assert change["kept"] + len(change["added"]) + len(
+                change["reworded"]
+            ) == len(now)
+            for gone in change["removed"]:
+                assert gone not in now
 
     def test_the_statements_of_the_list_command_are_still_never_shown(self) -> None:
         assert re.search(
@@ -249,6 +256,33 @@ class TestACorrectionIsCheckedAndOnlyWhatItChangedIsShownAgain:
         assert re.search(
             r"(?i)list only the lines that differ from the ones shown before",
             unwrap(offer),
+        )
+
+    def test_a_changed_pair_takes_the_place_of_the_one_shown(self) -> None:
+        # Else a corrected 後 shows twice: once as 変える and once as 変えない.
+        assert re.search(
+            r"(?i)a pair with the same `before` takes the place of the one shown",
+            unwrap(_offer()),
+        )
+
+    def test_a_statement_removed_while_correcting_is_said_there(self) -> None:
+        assert re.search(
+            r"(?i)直した所:[^.]*a statement removed in this check as 書かない文",
+            unwrap(_offer()),
+        )
+
+    def test_an_answer_written_again_after_the_tree_check_is_shown_first(self) -> None:
+        assert re.search(
+            r"(?i)come back to this step from Step T4[^.]*check the new draft"
+            r"[^.]*show it under 直した所 before it is sent",
+            unwrap(_offer()),
+        )
+
+    def test_a_node_left_with_no_statement_gets_no_answer(self) -> None:
+        assert re.search(
+            r"(?i)when every statement of a node is removed or leaves the draft,"
+            r" send no answer for that node",
+            _send(),
         )
 
     def test_the_same_question_goes_on_with_its_short_form(self) -> None:
