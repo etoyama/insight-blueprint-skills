@@ -161,8 +161,11 @@ A statement with `analyst_view` that violates is never rewritten and never remov
 (ADR-0068). Show the analyst the violation and the sentence as they wrote it, and ask how
 it should read: 「あなたの見立ての「{the number or the result}」が、根拠にした分析結果の
 どれにも書かれていません。文をどう直しますか。根拠にする分析結果を足すこともできます。」
-Send what the analyst says, exactly as they say it, with the mark. When they take the
-sentence back, leave it out and list it under Removed statements in Step T5.
+Put what the analyst says into the draft, exactly as they say it and with the mark, and
+run `tree_io answer --dry-run` again. Asking this ends no question and writes nothing:
+also after Step T4, the answers are sent only once the analyst took the draft as it was
+last shown. When they take the sentence back, leave it out and list it under Removed
+statements in Step T5.
 
 **The question.** Skip the question and send the answers only when no statement changes
 (every entry holds only `kept`), no node leaves an event out, the analyst wrote no view,

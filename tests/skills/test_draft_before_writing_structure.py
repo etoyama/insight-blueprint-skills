@@ -500,6 +500,32 @@ class TestTheViewIsCheckedOnTheResultsItIsShownWith:
             unwrap(_offer()),
         )
 
+    def test_what_the_analyst_says_of_a_view_that_violates_goes_into_the_draft(
+        self,
+    ) -> None:
+        # Gate of Epic 37 (F2): 「Send what the analyst says」 read as "run tree_io answer".
+        offer = unwrap(_offer())
+        assert re.search(
+            r"(?i)put what the analyst says into the draft, exactly as they say it and"
+            r" with the mark, and run `tree_io answer --dry-run` again",
+            offer,
+        )
+
+    def test_asking_about_a_view_that_violates_writes_nothing(self) -> None:
+        offer = unwrap(_offer())
+        assert re.search(
+            r"(?i)asking this ends no question and writes nothing[^.]*the answers are"
+            r" sent only once the analyst took the draft as it was last shown",
+            offer,
+        )
+        (asked,) = re.findall(
+            r"(?i)a statement with `analyst_view` that violates is never rewritten.*?"
+            r"Removed statements in Step T5\.",
+            offer,
+        )
+        assert "tree_io answer --dry-run" in asked
+        assert not re.search(r"(?i)\bsend what\b", asked)
+
     def test_a_view_said_again_or_on_other_results_is_checked_again(self) -> None:
         assert re.search(
             r"(?i)when the analyst says the view again or changes the results it"
