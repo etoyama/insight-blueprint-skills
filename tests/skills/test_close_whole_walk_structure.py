@@ -73,14 +73,34 @@ class TestACloseNamesOneQuestion:
         # which the model refuses.
         framing = unwrap(_read_skill("analysis-framing"))
         assert re.search(
-            r"(?i)`kind` is `deepen` when the chosen node is the node of the latest"
-            r" decision or below it, and `return` otherwise",
+            r"(?i)`kind` is `deepen` when the chosen node is a node the latest decision"
+            r" names, or below one, and `return` otherwise",
             framing,
         )
         assert re.search(
             r"(?i)after a `close`, also the nodes that stopped with it"
             r" \(`closed_with_node_ids`\)",
             framing,
+        )
+
+    def test_choosing_the_whole_closed_walk_again_is_not_the_same_nodes(self) -> None:
+        # Review (F16b): the nodes that stopped with a close are shown, but the latest
+        # decision does not name them, so going back to them needs a decision.
+        framing = unwrap(_read_skill("analysis-framing"))
+        assert re.search(
+            r"(?i)the latest decision names \(its `node_ids`, not the"
+            r" `closed_with_node_ids` of a `close`\), write no decision",
+            framing,
+        )
+
+    def test_the_node_of_a_close_is_the_one_node_the_analyst_is_not_asked_for(
+        self,
+    ) -> None:
+        # Review (F16c): "never choose the node yourself" stood against the rule above.
+        assert re.search(
+            r"(?i)never choose the kind, the node or the reason yourself; the node of a"
+            r" `close` alone is not asked for: `tree_io position` gives it",
+            _gate(),
         )
 
 

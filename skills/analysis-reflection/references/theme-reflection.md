@@ -321,8 +321,9 @@ echo '{"kind": "return", "node_id": "LIB-Q03",
   "cites": ["LIB-H01-E01"]}' | tree_io decide --theme LIB
 ```
 
-- Never choose the kind, the node or the reason yourself. Keep the reason in the analyst's
-  words. You may lay out what each choice would lead to; the choice is the analyst's.
+- Never choose the kind, the node or the reason yourself; the node of a `close` alone is
+  not asked for: `tree_io position` gives it. Keep the reason in the analyst's words. You
+  may lay out what each choice would lead to; the choice is the analyst's.
 - `cites` holds the journal events the reason rests on (ADR-0058). When the reason rests on
   a result of the analysis or on an answer a person gave, find the journal event that
   records it among the journals read in Step T1 and put its id in `cites`. An event of any

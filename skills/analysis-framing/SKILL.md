@@ -270,7 +270,8 @@ the theme (at the end of this step).
 4. If the chosen node already has a design linked to it, say which designs and their
    status, and ask whether the analyst wants another design on the same node. Go on only
    after an explicit yes.
-5. If the analyst chose the same node, or the same nodes, the latest decision names, write no decision: the
+5. If the analyst chose the same node, or the same nodes, the latest decision names (its
+   `node_ids`, not the `closed_with_node_ids` of a `close`), write no decision: the
    tree already says so. This holds after a `close` too; designing on that node resumes it.
 6. If the analyst chose another node, or another set of nodes, ask for the reason and record
    the change, in the analyst's words:
@@ -280,8 +281,8 @@ echo '{"kind": "return", "node_id": "LIB-Q03",
   "reason": "数え方は定まったので、通知が期限に間に合っているかを先に確かめる"}' | tree_io decide --theme LIB
 ```
 
-`kind` is `deepen` when the chosen node is the node of the latest decision or below it, and
-`return` otherwise. Never write a `close` here: stopping is decided in
+`kind` is `deepen` when the chosen node is a node the latest decision names, or below one,
+and `return` otherwise. Never write a `close` here: stopping is decided in
 `/analysis-reflection {theme_id}`, after the analyst has seen the current answers.
 `tree_io` sets the round. If `decide` exits non-zero, show stderr and ask again; do not
 output the Framing Brief for a node the tree does not name.
