@@ -81,6 +81,9 @@ Epic 37（[#325](https://github.com/etoyama/insight-blueprint-skills/issues/325)
 7. 手順は検査を通ったのと同じファイルを `tree_io answer` に渡して書く。
 8. `tree_io changes --with-answers` は変えない。引用していない下の結果を返す命令のままで、出力の文は見せない。
 9. 鍵と型の名前は、Story 37.2 が決める（初版の案は、DesignDoc の Domain Model の `DraftCheck`・`StatementChange`）。
+10. 文の変化の無い論点（足す文、外す文、変える文の対がどれも無い論点。文の順番だけを入れ替えた下書きと、主題を見直した後に同じ文で書き直す下書き）は、
+    4 の鍵に入れない。`written` は今までどおり、書くことになる論点を全部持つ。手順は、4 の鍵が空かどうかだけで、下書きの並びを出すかを決める
+    （Epic 37 のゲートで人間が決めた、2026-11-29）。
 
 ## Consequences
 

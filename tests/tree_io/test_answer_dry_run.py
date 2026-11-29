@@ -128,6 +128,57 @@ class TestADraftThatPasses:
         assert result["unchanged"] == ["LIB-Q02"]
         assert [c["node_id"] for c in result["statement_changes"]] == ["LIB-Q03"]
 
+    def test_a_node_written_in_another_order_only_has_no_change(
+        self, world: Path
+    ) -> None:
+        # Gate of Epic 37 (F8): the step once had to tell such an entry by its `kept`.
+        first, second = _statement("期限切れは152件"), _statement("取消除外後は34.6%")
+        tree_io.answer(
+            "LIB",
+            answers=[{"node_id": "LIB-Q02", "statements": [first, second]}],
+            base_dir=world,
+        )
+
+        result = _dry_run(world, {"node_id": "LIB-Q02", "statements": [second, first]})
+
+        assert [w["node_id"] for w in result["written"]] == ["LIB-Q02"]
+        assert result["statement_changes"] == []
+
+    def test_a_node_said_again_for_a_new_subject_has_no_change(
+        self, world: Path
+    ) -> None:
+        same = _entry("LIB-Q02", "期限切れは152件")
+        tree_io.answer("LIB", answers=[same], base_dir=world)
+        tree_io.revise_root(
+            "LIB", question="別の問い", bump=True, reason="問いを絞った", base_dir=world
+        )
+
+        result = _dry_run(world, same)
+
+        assert [(w["node_id"], w["restated"]) for w in result["written"]] == [
+            ("LIB-Q02", True)
+        ]
+        assert result["statement_changes"] == []
+
+    def test_only_the_nodes_whose_statements_change_are_listed(
+        self, world: Path
+    ) -> None:
+        first, second = _statement("期限切れは152件"), _statement("取消除外後は34.6%")
+        tree_io.answer(
+            "LIB",
+            answers=[{"node_id": "LIB-Q02", "statements": [first, second]}],
+            base_dir=world,
+        )
+
+        result = _dry_run(
+            world,
+            {"node_id": "LIB-Q02", "statements": [second, first]},
+            _entry("LIB-Q03", "取消除外後は34.6%", "LIB-H02-E01"),
+        )
+
+        assert [w["node_id"] for w in result["written"]] == ["LIB-Q02", "LIB-Q03"]
+        assert [c["node_id"] for c in result["statement_changes"]] == ["LIB-Q03"]
+
     def test_with_nothing_to_write_the_changes_are_empty_not_missing(
         self, world: Path
     ) -> None:

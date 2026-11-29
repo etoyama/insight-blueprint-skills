@@ -530,18 +530,29 @@ def check_draft(
 
     The result is the one ``answer`` would give, with two differences. ``round``
     stays the last round the tree holds, and ``written`` names the nodes a write
-    would write. ``statement_changes`` holds, for each of those nodes, what its
-    draft changes in its current answer, statement by statement. It is ``None``
-    with any violation, so a statement that did not pass is never in the result:
-    a skill shows the analyst a draft only from here.
+    would write. ``statement_changes`` holds, for each of those nodes whose
+    statements change, what its draft changes in its current answer, statement by
+    statement. A node written with the same statements, in another order or for a
+    newer root revision, has no entry. It is ``None`` with any violation, so a
+    statement that did not pass is never in the result: a skill shows the analyst
+    a draft only from here, and shows one when the list is not empty.
     """
     # No write lock: nothing is written, and each file is replaced whole when it is.
     check, tree = _checked_round(theme_id, answers, base_dir)
     written = [w["node_id"] for w in check["written"]]
     return DraftCheck(
         **check,
-        statement_changes=None if tree is None else statement_changes_of(tree, written),
+        statement_changes=None if tree is None else _changed(tree, written),
     )
+
+
+def _changed(tree: QuestionTree, written: list[str]) -> list[dict[str, Any]]:
+    """The statement changes of the written nodes that add, remove or reword one."""
+    return [
+        change
+        for change in statement_changes_of(tree, written)
+        if change["added"] or change["removed"] or change["reworded"]
+    ]
 
 
 class _Candidate(NamedTuple):

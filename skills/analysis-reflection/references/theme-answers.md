@@ -130,7 +130,7 @@ tree_io answer --theme {theme_id} --dry-run < {file}
   the question is shown, in the words given there: never rewrite or remove it
   yourself (ADR-0068). Show the parts **Recommended** and **Not recommended** of the
   root with it, so that the analyst can name a result to add.
-- Exit code 0: `statement_changes` holds one entry for each node of `written`:
+- Exit code 0: `statement_changes` holds one entry for each node whose statements change:
   `first_answer`, `kept` (how many statements stay) and the statements under `added`,
   `removed` and `reworded` (pairs of `before` and `after`). Exit code 1 is as for
   `tree_io answer`.
@@ -138,10 +138,9 @@ tree_io answer --theme {theme_id} --dry-run < {file}
 Show a statement of a draft only from `statement_changes`, and only when it is not `null`
 (ADR-0072, ADR-0073). Never build the lines by hand, from the file or from two answers:
 the command compares the statements the way `tree_io answer` does. Every node of
-`statement_changes` whose statements change is listed, whatever its depth: never fold the
-statements of a node into a count, a node without nodes below it included (ADR-0074). An
-entry that holds only `kept` is a node whose statements do not change (the same statements
-in another order, or said again for a new 主題): it is not listed.
+`statement_changes` is listed, whatever its depth: never fold the statements of a node
+into a count, a node without nodes below it included (ADR-0074). A node written with the
+same statements (in another order, or said again for a new 主題) has no entry there.
 
 **A violation.** What `tree_io answer --dry-run` and `tree_io answer` report is fixed here:
 
@@ -167,8 +166,8 @@ also after Step T4, the answers are sent only once the analyst took the draft as
 last shown. When they take the sentence back, leave it out and list it under Removed
 statements in Step T5.
 
-**The question.** Skip the question and send the answers only when no statement changes
-(every entry holds only `kept`), no node leaves an event out, the analyst wrote no view,
+**The question.** Skip the question and send the answers only when `statement_changes`
+is empty, no node leaves an event out, the analyst wrote no view,
 no statement with `analyst_view` needs asking about (Step T2) and no claim seems to say
 more than its cites. Otherwise show one block for the root and for each node with nodes
 below it that has a part to show, the root first, then the nodes without nodes below

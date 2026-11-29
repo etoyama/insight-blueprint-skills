@@ -405,7 +405,7 @@ sequenceDiagram
 | モジュール / 関数 | 責務（する） | 境界（しない → 委譲先） |
 |---|---|---|
 | `skills/_shared/tree_io.py::answer` | 答えの下書きを受け、候補の論点ツリーを組んで検査し（`_checked_round`）、違反が0件なら保存する | 文を直さない。数の数え方 → `tree_check`。文の変化を返さない → `check_draft` |
-| `skills/_shared/tree_io.py::check_draft`（`answer --dry-run`） | `answer` と同じ `_checked_round` で検査し、保存しない。書き込みのロックも取らない。違反が0件のとき、書くことになる論点ごとの文の変化を `statement_changes` に返し、違反があれば null にする | 文を直さない。見せるかを決めない → 手順（Step T3）が、`statement_changes` が null かだけで決める。文の比べ方 → `tree_changes.statement_change` |
+| `skills/_shared/tree_io.py::check_draft`（`answer --dry-run`） | `answer` と同じ `_checked_round` で検査し、保存しない。書き込みのロックも取らない。違反が0件のとき、書くことになる論点のうち文が変わる論点ごとの文の変化を `statement_changes` に返し、違反があれば null にする | 文を直さない。見せるかを決めない → 手順（Step T3）が、`statement_changes` が null かだけで決める。文の比べ方 → `tree_changes.statement_change` |
 | `skills/_shared/tree_io.py` の CLI と docstring | `answer --dry-run` を受け、違反があれば終了コード 3、無ければ 0 を返す。使い方と終了コードを docstring に書く | `--dry-run` をほかの命令に付けない（`decide` は範囲外）。付けたら終了コード 1 で「--dry-run goes with answer only」と言う。標準入力からは下書きの検査に切り替えられない |
 | `skills/_shared/tree_changes.py::statement_change`（文の変化） | 論点の最後の答えとその1つ前の答えを文ごとに比べ、変えない文の数、足す文、外す文、変える文の対を導く。候補の論点ツリーでは、最後の答えが下書きである | 出来事ごとの答えの変化（`AnswerChange`）は変えない → 今の `answer_changes`。保存しない。JSON にするのは `tree_read.statement_changes_of` |
 | `skills/_shared/tree_check.py` | 候補の論点ツリーを journal と照らす（変えない） | 書くかどうかを知らない → `tree_io.answer` |
@@ -524,6 +524,7 @@ sequenceDiagram
 - Alternatives considered: Step T4 で見つけてから見せて書く（見せてから書けるが、回は2つ増える）。`tree_io answer --dry-run` に、下書きに無い論点の違反も出させる（コードと ADR-0075 の出力が変わる）。
 - Consequences: 振り返りのたびに読むだけの命令が1つ増える。下書きの間に記録が変わったときと、引用できる出来事が残らない論点は、今までどおり Step T4 が扱う
   （後の場合は「Stale answers」に出す）。Step T4 から書き直すときは、回がもう1つ増える。
+- 人間がゲートで、US-1 AC 4 に但し書きを足さないと決めた（2026-11-29）。
 
 ### Decision: story-37-5-an-open-statement-takes-the-short-note
 
@@ -581,3 +582,7 @@ sequenceDiagram
 - 2026-11-29 — ゲートの直し F4: 下書きの前の `tree_check`（Step T1 の 4）が報告した論点に、引用できる出来事が無いときの扱いを書いた（その論点は残し、Step T5 の Stale answers に違反と一緒に出し、答えはどこにも出さない。Step T4 と同じ）。
 - 2026-11-29 — ゲートの直し F3: 構造テストが節を読む先を、本文の長さではなく、移した部分の表（`MOVED`）で決める。指す節を候補から外し、残りが1つであることを確かめる。指す節は6行以下で、code block を持たない（本体の貼り戻しで落ちる）。
 - 2026-11-29 — ゲートの直し F6: `tree_io.answer` は `RoundCheck` を返し、`DraftCheck` は `statement_changes` を足すだけにした。候補の論点ツリーを作る所を `_candidate` に切り出し、`changes --with-answers` と同じ道にした。出力の鍵と値は変えていない。
+- 2026-11-29 — ゲートの直し F8: `check_draft` は、文の変化の無い論点（文の順番だけの入れ替えと、主題を見直した後の書き直し）を `statement_changes` に入れない。手順の「`kept` だけの論点は並べない」「どの論点も `kept` だけなら聞かない」は、「`statement_changes` が空」で言い直した（ADR-0072。ADR-0075 の Decision に 10 を足した）。それを固定していた構造テストは、`tests/tree_io/test_answer_dry_run.py` の unit test に置き換えた。`written` は変えていない。
+- 2026-11-29 — 人間がゲートで決めた: US-1 AC 4 の文は変えず、但し書きも足さない（Step T4 から書き直すと回がもう1つ増える例外は、Decision `story-37-3-the-tree-is-checked-before-the-drafts` に書いたまま）。
+- 2026-11-29 — 人間がゲートで、ADR-0076 の 2 の結果を知ったうえで通した: 分析者が確かめる前でも下書きに入る `contradicts` の結果は、上の論点の「これまでわかっていること」でも引ける。守りは下書きの並びに添える言葉と、分析者の読みである。
+- 2026-11-29 — 人間がゲートで決めた: 対話エージェントに手順を通しで読ませるのは、Epic PR の前に合成の論点ツリーで1回と、実データで使う段で1回である。

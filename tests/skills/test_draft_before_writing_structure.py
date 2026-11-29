@@ -101,8 +101,8 @@ class TestTheChangingStatementsAreShownBeforeTheyAreWritten:
             in offer
         )
         assert re.search(
-            r"(?i)every node of `statement_changes` whose statements change is listed,"
-            r" whatever its depth: never fold[^.]*a node without nodes below it included",
+            r"(?i)every node of `statement_changes` is listed, whatever its depth: never"
+            r" fold[^.]*a node without nodes below it included",
             unwrap(offer),
         )
 
@@ -150,15 +150,7 @@ class TestTheChangingStatementsAreShownBeforeTheyAreWritten:
             r"(?i)skip the question[^.]*only when([^.]*)\.", unwrap(_offer())
         )
         assert skipped
-        assert re.search(r"(?i)no statement changes", skipped.group(1))
-
-    def test_a_node_written_with_the_same_statements_is_not_listed(self) -> None:
-        # A draft that only reorders, or restates for a new 主題: `kept` alone (37.2).
-        assert re.search(
-            r"(?i)an entry that holds only `kept`[^.]*statements do not change"
-            r"[^.]*not listed",
-            unwrap(_offer()),
-        )
+        assert re.search(r"(?i)`statement_changes` is empty", skipped.group(1))
 
     def test_the_closing_question_asks_about_the_sentences_shown(self) -> None:
         shown = _shown(_offer())
