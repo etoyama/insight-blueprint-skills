@@ -116,7 +116,7 @@ Epic 06 からは軽量版の上に分析の能力を足していく。
 | Epic 34 | [epic-34](design/epic-34-what-moved-the-answer.md) | 後から届いた結果で何が変わったかを、論点ツリーでたどれるようにする | 完了 |
 | Epic 35 | [epic-35](design/epic-35-hand-over-questions.md) | 互いを待たない論点をまとめて任せて、まとめて戻る | 完了 |
 | Epic 36 | [epic-36](design/epic-36-before-the-analyst-answers.md) | 分析者が読む前に計算の点検を済ませ、答える前に根拠を推奨する | 完了 |
-| Epic 37 | [epic-37](design/epic-37-check-the-draft-before-asking.md) | テーマの振り返りで、答えの文を検査してから前と後で並べて聞く | 進行中 |
+| Epic 37 | [epic-37](design/epic-37-check-the-draft-before-asking.md) | テーマの振り返りで、答えの文を検査してから前と後で並べて聞く | 完了 |
 
 各 Epic の DesignDoc は `## Scope` 節で、本書のどの要件と
 ARCHITECTURE のどのコンポーネントを前進させるかを示す。
