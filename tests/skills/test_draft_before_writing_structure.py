@@ -547,6 +547,21 @@ class TestThePresentationAfterWritingShowsTheWrittenAnswer:
             _present(),
         )
 
+    def test_every_written_answer_is_shown_in_full_and_none_as_a_count(self) -> None:
+        # Real data of Epic 37 (F15): the answers of the leaves were given as
+        # 「確認した下書きのまま書いた（9文・9文・6文）」, with no sentence of them.
+        present = _present()
+        assert re.search(
+            r"(?i)show the answer of every node in full, statement by statement, also"
+            r" of a node whose draft the analyst read in Step T3",
+            present,
+        )
+        assert re.search(
+            r"(?i)never give an answer as a count of its statements, or as the draft"
+            r" the analyst took",
+            present,
+        )
+
     def test_after_writing_no_answer_is_shown_before_the_tree_check(self) -> None:
         check = unwrap(reflection_section("### Step T4: "))
         assert re.search(

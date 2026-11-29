@@ -198,6 +198,9 @@ the drafts.
   Leave out a heading with nothing under it. The analyst sees them again here, before the
   decision. When a statement that rests on a result the analyst chose was removed in Step
   T3, say so next to it under Removed statements.
+- Show the answer of every node in full, statement by statement, also of a node whose
+  draft the analyst read in Step T3. Never give an answer as a count of its statements,
+  or as the draft the analyst took: this is where the analyst reads what the tree holds.
 - A statement with `analyst_view` shows （あなたの見立て） after the word of its kind,
   whatever its kind, and its text as the analyst wrote it.
 - Say the progress the way the page does. The word comes from `progress`. When `below`

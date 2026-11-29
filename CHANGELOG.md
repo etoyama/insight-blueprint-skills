@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now returns them as `closed_with_node_ids`, the page of the tree says so under 次に調べる論点 and on
   the card of each of them, and the report lists them under 調べるのを止めた論点. The theme reflection
   no longer asks which questions to close (#337).
+- **The question of the analyst's view says first what is being decided.** Three lines before it say
+  that the answer of the subject is being written again, what is listed, and that the view becomes one
+  sentence of that answer. The sentences a step gives for the analyst are shown as written, not
+  reworded to the tone of the conversation, and after writing every answer is shown in full (#325).
 - **The theme reflection shows the checked sentences before it writes them.** The question before
   the answers are written now lists, node by node, the sentences this round adds, changes (before
   and after) and takes out, with the count of the ones that stay, and asks 「この文で、答えを書いて
