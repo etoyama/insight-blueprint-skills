@@ -25,7 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   よいですか」. The sentences come from `tree_io answer --dry-run`, so every one passed the check a
   write runs. A correction is checked the same way and only what it changed is listed again, under
   直した所; nothing is written, and no reflection round is added, until the analyst takes the
-  sentences. A sentence of an earlier answer the analyst chooses to weaken or drop is shown there
+  sentences. A sentence that changes only its kind, its mark as the analyst's view or the order of
+  its cites is shown once with what differs. What the analyst says of a view that fails the check
+  goes back into the checked sentences and is not written on the spot. An earlier answer the record
+  no longer bears and that has no result left to cite is listed under Stale answers. A sentence of
+  an earlier answer the analyst chooses to weaken or drop is shown there
   too, before it is written, and no longer first in Step T5. An earlier answer that the record no
   longer bears is found by a `tree_check` before the
   drafts and written again in the same round. After writing, Step T5 shows the answers as written and
