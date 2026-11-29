@@ -119,6 +119,9 @@ class TestResultsNoAnswerAboveRestsOnAreAskedBeforeTheAnswersAreWritten:
         write = reflection_section("### Step T3: ")
         assert OFFER in write
         assert write.index(OFFER) < write.index("#### Send the answers")
+        # The call that writes is shown only where the answers are sent.
+        assert "| tree_io answer --theme" not in write
+        assert "| tree_io answer --theme" in reflection_section("#### Send the answers")
 
     def test_the_question_is_asked_once_in_a_reflection(self) -> None:
         offer = unwrap(_offer())
@@ -260,7 +263,8 @@ class TestEvidenceAndSentencesAreDecidedInOneQuestion:
     def test_taking_the_recommendation_stops_the_analyst_twice(self) -> None:
         assert re.search(
             r"(?i)an analyst who takes the recommendation as it stands is stopped twice"
-            r" before the answers are written: for the view and for this question",
+            r" before the answers are written, for the view and for this question, when"
+            r" the view passes the check",
             unwrap(_offer()),
         )
 

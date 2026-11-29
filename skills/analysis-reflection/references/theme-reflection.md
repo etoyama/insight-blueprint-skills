@@ -27,21 +27,21 @@ may be the analyst's view, in the analyst's own words (ADR-0068).
 3. For every design id in the `design_ids` of any node, read
    `.insight/designs/{design_id}_journal.yaml` with the Read tool. A design without a
    journal has no events to cite.
-4. `tree_io position --theme {theme_id}` — where the walk stands. When its `state` is
-   `concluded` and every design of its `design_ids` has the stage `stopped` in `nodes`, the
-   round has no result to answer from. Tell the analyst "今回任せた分析はどれも止めたので、
-   新しい結果は無い。" and show each of those designs with its 止めた理由, as
-   `design_io stage --id {design_id}` gives it in `stop_reason`. Then ask whether the current answers stay as
-   they are. When they stay, write no answer for this round: skip Steps T2 to T5 and go to
-   Step T6. When the analyst wants an answer changed by what a reason says, go on with
-   Step T2 as usual.
-5. `tree_check --theme {theme_id}` — whether the current answers still agree with the
+4. `tree_check --theme {theme_id}` — whether the current answers still agree with the
    record. It reads the tree and the journals and writes nothing. Exit code 1: the
    current answer of each node it reports no longer agrees with the record, which changed
    after that answer was written. Give each such node a draft in Step T2 that puts the
    reported statement right, so that it is written by the one `tree_io answer` of this
    reflection and not in a round of its own after Step T4. Exit code 2: the check could
    not run (the message is on stderr): report the message to the analyst and stop.
+5. `tree_io position --theme {theme_id}` — where the walk stands. When its `state` is
+   `concluded` and every design of its `design_ids` has the stage `stopped` in `nodes`, the
+   round has no result to answer from. Tell the analyst "今回任せた分析はどれも止めたので、
+   新しい結果は無い。" and show each of those designs with its 止めた理由, as
+   `design_io stage --id {design_id}` gives it in `stop_reason`. Then ask whether the current answers stay as
+   they are. When they stay and the check reported no node, write no answer for this
+   round: skip Steps T2 to T5 and go to Step T6. When the analyst wants an answer changed
+   by what a reason says, or the check reported a node, go on with Step T2 as usual.
 
 ### Step T2: Write the statements of each node
 

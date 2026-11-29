@@ -128,7 +128,8 @@ tree_io answer --theme {theme_id} --dry-run < {file}
   violation as Send the answers says (a statement you wrote: one rewrite, then remove it
   and keep a note) and run it again. A view that breaks the check is asked about before
   the question is shown, in the words Send the answers gives: never rewrite or remove it
-  yourself (ADR-0068).
+  yourself (ADR-0068). Show the parts **Recommended** and **Not recommended** of the
+  root with it, so that the analyst can name a result to add.
 - Exit code 0: `statement_changes` holds one entry for each node of `written`:
   `first_answer`, `kept` (how many statements stay) and the statements under `added`,
   `removed` and `reworded` (pairs of `before` and `after`). Exit code 1 is as for
@@ -150,8 +151,8 @@ below it that has a part to show, the root first, then the nodes without nodes b
 them under one heading, and ask once for all of them. A node without nodes below it that
 has the part **Overstated** takes a block of its own. A block holds these parts in this
 order, and a part with nothing in it is left out. An analyst who takes the
-recommendation as it stands is stopped twice before the answers are written: for the
-view and for this question.
+recommendation as it stands is stopped twice before the answers are written, for the
+view and for this question, when the view passes the check.
 
 1. **The view** — in the block of the root only, when the analyst wrote one: the view as
    written, the `kind` you place it in, and the numbers of the results it will rest on.
@@ -269,11 +270,11 @@ once the answers are written, another result or another wording needs another ro
   sentence corrected, a statement of **Overstated** weakened or dropped), change the
   file as the points below say, run `tree_io answer --dry-run` again and fix as under
   **The draft**. Then list only the lines that differ from the ones shown before, under
-  直した所: a line of the new `statement_changes` that was not shown (a pair with the same
-  `before` takes the place of the one shown), a line shown before that the new output no
+  直した所: a line of the new `statement_changes` that was not shown (a line about a
+  statement shown before takes the place of its line), a line shown before that the new output no
   longer holds, as 足すのをやめる, 言い直しをやめる (with the sentence that stays) or
   外すのをやめる, each with why in brackets, and a statement
-  removed in this check as 書かない文; the count 変えない文 is not listed again. 直した所 is
+  removed in this check as 書かない文 and under no other head; the count 変えない文 is not listed again. 直した所 is
   the same question going on, and it ends with its short form.
 - A statement of the draft the analyst corrects is changed as 弱める below says: their
   words exactly, with the mark, when they give them, and your rewrite under the rules of
@@ -318,7 +319,7 @@ For each statement of the part **Overstated**, the reply decides (ADR-0069):
   Step T5 under 前は答えの根拠にしていて、今は外している分析結果. When it is the last statement
   of the node, the answer cannot be written without it (`tree_io answer` takes one statement
   or more, and an answer is never withdrawn): say so in the same question and ask whether
-  to keep or weaken it. It is listed as dropped nowhere.
+  to keep or weaken it. That last statement is never listed as dropped.
 - 弱める: the statement takes the analyst's words, exactly, when they give them, with
   `"analyst_view": true`: the words are theirs, and a violation of them is asked as for a
   view (ADR-0068). When they do not, rewrite only that statement to say no more than its

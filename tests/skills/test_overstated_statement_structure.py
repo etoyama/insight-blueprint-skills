@@ -204,7 +204,7 @@ class TestTheAnalystDecidesWhatHappensToEachStatement:
             r" written without it[^.]*ask whether to keep or weaken it",
             offer,
         )
-        assert re.search(r"(?i)it is listed as dropped nowhere", offer)
+        assert re.search(r"(?i)that last statement is never listed as dropped", offer)
 
     def test_a_weakened_statement_takes_the_analysts_words_or_says_only_its_cites(
         self,

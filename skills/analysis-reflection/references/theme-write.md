@@ -1,7 +1,8 @@
 # /analysis-reflection — Write and check the answers
 
 The end of Step T3 and Step T4 of [the theme reflection](theme-reflection.md), kept here
-because they are read only once [the question before writing](theme-answers.md) is asked.
+because they are read only once [the question before writing](theme-answers.md) is asked,
+or when a check of the draft reports a violation.
 
 #### Send the answers
 

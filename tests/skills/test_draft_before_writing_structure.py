@@ -288,13 +288,14 @@ class TestACorrectionIsCheckedAndOnlyWhatItChangedIsShownAgain:
     def test_a_changed_pair_takes_the_place_of_the_one_shown(self) -> None:
         # Else a corrected 後 shows twice: once as 変える and once as 変えない.
         assert re.search(
-            r"(?i)a pair with the same `before` takes the place of the one shown",
+            r"(?i)a line about a statement shown before takes the place of its line",
             unwrap(_offer()),
         )
 
     def test_a_statement_removed_while_correcting_is_said_there(self) -> None:
         assert re.search(
-            r"(?i)直した所:[^.]*a statement removed in this check as 書かない文",
+            r"(?i)直した所:[^.]*a statement removed in this check as 書かない文 and under"
+            r" no other head",
             unwrap(_offer()),
         )
 
@@ -375,8 +376,20 @@ class TestAnAnswerTheRecordNoLongerBearsIsWrittenAgainInTheSameRound:
 
     def test_a_reported_node_gets_its_draft_in_this_round(self) -> None:
         assert re.search(
-            r"(?i)exit code 1[^.]*no longer agrees with the record[^.]*\.[^.]*draft in"
-            r" Step T2[^.]*written by the one `tree_io answer` of this reflection",
+            r"(?i)exit code 1[^.]*no longer agrees with the record[^.]*\. Give each such"
+            r" node a draft in Step T2[^.]*written by the one `tree_io answer` of this"
+            r" reflection",
+            self._load(),
+        )
+
+    def test_the_check_comes_before_the_round_may_skip_the_drafts(self) -> None:
+        # Review: with every design stopped the round skipped to Step T6 unchecked.
+        load = reflection_section("### Step T1: ")
+        assert load.index("`tree_check --theme {theme_id}`") < load.index(
+            "skip Steps T2 to T5"
+        )
+        assert re.search(
+            r"(?i)when they stay and the check reported no node, write no answer",
             self._load(),
         )
 
@@ -392,26 +405,62 @@ class TestAnAnswerTheRecordNoLongerBearsIsWrittenAgainInTheSameRound:
             r"(?i)exit code 1[^.]*the current answer of some node violates", check
         )
 
-    def test_fixing_it_with_the_other_answers_adds_one_round(
-        self, tmp_path: Path
-    ) -> None:
+    def _with_a_stale_answer(self, tmp_path: Path) -> tuple[Path, list[dict], dict]:
+        """Round 2 about to be drafted, after a cited event left the record of GYM-Q02."""
         base = tmp_path / ".insight"
         _wide_tree.build(base)
         new_events = _wide_tree.add_round_2_events(base)
-        _drop_event(base, "GYM-H01", "GYM-H01-E02")
-        stale = tree_check.check_theme(_wide_tree.THEME, base)
-        assert {(v.node_id, v.round) for v in stale} == {("GYM-Q02", 1)}
-
         answers = _wide_tree.round_2_answers(base, new_events)
+        _drop_event(base, "GYM-H01", "GYM-H01-E02")
+        (reported,) = tree_check.check_theme(_wide_tree.THEME, base)
+        assert (reported.node_id, reported.round) == ("GYM-Q02", 1)
+        # Step T1: the draft of the reported node puts the reported statement right.
+        put_right = {
+            "node_id": "GYM-Q02",
+            "statements": [
+                s
+                for a in answers
+                if a["node_id"] == "GYM-Q02"
+                for s in a["statements"]
+                if "GYM-H01-E02" not in s["cites"]
+            ],
+        }
+        others = [a for a in answers if a["node_id"] != "GYM-Q02"]
+        return base, others, put_right
+
+    def test_fixing_it_with_the_other_answers_adds_one_round(
+        self, tmp_path: Path
+    ) -> None:
+        base, others, put_right = self._with_a_stale_answer(tmp_path)
+        answers = [put_right, *others]
         checked = tree_io.check_draft(_wide_tree.THEME, answers=answers, base_dir=base)
         (fixed,) = [
             c for c in checked["statement_changes"] if c["node_id"] == "GYM-Q02"
         ]
         assert [s["cites"] for s in fixed["removed"]] == [["GYM-H01-E02"]]
+
         written = tree_io.answer(_wide_tree.THEME, answers=answers, base_dir=base)
 
         assert written["round"] == 2
         assert tree_check.check_theme(_wide_tree.THEME, base) == []
+
+    def test_leaving_it_out_of_the_drafts_leaves_it_for_the_check_after_writing(
+        self, tmp_path: Path
+    ) -> None:
+        # What Step T4 still handles: the draft passes, the earlier answer stays wrong.
+        base, others, _ = self._with_a_stale_answer(tmp_path)
+        assert (
+            tree_io.check_draft(_wide_tree.THEME, answers=others, base_dir=base)[
+                "violations"
+            ]
+            == []
+        )
+
+        tree_io.answer(_wide_tree.THEME, answers=others, base_dir=base)
+
+        assert [v.node_id for v in tree_check.check_theme(_wide_tree.THEME, base)] == [
+            "GYM-Q02"
+        ]
 
 
 class TestThePresentationAfterWritingShowsTheWrittenAnswer:

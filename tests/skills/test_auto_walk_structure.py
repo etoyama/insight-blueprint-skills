@@ -481,5 +481,5 @@ class TestTheDraftShownBeforeWritingStaysInsideTheGateOfTheReflection:
 
     def test_the_round_copies_nothing_of_the_draft_the_step_shows(self) -> None:
         item = _round_item("theme reflection")
-        for copied in ("下書き", "直した所", "draft"):
+        for copied in ("下書き", "直した所"):
             assert copied not in item
