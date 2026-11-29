@@ -336,12 +336,18 @@ class QuestionTree(BaseModel):
         """The other questions the walk held when *decision* closed it.
 
         A close names one question (ADR-0061), and the walk it closes is the one
-        the decision before it named: those questions stop with it.
+        the decision before it named: those questions stop with it. A close said
+        again closes the same walk, so the closes before it are passed over.
         """
-        at = next(i for i, d in enumerate(self.decisions) if d is decision)
-        if decision.kind is not TreeDecisionKind.close or at == 0:
+        at = next((i for i, d in enumerate(self.decisions) if d is decision), None)
+        if at is None:
+            raise ValueError("decision: not a decision of this tree")
+        if decision.kind is not TreeDecisionKind.close:
             return []
-        walk = self.decisions[at - 1].node_ids()
+        before = [
+            d for d in self.decisions[:at] if d.kind is not TreeDecisionKind.close
+        ]
+        walk = before[-1].node_ids() if before else []
         return [node_id for node_id in walk if node_id != decision.node_id]
 
     def untouched_nodes(self) -> list[QuestionNode]:

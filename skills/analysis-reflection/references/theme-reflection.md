@@ -300,15 +300,15 @@ current nodes of the table below. Then ask which of the four the analyst
 chooses. For `deepen` and `return`, ask which node or nodes come next and why. The analyst
 may choose several nodes to hand over together: `/analysis-framing` 4d, "Several nodes in
 one decision", says which nodes go together and how the decision holds them. 区切る
-closes the whole walk: every node the last decision names stops, and the decision names
-one of them. Never ask which nodes to close, and never send `with_node_ids` with a
-`close`: ask only why.
+closes the whole walk: every node the last decision names stops. A `close` takes the
+`node_id` of `tree_io position`. Never ask which nodes to close, and never send
+`with_node_ids` with a `close`: ask only why.
 
 | `kind` | What the analyst chooses | `node_id` |
 |---|---|---|
 | `deepen` | 深める — keep investigating a current node or a node below it | a current node, or a node below one |
 | `return` | 親に戻る — leave the current nodes for a parent or another branch | a node that is neither a current node nor below one |
-| `close` | 区切る — stop here for now | any one current node; the others stop with it |
+| `close` | 区切る — stop here for now | the `node_id` of `tree_io position`; the other current nodes stop with it |
 | — | 主題そのものを見直す — what was found shows that the root question itself, or its aim, asks the wrong thing | none |
 
 ```bash
@@ -373,8 +373,9 @@ After a `hear` or a `decide`, run `tree_io render --theme {theme_id}` again and 
 `path`. Then suggest what to do next:
 
 - After `deepen` or `return`: "次の論点の Framing Brief を出すなら /analysis-framing {theme_id}"
-- After `close`: "区切った。再開するときは /analysis-framing {theme_id}". When
-  `closed_with_node_ids` of `tree_io position` is not empty, say first which nodes
-  stopped with it, from that value: "一緒に任せた {node ids} も区切った。"
+- After `close`, run `tree_io position --theme {theme_id}` again: the one read before the
+  decision does not hold it. When its `closed_with_node_ids` is not empty, say first which
+  nodes stopped with it, from that value: "一緒に任せた {node ids} も区切った。" Then:
+  "区切った。再開するときは /analysis-framing {theme_id}"
 - "主題か到達点を変えるなら /analysis-framing {theme_id}"
 - "分析設計の結論を出すなら /analysis-reflection {design_id}"

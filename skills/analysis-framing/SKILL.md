@@ -255,7 +255,8 @@ the theme (at the end of this step).
 
 1. Run `tree_io progress --theme {theme_id}` and `tree_io candidates --theme {theme_id}`.
 2. Show every node the latest decision names (the last entry of `decisions`: its `node_id`
-   and its `with_node_ids`, the `node_ids` of `tree_io position`), each with its
+   and its `with_node_ids`, the `node_ids` of `tree_io position`) and, after a `close`, also
+   the nodes that stopped with it (`closed_with_node_ids`), each with its
    progress and the designs linked to it. Say the progress the way the page does: the word
    of `progress` (`not_started` 未着手, `investigating` 調べている, `stopped` 止めた,
    `analyzed` 分析済み), then,
@@ -279,7 +280,7 @@ echo '{"kind": "return", "node_id": "LIB-Q03",
   "reason": "数え方は定まったので、通知が期限に間に合っているかを先に確かめる"}' | tree_io decide --theme LIB
 ```
 
-`kind` is `deepen` when the chosen node is below the node of the latest decision, and
+`kind` is `deepen` when the chosen node is the node of the latest decision or below it, and
 `return` otherwise. Never write a `close` here: stopping is decided in
 `/analysis-reflection {theme_id}`, after the analyst has seen the current answers.
 `tree_io` sets the round. If `decide` exits non-zero, show stderr and ask again; do not

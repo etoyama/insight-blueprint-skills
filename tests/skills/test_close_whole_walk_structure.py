@@ -43,10 +43,20 @@ class TestACloseNamesOneQuestion:
             gate,
         )
 
+    def test_the_agent_never_picks_the_node_a_close_names(self) -> None:
+        # Review: "one of them" left the choice to the agent, against the rule below it.
+        assert re.search(
+            r"(?i)a `close` takes the `node_id` of `tree_io position`", _gate()
+        )
+
     def test_the_row_of_the_kind_says_the_walk_stops_as_a_whole(self) -> None:
         row = table_row(reflection_section(T7), "`close`")
         assert "区切る" in row[1]
-        assert re.search(r"(?i)any one current node; the others stop with it", row[2])
+        assert re.search(
+            r"(?i)the `node_id` of `tree_io position`; the other current nodes stop with"
+            r" it",
+            row[2],
+        )
 
     def test_framing_says_a_close_takes_no_other_node_because_it_closes_them_all(
         self,
@@ -55,6 +65,21 @@ class TestACloseNamesOneQuestion:
         assert re.search(
             r"(?i)a `close` takes none: it closes every node the decision before it"
             r" named",
+            framing,
+        )
+
+    def test_framing_resumes_a_closed_node_with_a_deepen(self) -> None:
+        # Review: going back to the closed node with the others was sent as a return,
+        # which the model refuses.
+        framing = unwrap(_read_skill("analysis-framing"))
+        assert re.search(
+            r"(?i)`kind` is `deepen` when the chosen node is the node of the latest"
+            r" decision or below it, and `return` otherwise",
+            framing,
+        )
+        assert re.search(
+            r"(?i)after a `close`, also the nodes that stopped with it"
+            r" \(`closed_with_node_ids`\)",
             framing,
         )
 
@@ -69,7 +94,8 @@ class TestTheChatSaysWhichQuestionsStopped:
         assert "`closed_with_node_ids`" in gate
         assert "一緒に任せた {node ids} も区切った。" in gate
         assert re.search(
-            r"(?i)when `closed_with_node_ids` of `tree_io position` is not empty",
+            r"(?i)after `close`, run `tree_io position --theme \{theme_id\}` again"
+            r".{0,80}when its `closed_with_node_ids` is not empty",
             unwrap(gate),
         )
 

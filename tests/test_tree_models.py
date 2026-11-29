@@ -1057,6 +1057,21 @@ class TestTheQuestionsAClosedWalkHeld:
 
         assert tree.closed_with(tree.decisions[-1]) == []
 
+    def test_a_close_said_again_still_names_the_walk_the_first_one_stopped(
+        self,
+    ) -> None:
+        # Review: the model takes a close after a close at the same question.
+        again = decision("close", "LIB-Q04")
+        tree = build(branching_tree(self.HANDED, decision("close", "LIB-Q04"), again))
+
+        assert tree.closed_with(tree.decisions[-1]) == ["LIB-Q03"]
+
+    def test_a_decision_the_tree_does_not_hold_is_refused(self) -> None:
+        tree = build(branching_tree(self.HANDED, decision("close", "LIB-Q04")))
+
+        with pytest.raises(ValueError, match="not a decision of this tree"):
+            tree.closed_with(tree.decisions[-1].model_copy())
+
     def test_a_decision_that_is_no_close_stops_none(self) -> None:
         tree = build(branching_tree(self.HANDED))
 
