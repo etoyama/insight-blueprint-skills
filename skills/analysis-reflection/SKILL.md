@@ -74,6 +74,7 @@ Both are on PATH via the plugin. JSON on stdout.
 | `tree_io progress --theme T` | Progress of each node (its word or `null`) and the counts below it, derived from its designs |
 | `tree_io position --theme T` | Where the walk stands: the nodes the last decision names, their designs and the stage of each analysis |
 | `tree_io answer --theme T` (stdin JSON) | Check and append the answers of one reflection round |
+| `tree_io answer --theme T --dry-run` (stdin JSON) | Check the same answers and report what they change in `statement_changes`; writes nothing |
 | `tree_check --theme T` | Check the current answers after writing (read-only) |
 | `tree_io changes --theme T` | What each answer changed, and the results the answers above leave out (read-only) |
 | `tree_io changes --theme T --with-answers` (stdin JSON) | The same for the answers about to be written, with whether each left-out result was shown before (read-only, Step T3) |

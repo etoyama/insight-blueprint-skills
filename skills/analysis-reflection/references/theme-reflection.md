@@ -161,8 +161,9 @@ from the drafts: in Step T3 the answers were not written yet, so the list there 
 the drafts.
 
 - Changed and unchanged nodes come from `written`, `previous_round`, `restated` and
-  `unchanged` in the output of `tree_io answer`. For a changed node, show the previous
-  answer next to the new one. A `restated` answer says the same as before: say so
+  `unchanged` in the output of `tree_io answer`. For a changed node, show the answer as
+  it is written, and never its before and after again: the analyst read them in Step T3,
+  before it was written (ADR-0074). A `restated` answer says the same as before: say so
   instead of calling it changed. For a changed node, say what changed it in `{reason}`:
   the new result each rewritten statement rests on (by its content, as 分析結果 or
   人に聞いた答え), the rule of Step T2 or the violation a statement broke, or the new 主題.

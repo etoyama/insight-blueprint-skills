@@ -1,0 +1,318 @@
+"""Structure tests: the theme reflection checks the draft and shows it before writing.
+
+Epic 37, Story 37.3 (US-1 AC 1 to AC 5). The question before the answers are written
+lists, node by node, the statements this round adds, changes and takes out, read from
+the output of ``tree_io answer --dry-run`` and from nowhere else (ADR-0073, ADR-0074,
+ADR-0075). A correction is checked the same way and only what it changed is listed
+again; the file that passed is the file that is written. The steps live in prose, so
+these tests guard the load-bearing parts and run the commands the prose names.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from skills._shared import tree_io
+from tests import _wide_tree
+from tests.skills._markdown import table_row, unwrap
+from tests.skills._reflection import reflection_section
+
+VIEW = "#### Before writing: the analyst's view of the subject"
+OFFER = "#### Before writing: results no answer above rests on"
+SEND = "#### Send the answers"
+
+DRY_RUN = "tree_io answer --theme {theme_id} --dry-run < {file}"
+CHANGE_KEYS = ("first_answer", "kept", "added", "removed", "reworded")
+CLOSING = (
+    "上に並べた文は、どれも記録と照らす検査を通っています。"
+    "この文で、答えを書いてよいですか。",
+    "外す番号、足す番号、見立ての言い直し、文の直し、前の答えの文の扱いがあれば、"
+    "あわせて書いてください。",
+    "直しがあれば、直した文を検査して、変わる所だけをもう一度並べます。",
+)
+
+
+def _offer() -> str:
+    return reflection_section(OFFER)
+
+
+def _send() -> str:
+    return unwrap(reflection_section(SEND))
+
+
+def _present() -> str:
+    return unwrap(reflection_section("### Step T5: "))
+
+
+def _shown(prose: str) -> str:
+    """Every Japanese run of a section, joined without spaces: what the analyst reads."""
+    return "".join(re.findall(r"[぀-ヿ一-鿿「」、。（）・]+", prose))
+
+
+def _round_2(tmp_path: Path) -> tuple[Path, list[dict]]:
+    base = tmp_path / ".insight"
+    _wide_tree.build(base)
+    new_events = _wide_tree.add_round_2_events(base)
+    return base, _wide_tree.round_2_answers(base, new_events)
+
+
+def _with_a_number_no_record_holds(answers: list[dict]) -> list[dict]:
+    first, *rest = answers
+    spoiled = {**first["statements"][0], "text": "記録に無い 987 を足した文"}
+    return [{**first, "statements": [spoiled, *first["statements"][1:]]}, *rest]
+
+
+class TestTheChangingStatementsAreShownBeforeTheyAreWritten:
+    """US-1 AC 1."""
+
+    def test_the_draft_is_a_part_of_the_one_question(self) -> None:
+        parts = re.findall(r"^\d\. \*\*([^*]+)\*\*", _offer(), re.MULTILINE)
+        assert parts.index("Overstated") < parts.index("The draft")
+        assert parts.index("The draft") < parts.index("The question")
+
+    def test_a_statement_is_listed_as_added_changed_or_taken_out(self) -> None:
+        offer = _offer()
+        for line in (
+            "  足す  [",
+            "  変える [",
+            "  外す  [",
+            "     前: 「",
+            "     後: 「",
+        ):
+            assert line in offer
+        assert "主題の答えはこう変わる" in offer
+        assert "この論点の答えはこう変わる" in offer
+
+    def test_the_statements_that_stay_are_a_count(self) -> None:
+        offer = _offer()
+        assert "変えない文: {N}つ" in offer
+        assert re.search(
+            r"(?i)`kept`[^.]*count[^.]*never[^.]*written out", unwrap(offer)
+        )
+
+    def test_a_node_of_any_depth_is_listed_and_none_is_folded(self) -> None:
+        offer = _offer()
+        assert (
+            "── 下に論点を持たない論点の答え（自分の分析の新しい結果から書く） ──"
+            in offer
+        )
+        assert re.search(
+            r"(?i)every node of `statement_changes`[^.]*is listed[^.]*never fold",
+            unwrap(offer),
+        )
+
+    def test_a_first_answer_says_so(self) -> None:
+        offer = _offer()
+        assert "（初めての答え）" in offer
+        assert re.search(r"(?i)`first_answer`[^.]*（初めての答え）", unwrap(offer))
+
+    def test_a_round_that_changes_a_statement_is_asked_even_with_no_result_to_offer(
+        self,
+    ) -> None:
+        skipped = re.search(
+            r"(?i)skip the question[^.]*only when([^.]*)\.", unwrap(_offer())
+        )
+        assert skipped
+        assert re.search(r"(?i)no statement changes", skipped.group(1))
+
+    def test_a_node_written_with_the_same_statements_is_not_listed(self) -> None:
+        # A draft that only reorders, or restates for a new 主題: `kept` alone (37.2).
+        assert re.search(
+            r"(?i)an entry that holds only `kept`[^.]*statements do not change"
+            r"[^.]*not listed",
+            unwrap(_offer()),
+        )
+
+    def test_the_closing_question_asks_about_the_sentences_shown(self) -> None:
+        shown = _shown(_offer())
+        for sentence in CLOSING:
+            assert sentence in shown
+
+    def test_the_mark_of_a_statement_names_the_recommended_result_by_its_number(
+        self,
+    ) -> None:
+        offer = _offer()
+        assert "← {4} を足す" in offer
+        assert "← この論点の分析の新しい結果" in offer
+
+
+class TestWhatIsShownPassedTheCheckAndIsWhatIsWritten:
+    """US-1 AC 2."""
+
+    def test_the_draft_is_checked_by_the_command_that_writes_nothing(self) -> None:
+        offer = _offer()
+        assert DRY_RUN in offer
+        assert re.search(r"(?i)writes nothing", unwrap(offer))
+
+    def test_a_statement_is_shown_only_from_the_output_and_only_when_it_passed(
+        self,
+    ) -> None:
+        offer = unwrap(_offer())
+        assert re.search(
+            r"(?i)show a statement of a draft only from `statement_changes`"
+            r"[^.]*only when it is not `null`",
+            offer,
+        )
+        assert re.search(r"(?i)never build the lines by hand", offer)
+
+    def test_the_keys_the_step_names_are_the_ones_the_command_returns(
+        self, tmp_path: Path
+    ) -> None:
+        base, answers = _round_2(tmp_path)
+        checked = tree_io.check_draft(_wide_tree.THEME, answers=answers, base_dir=base)
+        offer = _offer()
+        assert checked["violations"] == []
+        for change in checked["statement_changes"]:
+            assert set(CHANGE_KEYS) <= set(change)
+        for key in ("statement_changes", "before", "after", *CHANGE_KEYS):
+            assert f"`{key}`" in offer
+
+    def test_a_draft_with_a_violation_gives_nothing_to_show(
+        self, tmp_path: Path
+    ) -> None:
+        base, answers = _round_2(tmp_path)
+        checked = tree_io.check_draft(
+            _wide_tree.THEME,
+            answers=_with_a_number_no_record_holds(answers),
+            base_dir=base,
+        )
+        assert checked["violations"]
+        assert checked["statement_changes"] is None
+        assert re.search(
+            r"(?i)exit code 3[^.]*`statement_changes` is `null`", unwrap(_offer())
+        )
+
+    def test_the_file_that_passed_is_the_file_that_is_sent(self) -> None:
+        assert re.search(
+            r"(?i)send the file that passed[^.]*as it is[^.]*never edit it",
+            _send(),
+        )
+
+    def test_what_the_command_showed_is_what_the_tree_then_holds(
+        self, tmp_path: Path
+    ) -> None:
+        base, answers = _round_2(tmp_path)
+        checked = tree_io.check_draft(_wide_tree.THEME, answers=answers, base_dir=base)
+        written = tree_io.answer(_wide_tree.THEME, answers=answers, base_dir=base)
+        assert written["written"] == checked["written"]
+        nodes = {
+            n["id"]: n
+            for n in tree_io.load_tree(_wide_tree.THEME, base_dir=base)["nodes"]
+        }
+        for change in checked["statement_changes"]:
+            now = [
+                s["text"] for s in nodes[change["node_id"]]["answers"][-1]["statements"]
+            ]
+            for statement in change["added"]:
+                assert statement["text"] in now
+            for pair in change["reworded"]:
+                assert pair["after"]["text"] in now
+
+    def test_the_statements_of_the_list_command_are_still_never_shown(self) -> None:
+        assert re.search(
+            r"(?i)`statements`[^.]*not checked[^.]*never show", unwrap(_offer())
+        )
+
+    def test_the_first_question_shows_no_draft_because_none_is_checked_yet(
+        self,
+    ) -> None:
+        view = unwrap(reflection_section(VIEW))
+        assert re.search(
+            r"(?i)sees no statement of a draft here[^.]*not checked yet[^.]*ADR-0073",
+            view,
+        )
+
+    def test_a_removed_statement_is_said_in_the_same_question(self) -> None:
+        offer = _offer()
+        assert "記録と照らす検査に通らず、書かない文（{N}件）" in offer
+        assert re.search(
+            r"(?i)\*\*Removed\*\*[^.]*removed from the draft[^.]*violation",
+            unwrap(offer),
+        )
+
+
+class TestACorrectionIsCheckedAndOnlyWhatItChangedIsShownAgain:
+    """US-1 AC 3."""
+
+    def test_a_reply_that_changes_the_draft_is_checked_again(self) -> None:
+        assert re.search(
+            r"(?i)when the reply changes the draft[^.]*run `tree_io answer --dry-run`"
+            r" again",
+            unwrap(_offer()),
+        )
+
+    def test_only_what_the_correction_changed_is_listed(self) -> None:
+        offer = _offer()
+        assert "直した所（記録と照らす検査は通っている）" in offer
+        assert "ほかの文は、前に並べたとおり。" in offer
+        assert re.search(
+            r"(?i)list only the lines that differ from the ones shown before",
+            unwrap(offer),
+        )
+
+    def test_the_same_question_goes_on_with_its_short_form(self) -> None:
+        offer = _offer()
+        assert "「この文で、答えを書いてよいですか。」" in offer
+        assert re.search(r"(?i)直した所[^.]*the same question going on", unwrap(offer))
+
+    def test_the_answers_are_sent_only_after_the_analyst_takes_the_draft(
+        self,
+    ) -> None:
+        assert re.search(
+            r"(?i)send the answers only after the analyst takes the draft"
+            r" as it was last shown",
+            unwrap(_offer()),
+        )
+
+
+class TestACorrectionBeforeWritingAddsNoRound:
+    """US-1 AC 4."""
+
+    def test_the_step_says_the_check_adds_no_round(self) -> None:
+        assert re.search(
+            r"(?i)however many times the draft is checked[^.]*adds no round",
+            unwrap(_offer()),
+        )
+
+    def test_checking_twice_and_writing_once_adds_one_round(
+        self, tmp_path: Path
+    ) -> None:
+        base, answers = _round_2(tmp_path)
+        before = tree_io.check_draft(
+            _wide_tree.THEME,
+            answers=_with_a_number_no_record_holds(answers),
+            base_dir=base,
+        )["round"]
+        again = tree_io.check_draft(_wide_tree.THEME, answers=answers, base_dir=base)
+        written = tree_io.answer(_wide_tree.THEME, answers=answers, base_dir=base)
+        assert again["round"] == before
+        assert written["round"] == before + 1
+
+
+class TestThePresentationAfterWritingShowsTheWrittenAnswer:
+    """US-1 AC 5."""
+
+    def test_a_changed_node_shows_its_answer_and_not_the_one_before(self) -> None:
+        assert re.search(
+            r"(?i)for a changed node, show the answer as it is written[^.]*never"
+            r"[^.]*before and after[^.]*again",
+            _present(),
+        )
+
+    def test_after_writing_no_answer_is_shown_before_the_tree_check(self) -> None:
+        check = unwrap(reflection_section("### Step T4: "))
+        assert re.search(
+            r"(?i)once the answers are written, show no answer to the analyst before"
+            r" `tree_check` has run",
+            check,
+        )
+        assert re.search(r"(?i)the draft[^.]*passed the same check[^.]*ADR-0073", check)
+
+
+class TestTheReferenceListsTheCommandThatChecksWithoutWriting:
+    def test_the_row_stands_in_the_table_of_commands(self) -> None:
+        reference = reflection_section("## tree_io / tree_check Reference")
+        row = table_row(reference, "`tree_io answer --theme T --dry-run` (stdin JSON)")
+        assert re.search(r"(?i)writes nothing", row[1])
+        assert "`statement_changes`" in row[1]

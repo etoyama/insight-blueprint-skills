@@ -263,20 +263,19 @@ class TestTheResultsAreSplitByTheCodeAndRecommendedByTheAgent:
             "Shown before",
             "Dropped",
             "Overstated",
+            "The draft",
+            "Removed",
             "The question",
         ]
 
-    def test_the_question_asks_to_write_with_the_recommended_results(self) -> None:
+    def test_the_question_asks_to_write_the_sentences_it_shows(self) -> None:
         # The real data of Epic 36: 「答えを書いてよいですか」 did not say whose
-        # answer, nor who writes it. It names the answers above and says who writes.
-        shown = _shown(_offer())
+        # answer. Since Epic 37 the sentences stand above it, checked (ADR-0074).
+        shown = _shown(_offer()).replace(" ", "")
+        assert "この文で、答えを書いてよいですか。" in shown
         assert (
-            "件を、上に並べた答えの根拠に足して、答えの文をこちらで書いてよいですか。"
-            in shown
-        )
-        assert (
-            "外す番号、足す番号、見立ての言い直し、前の答えの文の扱いがあれば、"
-            "あわせて書いてください。" in shown.replace(" ", "")
+            "外す番号、足す番号、見立ての言い直し、文の直し、前の答えの文の扱いがあれば、"
+            "あわせて書いてください。" in shown
         )
 
     def test_the_block_never_says_cite_event_or_node_below(self) -> None:

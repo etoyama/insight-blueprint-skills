@@ -35,7 +35,8 @@ result to see, and the root's draft is its kept statements.
   a design that has none.
 - いまの答え is the current answer of the root in `tree_io get`, as an earlier round wrote
   it, with （あなたの見立て） after the word of the kind of a statement with `analyst_view`.
-  The analyst sees no statement of a draft here (ADR-0025).
+  The analyst sees no statement of a draft here: the drafts are not checked yet
+  (ADR-0073).
 - When the root has no answer yet, list every design whose journal holds an event, leave
   out いまの答え and the line that names the three directions, and open the question with
   「この回の結果から、主題についていま何が言えますか。あなたの言葉で書いてください。」
@@ -65,9 +66,8 @@ Wait for the reply. What happens next depends on it:
 
 #### Before writing: results no answer above rests on
 
-Ask it once, after the reply to the view and before the first `tree_io answer` of this
-reflection. When you come back to this step from a violation or from Step T4, do not ask
-again.
+Ask it once, after the reply to the view and before the `tree_io answer` of this
+reflection. When you come back to this step from Step T4, do not ask again.
 
 **The list.** First apply the rules of Step T2 to the drafts: a `contradicts` event that
 bears on a node is cited in its `weakening`, not offered. Write the drafts to a temporary
@@ -87,7 +87,7 @@ every event cited by the answer of a node below it (its draft, or its current an
 it gets none in this round) but not by its own draft. Never build the list by hand: the
 command splits it the way `tree_io changes` and the page split it after writing. The
 `statements` in its output are drafts that are not checked yet: never show them to the
-analyst, who sees each event by its content (ADR-0025).
+analyst, who sees each event by its content here and the statements under **The draft**.
 
 Each entry falls in one of three groups:
 
@@ -113,11 +113,40 @@ changes what it means: a new result bears it out, speaks against it, or answers 
 left open. Its reason names the result of this round that changes it, and its line ends
 with （前の回にも見せた）. Every other result shown before stays in the count.
 
-**The question.** Skip the question and send the answers only when no node leaves an event
-out, the analyst wrote no view, no statement with `analyst_view` needs asking about
-(Step T2) and no claim seems to say more than its cites. Otherwise show one block for
-each node that leaves an event out or has a claim that seems to say more than its
-cites, the root first, and ask once for all of them. A block holds these parts in this
+**The draft.** Finish the drafts as they read when the analyst takes the recommendation
+as it stands: add or rewrite, under the rules of Step T2, the statements that rest on a
+recommended result, and give the view the `cites` its line 根拠 names. Write every draft
+to a temporary JSON file in the shape `tree_io answer` takes, and run the command that
+checks it the way `tree_io answer` does and writes nothing (ADR-0075):
+
+```bash
+tree_io answer --theme {theme_id} --dry-run < {file}
+```
+
+- Exit code 3: `violations` is not empty and `statement_changes` is `null`. Fix each
+  violation as Send the answers says (a statement you wrote: one rewrite, then remove it
+  and keep a note; a statement with `analyst_view`: ask) and run it again.
+- Exit code 0: `statement_changes` holds one entry for each node of `written`:
+  `first_answer`, `kept` (how many statements stay) and the statements under `added`,
+  `removed` and `reworded` (pairs of `before` and `after`). Exit code 1 is as for
+  `tree_io answer`.
+
+Show a statement of a draft only from `statement_changes`, and only when it is not `null`
+(ADR-0072, ADR-0073). Never build the lines by hand, from the file or from two answers:
+the command compares the statements the way `tree_io answer` does. Every node of
+`statement_changes` whose statements change is listed, whatever its depth: never fold the
+statements of a node into a count, a node without nodes below it included (ADR-0074). An
+entry that holds only `kept` is a node whose statements do not change (the same statements
+in another order, or said again for a new 主題): it is not listed. Keep the file: it is
+the one Send the answers sends.
+
+**The question.** Skip the question and send the answers only when no statement changes
+(every entry holds only `kept`), no node leaves an event out, the analyst wrote no view,
+no statement with `analyst_view` needs asking about (Step T2) and no claim seems to say
+more than its cites. Otherwise show one block for the root and for each node with nodes
+below it that has a part to show, the root first, then the nodes without nodes below
+them under one heading, and ask once for all of them. A node without nodes below it that
+has the part **Overstated** takes a block of its own. A block holds these parts in this
 order, and a part with nothing in it is left out:
 
 1. **The view** — in the block of the root only, when the analyst wrote one: the view as
@@ -136,7 +165,12 @@ order, and a part with nothing in it is left out:
    （あなたの見立て）, not again under **The view**, and its line asks for the analyst's
    words. A claim the analyst kept in an earlier round is listed again while it still
    seems to say more: the record keeps no choice.
-7. **The question** — one sentence for all blocks, after the last block.
+7. **The draft** — the statements of the node that this round adds, changes and takes
+   out, from `added`, `reworded` and `removed` of its entry; `kept` is a count and its
+   statements are never written out.
+8. **Removed** — every statement you removed from the draft of the node because it
+   still broke the check after one rewrite: its text and what the violation says.
+9. **The question** — once for all blocks, after the last block.
 
 ```
 ── 主題「{question}」の答え ──
@@ -169,14 +203,37 @@ order, and a part with nothing in it is left out:
   文2. 「{text}」（あなたの見立て） ← 根拠は{what its cited events say}
      残す・弱める・落とすから選べます（書かなければ残します）。弱めるときは、文をあなたの言葉で書いてください。
 
+勧めのとおりに書くと、主題の答えはこう変わる
+  変える [これまでわかっていること]
+     前: 「{before}」
+     後: 「{after}」 ← {4} を足す
+  足す  [これまでわかっていること]（あなたの見立て）
+     「{text}」 ← {1、2}
+  足す  [注意すべきこと]
+     「{text}」 ← この論点の分析の新しい結果
+  外す  [まだ決められないこと] 「{text}」
+  変えない文: {N}つ
+記録と照らす検査に通らず、書かない文（{N}件）
+  「{text}」 — {what the violation says}
+
 ── 論点「{question}」の答え ──
 根拠に入れることを勧める分析結果: 2、4
 根拠より強く言っているように見える、前の答えの文（{N}件）
   文3. 「{text}」 ← 根拠は{what its cited events say}
      残す・弱める・落とすから選べます（書かなければ残します）。
+勧めのとおりに書くと、この論点の答えはこう変わる
+  足す  [これまでわかっていること] 「{text}」 ← {2}
 
-「勧めた{N}件を、上に並べた答えの根拠に足して、答えの文をこちらで書いてよいですか。
- 外す番号、足す番号、見立ての言い直し、前の答えの文の扱いがあれば、あわせて書いてください。」
+── 下に論点を持たない論点の答え（自分の分析の新しい結果から書く） ──
+論点「{question}」
+  足す  [これまでわかっていること] 「{text}」
+  変えない文: {N}つ
+論点「{question}」（初めての答え）
+  [これまでわかっていること] 「{text}」
+
+「上に並べた文は、どれも記録と照らす検査を通っています。この文で、答えを書いてよいですか。
+ 外す番号、足す番号、見立ての言い直し、文の直し、前の答えの文の扱いがあれば、あわせて書いてください。
+ 直しがあれば、直した文を検査して、変わる所だけをもう一度並べます。」
 ```
 
 - Number the results through the whole question, each once: a result written out under the
@@ -184,29 +241,62 @@ order, and a part with nothing in it is left out:
 - A `hearing` event is listed as 人に聞いた答え, a `conclude` event as あなたの結論 and a
   `question` event as 問い, each before its content; any other event is 分析結果 and takes no
   word before it.
-- `{N}` in the question is the number of results recommended in all blocks. When you
-  recommend none, ask 「どの分析結果も根拠に足さずに、上に並べた答えの文をこちらで書いてよいですか。」 instead of its
-  first line.
+- A line of the draft is 足す, 変える or 外す, the word of the `kind` in brackets, then
+  （あなたの見立て） for a statement with `analyst_view`, and the `text` as the output
+  holds it. A node whose entry has `first_answer` shows （初めての答え） and its statements
+  without 足す. A block that recommends no result leaves out 勧めのとおりに書くと、.
+- After ← comes what the statement newly rests on, read from its `cites`: the numbers of
+  the recommended results (を足す after them when the statement is changed), and
+  この論点の分析の新しい結果 for an event of a design linked to the node itself. Under the
+  heading of the nodes without nodes below them, the heading says it and no line takes ←.
+- In the part **Removed**, say what the violation says in words of the record
+  (「「{number}」が、根拠にした分析結果のどれにも書かれていない」), never by its `kind`.
 - Say what the cited events say in a few words of their content (「冬の3か月の集計1つ」),
   never by their ids. When two or more statements are listed, mark them 文1, 文2, … through
   the whole question, so the analyst can name each; a single one takes no mark. Leave out
-  、前の答えの文の扱い when no block has the part.
+  、前の答えの文の扱い when no block has the part, 見立ての言い直し、 when no view is shown
+  and 外す番号、足す番号、 when no result is listed.
 
 **After the reply.** The analyst decides. Wait for the answer, and send nothing before it:
-once the answers are written, taking in another result needs another round.
+once the answers are written, another result or another wording needs another round.
 
-- Taking the recommendation as it stands confirms it. The analyst may also take numbers
-  out, add numbers from the results you did not recommend, and say the view again.
+- When the reply changes the draft (a number taken out or added, the view said again, a
+  sentence corrected, a statement of **Overstated** weakened or dropped), change the
+  file as the points below say, run `tree_io answer --dry-run` again and fix as under
+  **The draft**. Then list only the lines that differ from the ones shown before, under
+  直した所: a line of the new `statement_changes` that was not shown, and a line shown
+  before that the new output no longer holds, as 足さない, 変えない or 外さない with why in
+  brackets. 直した所 is the same question going on, and it ends with its short form.
+- A statement of the draft the analyst corrects is changed as 弱める below says: their
+  words exactly, with the mark, when they give them, and your rewrite under the rules of
+  Step T2 when they do not.
+- Send the answers only after the analyst takes the draft as it was last shown. However
+  many times the draft is checked and shown again, it adds no round: only
+  `tree_io answer` writes, once.
+
+```
+直した所（記録と照らす検査は通っている）
+主題「{question}」
+  足さない [注意すべきこと] 「{text}」（{3} を外した）
+  変える  [これまでわかっていること] 前: 「{before}」／後: 「{after}」（あなたが選んだとおり弱めた）
+ほかの文は、前に並べたとおり。
+
+「この文で、答えを書いてよいですか。」
+```
+
+- Taking the recommendation as it stands confirms it, and the file that passed is sent.
+  The analyst may also take numbers out, add numbers from the results you did not
+  recommend, and say the view again.
 - When the analyst asks for them, list every one by its content, the results shown before
   included, under the numbers that follow, and wait again. It is the same question going
   on: add no second closing question of your own.
 - Never cite a result from below that the analyst did not confirm, other than a
   `contradicts` event Step T2 cites in a `weakening`, in any statement of any node. When
   they confirm none, the answers are written without them.
-- When the analyst says the view again, the statement takes the new words exactly.
-- The statement of the view cites the confirmed results it rests on. For every other
+- When the analyst says the view again, the statement takes the new words exactly. It
+  cites the confirmed results it rests on. For every other
   confirmed result, add or rewrite the statements of the draft that rest on it, under the
-  rules of Step T2. Do not ask again for the nodes this changes.
+  rules of Step T2. A statement that rests on a result the analyst took out leaves the draft.
 - The view may also rest on an event the root's current answer already cites; the line
   根拠 of the view says how many. When the view would rest on no confirmed result and on
   no such event, it cannot be written: say so and ask which result it rests on.
@@ -223,8 +313,7 @@ For each statement of the part **Overstated**, the reply decides (ADR-0069):
   `"analyst_view": true`: the words are theirs, and a violation of them is asked as for a
   view (ADR-0068). When they do not, rewrite only that statement to say no more than its
   cited events, under the rules of Step T2, with the same `kind` and the same `cites`.
-- A listed statement the reply says nothing of is kept: never weaken or drop it on your
-  own.
+- A listed statement the reply says nothing of is kept: never weaken or drop it on your own.
 - Never write a weakened sentence for a statement with `analyst_view` (ADR-0068). When the
   analyst chooses 弱める for a view without saying how it reads, ask for the words: it is
   the same question going on. The view then reads exactly as they say, with the mark.
@@ -236,7 +325,8 @@ as 「前の答えの文を、あなたが選んだとおり弱めた」 or 「�
 
 Send the answers of every node of this reflection in one call. One call is one reflection
 round: `tree_io` sets `round` and `root_revision` itself, appends the answers, and leaves
-earlier rounds as they are.
+earlier rounds as they are. Send the file that passed `tree_io answer --dry-run` as it is,
+the one whose statements the analyst took: never edit it between the check and the call.
 
 ```bash
 echo '{"answers": [
@@ -260,8 +350,9 @@ rejects a rewritten answer, and only `tree_io answer` checks the answer before i
   `unchanged` lists the nodes whose statements equal their current answer under the
   current root revision; nothing is written for them. `round` is the last round the tree
   now holds.
-- Exit code 3: `violations` is not empty and `tree_io` wrote nothing, for any node. Fix
-  each violation of a statement you wrote and send the whole call again.
+- Exit code 3: `violations` is not empty and `tree_io` wrote nothing, for any node. The
+  file passed the check, so the record changed since: fix each violation of a statement
+  you wrote, check the draft again and show 直した所 before you send it.
 - Exit code 1: nothing was written, and the reason is on stderr. When it names the
   payload (unknown node, a missing field, JSON that does not parse), fix the payload and
   send it again. When a tree, design or journal file cannot be read or holds the same
@@ -276,7 +367,8 @@ rejects a rewritten answer, and only `tree_io answer` checks the answer before i
 Never edit a journal to make an answer pass, and never add a number to a journal that the
 analysis did not produce. When a statement you wrote still violates after one rewrite,
 remove the statement from the draft and keep a note of its text and the violation for
-Step T5. When every statement of a node is removed, send no answer for that node in this round.
+the part **Removed** of the question and for Step T5. When every statement of a node is
+removed, send no answer for that node in this round.
 
 A statement with `analyst_view` that violates is never rewritten and never removed by you
 (ADR-0068). Show the analyst the violation and the sentence as they wrote it, and ask how
@@ -302,5 +394,6 @@ Run `tree_check --theme {theme_id}`. It reads the tree and the journals and writ
 Before Step T5, run `tree_io render --theme {theme_id}` so that the HTML of the tree shows
 the new answers. With a stale answer left, tell the analyst that the HTML still shows it.
 
-Show no answer to the analyst before `tree_check` has run, and never show an answer that
-`tree_check` reports.
+Once the answers are written, show no answer to the analyst before `tree_check` has run,
+and never show an answer that `tree_check` reports. The draft shown in Step T3 passed the
+same check before it was written (ADR-0073).

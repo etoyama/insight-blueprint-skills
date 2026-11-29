@@ -286,7 +286,8 @@ class TestViolationsAreFixedBeforeTheAnalystSeesThem:
 
     def test_nothing_is_shown_before_the_check_passes(self) -> None:
         check = _step("### Step T4: ")
-        assert "Show no answer to the analyst before `tree_check` has run" in check
+        # A checked draft is shown in Step T3 (ADR-0073); this is about written answers.
+        assert "show no answer to the analyst before `tree_check` has run" in check
         assert "never show an answer that `tree_check` reports" in check
 
 

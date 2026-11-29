@@ -101,7 +101,7 @@ class TestTheQuestionListsTheStatementsThatSeemToSayMore:
     ) -> None:
         parts = re.findall(r"^\d\. \*\*([^*]+)\*\*", _offer(), re.MULTILINE)
         assert parts.index("Overstated") == parts.index("Dropped") + 1
-        assert parts.index("The question") == parts.index("Overstated") + 1
+        assert parts[-1] == "The question"
 
     def test_the_part_lists_claims_of_the_current_answer_that_seem_to_say_more(
         self,
@@ -139,8 +139,8 @@ class TestTheQuestionListsTheStatementsThatSeemToSayMore:
 
     def test_a_node_with_such_a_claim_gets_a_block(self) -> None:
         assert re.search(
-            r"(?i)show one block for each node that leaves an event out or has a"
-            r" claim that seems to say more than its cites",
+            r"(?i)a node without nodes below it that has the part \*\*Overstated\*\*"
+            r" takes a block of its own",
             unwrap(_offer()),
         )
 
@@ -156,7 +156,7 @@ class TestTheQuestionListsTheStatementsThatSeemToSayMore:
     def test_the_closing_question_asks_what_to_do_with_the_statements(self) -> None:
         offer = _offer()
         assert (
-            "外す番号、足す番号、見立ての言い直し、前の答えの文の扱いがあれば、"
+            "外す番号、足す番号、見立ての言い直し、文の直し、前の答えの文の扱いがあれば、"
             "あわせて書いてください。" in unwrap(offer).replace(" ", "")
         )
         assert re.search(
