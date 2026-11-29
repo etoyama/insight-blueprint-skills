@@ -15,6 +15,7 @@ from pathlib import Path
 
 from ruamel.yaml import YAML
 
+from insight_blueprint.models.tree import AnswerStatement
 from skills._shared import tree_check, tree_io
 from tests import _wide_tree
 from tests.skills._markdown import table_row, unwrap
@@ -104,6 +105,36 @@ class TestTheChangingStatementsAreShownBeforeTheyAreWritten:
             r" whatever its depth: never fold[^.]*a node without nodes below it included",
             unwrap(offer),
         )
+
+    def test_a_pair_with_the_same_words_says_what_differs(self) -> None:
+        # Gate of Epic 37 (F7): a pair that changed its kind, its mark or its cites
+        # showed the same sentence as 前 and as 後.
+        offer = _offer()
+        said = unwrap(offer)
+        assert re.search(
+            r"(?i)a pair with the same `text` on both sides is one line, the sentence"
+            r" written once, that says what differs",
+            said,
+        )
+        assert "変える [{前の種類} → {後の種類}] 「{text}」" in offer
+        assert "（分析者の見立てにした）" in offer
+        assert "（分析者の見立てから外した）" in offer
+        assert "（根拠の並び順だけが変わる）" in offer
+
+    def test_a_pair_that_changes_its_kind_names_both_kinds(self) -> None:
+        assert re.search(
+            r"(?i)a pair whose `kind` differs names both kinds in the brackets, with"
+            r" → between them",
+            unwrap(_offer()),
+        )
+
+    def test_the_order_of_the_cites_alone_makes_two_statements_differ(self) -> None:
+        # Why the line needs words: the command calls such a pair reworded, as
+        # `tree_io answer` calls the answer changed.
+        a, b = "GYM-H01-E01", "GYM-H01-E03"
+        before = AnswerStatement(kind="claim", text="同じ文", cites=[a, b])
+        after = AnswerStatement(kind="claim", text="同じ文", cites=[b, a])
+        assert before != after
 
     def test_a_first_answer_says_so(self) -> None:
         offer = _offer()

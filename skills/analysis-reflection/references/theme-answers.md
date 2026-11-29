@@ -285,6 +285,12 @@ view and for this question, when the view passes the check.
   （分析設計の検証仮説には逆らう結果） alone. The note stands on a line of 足す and on the 後
   line of 変える, after what follows ←, and never on 外す or on a line of 直した所 that
   takes a line back. The `direction` of a cited event is in the journal read in Step T1.
+- A pair with the same `text` on both sides is one line, the sentence written once, that
+  says what differs: 変える [{前の種類} → {後の種類}] 「{text}」. A pair whose `kind`
+  differs names both kinds in the brackets, with → between them, also when its words
+  change. A pair that gains or loses `analyst_view` ends with （分析者の見立てにした） or
+  （分析者の見立てから外した）. A pair that differs only in the order of its `cites` ends
+  with （根拠の並び順だけが変わる）: the command compares the order, as `tree_io answer` does.
 - After ← comes what the statement newly rests on, from its `cites`: the numbers of the
   recommended results (を足す after them for a changed statement) and この論点の分析の新しい結果
   for an event of the node's own design. Under the last heading no line takes ←. A
