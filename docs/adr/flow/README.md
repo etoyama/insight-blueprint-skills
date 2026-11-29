@@ -38,3 +38,5 @@
 | [0023](0023-measure-shared-checkout-settings-before-recommending.md) | 共有の checkout の設定を変える案は、効く範囲を書き、使い捨ての場で測ってから推奨する | Accepted |
 | [0024](0024-copy-counts-and-ids-from-command-output.md) | ブリーフと PR の説明に書く数と id は、コマンドやツールの結果から写す | Accepted |
 | [0025](0025-check-real-data-reaches-the-paths-before-trying.md) | 実データで使ってみる前に、確かめたい道にデータが届くかを確かめる | Accepted |
+| [0026](0026-start-the-trial-session-after-installing-and-check-it-there.md) | 実データの試行のセッションは、試す版を入れた後に立て、そのセッションで確かめる | Accepted |
+| [0027](0027-story-review-checks-the-text-decides-nothing-the-output-decides.md) | Story のレビューで、文がコードの出力に無い条件で出し分けていないかを見る | Accepted |

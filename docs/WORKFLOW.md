@@ -115,7 +115,7 @@ flowchart LR
    Domain Model 図を追加・修正したら、PR 説明に変更を書いて人間の承認を得る。
    Story を完了にする前に、次の2つを行う（決定: [FLOW-0007](adr/flow/0007-story-done-includes-release-note-and-bug-review.md)）。
    - 利用者に効く変更があれば、リリースノートに1行書く。このリポジトリでは CHANGELOG の `[Unreleased]` に書く。
-   - Story の差分に、バグ・セキュリティの観点のレビューを1本回す。直すものは Story の中で直す。
+   - Story の差分に、バグ・セキュリティの観点のレビューを1本回す。文がコードの出力に無い条件で出し分けていないかも見る（決定: [FLOW-0027](adr/flow/0027-story-review-checks-the-text-decides-nothing-the-output-decides.md)）。直すものは Story の中で直す。
      コード品質の観点は、Epic 完了の前にまとめて見る。
 
    利用者が読む画面（HTML、レポート、CLI の出力など、利用者が言葉を読む所）を変える Epic では、

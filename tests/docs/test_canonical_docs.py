@@ -1437,6 +1437,50 @@ class TestPremisesUnattendedSettingsCountsAndRealDataPathsFlow:
         assert "通らなかった道" in gate
 
 
+class TestTrialSessionAndReviewOfTextDecidingFlow:
+    """FLOW-0026, FLOW-0027: start the trial session after installing the version
+    to try and check it there; the review of a Story checks that text decides
+    nothing the command output decides."""
+
+    FLOWS = (
+        "0026-start-the-trial-session-after-installing-and-check-it-there.md",
+        "0027-story-review-checks-the-text-decides-nothing-the-output-decides.md",
+    )
+    SKILL = ".claude/skills/pm-session/SKILL.md"
+
+    @pytest.mark.parametrize("name", FLOWS)
+    def test_the_flow_copy_is_kept_and_indexed(self, name: str) -> None:
+        copy = (REPO_ROOT / "docs/adr/flow" / name).read_text(encoding="utf-8")
+        assert copy.startswith(f"# FLOW-{name[:4]}: ")
+        assert "ADR-00" not in copy
+        assert f"]({name})" in _read("docs/adr/flow/README.md")
+
+    @pytest.mark.parametrize("name", FLOWS)
+    def test_the_flow_copy_links_resolve(self, name: str) -> None:
+        copy = REPO_ROOT / "docs/adr/flow" / name
+        targets = _LINK.findall(copy.read_text(encoding="utf-8"))
+        assert all((copy.parent / t).is_file() for t in targets if "://" not in t)
+
+    def test_the_trial_session_is_started_after_installing_and_checked_there(
+        self,
+    ) -> None:
+        gate = unwrap(section(_read(self.SKILL), "## 7."))
+        assert "FLOW-0026" in gate
+        assert "試す版を試す場所に入れた後に、試行のセッションを立てる" in gate
+        assert "人間がデスクトップにいるターンに立てる" in gate
+        assert "直前の回の記録を外してやり直す" in gate
+        contributing = _read("CONTRIBUTING.md")
+        assert "FLOW-0026" in contributing
+        assert "When the data does not reach the new paths" in contributing
+
+    def test_the_review_of_a_story_checks_text_against_the_output(self) -> None:
+        brief = unwrap(section(_read(self.SKILL), "## 4."))
+        assert "FLOW-0027" in brief
+        assert "コードの出力に無い条件で出し分けていないか" in brief
+        workflow = unwrap(section(_read("docs/WORKFLOW.md"), "## 4."))
+        assert "FLOW-0027" in workflow
+
+
 class TestExplorationAndConfirmationTerms:
     """Epic 32 US-8: the glossary and the canonical docs tell exploration from confirmation."""
 

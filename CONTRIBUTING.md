@@ -115,9 +115,24 @@ which design_io   # <clone>/bin か、~/.claude/plugins/cache/insight-blueprint-
 
 人間が確かめるなら、`/` の候補に `/analysis-design` が出るかを見る。
 
+試すセッションは、Prepare の 3 を終えた後に立てる。先に立てたセッションは、立てたときの版を読んだままで、
+`/reload-plugins` を打っても変わらなかった（2026-11-29、Epic 37。[FLOW-0026](docs/adr/flow/0026-start-the-trial-session-after-installing-and-check-it-there.md)）。
+上の `which` は、PM のシェルではなく、試すセッションで走らせる。試すセッションは、人間がデスクトップにいるターンに立てる
+（Remote Control のターンでは、子のセッションを立てられない）。
+
 試すセッションに渡す指示（PM のブリーフなど）にも、skill の一覧で確かめない、と書く。
 確かめ方はこの節から写す。skill はどれも Claude からは起動できないので、
 `/insight-blueprint:analysis-auto` などは人間がセッションに打つ。
+
+#### When the data does not reach the new paths
+
+試すデータが Epic で足した道に届かないとき（[FLOW-0025](docs/adr/flow/0025-check-real-data-reaches-the-paths-before-trying.md)）、
+試すワークツリーで直前の振り返りの回を外して、その回をやり直せることがある。
+Epic 37 では、論点ツリーの最後の回の答えと決定を外し、前の回の後の記録を「新しい結果」にした。
+
+- 外すのは試すワークツリーの `.insight/themes/{theme_id}_tree.yaml` だけで、journal と分析設計には触らない。コミットしない。
+- 外す前に、`.insight` の写しで外して、`tree_check` が違反 0 になることと、`tree_io position` の状態を確かめる。
+- 終わったら、ワークツリーごと消す（下の Undo）。
 
 #### Undo
 
