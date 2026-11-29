@@ -221,27 +221,42 @@ def statement_change(node: QuestionNode) -> StatementChange:
             only_after.append(statement)
     kept = len(last.statements) - len(only_after)
 
-    added: list[AnswerStatement] = []
-    reworded: list[Reworded] = []
-    for statement in only_after:
-        cites = set(statement.cites)
-        sharing = [s for s in only_before if cites & set(s.cites)]
-        if not sharing:
-            added.append(statement)
-            continue
-        # The first of those sharing the most events: an old statement that
-        # shares one is passed over for one that cites the same ones.
-        old = max(sharing, key=lambda s: len(cites & set(s.cites)))
-        only_before.remove(old)
-        reworded.append(Reworded(before=old, after=statement))
+    paired = _pairs(only_before, only_after)
     return StatementChange(
         node_id=node.id,
         first_answer=not earlier,
         kept=kept,
-        added=tuple(added),
-        removed=tuple(only_before),
-        reworded=tuple(reworded),
+        added=tuple(s for at, s in enumerate(only_after) if at not in paired),
+        removed=tuple(
+            s for at, s in enumerate(only_before) if at not in paired.values()
+        ),
+        reworded=tuple(
+            Reworded(before=only_before[paired[at]], after=only_after[at])
+            for at in sorted(paired)
+        ),
     )
+
+
+def _pairs(
+    before: list[AnswerStatement], after: list[AnswerStatement]
+) -> dict[int, int]:
+    """Which statement of *before* each statement of *after* rewords, by position.
+
+    Every two statements that share an event are candidates, and the ones sharing
+    the most events pair first, so the result does not depend on which statement
+    an answer wrote first. Among as many shared events, the earlier statements pair.
+    """
+    shared = sorted(
+        (-len(set(new.cites) & set(old.cites)), new_at, old_at)
+        for new_at, new in enumerate(after)
+        for old_at, old in enumerate(before)
+        if set(new.cites) & set(old.cites)
+    )
+    paired: dict[int, int] = {}
+    for _, new_at, old_at in shared:
+        if new_at not in paired and old_at not in paired.values():
+            paired[new_at] = old_at
+    return paired
 
 
 def uncited_below(tree: QuestionTree) -> dict[str, tuple[UncitedBelow, ...]]:

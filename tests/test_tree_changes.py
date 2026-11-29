@@ -978,6 +978,53 @@ class TestStatementChange:
             "reworded": [("346 件", "346 件のうち取消は 12 件")],
         }
 
+    def test_the_pairs_do_not_depend_on_the_order_of_the_new_statements(self) -> None:
+        # Gate of Epic 37 (F1): taking the new statements in turn gave the first one
+        # the old statement a later one shared more events with.
+        old = said("claim", "346 件のうち取消は 12 件", E1, E2)
+        narrow, wide = (
+            said("claim", "346 件", E1),
+            said("claim", "取消は 12 件", E1, E2),
+        )
+
+        for new in ((narrow, wide), (wide, narrow)):
+            change = statement_change_of(answer(1, old), answer(2, *new))
+
+            assert statements_of(change) == {
+                "added": ["346 件"],
+                "removed": [],
+                "reworded": [("346 件のうち取消は 12 件", "取消は 12 件")],
+            }
+
+    def test_two_old_and_two_new_statements_pair_by_the_events_they_share(self) -> None:
+        change = statement_change_of(
+            answer(
+                1, said("claim", "前の広い文", E1, E2), said("claim", "前の狭い文", E1)
+            ),
+            answer(
+                2, said("claim", "後の狭い文", E1), said("claim", "後の広い文", E1, E2)
+            ),
+        )
+
+        assert statements_of(change) == {
+            "added": [],
+            "removed": [],
+            "reworded": [("前の狭い文", "後の狭い文"), ("前の広い文", "後の広い文")],
+        }
+
+    def test_pairs_sharing_as_many_events_go_to_the_statements_written_first(
+        self,
+    ) -> None:
+        change = statement_change_of(
+            answer(1, said("claim", "前の1つ目", E1), said("claim", "前の2つ目", E1)),
+            answer(2, said("claim", "後の1つ目", E1), said("claim", "後の2つ目", E1)),
+        )
+
+        assert statements_of(change)["reworded"] == [
+            ("前の1つ目", "後の1つ目"),
+            ("前の2つ目", "後の2つ目"),
+        ]
+
     def test_statements_in_another_order_are_all_kept(self) -> None:
         # ``tree_io answer`` writes such an answer; which statement comes first
         # is not a change of any statement (#279 is not decided here).
