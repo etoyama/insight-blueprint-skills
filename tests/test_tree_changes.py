@@ -1025,6 +1025,20 @@ class TestStatementChange:
             ("前の2つ目", "後の2つ目"),
         ]
 
+    def test_among_as_many_shared_events_the_same_words_pair_first(self) -> None:
+        # Gate of Epic 37 (F9): two statements marked as the analyst's view and written
+        # in the other order paired crosswise, so neither pair kept its words.
+        first, second = said("claim", "346 件", E1), said("claim", "取消は 12 件", E1)
+        marked = [s | {"analyst_view": True} for s in (first, second)]
+
+        for new in (marked, marked[::-1]):
+            change = statement_change_of(answer(1, first, second), answer(2, *new))
+
+            assert sorted(statements_of(change)["reworded"]) == [
+                ("346 件", "346 件"),
+                ("取消は 12 件", "取消は 12 件"),
+            ]
+
     def test_statements_in_another_order_are_all_kept(self) -> None:
         # ``tree_io answer`` writes such an answer; which statement comes first
         # is not a change of any statement (#279 is not decided here).

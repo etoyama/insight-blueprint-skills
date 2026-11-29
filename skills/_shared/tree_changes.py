@@ -244,16 +244,19 @@ def _pairs(
 
     Every two statements that share an event are candidates, and the ones sharing
     the most events pair first, so the result does not depend on which statement
-    an answer wrote first. Among as many shared events, the earlier statements pair.
+    an answer wrote first. Among as many shared events, two statements with the
+    same words pair before the others, then the earlier statements. Pairs are
+    taken one at a time from the most shared events down: the total of shared
+    events over all pairs is not made as large as it could be.
     """
     shared = sorted(
-        (-len(set(new.cites) & set(old.cites)), new_at, old_at)
+        (-len(set(new.cites) & set(old.cites)), new.text != old.text, new_at, old_at)
         for new_at, new in enumerate(after)
         for old_at, old in enumerate(before)
         if set(new.cites) & set(old.cites)
     )
     paired: dict[int, int] = {}
-    for _, new_at, old_at in shared:
+    for _, _, new_at, old_at in shared:
         if new_at not in paired and old_at not in paired.values():
             paired[new_at] = old_at
     return paired
