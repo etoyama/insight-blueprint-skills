@@ -126,7 +126,9 @@ tree_io answer --theme {theme_id} --dry-run < {file}
 
 - Exit code 3: `violations` is not empty and `statement_changes` is `null`. Fix each
   violation as Send the answers says (a statement you wrote: one rewrite, then remove it
-  and keep a note; a statement with `analyst_view`: ask) and run it again.
+  and keep a note) and run it again. A view that breaks the check is asked about before
+  the question is shown, in the words Send the answers gives: never rewrite or remove it
+  yourself (ADR-0068).
 - Exit code 0: `statement_changes` holds one entry for each node of `written`:
   `first_answer`, `kept` (how many statements stay) and the statements under `added`,
   `removed` and `reworded` (pairs of `before` and `after`). Exit code 1 is as for
@@ -147,7 +149,9 @@ more than its cites. Otherwise show one block for the root and for each node wit
 below it that has a part to show, the root first, then the nodes without nodes below
 them under one heading, and ask once for all of them. A node without nodes below it that
 has the part **Overstated** takes a block of its own. A block holds these parts in this
-order, and a part with nothing in it is left out:
+order, and a part with nothing in it is left out. An analyst who takes the
+recommendation as it stands is stopped twice before the answers are written: for the
+view and for this question.
 
 1. **The view** — in the block of the root only, when the analyst wrote one: the view as
    written, the `kind` you place it in, and the numbers of the results it will rest on.
@@ -164,7 +168,8 @@ order, and a part with nothing in it is left out:
    round. A claim with `analyst_view` that seems to say more is listed here with
    （あなたの見立て）, not again under **The view**, and its line asks for the analyst's
    words. A claim the analyst kept in an earlier round is listed again while it still
-   seems to say more: the record keeps no choice.
+   seems to say more: the record keeps no choice. Until the analyst chooses, the draft
+   keeps each of them as it is, among the statements that stay.
 7. **The draft** — the statements of the node that this round adds, changes and takes
    out, from `added`, `reworded` and `removed` of its entry; `kept` is a count and its
    statements are never written out.
@@ -297,10 +302,11 @@ once the answers are written, another result or another wording needs another ro
 - Never cite a result from below that the analyst did not confirm, other than a
   `contradicts` event Step T2 cites in a `weakening`, in any statement of any node. When
   they confirm none, the answers are written without them.
-- When the analyst says the view again, the statement takes the new words exactly. It
-  cites the confirmed results it rests on. For every other
-  confirmed result, add or rewrite the statements of the draft that rest on it, under the
-  rules of Step T2. A statement that rests on a result the analyst took out leaves the draft.
+- When the analyst says the view again or changes the results it rests on, the statement
+  takes the new words exactly and the confirmed results as its `cites`, and is checked
+  again with the draft. For every other confirmed result, add or rewrite the statements
+  of the draft that rest on it, under the rules of Step T2. A statement that rests on a
+  result the analyst took out leaves the draft.
 - The view may also rest on an event the root's current answer already cites; the line
   根拠 of the view says how many. When the view would rest on no confirmed result and on
   no such event, it cannot be written: say so and ask which result it rests on.
@@ -312,7 +318,7 @@ For each statement of the part **Overstated**, the reply decides (ADR-0069):
   Step T5 under 前は答えの根拠にしていて、今は外している分析結果. When it is the last statement
   of the node, the answer cannot be written without it (`tree_io answer` takes one statement
   or more, and an answer is never withdrawn): say so in the same question and ask whether
-  to keep or weaken it. Never say in Step T5 that it was dropped.
+  to keep or weaken it. It is listed as dropped nowhere.
 - 弱める: the statement takes the analyst's words, exactly, when they give them, with
   `"analyst_view": true`: the words are theirs, and a violation of them is asked as for a
   view (ADR-0068). When they do not, rewrite only that statement to say no more than its
@@ -322,8 +328,12 @@ For each statement of the part **Overstated**, the reply decides (ADR-0069):
   analyst chooses 弱める for a view without saying how it reads, ask for the words: it is
   the same question going on. The view then reads exactly as they say, with the mark.
 
-A statement weakened or dropped here changes the answer. In Step T5, say so in `{reason}`
-as 「前の答えの文を、あなたが選んだとおり弱めた」 or 「前の答えの文を、あなたが選んだとおり落とした」.
+A statement weakened or dropped here is checked with the draft and shown under 直した所
+before the answers are written: a weakened one as 変える with （あなたが選んだとおり弱めた）,
+a dropped one as 外す with （あなたが選んだとおり落とした）. Step T5 names the same choice in
+`{reason}`, as 「前の答えの文を、あなたが選んだとおり弱めた」 or
+「前の答えの文を、あなたが選んだとおり落とした」, and is never the first place the analyst
+reads the sentence (ADR-0074).
 
 #### Send the answers
 

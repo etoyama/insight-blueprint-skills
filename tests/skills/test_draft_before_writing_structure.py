@@ -434,6 +434,60 @@ class TestThePresentationAfterWritingShowsTheWrittenAnswer:
         assert re.search(r"(?i)the draft[^.]*passed the same check[^.]*ADR-0073", check)
 
 
+class TestTheViewIsCheckedOnTheResultsItIsShownWith:
+    """Epic 37, US-2 AC 2."""
+
+    def test_the_view_enters_the_check_with_the_results_its_line_names(self) -> None:
+        assert re.search(
+            r"(?i)give the view the `cites` its line 根拠 names", unwrap(_offer())
+        )
+
+    def test_a_view_that_breaks_the_check_is_asked_before_the_question_is_shown(
+        self,
+    ) -> None:
+        assert re.search(
+            r"(?i)a view that breaks the check is asked about before the question is"
+            r" shown[^.]*never rewrite or remove it",
+            unwrap(_offer()),
+        )
+
+    def test_a_view_said_again_or_on_other_results_is_checked_again(self) -> None:
+        assert re.search(
+            r"(?i)when the analyst says the view again or changes the results it"
+            r" rests on[^.]*checked again",
+            unwrap(_offer()),
+        )
+
+    def test_the_view_on_recommended_results_passes_and_is_listed(
+        self, tmp_path: Path
+    ) -> None:
+        base, answers = _round_2(tmp_path)
+        checked = tree_io.check_draft(_wide_tree.THEME, answers=answers, base_dir=base)
+        (root,) = [
+            c for c in checked["statement_changes"] if c["node_id"] == _wide_tree.ROOT
+        ]
+        views = [s for s in root["added"] if s.get("analyst_view")]
+        assert [s["text"] for s in views] == [_wide_tree.ANALYST_VIEW]
+
+    def test_a_view_with_a_number_no_result_holds_stops_the_draft(
+        self, tmp_path: Path
+    ) -> None:
+        base, answers = _round_2(tmp_path)
+        *below, root = answers
+        assert root["node_id"] == _wide_tree.ROOT
+        spoiled = [
+            {**s, "text": s["text"] + "。987人に効く"} if s.get("analyst_view") else s
+            for s in root["statements"]
+        ]
+        checked = tree_io.check_draft(
+            _wide_tree.THEME,
+            answers=[*below, {**root, "statements": spoiled}],
+            base_dir=base,
+        )
+        assert {v["node_id"] for v in checked["violations"]} == {_wide_tree.ROOT}
+        assert checked["statement_changes"] is None
+
+
 class TestTheReferenceListsTheCommandThatChecksWithoutWriting:
     def test_the_row_stands_in_the_table_of_commands(self) -> None:
         reference = reflection_section("## tree_io / tree_check Reference")

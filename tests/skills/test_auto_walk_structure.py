@@ -23,6 +23,7 @@ from tests.skills._auto import auto_step as _step
 from tests.skills._auto import framing_section as _framing
 from tests.skills._auto import round_item as _round_item
 from tests.skills._markdown import section, table_row, table_rows, unwrap
+from tests.skills._reflection import reflection_section
 from tests.skills._shown import (
     run_shown_commands,
     run_shown_line,
@@ -458,3 +459,27 @@ class TestEverySentenceTheAnalystReadsIsInTheProjectLanguage:
         )
         for prose in ("between the steps", "summar", "lead-in of a question"):
             assert prose in rules, prose
+
+
+class TestTheDraftShownBeforeWritingStaysInsideTheGateOfTheReflection:
+    """Epic 37, US-2 AC 5: however often the draft is shown again, T3 is one gate."""
+
+    def test_the_round_counts_everything_before_the_answers_as_one_gate(self) -> None:
+        item = _round_item("theme reflection")
+        assert re.search(
+            r"(?i)everything T3 asks before it writes the answers belongs to that one"
+            r" gate, however many replies it takes",
+            item,
+        )
+
+    def test_the_reflection_asks_a_correction_inside_the_same_question(self) -> None:
+        offer = unwrap(
+            reflection_section("#### Before writing: results no answer above rests on")
+        )
+        assert re.search(r"(?i)直した所 is the same question going on", offer)
+        assert re.search(r"(?i)add no second closing question of your own", offer)
+
+    def test_the_round_copies_nothing_of_the_draft_the_step_shows(self) -> None:
+        item = _round_item("theme reflection")
+        for copied in ("下書き", "直した所", "draft"):
+            assert copied not in item

@@ -243,3 +243,37 @@ class TestThePresentationReadsWhatChangedFromTheTree:
     def test_the_reference_lists_the_changes_command(self) -> None:
         reference = reflection_section("## tree_io / tree_check Reference")
         assert table_row(reference, "`tree_io changes --theme T`")[1]
+
+
+class TestEvidenceAndSentencesAreDecidedInOneQuestion:
+    """Epic 37, US-2 AC 1 and AC 4: one question, two stops, only confirmed results."""
+
+    def test_the_view_the_results_the_overstated_and_the_draft_are_parts_of_one_question(
+        self,
+    ) -> None:
+        parts = re.findall(r"^\d\. \*\*([^*]+)\*\*", _offer(), re.MULTILINE)
+        for part in ("The view", "Recommended", "Overstated", "The draft"):
+            assert part in parts
+        assert parts.count("The question") == 1
+        assert parts[-1] == "The question"
+
+    def test_taking_the_recommendation_stops_the_analyst_twice(self) -> None:
+        assert re.search(
+            r"(?i)an analyst who takes the recommendation as it stands is stopped twice"
+            r" before the answers are written: for the view and for this question",
+            unwrap(_offer()),
+        )
+
+    def test_a_statement_on_a_result_the_analyst_took_out_leaves_the_draft(
+        self,
+    ) -> None:
+        offer = unwrap(_offer())
+        assert re.search(
+            r"(?i)a statement that rests on a result the analyst took out leaves the"
+            r" draft",
+            offer,
+        )
+        assert re.search(
+            r"(?i)never cite a result from below that the analyst did not confirm",
+            offer,
+        )

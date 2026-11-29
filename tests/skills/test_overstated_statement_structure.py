@@ -204,7 +204,7 @@ class TestTheAnalystDecidesWhatHappensToEachStatement:
             r" written without it[^.]*ask whether to keep or weaken it",
             offer,
         )
-        assert re.search(r"(?i)never say in Step T5 that it was dropped", offer)
+        assert re.search(r"(?i)it is listed as dropped nowhere", offer)
 
     def test_a_weakened_statement_takes_the_analysts_words_or_says_only_its_cites(
         self,
@@ -256,4 +256,33 @@ class TestTheAnalystDecidesWhatHappensToEachStatement:
         offer = _offer()
         assert "前の答えの文を、あなたが選んだとおり弱めた" in offer
         assert "前の答えの文を、あなたが選んだとおり落とした" in offer
-        assert re.search(r"(?i)in Step T5[^.]*`\{reason\}`", unwrap(offer))
+        assert re.search(r"(?i)Step T5[^.]*`\{reason\}`", unwrap(offer))
+
+
+class TestAChoiceIsShownBeforeItIsWritten:
+    """Epic 37, US-2 AC 3: the sentence a choice leaves is read before it is written."""
+
+    def test_the_draft_keeps_the_statement_until_the_analyst_chooses(self) -> None:
+        assert re.search(
+            r"(?i)until the analyst chooses, the draft keeps each of them as it is",
+            unwrap(_offer()),
+        )
+
+    def test_a_weakened_or_dropped_statement_is_shown_before_the_answers_are_written(
+        self,
+    ) -> None:
+        offer = _offer()
+        assert re.search(
+            r"(?i)a statement weakened or dropped here is checked with the draft and"
+            r" shown under 直した所 before the answers are written",
+            unwrap(offer),
+        )
+        assert "（あなたが選んだとおり弱めた）" in offer
+        assert "（あなたが選んだとおり落とした）" in offer
+
+    def test_step_t5_is_never_the_first_place_the_analyst_reads_it(self) -> None:
+        assert re.search(
+            r"(?i)Step T5 names the same choice in `\{reason\}`[^.]*never the first"
+            r" place the analyst reads the sentence",
+            unwrap(_offer()),
+        )
