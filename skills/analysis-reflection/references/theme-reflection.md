@@ -9,7 +9,8 @@ Writes the current answer of each node of the theme's question tree, then shows 
 candidates and records the decision the analyst takes. An answer is a list
 of statements, and each statement cites the journal events it rests on. The analyst sees
 an answer only after the tree check has passed (ADR-0025). A statement of the root's answer
-may be the analyst's view, in the analyst's own words (ADR-0068).
+may be the analyst's view, in the analyst's own words (ADR-0068). The sentences of its
+templates are shown as written (Language Rules of the SKILL.md).
 
 ### Step T1: Load the tree, its designs and their journals
 

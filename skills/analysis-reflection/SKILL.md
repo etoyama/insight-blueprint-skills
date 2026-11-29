@@ -105,3 +105,7 @@ Both are on PATH via the plugin. JSON on stdout.
 - Follow project CLAUDE.md language settings. Default to Japanese if no setting.
 - Code, IDs, tool names, and YAML fields always stay in English.
 - Reflection content follows the user's language (usually Japanese).
+- The Japanese sentences a step gives for the analyst (in a template block, 「」 or quotes)
+  are the words the analyst reads: show them as they are written, filling only the `{…}`
+  parts. Never reword them to the tone of the conversation or of a CLAUDE.md: that tone is
+  for your own sentences.
