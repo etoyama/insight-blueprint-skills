@@ -137,8 +137,7 @@ the command compares the statements the way `tree_io answer` does. Every node of
 `statement_changes` whose statements change is listed, whatever its depth: never fold the
 statements of a node into a count, a node without nodes below it included (ADR-0074). An
 entry that holds only `kept` is a node whose statements do not change (the same statements
-in another order, or said again for a new 主題): it is not listed. Keep the file: it is
-the one Send the answers sends.
+in another order, or said again for a new 主題): it is not listed.
 
 **The question.** Skip the question and send the answers only when no statement changes
 (every entry holds only `kept`), no node leaves an event out, the analyst wrote no view,
@@ -169,7 +168,8 @@ order, and a part with nothing in it is left out:
    out, from `added`, `reworded` and `removed` of its entry; `kept` is a count and its
    statements are never written out.
 8. **Removed** — every statement you removed from the draft of the node because it
-   still broke the check after one rewrite: its text and what the violation says.
+   still broke the check after one rewrite: its text and what the violation says, in
+   words of the record and never by its `kind`.
 9. **The question** — once for all blocks, after the last block.
 
 ```
@@ -214,7 +214,7 @@ order, and a part with nothing in it is left out:
   外す  [まだ決められないこと] 「{text}」
   変えない文: {N}つ
 記録と照らす検査に通らず、書かない文（{N}件）
-  「{text}」 — {what the violation says}
+  「{text}」 — 「{number}」が、根拠にした分析結果のどれにも書かれていない
 
 ── 論点「{question}」の答え ──
 根拠に入れることを勧める分析結果: 2、4
@@ -222,7 +222,7 @@ order, and a part with nothing in it is left out:
   文3. 「{text}」 ← 根拠は{what its cited events say}
      残す・弱める・落とすから選べます（書かなければ残します）。
 勧めのとおりに書くと、この論点の答えはこう変わる
-  足す  [これまでわかっていること] 「{text}」 ← {2}
+  {the lines of its draft, as under 主題}
 
 ── 下に論点を持たない論点の答え（自分の分析の新しい結果から書く） ──
 論点「{question}」
@@ -249,8 +249,6 @@ order, and a part with nothing in it is left out:
   the recommended results (を足す after them when the statement is changed), and
   この論点の分析の新しい結果 for an event of a design linked to the node itself. Under the
   heading of the nodes without nodes below them, the heading says it and no line takes ←.
-- In the part **Removed**, say what the violation says in words of the record
-  (「「{number}」が、根拠にした分析結果のどれにも書かれていない」), never by its `kind`.
 - Say what the cited events say in a few words of their content (「冬の3か月の集計1つ」),
   never by their ids. When two or more statements are listed, mark them 文1, 文2, … through
   the whole question, so the analyst can name each; a single one takes no mark. Leave out
@@ -266,7 +264,8 @@ once the answers are written, another result or another wording needs another ro
   **The draft**. Then list only the lines that differ from the ones shown before, under
   直した所: a line of the new `statement_changes` that was not shown, and a line shown
   before that the new output no longer holds, as 足さない, 変えない or 外さない with why in
-  brackets. 直した所 is the same question going on, and it ends with its short form.
+  brackets; the count 変えない文 is not listed again. 直した所 is the same question going
+  on, and it ends with its short form.
 - A statement of the draft the analyst corrects is changed as 弱める below says: their
   words exactly, with the mark, when they give them, and your rewrite under the rules of
   Step T2 when they do not.
@@ -278,7 +277,9 @@ once the answers are written, another result or another wording needs another ro
 直した所（記録と照らす検査は通っている）
 主題「{question}」
   足さない [注意すべきこと] 「{text}」（{3} を外した）
-  変える  [これまでわかっていること] 前: 「{before}」／後: 「{after}」（あなたが選んだとおり弱めた）
+  変える  [これまでわかっていること]
+     前: 「{before}」
+     後: 「{after}」（あなたが選んだとおり弱めた）
 ほかの文は、前に並べたとおり。
 
 「この文で、答えを書いてよいですか。」
