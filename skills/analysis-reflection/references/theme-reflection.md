@@ -32,8 +32,11 @@ may be the analyst's view, in the analyst's own words (ADR-0068).
    current answer of each node it reports no longer agrees with the record, which changed
    after that answer was written. Give each such node a draft in Step T2 that puts the
    reported statement right, so that it is written by the one `tree_io answer` of this
-   reflection and not in a round of its own after Step T4. Exit code 2: the check could
-   not run (the message is on stderr): report the message to the analyst and stop.
+   reflection and not in a round of its own after Step T4. When a reported node has no
+   event left to cite, leave it: an answer cannot be withdrawn. List it under "Stale
+   answers" in Step T5 with its violations and show its answer nowhere. Exit code 2: the
+   check could not run (the message is on stderr): report the message to the analyst and
+   stop.
 5. `tree_io position --theme {theme_id}` — where the walk stands. When its `state` is
    `concluded` and every design of its `design_ids` has the stage `stopped` in `nodes`, the
    round has no result to answer from. Tell the analyst "今回任せた分析はどれも止めたので、

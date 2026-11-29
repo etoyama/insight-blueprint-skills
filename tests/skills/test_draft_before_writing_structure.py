@@ -424,6 +424,17 @@ class TestAnAnswerTheRecordNoLongerBearsIsWrittenAgainInTheSameRound:
             self._load(),
         )
 
+    def test_a_reported_node_with_no_event_left_to_cite_is_left_as_stale(
+        self,
+    ) -> None:
+        # Gate of Epic 37 (F4): the rule of Step T4, said where the node is first met.
+        assert re.search(
+            r"(?i)when a reported node has no event left to cite, leave it: an answer"
+            r" cannot be withdrawn[^.]*\. List it under \"Stale answers\" in Step T5 with"
+            r" its violations and show its answer nowhere",
+            self._load(),
+        )
+
     def test_a_check_that_could_not_run_stops_before_any_draft(self) -> None:
         assert re.search(r"(?i)exit code 2[^.]*could not run[^.]*stop", self._load())
 
