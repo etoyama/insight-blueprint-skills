@@ -1035,3 +1035,29 @@ class TestTheAnalystsView:
 
         with pytest.raises(ValidationError, match="analyst_view"):
             QuestionTree.model_validate(tree_with_answers(named))
+
+
+class TestTheQuestionsAClosedWalkHeld:
+    """Epic 37, US-6: a close names one question, and the walk it closes may hold more."""
+
+    HANDED = decision("return", "LIB-Q04") | {"with_node_ids": ["LIB-Q03"]}
+
+    def test_a_close_stops_the_questions_handed_over_with_its_own(self) -> None:
+        tree = build(branching_tree(self.HANDED, decision("close", "LIB-Q04")))
+
+        assert tree.closed_with(tree.decisions[-1]) == ["LIB-Q03"]
+
+    def test_a_close_at_a_question_handed_over_stops_the_first_one_too(self) -> None:
+        tree = build(branching_tree(self.HANDED, decision("close", "LIB-Q03")))
+
+        assert tree.closed_with(tree.decisions[-1]) == ["LIB-Q04"]
+
+    def test_a_close_of_a_walk_of_one_question_stops_no_other(self) -> None:
+        tree = build(branching_tree(decision("close", "LIB-Q02")))
+
+        assert tree.closed_with(tree.decisions[-1]) == []
+
+    def test_a_decision_that_is_no_close_stops_none(self) -> None:
+        tree = build(branching_tree(self.HANDED))
+
+        assert tree.closed_with(tree.decisions[-1]) == []

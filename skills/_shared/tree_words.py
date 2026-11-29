@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from enum import StrEnum
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
@@ -28,6 +28,7 @@ from insight_blueprint.models.tree import (
     Progress,
     QuestionTree,
     StatementKind,
+    TreeDecision,
     TreeDecisionKind,
 )
 from skills._shared._html import Html, el, join
@@ -400,6 +401,17 @@ DECISION_LABELS = {
     TreeDecisionKind.return_: "親に戻る",
     TreeDecisionKind.close: "区切る",
 }
+
+
+def closed_text(decision: TreeDecision, node_id: str) -> str:
+    """What the card of a closed question says: when, with which question, and why."""
+    beside = "" if node_id == decision.node_id else f"、{decision.node_id} と一緒に"
+    return f"{when_decided(decision.round)}に{beside}区切った。理由: {decision.reason}"
+
+
+def closed_with_text(node_ids: Sequence[str]) -> str:
+    """The questions a close stopped beside its own (Epic 37, US-6)."""
+    return f"一緒に任せた {'、'.join(node_ids)} も区切った。"
 
 
 # How far the questions under a question have come (ADR-0057). "{whose}" is

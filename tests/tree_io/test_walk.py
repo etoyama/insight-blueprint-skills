@@ -137,6 +137,31 @@ class TestPosition:
         position = tree_io.position("LIB", base_dir=started)
         assert (position["state"], position["node_id"]) == ("closed", "LIB-Q02")
 
+    def test_a_close_names_the_questions_that_stopped_with_its_node(
+        self, started: Path
+    ) -> None:
+        # Epic 37, US-6: three questions handed over, closed at one of them.
+        others = [_add(started, question=f"別の論点{n}")["id"] for n in (1, 2, 3)]
+        first, *handed = others
+        tree_io.decide(
+            "LIB",
+            kind="return",
+            node_id=first,
+            with_node_ids=handed,
+            reason="まとめて調べる",
+            base_dir=started,
+        )
+        tree_io.decide(
+            "LIB", kind="close", node_id=first, reason="ここまで", base_dir=started
+        )
+
+        position = tree_io.position("LIB", base_dir=started)
+        assert (position["state"], position["node_ids"]) == ("closed", [first])
+        assert position["closed_with_node_ids"] == handed
+
+    def test_a_walk_that_is_not_closed_names_none(self, started: Path) -> None:
+        assert tree_io.position("LIB", base_dir=started)["closed_with_node_ids"] == []
+
     def _closed(self, base: Path) -> None:
         tree_io.decide(
             "LIB", kind="close", node_id="LIB-Q02", reason="ここまで", base_dir=base

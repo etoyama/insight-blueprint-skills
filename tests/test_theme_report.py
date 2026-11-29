@@ -166,6 +166,7 @@ def _report(
     sources: tuple[NoteSource, ...] = (),
     decision: TreeDecision | None = None,
     root_revision: int = 1,
+    closed_with: tuple[str, ...] = (),
 ) -> ThemeReport:
     return ThemeReport(
         theme_id="LIB",
@@ -180,6 +181,7 @@ def _report(
         sources=sources,
         decision=decision,
         records=RECORDS,
+        closed_with=closed_with,
     )
 
 
@@ -794,6 +796,25 @@ class TestFutureDirections:
 
         assert "- 調べるのを止めた論点: LIB-Q02 LIB-Q02 の問い" in future
         assert tree_words.NEXT_QUESTION_HEADING not in future
+
+    def test_a_close_names_the_questions_that_stopped_with_it(self) -> None:
+        # Epic 37, US-6.
+        future = _discussion(
+            _report(
+                nodes=(_node("LIB-Q02"), _node("LIB-Q03")),
+                decision=TreeDecision(
+                    round=2, kind="close", node_id="LIB-Q02", reason="十分に答えた"
+                ),
+                closed_with=("LIB-Q03",),
+            ),
+            "### Future Directions",
+        )
+
+        assert "- 調べるのを止めた論点: LIB-Q02 LIB-Q02 の問い" in future
+        assert (
+            "- 調べるのを止めた論点: LIB-Q03 LIB-Q03 の問い（LIB-Q02 と一緒に任せていた）"
+            in future
+        )
 
     def test_an_answer_heard_about_a_next_candidate_is_given_with_who_and_when(
         self,

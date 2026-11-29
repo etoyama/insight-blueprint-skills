@@ -280,11 +280,14 @@ def position(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
       the nodes with no design made on them since the decision. A finished
       analysis on another node waits: the round is reflected on as one.
     - ``closed``: the last decision closed the walk at ``node_id``, and no
-      design was made on it since.
+      design was made on it since. ``closed_with_node_ids`` are the other
+      nodes the walk held, which stopped with it.
 
     Beside the state: ``node_id`` and ``decision``, the last decision;
     ``node_ids``, every node it names, its own first; ``undesigned_node_ids``,
     those with no design made since the decision (none after a ``close``);
+    ``closed_with_node_ids``, the nodes a ``close`` stopped beside its own
+    (none for another decision);
     ``nodes``, for each of
     them in that order, every design linked there with its analysis stage.
     """
@@ -326,6 +329,7 @@ def position(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
         "decision": decision.model_dump(mode="json"),
         "design_ids": design_ids,
         "undesigned_node_ids": undesigned,
+        "closed_with_node_ids": tree.closed_with(decision),
         "nodes": [
             {"node_id": node.id, "designs": _with_stages(node.design_ids, stages)}
             for node in named
@@ -638,6 +642,9 @@ def _theme_report(
         designs=designs,
         sources=sources,
         decision=tree.decisions[-1] if tree.decisions else None,
+        closed_with=tuple(tree.closed_with(tree.decisions[-1]))
+        if tree.decisions
+        else (),
         records=records,
     )
 

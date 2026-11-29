@@ -179,8 +179,15 @@ class Context:
         return Shown.sound
 
     def closed_by(self, node: QuestionNode) -> TreeDecision | None:
-        """The latest decision naming *node*, when it closed the node."""
-        naming = [d for d in self.tree.decisions if node.id in d.node_ids()]
+        """The latest decision naming *node*, when it closed the node.
+
+        A close names one question and stops those handed over with it too.
+        """
+        naming = [
+            d
+            for d in self.tree.decisions
+            if node.id in d.node_ids() or node.id in self.tree.closed_with(d)
+        ]
         if naming and naming[-1].kind is TreeDecisionKind.close:
             return naming[-1]
         return None

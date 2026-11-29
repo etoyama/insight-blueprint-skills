@@ -100,6 +100,8 @@ from skills._shared.tree_words import (
     Mark,
     before_revision,
     below_text,
+    closed_text,
+    closed_with_text,
     legend,
     reflection,
     revision_name,
@@ -381,6 +383,8 @@ def _next_question(context: Context) -> Html:
         ]
         lines.append(_grounds(context, decision))
         if decision.kind is TreeDecisionKind.close:
+            if stopped := tree.closed_with(decision):
+                lines.insert(1, el("p", closed_with_text(stopped)))
             lines.append(
                 el("p", f"区切ったので、{NEXT_QUESTION_HEADING}は決まっていない。")
             )
@@ -570,7 +574,7 @@ def _closed(context: Context, node: QuestionNode) -> Html | None:
         return None
     return el(
         "div",
-        el("p", f"{when_decided(decision.round)}に区切った。理由: {decision.reason}"),
+        el("p", closed_text(decision, node.id)),
         _grounds(context, decision),
         class_="closed",
     )

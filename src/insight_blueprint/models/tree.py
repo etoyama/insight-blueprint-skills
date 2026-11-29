@@ -332,6 +332,18 @@ class QuestionTree(BaseModel):
         named = (self.node(n) for n in decision.node_ids())
         return list(dict.fromkeys(d for node in named for d in node.design_ids))
 
+    def closed_with(self, decision: TreeDecision) -> list[str]:
+        """The other questions the walk held when *decision* closed it.
+
+        A close names one question (ADR-0061), and the walk it closes is the one
+        the decision before it named: those questions stop with it.
+        """
+        at = next(i for i, d in enumerate(self.decisions) if d is decision)
+        if decision.kind is not TreeDecisionKind.close or at == 0:
+            return []
+        walk = self.decisions[at - 1].node_ids()
+        return [node_id for node_id in walk if node_id != decision.node_id]
+
     def untouched_nodes(self) -> list[QuestionNode]:
         """The next candidates: no design is linked to the node or anything below it."""
         branch = self.designs_by_branch()

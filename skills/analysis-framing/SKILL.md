@@ -288,7 +288,7 @@ output the Framing Brief for a node the tree does not name.
 **Several nodes in one decision.** The analyst may choose several nodes that are handed
 over together. The first goes into `node_id` and the rest into `"with_node_ids"`, a list of
 node ids in the same payload (`"with_node_ids": ["LIB-Q04", "LIB-Q06"]`). `kind` is read from
-`node_id` alone. A `close` takes none.
+`node_id` alone. A `close` takes none: it closes every node the decision before it named.
 
 Only nodes that do not wait for each other go together. A node waits for another when its
 design cannot be written before the other's result is known: what it counts, what it

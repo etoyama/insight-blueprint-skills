@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Closing a walk of several questions says that all of them stopped.** A decision of the kind
+  区切る names one question, and the questions handed over with it stop with it. `tree_io position`
+  now returns them as `closed_with_node_ids`, the page of the tree says so under 次に調べる論点 and on
+  the card of each of them, and the report lists them under 調べるのを止めた論点. The theme reflection
+  no longer asks which questions to close (#337).
 - **The theme reflection shows the checked sentences before it writes them.** The question before
   the answers are written now lists, node by node, the sentences this round adds, changes (before
   and after) and takes out, with the count of the ones that stay, and asks 「この文で、答えを書いて

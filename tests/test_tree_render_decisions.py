@@ -312,3 +312,39 @@ class TestWhatADecisionRestsOn:
 
         assert "この理由の根拠にした分析結果" in shown
         assert tree_words.HEARD_RESULT_WORD not in shown
+
+
+class TestAWalkOfSeveralQuestionsClosedAtOne:
+    """Epic 37, US-6: the questions handed over with the closed one stopped with it."""
+
+    def _tree(self, *after: dict) -> dict:
+        return _with(
+            _decision("return", "LIB-Q03", with_node_ids=["LIB-Q05"]),
+            _decision("close", "LIB-Q03", reason="比べられる館が足りない"),
+            *after,
+        )
+
+    def test_the_card_of_a_question_handed_over_says_it_was_closed_with_the_other(
+        self,
+    ) -> None:
+        card = squash(node_text(page(tree=self._tree()), "LIB-Q05"))
+
+        assert (
+            f"{reflection(2)}の後に、LIB-Q03 と一緒に区切った。"
+            "理由: 比べられる館が足りない" in card
+        )
+
+    def test_the_next_question_says_which_questions_stopped_with_it(self) -> None:
+        shown = squash(by_id(page(tree=self._tree()), "next-question").text())
+
+        assert "一緒に任せた LIB-Q05 も区切った。" in shown
+
+    def test_a_question_named_again_after_the_close_no_longer_says_so(self) -> None:
+        tree = self._tree(_decision("return", "LIB-Q05"))
+
+        assert "区切った" not in node_text(page(tree=tree), "LIB-Q05")
+
+    def test_a_close_of_one_question_says_nothing_of_others(self) -> None:
+        shown = squash(by_id(page(tree=_closed()), "next-question").text())
+
+        assert "一緒に任せた" not in shown

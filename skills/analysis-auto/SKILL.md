@@ -134,7 +134,7 @@ tree_io position --theme LIB
 | `not_started` | No design is unfinished, and `undesigned_node_ids` names the nodes of the latest decision with no design made on them since | Step 3, item 1 |
 | `in_progress` | `design_ids` are the unfinished designs on the nodes the decision names (`node_ids`); a stopped one is not unfinished | Step 3, by the `stage` of each of them (below) |
 | `concluded` | `design_ids` were made after the decision on its `node_ids`, and each is finished or stopped; the round lacks its theme reflection | Step 3, item 8 |
-| `closed` | The analyst closed the walk at `node_id`, and no design was made on it since | Step 3, item 1 |
+| `closed` | The analyst closed the walk at `node_id`, and no design was made on it since; `closed_with_node_ids` are the other nodes the walk held, which stopped with it | Step 3, item 1 |
 
    A decision that names more than one node (`node_ids`) makes the round one of several nodes:
    whatever the `state`, short of `concluded`, it runs Step 3H from its first item, and each

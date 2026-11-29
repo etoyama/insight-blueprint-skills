@@ -231,6 +231,8 @@ class ThemeReport:
     sources: tuple[NoteSource, ...]
     decision: TreeDecision | None
     records: Mapping[str, CitedEvent]
+    # The questions a close stopped beside its own (Epic 37, US-6).
+    closed_with: tuple[str, ...] = ()
 
     def question_of(self, node_id: str) -> str:
         """The question of the root or of a node below it; any other id is an error."""
@@ -532,6 +534,11 @@ def _future_directions(report: ThemeReport) -> list[str]:
         lines += [
             f"- {label}: {node_id} {_e(report.question_of(node_id))}"
             for node_id in decision.node_ids()
+        ]
+        lines += [
+            f"- {label}: {node_id} {_e(report.question_of(node_id))}"
+            f"（{decision.node_id} と一緒に任せていた）"
+            for node_id in report.closed_with
         ]
         lines.append(f"- 理由: {_e(decision.reason)}")
     lines += [line for n in report.nodes if (line := _heard(n)) is not None]
