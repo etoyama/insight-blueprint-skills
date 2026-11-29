@@ -166,7 +166,7 @@ class TestTheAgentNeverRewordsTheAnalystsView:
         )
 
     def test_a_violation_of_it_is_asked_and_never_rewritten(self) -> None:
-        send = unwrap(_send())
+        send = unwrap(_offer())
         asked = re.search(
             r"(?i)a statement with `analyst_view` that violates is never rewritten"
             r" and never removed by you[^.]*\.",

@@ -310,7 +310,7 @@ class TestACorrectionIsCheckedAndOnlyWhatItChangedIsShownAgain:
         assert re.search(
             r"(?i)when every statement of a node is removed or leaves the draft,"
             r" send no answer for that node",
-            _send(),
+            unwrap(_offer()),
         )
 
     def test_the_same_question_goes_on_with_its_short_form(self) -> None:

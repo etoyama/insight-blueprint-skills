@@ -29,6 +29,8 @@ _COMMAND = re.compile(r"(?<![\w/])tree_(io|check) ([a-z][a-z-]*|--theme)")
 
 # The end of Step T3 lives in references/theme-write.md (Story 37.3).
 SEND = "#### Send the answers"
+# A violation is first met where the draft is checked, before anything is sent (Epic 37).
+CHECK = "#### Before writing: results no answer above rests on"
 
 
 def _skill() -> str:
@@ -212,7 +214,7 @@ class TestViolationsAreFixedBeforeTheAnalystSeesThem:
 
     @pytest.mark.parametrize("kind", get_args(tree_check.ViolationKind))
     def test_every_kind_of_violation_has_a_fix(self, kind: str) -> None:
-        row = table_row(reflection_section(SEND), f"`{kind}`")
+        row = table_row(reflection_section(CHECK), f"`{kind}`")
         assert row[1], f"no fix for {kind}"
 
     def test_dates_stay_out_of_the_text_and_event_ids_go_in_cites(self) -> None:
@@ -228,12 +230,12 @@ class TestViolationsAreFixedBeforeTheAnalystSeesThem:
 
     def test_a_number_not_cited_is_fixed_by_citing_or_taking_it_out(self) -> None:
         # Epic 35, US-6 AC 4: the row says what the `fix` of tree_io says.
-        row = table_row(reflection_section(SEND), "`number-not-cited`")
+        row = table_row(reflection_section(CHECK), "`number-not-cited`")
         assert "`fix`" in row[1]
         assert "take it out" in row[1]
 
     def test_a_number_is_written_the_way_the_record_wrote_it(self) -> None:
-        row = table_row(reflection_section(SEND), "`number-not-cited`")
+        row = table_row(reflection_section(CHECK), "`number-not-cited`")
         assert "the way the record wrote it" in row[1]
         assert "sign" in row[1]
 
@@ -264,11 +266,21 @@ class TestViolationsAreFixedBeforeTheAnalystSeesThem:
         assert "Stale answers" in check
         assert "Stale answers" in _step("### Step T5: ")
 
+    def test_the_fixes_are_written_once_where_the_draft_is_checked(self) -> None:
+        # Gate of Epic 37 (F5): the step that sends holds the sending and Step T4 only.
+        assert (
+            reflection_all().count("The number in `text` is in none of the cited") == 1
+        )
+        send = _step(SEND)
+        assert re.search(
+            r"(?i)fix it as \*\*A violation\*\* of the question says", send
+        )
+
     def test_the_journal_is_never_edited_to_pass(self) -> None:
-        assert "Never edit a journal" in _step(SEND)
+        assert "Never edit a journal" in _step(CHECK)
 
     def test_a_statement_that_cannot_be_fixed_is_removed_and_reported(self) -> None:
-        assert "remove the statement" in _step(SEND)
+        assert "remove the statement" in _step(CHECK)
         assert "removed" in _step("### Step T5: ")
 
     def test_the_tree_check_runs_after_the_answers_are_written(self) -> None:

@@ -125,9 +125,9 @@ tree_io answer --theme {theme_id} --dry-run < {file}
 ```
 
 - Exit code 3: `violations` is not empty and `statement_changes` is `null`. Fix each
-  violation as Send the answers says (a statement you wrote: one rewrite, then remove it
-  and keep a note) and run it again. A view that breaks the check is asked about before
-  the question is shown, in the words Send the answers gives: never rewrite or remove it
+  violation as **A violation** below says (a statement you wrote: one rewrite, then remove
+  it and keep a note) and run it again. A view that breaks the check is asked about before
+  the question is shown, in the words given there: never rewrite or remove it
   yourself (ADR-0068). Show the parts **Recommended** and **Not recommended** of the
   root with it, so that the analyst can name a result to add.
 - Exit code 0: `statement_changes` holds one entry for each node of `written`:
@@ -142,6 +142,27 @@ the command compares the statements the way `tree_io answer` does. Every node of
 statements of a node into a count, a node without nodes below it included (ADR-0074). An
 entry that holds only `kept` is a node whose statements do not change (the same statements
 in another order, or said again for a new 主題): it is not listed.
+
+**A violation.** What `tree_io answer --dry-run` and `tree_io answer` report is fixed here:
+
+| Violation `kind` | How to fix it |
+|---|---|
+| `number-not-cited` | The number in `text` is in none of the cited events; the violation's `fix` says so. Rewrite it the way the record wrote it: the same digits and the same sign. When the record states the direction in words ("3.2ポイント減った"), use those words instead of a sign ("−3.2"). If another event of the branch records the number, cite it, a value to compare with ("1を超える") included. If no event records it, the number was computed or remembered: take it out |
+| `missing-event` | The cited id is not in the journal of its design. Cite the event you actually read, or take the cite out |
+| `unlinked-design` | The cited event belongs to a design that is linked neither to the node nor to a node below it. Cite an event from the node's own branch, or take the cite out |
+
+Never edit a journal to make an answer pass, and never add a number to a journal that the
+analysis did not produce. When a statement you wrote still violates after one rewrite,
+remove the statement from the draft and keep a note of its text and the violation for
+the part **Removed** of the question and for Step T5. When every statement of a node is
+removed or leaves the draft, send no answer for that node in this round.
+
+A statement with `analyst_view` that violates is never rewritten and never removed by you
+(ADR-0068). Show the analyst the violation and the sentence as they wrote it, and ask how
+it should read: 「あなたの見立ての「{the number or the result}」が、根拠にした分析結果の
+どれにも書かれていません。文をどう直しますか。根拠にする分析結果を足すこともできます。」
+Send what the analyst says, exactly as they say it, with the mark. When they take the
+sentence back, leave it out and list it under Removed statements in Step T5.
 
 **The question.** Skip the question and send the answers only when no statement changes
 (every entry holds only `kept`), no node leaves an event out, the analyst wrote no view,
@@ -347,5 +368,5 @@ reads the sentence (ADR-0074).
 
 #### Send the answers
 
-Read [theme-write.md](theme-write.md) before you send the answers, and when a check of
-the draft reports a violation: it holds how to fix one. Follow it and its Step T4 there.
+Read [theme-write.md](theme-write.md) before you send the answers, and follow it and its
+Step T4 there.
