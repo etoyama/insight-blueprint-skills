@@ -103,6 +103,35 @@ class TestTheViewOfTheSubjectIsAskedBeforeItsAnswerIsWritten:
         )
         assert "この回の結果から、主題についていま何が言えますか。" in _shown(_view())
 
+    def test_the_question_first_says_what_is_being_decided_and_what_the_view_becomes(
+        self,
+    ) -> None:
+        # Real data of Epic 37 (F14): the analyst asked what the view was about and
+        # what would become of it, and wanted the whole placed before the question.
+        view = _view()
+        for sentence in (
+            "ここでは、主題の答えを書き直します。",
+            "まず、この回に結果が出た分析と、そのときのあなたの結論、主題のいまの答えを並べます。",
+            "その後で、この回の結果が主題のいまの答えにどう効くかを、あなたの見立てとして聞きます。"
+            "見立ては、主題の答えの1文になります。",
+        ):
+            assert sentence in view
+        assert view.index("ここでは、主題の答えを書き直します。") < view.index(
+            "この回に結果が出た分析（{N}つ）"
+        )
+
+    def test_a_subject_without_an_answer_is_told_the_same_before_its_question(
+        self,
+    ) -> None:
+        view = _view()
+        for sentence in (
+            "ここでは、主題の答えを初めて書きます。",
+            "まず、結果が出た分析と、そのときのあなたの結論を並べます。",
+            "その後で、この結果から主題についていま何が言えるかを、あなたの見立てとして聞きます。"
+            "見立ては、主題の答えの1文になります。",
+        ):
+            assert sentence in view
+
     def test_it_is_asked_once_and_only_when_a_result_is_new(self) -> None:
         view = unwrap(_view())
         assert re.search(r"(?i)ask it once", view)

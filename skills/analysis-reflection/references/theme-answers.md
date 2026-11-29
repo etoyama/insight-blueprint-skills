@@ -15,6 +15,10 @@ tree was recorded since the current answer of the root, do not ask: the round ha
 result to see, and the root's draft is its kept statements.
 
 ```
+ここでは、主題の答えを書き直します。
+まず、この回に結果が出た分析と、そのときのあなたの結論、主題のいまの答えを並べます。
+その後で、この回の結果が主題のいまの答えにどう効くかを、あなたの見立てとして聞きます。見立ては、主題の答えの1文になります。
+
 この回に結果が出た分析（{N}つ）
   {design_id} {title}　あなたの結論: 「{content}」
 
@@ -40,7 +44,10 @@ result to see, and the root's draft is its kept statements.
 - When the root has no answer yet, list every design whose journal holds an event, leave
   out いまの答え and the line that names the three directions, and open the question with
   「この回の結果から、主題についていま何が言えますか。あなたの言葉で書いてください。」
-  instead of its first two lines.
+  instead of its first two lines. The three lines above the list then read:
+  ここでは、主題の答えを初めて書きます。
+  まず、結果が出た分析と、そのときのあなたの結論を並べます。
+  その後で、この結果から主題についていま何が言えるかを、あなたの見立てとして聞きます。見立ては、主題の答えの1文になります。
 
 Wait for the reply. What happens next depends on it:
 
