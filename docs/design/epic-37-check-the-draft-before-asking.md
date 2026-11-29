@@ -291,6 +291,7 @@ classDiagram
     class DraftCheck {
         <<Value Object>>
         +round int
+        +root_revision int
         +written list
         +unchanged list~str~
         +violations list~Violation~
@@ -505,3 +506,4 @@ sequenceDiagram
 - 2026-11-29 — Story 37.1 completed: `analysis-reflection` の入口を振り分けだけにした（458→106 行）。Step 1〜5 を `design-reflection.md`（364 行）に、Step T3・T4 を `theme-answers.md`（306 行）に移し、`theme-reflection.md` は 657→360 行。入口 150 行、参照ファイル 400 行の上限を構造テストで守る（#313）。
 - 2026-11-29 — Story 37.2 completed: `tree_io answer --dry-run`（`tree_io.check_draft`）を足した。`answer` と同じ `_checked_round` で候補の論点ツリーを組んで検査し、保存しない。出力は `answer` と同じ鍵に `statement_changes` を足したもので、違反が0件のときだけ論点ごとの `node_id`・`first_answer`・`kept`・`added`・`removed`・`reworded`（`before`・`after`）を持ち、違反があれば null である。型の名前は初版の案のまま採り、Domain Model 図は変えていない。#277 の2つの文が下書きの検査と `tree_io decide` を通ることをテストで固めた。計画外の判断は2件（ロックを取らない、「案」を使わない言い換えに入れない）で、Decisions に書いた。
 - 2026-11-29 — Story 37.2 のレビュー（バグ・セキュリティの観点、1本）: 重い指摘は無し。直したのは2件（変える文の対は、共に引用する出来事がいちばん多い文と作る。ロックを取らないことをテストで固めた）。残したのは1件で、文の順番だけを入れ替えた下書きは `written` に入るが、文の変化はどれも空になる（`kept` だけ）。順番の扱いは ADR-0075 が決めていない（#279）。37.3 は、`written` に在って文の変化が空の論点を「文は変わらない」と扱う。
+- 2026-11-29 — 人間が Domain Model 図の変更を承認した（`DraftCheck` に `root_revision` を足す。37.2 の出力と同じ鍵）。
