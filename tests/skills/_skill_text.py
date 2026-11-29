@@ -51,6 +51,13 @@ MOVED = [
     ),
 ]
 
+# The references a step points to from inside its own text: the step keeps its heading
+# and its words, so its file is no pointer and the reference need not hold the heading.
+IN_STEP = {
+    ("analysis-auto", "execution-brief.md"),
+    ("analysis-reflection", "computation-check.md"),
+}
+
 
 def _heading_line(text: str, heading: str) -> str | None:
     return next(
@@ -69,9 +76,10 @@ def held_section(
     """The body under ``heading`` from the one file of ``texts`` that holds the part.
 
     ``texts`` maps a file of the skill (``SKILL.md``, ``references/x.md``) to its text.
-    ``pointers`` are the (file, heading) pairs that hold a pointer to a moved part: such a
-    file is left out when another file holds the heading. ``heading`` must name one
-    heading line: ``### Step 3`` would match both ``### Step 3:`` and ``### Step 3H:``.
+    ``pointers`` are the (file, heading) pairs that hold a pointer to a part moved with
+    its heading: such a file is never read, so a part that lost its heading is refused.
+    ``heading`` must name one heading line: ``### Step 3`` would match both
+    ``### Step 3:`` and ``### Step 3H:``.
     """
     lines = {
         file: line
@@ -89,10 +97,9 @@ def held_section(
             file == where and line.startswith(prefix) for where, prefix in pointers
         )
     ]
-    # A step that points to a reference from inside its own text is the only holder.
-    holders = parts or list(lines)
-    assert len(holders) == 1, f"{heading!r} is held by several files: {sorted(holders)}"
-    return section(texts[holders[0]], heading)
+    assert parts, f"only its pointer holds {heading!r}: {sorted(lines)}"
+    assert len(parts) == 1, f"{heading!r} is held by several files: {sorted(parts)}"
+    return section(texts[parts[0]], heading)
 
 
 def skill_section(skill: str, heading: str) -> str:
@@ -106,5 +113,9 @@ def skill_section(skill: str, heading: str) -> str:
         f"references/{p.name}": p.read_text(encoding="utf-8") for p in references(skill)
     }
     texts["SKILL.md"] = _read_skill(skill)
-    pointers = {(pointing, prefix) for s, _, pointing, prefix in MOVED if s == skill}
+    pointers = {
+        (pointing, prefix)
+        for s, name, pointing, prefix in MOVED
+        if s == skill and (s, name) not in IN_STEP
+    }
     return held_section(texts, pointers, heading)

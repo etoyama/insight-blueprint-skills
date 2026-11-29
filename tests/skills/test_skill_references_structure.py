@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from tests.skills._markdown import section, unwrap
-from tests.skills._skill_text import MOVED
+from tests.skills._skill_text import IN_STEP, MOVED
 from tests.skills.test_skill_structure import SKILLS_DIR, _read_skill
 
 _LINK = re.compile(r"\]\(([^)\s]+)\)")
@@ -76,14 +76,7 @@ class TestAMovedPartIsReadFromItsReference:
 
 
 # The moved parts that took their heading with them: the pointing file keeps a pointer only.
-MOVED_STEPS = [
-    moved
-    for moved in MOVED
-    if any(
-        line.startswith(moved[3])
-        for line in _reference(moved[0], moved[1]).splitlines()
-    )
-]
+MOVED_STEPS = [moved for moved in MOVED if (moved[0], moved[1]) not in IN_STEP]
 
 
 @pytest.mark.parametrize(("skill", "name", "pointing", "heading"), MOVED_STEPS)

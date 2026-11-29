@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.skills._skill_text import MOVED, held_section
+from tests.skills._skill_text import IN_STEP, MOVED, held_section, references
 
 POINTER = "### Step T3: Write\n\nRead [the part](references/part.md) when you reach this step.\n"
 PART = "### Step T3: Write\n\nSend the answers.\n"
@@ -49,16 +49,28 @@ class TestWhichFileAHeadingIsReadFrom:
                 texts, _pointers(("SKILL.md", "### Step T3:")), "### Step T3: "
             )
 
-    def test_a_heading_only_its_pointing_file_holds_is_read_there(self) -> None:
-        # A step that points to a reference from inside its own text holds its heading.
+    def test_a_step_that_points_from_inside_its_own_text_is_read_where_it_is(
+        self,
+    ) -> None:
+        # Such a step keeps its heading, so its file is no pointer.
         texts = {
             "references/steps.md": PART,
             "references/detail.md": "## Detail\n\nMore.\n",
         }
-        found = held_section(
-            texts, _pointers(("references/steps.md", "### Step T3:")), "### Step T3: "
-        )
+        found = held_section(texts, _pointers(), "### Step T3: ")
         assert found.strip() == "Send the answers."
+
+    def test_a_pointer_whose_part_lost_its_heading_is_refused(self) -> None:
+        # Gate of Epic 37 (F11): renaming the heading in the reference once made the
+        # reader fall back to the pointer, without a word.
+        texts = {
+            "SKILL.md": POINTER,
+            "references/part.md": "### Step T3b: Write\n\nSend.\n",
+        }
+        with pytest.raises(AssertionError, match="only its pointer holds"):
+            held_section(
+                texts, _pointers(("SKILL.md", "### Step T3:")), "### Step T3: "
+            )
 
     def test_a_heading_no_file_holds_is_refused(self) -> None:
         with pytest.raises(AssertionError, match="no heading"):
@@ -77,3 +89,13 @@ def test_the_table_of_moved_parts_names_files_of_a_skill() -> None:
     for skill, name, pointing, heading in MOVED:
         assert skill and name.endswith(".md") and pointing.endswith(".md")
         assert heading.startswith("#")
+
+
+def test_every_part_moved_with_its_heading_holds_that_heading() -> None:
+    """F11: the table says which reference holds a heading, and the files agree."""
+    for skill, name, _, heading in MOVED:
+        if (skill, name) in IN_STEP:
+            continue
+        (reference,) = [p for p in references(skill) if p.name == name]
+        lines = reference.read_text(encoding="utf-8").splitlines()
+        assert any(line.startswith(heading) for line in lines), (skill, name, heading)
