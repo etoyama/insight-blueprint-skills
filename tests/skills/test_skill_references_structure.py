@@ -15,36 +15,14 @@ from pathlib import Path
 import pytest
 
 from tests.skills._markdown import section, unwrap
+from tests.skills._skill_text import MOVED
 from tests.skills.test_skill_structure import SKILLS_DIR, _read_skill
 
 _LINK = re.compile(r"\]\(([^)\s]+)\)")
 _HEADING = re.compile(r"^#{2,4} .+$", re.MULTILINE)
 
-# (skill, reference file, the file that points to it, the heading of the pointer)
-MOVED = [
-    ("analysis-auto", "handover.md", "SKILL.md", "### Step 3H:"),
-    ("analysis-auto", "execution-brief.md", "SKILL.md", "### Step 3H:"),
-    ("analysis-reflection", "design-reflection.md", "SKILL.md", "## Design Reflection"),
-    ("analysis-reflection", "theme-reflection.md", "SKILL.md", "## Theme Reflection"),
-    (
-        "analysis-reflection",
-        "computation-check.md",
-        "references/design-reflection.md",
-        "### Step 2:",
-    ),
-    (
-        "analysis-reflection",
-        "theme-answers.md",
-        "references/theme-reflection.md",
-        "### Step T3:",
-    ),
-    (
-        "analysis-reflection",
-        "theme-write.md",
-        "references/theme-answers.md",
-        "#### Send the answers",
-    ),
-]
+# A pointer says when to read the reference and where to go on: a few lines.
+POINTER_LINES = 6
 
 
 def _reference(skill: str, name: str) -> str:
@@ -95,6 +73,27 @@ class TestAMovedPartIsReadFromItsReference:
         }
         assert moved, f"{name} holds no heading"
         assert [h for h in moved if h in body.splitlines()] == []
+
+
+# The moved parts that took their heading with them: the pointing file keeps a pointer only.
+MOVED_STEPS = [
+    moved
+    for moved in MOVED
+    if any(
+        line.startswith(moved[3])
+        for line in _reference(moved[0], moved[1]).splitlines()
+    )
+]
+
+
+@pytest.mark.parametrize(("skill", "name", "pointing", "heading"), MOVED_STEPS)
+def test_a_pointer_to_a_moved_step_holds_no_step_of_its_own(
+    skill: str, name: str, pointing: str, heading: str
+) -> None:
+    """Gate of Epic 37 (F3): a part pasted back under its pointer fails here."""
+    pointer = section(_pointing(skill, pointing), heading)
+    assert len([line for line in pointer.splitlines() if line.strip()]) <= POINTER_LINES
+    assert "```" not in pointer
 
 
 def _reached(skill_md: Path) -> set[Path]:

@@ -25,29 +25,86 @@ def skill_text(skill: str) -> str:
     )
 
 
+# (skill, reference file, the file that points to it, the heading of the pointer)
+MOVED = [
+    ("analysis-auto", "handover.md", "SKILL.md", "### Step 3H:"),
+    ("analysis-auto", "execution-brief.md", "SKILL.md", "### Step 3H:"),
+    ("analysis-reflection", "design-reflection.md", "SKILL.md", "## Design Reflection"),
+    ("analysis-reflection", "theme-reflection.md", "SKILL.md", "## Theme Reflection"),
+    (
+        "analysis-reflection",
+        "computation-check.md",
+        "references/design-reflection.md",
+        "### Step 2:",
+    ),
+    (
+        "analysis-reflection",
+        "theme-answers.md",
+        "references/theme-reflection.md",
+        "### Step T3:",
+    ),
+    (
+        "analysis-reflection",
+        "theme-write.md",
+        "references/theme-answers.md",
+        "#### Send the answers",
+    ),
+]
+
+
+def _heading_line(text: str, heading: str) -> str | None:
+    return next(
+        (
+            line
+            for line in text.splitlines()
+            if line.startswith("#") and line.startswith(heading)
+        ),
+        None,
+    )
+
+
+def held_section(
+    texts: dict[str, str], pointers: set[tuple[str, str]], heading: str
+) -> str:
+    """The body under ``heading`` from the one file of ``texts`` that holds the part.
+
+    ``texts`` maps a file of the skill (``SKILL.md``, ``references/x.md``) to its text.
+    ``pointers`` are the (file, heading) pairs that hold a pointer to a moved part: such a
+    file is left out when another file holds the heading. ``heading`` must name one
+    heading line: ``### Step 3`` would match both ``### Step 3:`` and ``### Step 3H:``.
+    """
+    lines = {
+        file: line
+        for file, text in texts.items()
+        if (line := _heading_line(text, heading))
+    }
+    assert len(set(lines.values())) <= 1, (
+        f"{heading!r} names several headings: {sorted(set(lines.values()))}"
+    )
+    assert lines, f"no heading starts with {heading!r}"
+    parts = [
+        file
+        for file, line in lines.items()
+        if not any(
+            file == where and line.startswith(prefix) for where, prefix in pointers
+        )
+    ]
+    # A step that points to a reference from inside its own text is the only holder.
+    holders = parts or list(lines)
+    assert len(holders) == 1, f"{heading!r} is held by several files: {sorted(holders)}"
+    return section(texts[holders[0]], heading)
+
+
 def skill_section(skill: str, heading: str) -> str:
-    """The body under ``heading``, read from the reference file that holds it, else SKILL.md.
+    """The body under ``heading``, read from the file of the skill that holds the part.
 
     A moved part leaves its heading with a pointer under it, in SKILL.md or in another
-    reference (Story 37.1), so of the files that hold the heading the longest body wins:
-    the pointer is a sentence or two. ``heading`` must name one heading line: ``### Step 3``
-    would match both ``### Step 3:`` in SKILL.md and ``### Step 3H:`` in a reference, and
-    is refused.
+    reference (Story 37.1). ``MOVED`` names those pointers, so the part is read from the
+    other file, however long the pointer is.
     """
-    texts = [p.read_text(encoding="utf-8") for p in references(skill)]
-    texts.append(_read_skill(skill))
-    matched = {
-        line
-        for text in texts
-        for line in text.splitlines()
-        if line.startswith("#") and line.startswith(heading)
+    texts = {
+        f"references/{p.name}": p.read_text(encoding="utf-8") for p in references(skill)
     }
-    assert len(matched) <= 1, f"{heading!r} names several headings: {sorted(matched)}"
-    bodies = [
-        section(text, heading)
-        for text in texts
-        if any(line.startswith(heading) for line in text.splitlines())
-    ]
-    if not bodies:
-        raise AssertionError(f"{skill} has no heading that starts with {heading!r}")
-    return max(bodies, key=len)
+    texts["SKILL.md"] = _read_skill(skill)
+    pointers = {(pointing, prefix) for s, _, pointing, prefix in MOVED if s == skill}
+    return held_section(texts, pointers, heading)
