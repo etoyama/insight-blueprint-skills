@@ -148,7 +148,7 @@ class TestAContradictingResultIsPlacedByItsDirectionToTheAnswer:
         for prose in (_drafts(), _offer()):
             for sentence in re.findall(r"[^.]*`contradicts`[^.]*\.", prose):
                 assert not re.search(
-                    r"is cited in (a|its) `weakening`( statement)?,", sentence
+                    r"cite[sd]?[^.]*\bin (a|its) `weakening`", sentence
                 ), sentence
 
     def test_the_draft_says_when_a_claim_rests_on_a_result_against_the_hypothesis(
@@ -157,19 +157,44 @@ class TestAContradictingResultIsPlacedByItsDirectionToTheAnswer:
         """AC 4."""
         offer = reflection_section(OFFER)
         assert AGAINST_THE_HYPOTHESIS in offer
+        assert "（分析設計の検証仮説には逆らう結果。主題の答えは支える）" in offer
         assert re.search(
-            r"(?i)a statement of another `kind` than `weakening` that cites a"
-            r" `contradicts` event ends with",
-            unwrap(offer),
+            r"(?i)a `claim` that cites a `contradicts` event ends with", unwrap(offer)
         )
         assert re.search(
             r"(?i)so that the analyst can move it before it is written", unwrap(offer)
         )
 
-    def test_the_check_takes_a_claim_that_cites_a_contradicting_result(
+    def test_an_open_statement_on_such_a_result_does_not_say_it_bears_the_answer_out(
+        self,
+    ) -> None:
+        """AC 4: the note of a claim would be false for a statement that leaves it open."""
+        offer = unwrap(reflection_section(OFFER))
+        assert re.search(
+            r"(?i)an `undetermined` that cites one ends with （分析設計の検証仮説には逆らう結果）"
+            r" alone",
+            offer,
+        )
+
+    def test_the_note_stands_on_the_sentence_that_will_be_written(self) -> None:
+        """AC 4: on 足す and on the 後 of 変える, never on a sentence that goes."""
+        assert re.search(
+            r"(?i)the note stands on a line of 足す and on the 後 line of 変える, after"
+            r" what follows ←, and never on 外す",
+            unwrap(reflection_section(OFFER)),
+        )
+
+    def test_the_direction_is_read_from_the_journal(self) -> None:
+        """The output of the check holds the cited ids, not their `direction`."""
+        assert re.search(
+            r"(?i)the `direction` of a cited event is in the journal read in Step T1",
+            unwrap(reflection_section(OFFER)),
+        )
+
+    def test_the_tree_check_leaves_the_placing_to_the_step(
         self, tmp_path: Path
     ) -> None:
-        """AC 1: the tree check does not place the result; the step does."""
+        """ADR-0076 Negative: the check never refused such a claim and still does not."""
         base = tmp_path / ".insight"
         _wide_tree.build(base)
         against = design_io.append_journal_event(

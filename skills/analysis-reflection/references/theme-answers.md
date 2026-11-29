@@ -254,12 +254,18 @@ view and for this question, when the view passes the check.
   holds it. A node whose `first_answer` is `true` shows （初めての答え） and its statements
   without 足す. A block that recommends no result leaves out 勧めのとおりに書くと、. A
   statement that goes or changes because Step T1 reported it ends with （記録と合わなくなった）.
-- A statement of another `kind` than `weakening` that cites a `contradicts` event ends with
-  （分析設計の検証仮説には逆らう結果。この論点の答えは支える）, and with 主題の答えは支える in
-  the block of the root, so that the analyst can move it before it is written (ADR-0076).
+- A `claim` that cites a `contradicts` event ends with
+  （分析設計の検証仮説には逆らう結果。この論点の答えは支える）, in the block of the root with
+  （分析設計の検証仮説には逆らう結果。主題の答えは支える）, so that the analyst can move it
+  before it is written (ADR-0076). An `undetermined` that cites one ends with
+  （分析設計の検証仮説には逆らう結果） alone. The note stands on a line of 足す and on the 後
+  line of 変える, after what follows ←, and never on 外す or on a line of 直した所 that
+  takes a line back. The `direction` of a cited event is in the journal read in Step T1.
 - After ← comes what the statement newly rests on, from its `cites`: the numbers of the
   recommended results (を足す after them for a changed statement) and この論点の分析の新しい結果
-  for an event of the node's own design. Under the last heading no line takes ←.
+  for an event of the node's own design. Under the last heading no line takes ←. A
+  `contradicts` event from below that Step T2 makes the node cite has no number: say it
+  after ← in a few words of its content.
 - Say what the cited events say in a few words of their content (「冬の3か月の集計1つ」),
   never by their ids. When two or more statements are listed, mark them 文1, 文2, … through
   the whole question, so the analyst can name each; a single one takes no mark. Leave out
