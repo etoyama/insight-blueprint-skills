@@ -36,7 +36,7 @@ import json
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any, NamedTuple, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from ruamel.yaml import YAMLError
@@ -482,9 +482,19 @@ class AnswerDraft(BaseModel):
     statements: list[AnswerStatement] = Field(min_length=1)
 
 
+class RoundCheck(TypedDict):
+    """What ``answer`` gives back: the round, and what was written, unchanged or refused."""
+
+    round: int
+    root_revision: int
+    written: list[dict]
+    unchanged: list[str]
+    violations: list[dict]
+
+
 def answer(
     theme_id: str, *, answers: list[dict], base_dir: Path = DEFAULT_BASE_DIR
-) -> dict:
+) -> RoundCheck:
     """Append one reflection round of answers, if the cited-answer check passes.
 
     *answers* holds ``{"node_id", "statements"}`` entries. The round and the root
@@ -500,21 +510,16 @@ def answer(
     violation carries the round its answer would have had.
     """
     with write_lock(base_dir):
-        result, candidate_tree = _checked_round(theme_id, answers, base_dir)
-        if result["written"]:
-            _save(candidate_tree, theme_id, base_dir)
-            result["round"] += 1
-        return result
+        check, tree = _checked_round(theme_id, answers, base_dir)
+        if tree is not None and check["written"]:
+            _save(tree, theme_id, base_dir)
+            check["round"] += 1
+        return check
 
 
-class DraftCheck(TypedDict):
+class DraftCheck(RoundCheck):
     """What ``check_draft`` gives back: the result of ``answer``, and what may be shown."""
 
-    round: int
-    root_revision: int
-    written: list[dict]
-    unchanged: list[str]
-    violations: list[dict]
     statement_changes: list[dict[str, Any]] | None
 
 
@@ -531,54 +536,62 @@ def check_draft(
     a skill shows the analyst a draft only from here.
     """
     # No write lock: nothing is written, and each file is replaced whole when it is.
-    result, candidate_tree = _checked_round(theme_id, answers, base_dir)
-    written = [w["node_id"] for w in result["written"]]
-    passed = not result["violations"]
+    check, tree = _checked_round(theme_id, answers, base_dir)
+    written = [w["node_id"] for w in check["written"]]
     return DraftCheck(
-        round=result["round"],
-        root_revision=result["root_revision"],
-        written=result["written"],
-        unchanged=result["unchanged"],
-        violations=result["violations"],
-        statement_changes=(
-            statement_changes_of(candidate_tree, written) if passed else None
-        ),
+        **check,
+        statement_changes=None if tree is None else statement_changes_of(tree, written),
+    )
+
+
+class _Candidate(NamedTuple):
+    """The tree with one more round appended, and what the round holds."""
+
+    tree: QuestionTree
+    round: int
+    root_revision: int
+    written: list[dict]
+    unchanged: list[str]
+
+
+def _candidate(theme_id: str, answers: list[dict], base_dir: Path) -> _Candidate:
+    """The tree as ``answer`` would leave it, not yet checked against the journals."""
+    # The payload is JSON a model wrote, so it is parsed before anything reads it.
+    entries = TypeAdapter(list[AnswerDraft]).validate_python(answers)
+    tree = load_tree_model(theme_id, base_dir)
+    last_round = tree.current_round()
+    revision = tree.current_revision().revision
+    written, unchanged = _append_round(tree, entries)
+    # Checked before the journals are read, so a malformed cite never reaches a path.
+    return _Candidate(
+        _checked(tree, theme_id), last_round, revision, written, unchanged
     )
 
 
 def _checked_round(
     theme_id: str, answers: list[dict], base_dir: Path
-) -> tuple[dict[str, Any], QuestionTree]:
+) -> tuple[RoundCheck, QuestionTree | None]:
     """What ``answer`` gives back before it saves, and the tree it would save.
 
-    ``written`` is empty with any violation. The one path to the violations of
-    an answer, written or not, so ``check_draft`` reports what a write would.
+    The tree is ``None`` when a violation refuses the round, and ``written`` is
+    then empty. The one path to the violations of an answer, written or not, so
+    ``check_draft`` reports what a write would.
     """
-    # The payload is JSON a model wrote, so it is parsed before anything reads it.
-    entries = TypeAdapter(list[AnswerDraft]).validate_python(answers)
-    tree = load_tree_model(theme_id, base_dir)
-    result: dict[str, Any] = {
-        "round": tree.current_round(),
-        "root_revision": tree.current_revision().revision,
-        "written": [],
-        "unchanged": [],
-        "violations": [],
-    }
-    written, result["unchanged"] = _append_round(tree, entries)
-    if not written:
-        return result, tree
-
-    # Checked before the journals are read, so a malformed cite never reaches a path.
-    candidate_tree = _checked(tree, theme_id)
-    being_written = {w["node_id"] for w in written}
-    result["violations"] = [
+    candidate = _candidate(theme_id, answers, base_dir)
+    being_written = {w["node_id"] for w in candidate.written}
+    violations = [
         reported(v)
-        for v in check_tree(candidate_tree, base_dir)
+        for v in (check_tree(candidate.tree, base_dir) if being_written else [])
         if v.node_id in being_written
     ]
-    if not result["violations"]:
-        result["written"] = written
-    return result, candidate_tree
+    check = RoundCheck(
+        round=candidate.round,
+        root_revision=candidate.root_revision,
+        written=[] if violations else candidate.written,
+        unchanged=candidate.unchanged,
+        violations=violations,
+    )
+    return check, None if violations else candidate.tree
 
 
 def _append_round(
@@ -630,12 +643,9 @@ def changes(
     tree as that call would leave it: what a skill shows before it writes
     (ADR-0069). The answers are not checked against the journal here.
     """
-    tree = load_tree_model(theme_id, base_dir)
-    if answers is not None:
-        entries = TypeAdapter(list[AnswerDraft]).validate_python(answers)
-        _append_round(tree, entries)
-        tree = _checked(tree, theme_id)
-    return changes_of(tree)
+    if answers is None:
+        return changes_of(load_tree_model(theme_id, base_dir))
+    return changes_of(_candidate(theme_id, answers, base_dir).tree)
 
 
 def _required(args: argparse.Namespace, name: str) -> str:

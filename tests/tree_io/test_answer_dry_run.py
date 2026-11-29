@@ -345,3 +345,27 @@ class TestOverAWideTree:
         ]
         assert refused["violations"][0]["fix"] == tree_check.NUMBER_FIX
         assert checked == refused | {"statement_changes": None}
+
+
+class TestTheCheckAndTheWriteGiveTheSameKeys:
+    """Gate of Epic 37 (F6): one type names what both give back."""
+
+    def test_a_write_gives_the_keys_of_a_round_check(self, tmp_path: Path) -> None:
+        base = tmp_path / ".insight"
+        wide.build(base)
+        answers = wide.round_2_answers(base, wide.add_round_2_events(base))
+        written = tree_io.answer(wide.THEME, answers=answers, base_dir=base)
+        assert set(written) == set(tree_io.RoundCheck.__annotations__)
+
+    def test_a_check_adds_only_what_may_be_shown(self, tmp_path: Path) -> None:
+        base = tmp_path / ".insight"
+        wide.build(base)
+        answers = wide.round_2_answers(base, wide.add_round_2_events(base))
+        checked = tree_io.check_draft(wide.THEME, answers=answers, base_dir=base)
+        assert set(checked) - set(tree_io.RoundCheck.__annotations__) == {
+            "statement_changes"
+        }
+        assert issubclass(tree_io.DraftCheck, dict)
+        assert set(tree_io.RoundCheck.__annotations__) < set(
+            tree_io.DraftCheck.__annotations__
+        )
