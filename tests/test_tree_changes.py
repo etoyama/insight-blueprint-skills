@@ -1039,6 +1039,47 @@ class TestStatementChange:
                 ("取消は 12 件", "取消は 12 件"),
             ]
 
+    @pytest.mark.parametrize(
+        ("after", "differs"),
+        [
+            (said("claim", "346 件を数えた", E1), ["text"]),
+            (said("weakening", "346 件", E1), ["kind"]),
+            (
+                said("claim", "346 件", E1) | {"analyst_view": True},
+                ["analyst_view_added"],
+            ),
+            (said("claim", "346 件", E1, E2), ["cites"]),
+            (
+                said("undetermined", "346 件か", E1, E2) | {"analyst_view": True},
+                ["text", "kind", "analyst_view_added", "cites"],
+            ),
+        ],
+        ids=["words", "kind", "marked", "cites", "all"],
+    )
+    def test_a_pair_names_what_differs(self, after: dict, differs: list[str]) -> None:
+        # Gate of Epic 37 (F10): the step copies these values into words (ADR-0072).
+        change = statement_change_of(
+            answer(1, said("claim", "346 件", E1)), answer(2, after)
+        )
+
+        assert [list(r.changed) for r in change.reworded] == [differs]
+
+    def test_a_pair_that_loses_the_mark_says_so(self) -> None:
+        marked = said("claim", "346 件", E1) | {"analyst_view": True}
+        change = statement_change_of(
+            answer(1, marked), answer(2, said("claim", "346 件", E1))
+        )
+
+        assert [list(r.changed) for r in change.reworded] == [["analyst_view_removed"]]
+
+    def test_a_pair_that_cites_the_same_events_in_another_order_says_so(self) -> None:
+        change = statement_change_of(
+            answer(1, said("claim", "346 件", E1, E2)),
+            answer(2, said("claim", "346 件", E2, E1)),
+        )
+
+        assert [list(r.changed) for r in change.reworded] == [["cite_order"]]
+
     def test_statements_in_another_order_are_all_kept(self) -> None:
         # ``tree_io answer`` writes such an answer; which statement comes first
         # is not a change of any statement (#279 is not decided here).

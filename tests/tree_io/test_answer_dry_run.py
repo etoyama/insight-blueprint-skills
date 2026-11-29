@@ -111,7 +111,13 @@ class TestADraftThatPasses:
                 "kept": 1,
                 "added": [],
                 "removed": [],
-                "reworded": [{"before": old, "after": new}],
+                "reworded": [
+                    {
+                        "before": old,
+                        "after": new,
+                        "changed": ["text", "analyst_view_added"],
+                    }
+                ],
             }
         ]
 

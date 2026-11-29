@@ -132,8 +132,8 @@ tree_io answer --theme {theme_id} --dry-run < {file}
   root with it, so that the analyst can name a result to add.
 - Exit code 0: `statement_changes` holds one entry for each node whose statements change:
   `first_answer`, `kept` (how many statements stay) and the statements under `added`,
-  `removed` and `reworded` (pairs of `before` and `after`). Exit code 1 is as for
-  `tree_io answer`.
+  `removed` and `reworded` (pairs of `before` and `after`, with what differs under
+  `changed`). Exit code 1 is as for `tree_io answer`.
 
 Show a statement of a draft only from `statement_changes`, and only when it is not `null`
 (ADR-0072, ADR-0073). Never build the lines by hand, from the file or from two answers:
@@ -284,12 +284,17 @@ view and for this question, when the view passes the check.
   （分析設計の検証仮説には逆らう結果） alone. The note stands on a line of 足す and on the 後
   line of 変える, after what follows ←, and never on 外す or on a line of 直した所 that
   takes a line back. The `direction` of a cited event is in the journal read in Step T1.
-- A pair with the same `text` on both sides is one line, the sentence written once, that
-  says what differs: 変える [{前の種類} → {後の種類}] 「{text}」. A pair whose `kind`
-  differs names both kinds in the brackets, with → between them, also when its words
-  change. A pair that gains or loses `analyst_view` ends with （分析者の見立てにした） or
-  （分析者の見立てから外した）. A pair that differs only in the order of its `cites` ends
-  with （根拠の並び順だけが変わる）: the command compares the order, as `tree_io answer` does.
+- A pair says what differs by the values of its `changed`, copied into words, never by
+  comparing `before` and `after` yourself (ADR-0072):
+
+  | In `changed` | On the line |
+  |---|---|
+  | `text` | 前: and 後: on two lines; without it the sentence is written once, on the line of 変える |
+  | `kind` | both kinds in the brackets, [{前の種類} → {後の種類}]; without it the one kind |
+  | `analyst_view_added`, `analyst_view_removed` | （分析者の見立てにした）, （分析者の見立てから外した） at the end |
+  | `cites` | after ←, what it newly rests on with を足す and what it no longer rests on with を外す |
+  | `cite_order` alone | （根拠の並び順だけが変わる） at the end; with another value, nothing |
+
 - After ← comes what the statement newly rests on, from its `cites`: the numbers of the
   recommended results (を足す after them for a changed statement) and この論点の分析の新しい結果
   for an event of the node's own design. Under the last heading no line takes ←. A

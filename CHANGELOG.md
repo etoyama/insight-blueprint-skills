@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the input of `tree_io answer`, runs the same check, and exits 3 with the violations a write would
   report, or 0 with none. With no violation the output also has `statement_changes`: for each node whose
   statements a write would change, the count of statements kept and the statements added, removed and reworded next
-  to its current answer. With any violation `statement_changes` is null. A statement that names a node
+  to its current answer. A reworded pair names what changed in `changed`: its words, its kind, its mark as
+  the analyst's view, the events it cites or their order. With any violation `statement_changes` is null. A statement that names a node
   of the tree or says 「N回目の振り返り」 passes the dry run and `tree_io decide` as it passes a write
   ([ADR-0075](docs/adr/0075-answer-dry-run-checks-without-writing-and-gives-what-is-shown.md), #327, #277).
 

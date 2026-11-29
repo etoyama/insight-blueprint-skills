@@ -18,8 +18,9 @@ from __future__ import annotations
 
 from enum import StrEnum
 from itertools import pairwise
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, computed_field
 
 from insight_blueprint.models.tree import (
     Answer,
@@ -172,6 +173,12 @@ def _views(statements: tuple[AnswerStatement, ...]) -> set[tuple[str, bool]]:
     return {(s.text, s.analyst_view) for s in statements}
 
 
+# What a reworded pair differs in. The order here is the order of ``Reworded.changed``.
+ChangedPart = Literal[
+    "text", "kind", "analyst_view_added", "analyst_view_removed", "cites", "cite_order"
+]
+
+
 class Reworded(BaseModel):
     """A statement only the answer before holds, and one only the last answer holds.
 
@@ -183,6 +190,22 @@ class Reworded(BaseModel):
 
     before: AnswerStatement
     after: AnswerStatement
+
+    @computed_field
+    @property
+    def changed(self) -> tuple[ChangedPart, ...]:
+        """What the two statements differ in, so a skill says it without comparing them."""
+        before, after = self.before, self.after
+        same_events = set(before.cites) == set(after.cites)
+        found: dict[ChangedPart, bool] = {
+            "text": before.text != after.text,
+            "kind": before.kind != after.kind,
+            "analyst_view_added": after.analyst_view and not before.analyst_view,
+            "analyst_view_removed": before.analyst_view and not after.analyst_view,
+            "cites": not same_events,
+            "cite_order": same_events and before.cites != after.cites,
+        }
+        return tuple(what for what, is_changed in found.items() if is_changed)
 
 
 class StatementChange(BaseModel):

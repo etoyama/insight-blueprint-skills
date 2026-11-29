@@ -12,13 +12,15 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import get_args
 
 from ruamel.yaml import YAML
 
 from insight_blueprint.models.tree import AnswerStatement
 from skills._shared import tree_check, tree_io
+from skills._shared.tree_changes import ChangedPart
 from tests import _wide_tree
-from tests.skills._markdown import table_row, unwrap
+from tests.skills._markdown import table_row, table_rows, unwrap
 from tests.skills._reflection import reflection_section
 
 VIEW = "#### Before writing: the analyst's view of the subject"
@@ -106,27 +108,36 @@ class TestTheChangingStatementsAreShownBeforeTheyAreWritten:
             unwrap(offer),
         )
 
-    def test_a_pair_with_the_same_words_says_what_differs(self) -> None:
-        # Gate of Epic 37 (F7): a pair that changed its kind, its mark or its cites
-        # showed the same sentence as 前 and as 後.
+    def test_a_pair_says_what_differs_by_the_values_the_command_gives(self) -> None:
+        # Gate of Epic 37 (F10): the step once told the kind, the mark and the order of
+        # the cites by comparing 前 and 後 itself, a condition no output held (ADR-0072).
         offer = _offer()
-        said = unwrap(offer)
         assert re.search(
-            r"(?i)a pair with the same `text` on both sides is one line, the sentence"
-            r" written once, that says what differs",
-            said,
+            r"(?i)a pair says what differs by the values of its `changed`, copied into"
+            r" words, never by comparing `before` and `after` yourself",
+            unwrap(offer),
         )
-        assert "変える [{前の種類} → {後の種類}] 「{text}」" in offer
-        assert "（分析者の見立てにした）" in offer
-        assert "（分析者の見立てから外した）" in offer
-        assert "（根拠の並び順だけが変わる）" in offer
+        table = offer[offer.index("| In `changed` | On the line |") :].split("\n\n")[0]
+        named = {
+            value
+            for first, *_ in table_rows(table)[2:]
+            for value in re.findall(r"`([a-z_]+)`", first)
+        }
+        assert named == set(get_args(ChangedPart))
 
-    def test_a_pair_that_changes_its_kind_names_both_kinds(self) -> None:
-        assert re.search(
-            r"(?i)a pair whose `kind` differs names both kinds in the brackets, with"
-            r" → between them",
-            unwrap(_offer()),
+    def test_each_value_has_its_words(self) -> None:
+        offer = _offer()
+        assert "[{前の種類} → {後の種類}]" in table_row(offer, "`kind`")[1]
+        assert "without it the one kind" in table_row(offer, "`kind`")[1]
+        views = table_row(offer, "`analyst_view_added`, `analyst_view_removed`")[1]
+        assert "（分析者の見立てにした）" in views
+        assert "（分析者の見立てから外した）" in views
+        cites = table_row(offer, "`cites`")[1]
+        assert "を足す" in cites and "を外す" in cites
+        assert (
+            "（根拠の並び順だけが変わる）" in table_row(offer, "`cite_order` alone")[1]
         )
+        assert "written once" in table_row(offer, "`text`")[1]
 
     def test_the_order_of_the_cites_alone_makes_two_statements_differ(self) -> None:
         # Why the line needs words: the command calls such a pair reworded, as
