@@ -76,6 +76,7 @@ cross-epic な設計判断・長期制約・`docs/ARCHITECTURE.md` への変更�
 | [0074](0074-the-draft-is-shown-in-the-one-question-before-writing.md) | 答えを書く前の問いに下書きを並べ、1つの問いで聞く | Accepted |
 | [0075](0075-answer-dry-run-checks-without-writing-and-gives-what-is-shown.md) | 書かずに検査する道は `tree_io answer --dry-run` に置き、見せる文はその出力から取る | Accepted |
 | [0076](0076-a-contradicting-result-is-placed-by-its-direction-to-the-answer.md) | `contradicts` の分析結果は、論点の答えへの向きで引く種類を決める | Accepted |
+| [0077](0077-a-question-to-the-analyst-says-first-what-it-decides.md) | 分析者に聞く問いは、何を決めるかを先に言う | Accepted |
 
 - ADR-0001〜0008 は旧形式のまま残す。ADR-0009 からは新形式（Problem と Decision Analysis の節を持つ）で書く。
 - 開発フローの決定の出典は [flow/](flow/README.md) にある。repo-template の ADR のコピーで、`FLOW-000N` と表記する。
