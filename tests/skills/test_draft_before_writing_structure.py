@@ -147,6 +147,35 @@ class TestTheChangingStatementsAreShownBeforeTheyAreWritten:
         after = AnswerStatement(kind="claim", text="同じ文", cites=[b, a])
         assert before != after
 
+    def test_a_recommended_result_enters_the_draft_where_its_reason_puts_it(
+        self,
+    ) -> None:
+        # The walk of an agent that did not write the step (G4, F12a): it had to guess
+        # whether a result recommended for the subject goes under the view.
+        assert re.search(
+            r"(?i)a recommended result that bears out the view goes into the `cites` of"
+            r" the view; one that limits it or leaves it open gets a statement of its"
+            r" own",
+            unwrap(_offer()),
+        )
+
+    def test_the_block_of_another_node_shows_what_was_not_recommended(self) -> None:
+        # G4, F12b: the template had no such line and the agent made one up.
+        assert (
+            "勧めなかった、この回の分析結果: 3（{a few words of its content}）、5（{…}）"
+            "— {why not}" in _offer()
+        )
+
+    def test_a_changed_statement_says_what_it_newly_rests_on_with_wo_tasu(self) -> None:
+        # G4, F12c: 「を足す」 was written for a number only.
+        offer = _offer()
+        assert "← この論点の分析の新しい結果を足す" in offer
+        assert re.search(
+            r"(?i)a changed statement takes を足す after either, an added one takes"
+            r" neither",
+            unwrap(offer),
+        )
+
     def test_a_first_answer_says_so(self) -> None:
         offer = _offer()
         assert "（初めての答え）" in offer

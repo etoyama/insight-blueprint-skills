@@ -116,7 +116,9 @@ with （前の回にも見せた）. Every other result shown before stays in th
 
 **The draft.** Finish the drafts as they read when the analyst takes the recommendation
 as it stands: add or rewrite, under the rules of Step T2, the statements that rest on a
-recommended result, and give the view the `cites` its line 根拠 names. Write every draft
+recommended result, and give the view the `cites` its line 根拠 names. A recommended
+result that bears out the view goes into the `cites` of the view; one that limits it or
+leaves it open gets a statement of its own, in the `kind` its reason names. Write every draft
 to a temporary JSON file in the shape `tree_io answer` takes, and run the command that
 checks it the way `tree_io answer` does and writes nothing (ADR-0075):
 
@@ -248,6 +250,7 @@ view and for this question, when the view passes the check.
 
 ── 論点「{question}」の答え ──
 根拠に入れることを勧める分析結果: 2（{a few words of its content}）、4（{…}）
+勧めなかった、この回の分析結果: 3（{a few words of its content}）、5（{…}）— {why not}
 根拠より強く言っているように見える、前の答えの文（{N}件）
   文3. 「{text}」 ← 根拠は{what its cited events say}
      残す・弱める・落とすから選べます（書かなければ残します）。
@@ -296,8 +299,9 @@ view and for this question, when the view passes the check.
   | `cite_order` alone | （根拠の並び順だけが変わる） at the end; with another value, nothing |
 
 - After ← comes what the statement newly rests on, from its `cites`: the numbers of the
-  recommended results (を足す after them for a changed statement) and この論点の分析の新しい結果
-  for an event of the node's own design. Under the last heading no line takes ←. A
+  recommended results, and この論点の分析の新しい結果 for an event of the node's own design.
+  A changed statement takes を足す after either, an added one takes neither:
+  ← この論点の分析の新しい結果を足す. Under the last heading no line takes ←. A
   `contradicts` event from below that Step T2 makes the node cite has no number: say it
   after ← in a few words of its content.
 - Say what the cited events say in a few words of their content (「冬の3か月の集計1つ」),
