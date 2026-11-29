@@ -76,7 +76,7 @@ class TestTheDraftNeverFixesAClaimThatSaysMoreOnItsOwn:
             _drafts(),
         )
 
-    def test_the_rules_that_still_change_a_kept_statement_hold_the_contradicts_one(
+    def test_a_kept_statement_is_changed_only_for_a_rule_or_a_violation(
         self,
     ) -> None:
         fixed = re.search(
@@ -85,12 +85,8 @@ class TestTheDraftNeverFixesAClaimThatSaysMoreOnItsOwn:
             _drafts(),
         )
         assert fixed
-        # The parenthesis names the contradicts rule and nothing else.
-        assert re.search(
-            r"breaks a rule of this step \(a `contradicts` event cited outside a"
-            r" `weakening`\) or where",
-            fixed.group(0),
-        )
+        # Seeming to say more is no rule of the step, so it is no such break.
+        assert re.search(r"breaks a rule of this step or where", fixed.group(0))
 
 
 class TestTheQuestionListsTheStatementsThatSeemToSayMore:

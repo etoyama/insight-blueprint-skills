@@ -81,7 +81,10 @@ Rules for every statement:
   "N回目の振り返り" up to the current round, are not read as numbers; any other id is.
   Event ids go in `cites`, so an answer rarely needs one in `text`.
 - An event of kind `evidence` with `direction: contradicts` that bears on the node is
-  cited in a `weakening` statement, not left out.
+  always cited, never left out. Its `direction` is the lean against the hypothesis of its
+  design, not against the answer of the node, so choose the `kind` by what the answer of
+  the node says (ADR-0076). A result that speaks against the answer is cited in a
+  `weakening`; one that bears it out may be cited in a `claim`.
 
 A node that already has an answer starts from the statements of its current answer in
 `tree_io get`, not from a blank draft. The new results are the journal events recorded
@@ -99,10 +102,11 @@ rewording the reader cannot tell from a change buries the change that matters.
   changes (a claim that a new result leaves open becomes `undetermined`) or a rule of this
   step requires it.
 - A statement no new result bears on is changed only where it breaks a rule of this step
-  (a `contradicts` event cited outside a `weakening`) or where `tree_io answer` or
-  `tree_check` reports a violation of it. Change only that part, and name the rule or the
-  violation in Step T5. Reading old results again in other words is not a reason to change
-  a statement.
+  or where `tree_io answer` or `tree_check` reports a violation of it. Change only that
+  part, and name the rule or the violation in Step T5. Reading old results again in other
+  words is not a reason to change a statement. A `contradicts` event cited outside a
+  `weakening` is no such break: never change the `kind` or the `text` of a kept statement
+  for it (ADR-0076).
 - A claim of the current answer that no new result bears on and that seems to say more
   than the events it cites is sent as the current answer has it, and asked about in Step
   T3: the analyst decides whether to keep, weaken or drop it (ADR-0069). Never weaken or

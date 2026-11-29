@@ -71,7 +71,7 @@ When you come back to this step from Step T4, do not ask again for the results: 
 new draft of that node as **The draft** says and show it under 直した所 before it is sent.
 
 **The list.** First apply the rules of Step T2 to the drafts: a `contradicts` event that
-bears on a node is cited in its `weakening`, not offered. Write the drafts to a temporary
+bears on a node is cited in its draft, in the `kind` Step T2 gives it, not offered. Write the drafts to a temporary
 JSON file in the shape `tree_io answer` takes (below), without the statement of the view,
 which has no `cites` yet. Leave out of the file a node whose draft has no statement yet,
 as the root's often is in its first round: the command then lists every result below it.
@@ -254,6 +254,9 @@ view and for this question, when the view passes the check.
   holds it. A node whose `first_answer` is `true` shows （初めての答え） and its statements
   without 足す. A block that recommends no result leaves out 勧めのとおりに書くと、. A
   statement that goes or changes because Step T1 reported it ends with （記録と合わなくなった）.
+- A statement of another `kind` than `weakening` that cites a `contradicts` event ends with
+  （分析設計の検証仮説には逆らう結果。この論点の答えは支える）, and with 主題の答えは支える in
+  the block of the root, so that the analyst can move it before it is written (ADR-0076).
 - After ← comes what the statement newly rests on, from its `cites`: the numbers of the
   recommended results (を足す after them for a changed statement) and この論点の分析の新しい結果
   for an event of the node's own design. Under the last heading no line takes ←.
@@ -301,7 +304,7 @@ once the answers are written, another result or another wording needs another ro
   included, under the numbers that follow, and wait again. It is the same question going
   on: add no second closing question of your own.
 - Never cite a result from below that the analyst did not confirm, other than a
-  `contradicts` event Step T2 cites in a `weakening`, in any statement of any node. When
+  `contradicts` event Step T2 makes the node cite, in any statement of any node. When
   they confirm none, the answers are written without them.
 - When the analyst says the view again or changes the results it rests on, the statement
   takes the new words exactly and the confirmed results as its `cites`, and is checked

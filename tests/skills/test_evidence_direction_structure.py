@@ -9,8 +9,12 @@ one meaning of `direction`: the lean against the hypothesis of a confirmation.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
+from skills._shared import design_io, tree_io
+from tests import _wide_tree
 from tests.skills._markdown import section, table_row, unwrap
+from tests.skills._reflection import reflection_section
 from tests.skills.test_skill_structure import SKILLS_DIR, _read_skill
 
 CONTRACT = SKILLS_DIR / "analysis-notebook" / "references" / "notebook-contract.md"
@@ -80,3 +84,121 @@ class TestTheJournalSaysWhatDirectionLeansAgainst:
             "A guess formed during an exploration is a `hypothesize` event, "
             "not a `direction`"
         ) in convention
+
+
+OFFER = "#### Before writing: results no answer above rests on"
+AGAINST_THE_HYPOTHESIS = "（分析設計の検証仮説には逆らう結果。この論点の答えは支える）"
+
+
+def _drafts() -> str:
+    return unwrap(reflection_section("### Step T2: "))
+
+
+def _offer() -> str:
+    return unwrap(reflection_section(OFFER))
+
+
+class TestAContradictingResultIsPlacedByItsDirectionToTheAnswer:
+    """Epic 37, US-4 (ADR-0076, #314): `direction` leans against the hypothesis of the
+    design, and the answer of a node may be borne out by a hypothesis that failed."""
+
+    def test_the_kind_follows_the_direction_to_the_answer_of_the_node(self) -> None:
+        """AC 1."""
+        drafts = _drafts()
+        assert re.search(
+            r"(?i)its `direction` is the lean against the hypothesis of its design, not"
+            r" against the answer of the node",
+            drafts,
+        )
+        assert re.search(
+            r"(?i)a result that speaks against the answer is cited in a `weakening`;"
+            r" one that bears it out may be cited in a `claim`",
+            drafts,
+        )
+
+    def test_a_contradicting_result_that_bears_on_the_node_is_always_cited(
+        self,
+    ) -> None:
+        """AC 2."""
+        assert re.search(
+            r"(?i)`direction: contradicts` that bears on the node is always cited, never"
+            r" left out",
+            _drafts(),
+        )
+        offer = _offer()
+        assert re.search(r"(?i)`contradicts` event[^.]*is cited[^.]*not offered", offer)
+        assert re.search(
+            r"(?i)other than a `contradicts` event Step T2 makes the node cite", offer
+        )
+
+    def test_a_kept_statement_is_not_changed_for_citing_it_outside_a_weakening(
+        self,
+    ) -> None:
+        """AC 3."""
+        assert re.search(
+            r"(?i)a `contradicts` event cited outside a `weakening` is no such break:"
+            r" never change the `kind` or the `text` of a kept statement for it",
+            _drafts(),
+        )
+
+    def test_no_rule_still_sends_every_contradicting_result_to_a_weakening(
+        self,
+    ) -> None:
+        """AC 1: the kind is decided, so no sentence fixes it to `weakening`."""
+        for prose in (_drafts(), _offer()):
+            for sentence in re.findall(r"[^.]*`contradicts`[^.]*\.", prose):
+                assert not re.search(
+                    r"is cited in (a|its) `weakening`( statement)?,", sentence
+                ), sentence
+
+    def test_the_draft_says_when_a_claim_rests_on_a_result_against_the_hypothesis(
+        self,
+    ) -> None:
+        """AC 4."""
+        offer = reflection_section(OFFER)
+        assert AGAINST_THE_HYPOTHESIS in offer
+        assert re.search(
+            r"(?i)a statement of another `kind` than `weakening` that cites a"
+            r" `contradicts` event ends with",
+            unwrap(offer),
+        )
+        assert re.search(
+            r"(?i)so that the analyst can move it before it is written", unwrap(offer)
+        )
+
+    def test_the_check_takes_a_claim_that_cites_a_contradicting_result(
+        self, tmp_path: Path
+    ) -> None:
+        """AC 1: the tree check does not place the result; the step does."""
+        base = tmp_path / ".insight"
+        _wide_tree.build(base)
+        against = design_io.append_journal_event(
+            "GYM-H02",
+            {
+                "type": "evidence",
+                "content": "利用回数を増やした会員でも退会は減らなかった",
+                "direction": "contradicts",
+            },
+            base,
+        )
+        tree = tree_io.load_tree(_wide_tree.THEME, base_dir=base)
+        (node,) = [n for n in tree["nodes"] if n["id"] == "GYM-Q03"]
+        borne_out = {
+            "kind": "claim",
+            "text": "利用回数を増やすだけでは退会は減らなかった",
+            "cites": [against["id"]],
+        }
+        draft = [
+            {
+                "node_id": "GYM-Q03",
+                "statements": [*node["answers"][-1]["statements"], borne_out],
+            }
+        ]
+
+        checked = tree_io.check_draft(_wide_tree.THEME, answers=draft, base_dir=base)
+
+        assert checked["violations"] == []
+        (change,) = checked["statement_changes"]
+        assert [(s["kind"], s["cites"]) for s in change["added"]] == [
+            ("claim", [against["id"]])
+        ]

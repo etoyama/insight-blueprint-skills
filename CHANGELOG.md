@@ -32,6 +32,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no longer their before and after
   ([ADR-0073](docs/adr/0073-a-checked-draft-may-be-shown-before-it-is-written.md),
   [ADR-0074](docs/adr/0074-the-draft-is-shown-in-the-one-question-before-writing.md), #328, #329).
+- **A result against the hypothesis of its design is placed by what it says of the answer.** The
+  theme reflection still cites every `contradicts` result that bears on a node, but no longer always
+  as 注意すべきこと: a result that bears out the answer of the node may be cited as
+  これまでわかっていること, and the sentence then ends with
+  （分析設計の検証仮説には逆らう結果。この論点の答えは支える） where it is shown before writing. A
+  sentence kept from an earlier answer is not rewritten for citing such a result
+  ([ADR-0076](docs/adr/0076-a-contradicting-result-is-placed-by-its-direction-to-the-answer.md), #330, #314).
 - **`/analysis-reflection` reads only the steps of its route.** The SKILL.md only routes (Step 0, the
   command tables, Chaining). The reflection on one design (Steps 1 to 5) moved to
   `references/design-reflection.md`, and Steps T3 and T4 of the theme reflection to
