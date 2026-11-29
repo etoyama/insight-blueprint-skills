@@ -27,6 +27,9 @@ from tests.skills.test_skill_structure import _read_skill
 
 _COMMAND = re.compile(r"(?<![\w/])tree_(io|check) ([a-z][a-z-]*|--theme)")
 
+# The end of Step T3 lives in references/theme-write.md (Story 37.3).
+SEND = "#### Send the answers"
+
 
 def _skill() -> str:
     return _read_skill("analysis-reflection")
@@ -166,7 +169,7 @@ class TestAnswersGoThroughTreeIo:
     ) -> None:
         insight = tmp_path / ".insight"
         _library(insight)
-        (shown,) = PIPED.finditer(reflection_section("### Step T3: "))
+        (shown,) = PIPED.finditer(reflection_section(SEND))
         monkeypatch.setattr("sys.stdin", io.StringIO(shown["payload"]))
 
         code = tree_io._main([*shown["args"].split(), "--base-dir", str(insight)])
@@ -178,16 +181,14 @@ class TestAnswersGoThroughTreeIo:
         assert tree_check.check_theme("LIB", insight) == []
 
     def test_one_call_carries_every_node_of_the_reflection(self) -> None:
-        assert "one call" in _step("### Step T3: ")
+        assert "one call" in _step(SEND)
 
     def test_the_skill_never_sets_the_round_itself(self) -> None:
-        write = _step("### Step T3: ")
+        write = _step(SEND)
         assert "`tree_io` sets `round` and `root_revision`" in write
 
     def test_the_file_is_never_written_by_hand(self) -> None:
-        by_hand = re.search(
-            r"Never [^`]*`[^`]*_tree\.yaml`[^.]*\.", _step("### Step T3: ")
-        )
+        by_hand = re.search(r"Never [^`]*`[^`]*_tree\.yaml`[^.]*\.", _step(SEND))
         assert by_hand, "no sentence forbids writing the tree file by hand"
         assert "Write" in by_hand.group(0) and "Edit" in by_hand.group(0)
 
@@ -205,13 +206,13 @@ class TestViolationsAreFixedBeforeTheAnalystSeesThem:
     """US-4 AC 2: fix, or remove and say so; nothing is delivered before the check."""
 
     def test_exit_3_means_nothing_was_written(self) -> None:
-        fix = _step("### Step T3: ")
+        fix = _step(SEND)
         assert "Exit code 3" in fix
         assert "wrote nothing" in fix
 
     @pytest.mark.parametrize("kind", get_args(tree_check.ViolationKind))
     def test_every_kind_of_violation_has_a_fix(self, kind: str) -> None:
-        row = table_row(reflection_section("### Step T3: "), f"`{kind}`")
+        row = table_row(reflection_section(SEND), f"`{kind}`")
         assert row[1], f"no fix for {kind}"
 
     def test_dates_stay_out_of_the_text_and_event_ids_go_in_cites(self) -> None:
@@ -227,12 +228,12 @@ class TestViolationsAreFixedBeforeTheAnalystSeesThem:
 
     def test_a_number_not_cited_is_fixed_by_citing_or_taking_it_out(self) -> None:
         # Epic 35, US-6 AC 4: the row says what the `fix` of tree_io says.
-        row = table_row(reflection_section("### Step T3: "), "`number-not-cited`")
+        row = table_row(reflection_section(SEND), "`number-not-cited`")
         assert "`fix`" in row[1]
         assert "take it out" in row[1]
 
     def test_a_number_is_written_the_way_the_record_wrote_it(self) -> None:
-        row = table_row(reflection_section("### Step T3: "), "`number-not-cited`")
+        row = table_row(reflection_section(SEND), "`number-not-cited`")
         assert "the way the record wrote it" in row[1]
         assert "sign" in row[1]
 
@@ -243,7 +244,7 @@ class TestViolationsAreFixedBeforeTheAnalystSeesThem:
         assert "ratio" in never.group(0)
 
     def test_exit_1_is_not_always_the_payload(self) -> None:
-        fix = _step("### Step T3: ")
+        fix = _step(SEND)
         broken = re.search(r"[^.]*cannot be read[^.]*\.", fix)
         assert broken, "no sentence says what to do when a file cannot be read"
         assert "stop" in broken.group(0)
@@ -251,7 +252,7 @@ class TestViolationsAreFixedBeforeTheAnalystSeesThem:
     def test_an_unchanged_answer_is_the_same_statements_under_the_same_root(
         self,
     ) -> None:
-        fix = _step("### Step T3: ")
+        fix = _step(SEND)
         assert "`restated`" in fix
         assert "root revision" in fix
 
@@ -264,10 +265,10 @@ class TestViolationsAreFixedBeforeTheAnalystSeesThem:
         assert "Stale answers" in _step("### Step T5: ")
 
     def test_the_journal_is_never_edited_to_pass(self) -> None:
-        assert "Never edit a journal" in _step("### Step T3: ")
+        assert "Never edit a journal" in _step(SEND)
 
     def test_a_statement_that_cannot_be_fixed_is_removed_and_reported(self) -> None:
-        assert "remove the statement" in _step("### Step T3: ")
+        assert "remove the statement" in _step(SEND)
         assert "removed" in _step("### Step T5: ")
 
     def test_the_tree_check_runs_after_the_answers_are_written(self) -> None:

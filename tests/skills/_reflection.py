@@ -2,7 +2,8 @@
 
 SKILL.md only routes (Story 37.1). The reflection on one design (Steps 1 to 5) lives in
 ``references/design-reflection.md``, the theme reflection in ``references/theme-reflection.md``
-with its Steps T3 and T4 in ``references/theme-answers.md``.
+with its Step T3 in ``references/theme-answers.md`` up to the question before writing, and
+the writing and Step T4 in ``references/theme-write.md``.
 """
 
 from __future__ import annotations

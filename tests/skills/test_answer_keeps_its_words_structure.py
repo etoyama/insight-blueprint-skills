@@ -118,7 +118,7 @@ class TestResultsNoAnswerAboveRestsOnAreAskedBeforeTheAnswersAreWritten:
     def test_the_question_is_asked_before_the_first_answer_is_sent(self) -> None:
         write = reflection_section("### Step T3: ")
         assert OFFER in write
-        assert write.index(OFFER) < write.index("| tree_io answer")
+        assert write.index(OFFER) < write.index("#### Send the answers")
 
     def test_the_question_is_asked_once_in_a_reflection(self) -> None:
         offer = unwrap(_offer())

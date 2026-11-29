@@ -38,6 +38,12 @@ MOVED = [
         "references/theme-reflection.md",
         "### Step T3:",
     ),
+    (
+        "analysis-reflection",
+        "theme-write.md",
+        "references/theme-answers.md",
+        "#### Send the answers",
+    ),
 ]
 
 

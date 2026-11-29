@@ -113,7 +113,7 @@ rewording the reader cannot tell from a change buries the change that matters.
 ### Step T3: Write the answers through tree_io
 
 Read [theme-answers.md](theme-answers.md) when you reach this step, and follow its
-Steps T3 and T4 there. Then go on to Step T5.
+Step T3 and, from there, Step T4. Then go on to Step T5.
 
 ### Step T5: Present the current answers
 
