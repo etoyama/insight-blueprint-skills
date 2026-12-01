@@ -202,7 +202,7 @@ Decision `a-still-undecided-sentence-is-raised-when-the-question-it-names-is-ana
 - [ ] AC 4: 書いた後の出力の理由の並べ方、決定がまだ無いとき、分析設計の題の取り方、見立ての欄に書かれた次の打ち手の扱いについて、
   手順は1つの読み方を持つ（#336 の 4・6・8・9）。
 - [ ] AC 5: 画面とチャットで分析者に見せる文は、その文だけを読んで意味が通る。本書の語（この回、文、強さ、案、記録）を説明なしに使わない。
-  画面は、3つの選び方がそれぞれ何を意味するかを言う。構造テストは、説明なしに使わない語の一覧（この回、強さ、記録に残る文、記録からの案、根拠の記録）が、見せる文に出ないことを見る。
+  画面は、3つの選び方がそれぞれ何を意味するかを言う。説明なしに使わない語（この回、強さ、記録に残る文、記録からの案、根拠の記録）が見せる文に出ないことは、US-11 の構造テストが見る。
 
 ### US-10: 対話エージェントが、要る段の手順だけを読む
 
@@ -213,7 +213,21 @@ Decision `a-still-undecided-sentence-is-raised-when-the-question-it-names-is-ana
 - [ ] AC 2: 入口の SKILL.md は通る段の参照ファイルだけを指す。
 - [ ] AC 3: 分ける Story は振る舞いを変えない。今ある構造テストはファイルの置き場を直すだけで通る。
 
+### US-11: 書き手が、分析者に見せる言い方を、書く前に用語集で読める
+
+対話エージェントと Story の書き手として、Epic のたびに同じ言い回しの指摘を受けないように、分析者に見せる言い方を用語集の1か所で読み、
+内側の語がそのまま画面に出たらテストで知りたい
+（[ADR-0083](../adr/0083-the-glossary-holds-the-words-shown-to-the-analyst-for-every-term.md)）。
+
+- [ ] AC 1: 用語集は、用語ごとに分析者に見せる言葉を持つ。値は、見せる言い方、「使わない」と言い換え、「そのまま使う」のどれかで、空欄は無い。
+- [ ] AC 2: 用語でない言い回し（問いの文、見出し、ボタン）の見せる言い方は、用語集の1つの表にある。DesignDoc は自分の表を持たず、足した行の名前だけを書く。
+- [ ] AC 3: 「使わない」とした語は、一覧に挙げたファイルと画面の、分析者に見せる文に出ない。構造テストが見る。
+- [ ] AC 4: 用語集は、見せる文の書き方の決まりを持つ（何を何にするのかを省かない、選ばせるものには意味を添える、初めて出る語は1回説明する）。
+- [ ] AC 5: 閉じた Epic の DesignDoc の表のうち、今も skill と画面が出している言い方は、用語集にある。閉じた DesignDoc は変わらない。
+
 ### 分析者に見せる言葉
+
+下の表は、38.11 が用語集に移す。移した後は、本書には足した行の名前だけを残す。
 
 内側と画面で言葉が違う語。文書・コード・テストは左の列、分析者に見せる文は右の列を使う。
 右の列は初版の見本の案で、人間が実物の画面を読む段（[FLOW-0019](../adr/flow/0019-human-reads-real-screen-after-first-display-story.md)）で確かめる。
@@ -264,6 +278,7 @@ Story は PM のセッションが起票する。「触る所」が重なる Sto
 | Story issue | 波 | User Story | 扱う AC | 触る所 | 前提 |
 |---|---|---|---|---|---|
 | 38.1 テーマの振り返りの手順を段ごとに分ける | 1 | US-10 | AC 1, AC 2, AC 3 | `skills/analysis-reflection/SKILL.md`、`skills/analysis-reflection/references/`、Step を名前で指す所（`skills/analysis-auto/`）、`tests/skills/`（置き場の直しだけ） | なし |
+| 38.11 見せる言葉を用語集に集め、構造テストで守る | 1 | US-11 | AC 1, AC 2, AC 3, AC 4, AC 5 | `docs/UBIQUITOUS_LANGUAGE.md`、`tests/docs/`、`tests/skills/_shown.py` と新しい構造テスト、`.claude/rules/design-doc-template.md`（見せる言葉の表を持たない形）、本書の「分析者に見せる言葉」 | なし |
 | 38.2 強さの印と決まり | 1 | US-2 | AC 1, AC 2, AC 3, AC 4, AC 5 | `src/insight_blueprint/models/tree.py`、`skills/_shared/tree_check.py`・`tree_changes.py`・`tree_words.py`、`tests/test_tree_models.py`・`test_tree_check.py`・`test_tree_changes.py`、`docs/UBIQUITOUS_LANGUAGE.md`、`docs/ARCHITECTURE.md` | なし |
 | 38.3 「まだ使わない」の段階 | 2 | US-3 | AC 1, AC 2, AC 3, AC 4 | `src/insight_blueprint/models/analysis_stage.py`・`journal.py`、`skills/_shared/design_io.py`・`tree_read.py`（`position`）・`tree_render_stage.py`・`design_note.py`、`tests/test_analysis_stage.py`・`test_journal_marks.py`・`test_stage_reading.py`、用語集 | なし |
 | 38.5 この回の案と、強さを選ぶ画面 | 2 | US-1 | AC 1, AC 2, AC 3, AC 4, AC 5 | `skills/_shared/tree_io.py`（案を書く命令）、`skills/_shared/tree_render.py` と新しい節のモジュール、`tests/test_tree_render*.py`、`tests/_tree_page.py`、用語集 | 38.2 |
@@ -275,7 +290,8 @@ Story は PM のセッションが起票する。「触る所」が重なる Sto
 | 38.9 確定の後の出力、アップロード、次の決定 | 4 | US-8 | AC 1, AC 2, AC 3, AC 4, AC 5 | テーマの振り返りの参照ファイル（書いた後、次の決定の段）、`skills/_shared/tree_render.py`、`skills/tree-upload/SKILL.md`、`tests/skills/` | 38.8 |
 | 38.10 問いの形を揃える | 5 | US-9 | AC 1, AC 2, AC 3, AC 4, AC 5 | `skills/analysis-reflection/`、`skills/analysis-auto/references/handover.md`、`skills/analysis-auto/SKILL.md` のゲートの表、新しい構造テスト | 38.9 |
 
-- 波 1 の 38.1 と 38.2 は並行で進められる。38.1 は SKILL と参照ファイルだけ、38.2 はコードと用語集だけを触る。
+- 波 1 の 38.1・38.2・38.11 は並行で進められる。38.1 は SKILL と参照ファイルだけ、38.2 はコードを触る。用語集は 38.11 が形を変えるので、
+  38.2 は用語集の行を 38.11 の後に足す。38.11 の構造テストが見る一覧は、画面の文を書く 38.5 から足す。
 - 波 2 の 38.3 と 38.5 は並行で進められる。38.3 は分析の段階、38.5 は論点ツリーの命令とページを触る。`tree_read.py` は 38.3 が `position` だけを触る。
 - 波 3 と波 4 は同じ参照ファイルと同じ画面の節を触るので、順に進める。
 - 人間が実物の画面を読む段は、画面を初めて変える 38.5 の後に置く。38.7〜38.9 は同じ画面に言葉を足すので、この段の後に始める。
@@ -283,7 +299,7 @@ Story は PM のセッションが起票する。「触る所」が重なる Sto
   構造テストは 38.10 が足す。
 - 38.1 は振る舞いを変えない。分けた後のファイルの名前は 38.1 が決め、38.4 以降はその置き場に書く。
 - モデルの見込み: 38.2・38.3・38.5・38.8 は未決の設計判断（欄の名前、規則の置き場）が残るので上位のモデル。ほかは標準のモデル。
-- どの Story も `CHANGELOG.md` の `[Unreleased]` に1行足す。用語集はコード上の名前を入れた Story が直す。
+- どの Story も `CHANGELOG.md` の `[Unreleased]` に1行足す。用語集はコード上の名前を入れた Story が直し、見せる言葉も同じ変更で決める（ADR-0083 の 6）。
 
 Story が使う既存の helper（作り直さない。足りなければ同じ場所に足す）。
 
@@ -303,6 +319,7 @@ Story が使う既存の helper（作り直さない。足りなければ同じ�
 
 - 追加: 強さ（`strength`）、この回の案（`RoundProposal`）、記録からの案（`proposed_strength`）、話す言葉（`spoken`）、
   想定問答（`expected_questions`）、まだ言えないこと（`not_yet`）、見直す文（`revisit`）
+- 変更（用語集の形）: 用語の表に「分析者に見せる言葉」の列を足す（ADR-0083）
 - 変更: 分析の段階（「まだ使わない」`not_used_yet` を足す。ADR-0080）、巡回の現在地（テーマの振り返りを待つ状態を足す。ADR-0078）、
   現時点の答え（文は強さの印を持てる。ADR-0079）、文の変化（強さの変化と、弱まったかを返す。ADR-0079）、
   根拠の推奨（別の問いに並べず、案の文が引く結果として画面に出る。ADR-0078）、
@@ -321,6 +338,7 @@ Skill layer（`/analysis-reflection`、`/analysis-auto` の巡回、`/tree-uploa
   - テーマの振り返りの手順の、推測が要る所（#336 の 1〜4・6・8・9）。
   - 後で調べた「まだ決められないこと」を見直す文に上げる判定（#348 のうち、テーマの振り返りの側）。
   - この Epic が書き換える問いを ADR-0077 の形に揃えること（#342 のうち、US-9 の一覧）。
+  - 分析者に見せる言葉を用語集に集め、構造テストで守ること（ADR-0083。見本への人間のコメントから足した）。
 - Epic 範囲外:
   - ほかの skill の問いを ADR-0077 の形に揃えること（#342 の残り。次の Epic。ADR-0082）。
   - レポートで、名指しされた論点の進捗を添えること（#348 のレポートの側。`/report-export` を触る次の Epic）。
@@ -630,6 +648,8 @@ sequenceDiagram
   案の置き場、確定の後の表示、ページの script。ADR-0063 の 7 を改める。
 - [ADR-0082: 今ある問いは、その問いを書き換える Epic で形を揃える](../adr/0082-existing-questions-take-the-shape-in-the-epic-that-rewrites-them.md):
   ADR-0077 の Decision 4 を決め直す。
+- [ADR-0083: 分析者に見せる言葉は、用語集が用語ごとに持つ](../adr/0083-the-glossary-holds-the-words-shown-to-the-analyst-for-every-term.md):
+  Epic ごとの表をやめ、用語集の列と構造テストにする。
 
 ## Test Design Matrix
 
@@ -645,6 +665,7 @@ sequenceDiagram
 | 38.8 前の回の文と、見直す文の判定 | ☐ | ☐ | ☐ |
 | 38.9 確定の後の出力、アップロード、次の決定 | ☐ | ☐ | ☐ |
 | 38.10 問いの形を揃える | ☐ | ☐ | ☐ |
+| 38.11 見せる言葉を用語集に集め、構造テストで守る | ☐ | ☐ | ☐ |
 
 完了時に ✓ を付ける。このマトリクスが Epic PR のレビューゲート。✓ と「—（理由）」の読み方は [ADR-0010](../adr/0010-skill-tdd-structure-tests.md)。
 検証の道（US-2 の AC 4、検証の分析を引く文に判定を並べること）は、実データが届かないので、合成の記録で確かめる。
@@ -660,3 +681,4 @@ sequenceDiagram
 - 2026-12-02 — 初版の全体の整合: 4か所を足した。案の文が引かなかったこの回の結果の出し方（ADR-0078 の 4）、画面の前に1つずつ聞く分析を巡回の現在地が返すこと（ADR-0078 の 10）、まだ使わない分析を使わないまま終える道（単独の振り返り。ADR-0080）、アップロードするページから想定問答を名指しする警告も外すこと（ADR-0081 の 7）。
 - 2026-12-02 — 初版の見本を直して出した（合成の記録 GYM。コミットしない）: 警告を「「…」に抵触する可能性」の1行にまとめ、話す言葉を記録に残る文の隣に置き、下の論点の文にも「この結果はまだ使わない」を置き、次の決定に親に戻ると区切るを足した。検証の上限と判定の表示、アップロード用のページ、チャットの道は見本に無い。
 - 2026-12-02 — 見本への人間のコメント（位置づけの文は語の省略が多く、意味が通らない）を反映した: 「分析者に見せる言葉」の表を、その文だけで読める言い方に書き直し、3つの選び方の説明を足し、US-9 に AC 5 を足した。見本も同じ言い方に直して出し直した。
+- 2026-12-02 — 人間が、見せる言葉を用語集に集める Story を波 1 に足すと決めた（このセッションで選んだ）: US-11、38.11、ADR-0083。「新しい Epic を始めるたびに言い回しへのフィードバックをしている」ため。
