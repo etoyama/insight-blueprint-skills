@@ -77,12 +77,12 @@ cross-epic な設計判断・長期制約・`docs/ARCHITECTURE.md` への変更�
 | [0075](0075-answer-dry-run-checks-without-writing-and-gives-what-is-shown.md) | 書かずに検査する道は `tree_io answer --dry-run` に置き、見せる文はその出力から取る | Accepted |
 | [0076](0076-a-contradicting-result-is-placed-by-its-direction-to-the-answer.md) | `contradicts` の分析結果は、論点の答えへの向きで引く種類を決める | Accepted |
 | [0077](0077-a-question-to-the-analyst-says-first-what-it-decides.md) | 分析者に聞く問いは、何を決めるかを先に言う | Accepted |
-| [0078](0078-the-theme-reflection-asks-the-strength-of-each-sentence-on-one-screen.md) | テーマの振り返りは、文ごとに強さを選ぶ1つの画面で聞く（ADR-0068 の 4、ADR-0069 の 5、ADR-0074 の 2〜4・7 を改める） | Proposed |
-| [0079](0079-an-answer-statement-holds-the-strength-the-analyst-chose.md) | 答えの文は、分析者が選んだ強さの印を持つ | Proposed |
-| [0080](0080-an-analysis-not-used-yet-keeps-its-reason-and-does-not-hold-the-walk.md) | まだ使わない分析は理由を残し、巡回を止めない（ADR-0061 の 5・6 を改める） | Proposed |
-| [0081](0081-the-proposal-of-a-round-is-kept-in-one-file-and-left-out-of-the-upload.md) | この回の案は1つのファイルに持ち、アップロードでは話す言葉と想定問答を外す（ADR-0063 の 7 を改める） | Proposed |
-| [0082](0082-existing-questions-take-the-shape-in-the-epic-that-rewrites-them.md) | 今ある問いは、その問いを書き換える Epic で形を揃える（ADR-0077 の Decision 4 を決め直す） | Proposed |
-| [0083](0083-the-glossary-holds-the-words-shown-to-the-analyst-for-every-term.md) | 分析者に見せる言葉は、用語集が用語ごとに持つ | Proposed |
+| [0078](0078-the-theme-reflection-asks-the-strength-of-each-sentence-on-one-screen.md) | テーマの振り返りは、文ごとに強さを選ぶ1つの画面で聞く（ADR-0068 の 4、ADR-0069 の 5、ADR-0074 の 2〜4・7 を改める） | Accepted |
+| [0079](0079-an-answer-statement-holds-the-strength-the-analyst-chose.md) | 答えの文は、分析者が選んだ強さの印を持つ | Accepted |
+| [0080](0080-an-analysis-not-used-yet-keeps-its-reason-and-does-not-hold-the-walk.md) | まだ使わない分析は理由を残し、巡回を止めない（ADR-0061 の 5・6 を改める） | Accepted |
+| [0081](0081-the-proposal-of-a-round-is-kept-in-one-file-and-left-out-of-the-upload.md) | この回の案は1つのファイルに持ち、アップロードでは話す言葉と想定問答を外す（ADR-0063 の 7 を改める） | Accepted |
+| [0082](0082-existing-questions-take-the-shape-in-the-epic-that-rewrites-them.md) | 今ある問いは、その問いを書き換える Epic で形を揃える（ADR-0077 の Decision 4 を決め直す） | Accepted |
+| [0083](0083-the-glossary-holds-the-words-shown-to-the-analyst-for-every-term.md) | 分析者に見せる言葉は、用語集が用語ごとに持つ | Accepted |
 
 - ADR-0001〜0008 は旧形式のまま残す。ADR-0009 からは新形式（Problem と Decision Analysis の節を持つ）で書く。
 - 開発フローの決定の出典は [flow/](flow/README.md) にある。repo-template の ADR のコピーで、`FLOW-000N` と表記する。
