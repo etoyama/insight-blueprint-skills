@@ -84,9 +84,8 @@ rewording the reader cannot tell from a change buries the change that matters.
 
 #### Before writing: results no answer above rests on
 
-Ask it once, after the reply to the view and before the `tree_io answer` of this reflection.
-When you come back to this step from Step T4, do not ask again for the results: check the
-new draft of that node as **The draft** says and show it under 直した所 before it is sent.
+When you come back to this step from Step T4, read the start of *Before writing: the question*
+in [theme-ask.md](theme-ask.md) first.
 
 **The list.** First apply the rules of Step T2 to the drafts: a `contradicts` event that
 bears on a node is cited in its draft, in the `kind` Step T2 gives it, not offered. Write the drafts to a temporary
@@ -106,7 +105,8 @@ every event cited by the answer of a node below it (its draft, or its current an
 it gets none in this round) but not by its own draft. Never build the list by hand: the
 command splits it the way `tree_io changes` and the page split it after writing. The
 `statements` in its output are drafts that are not checked yet: never show them to the
-analyst, who sees each event by its content here and the statements under **The draft**.
+analyst, who sees each event by its content and the statements under **The draft** in
+*Before writing: the question* ([theme-ask.md](theme-ask.md)).
 
 Each entry falls in one of three groups:
 

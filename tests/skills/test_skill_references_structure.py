@@ -196,12 +196,12 @@ STEP_HEADINGS = [
     "### Step T7: Record what the analyst heard and decided (KEEP gate)",
 ]
 
-# US-10 of Epic 38: each stage of the theme reflection is read from a file of its own.
-THEME_STAGES = [
-    ("theme-reflection.md", "### Step T1: "),
+# US-10 of Epic 38: each stage of the theme reflection is read from a file of its own. This
+# is the order of the round, which is not the order of the parts in the files.
+THEME_STAGE_ORDER = [
     ("theme-draft.md", "### Step T2: "),
-    ("theme-draft.md", "#### Before writing: results no answer above rests on"),
     ("theme-ask.md", "#### Before writing: the analyst's view of the subject"),
+    ("theme-draft.md", "#### Before writing: results no answer above rests on"),
     ("theme-ask.md", "#### Before writing: the question"),
     ("theme-write.md", "#### Send the answers"),
     ("theme-write.md", "### Step T4: "),
@@ -278,7 +278,10 @@ class TestTheReflectionEntryOnlyRoutes:
 class TestEachStageOfTheThemeReflectionHasItsFile:
     """US-10 of Epic 38: the dialogue agent reads the steps of the stage it is in."""
 
-    @pytest.mark.parametrize(("name", "heading"), THEME_STAGES)
+    @pytest.mark.parametrize(
+        ("name", "heading"),
+        [("theme-reflection.md", "### Step T1: "), *THEME_STAGE_ORDER],
+    )
     def test_the_part_is_held_by_the_file_of_its_stage(
         self, name: str, heading: str
     ) -> None:
@@ -289,18 +292,27 @@ class TestEachStageOfTheThemeReflectionHasItsFile:
     def test_the_start_of_the_theme_route_gives_the_parts_in_their_order(self) -> None:
         """AC 1: the files are not read in the order of the parts, so the order is said."""
         start = _reference("analysis-reflection", "theme-reflection.md")
-        links = re.findall(r"\]\((theme-[a-z]+\.md)\)", start)
-        assert links == [
-            "theme-draft.md",
-            "theme-ask.md",
-            "theme-draft.md",
-            "theme-ask.md",
-            "theme-write.md",
-            "theme-write.md",
-            "theme-present.md",
-            "theme-decide.md",
-            "theme-decide.md",
-        ]
+        order = re.findall(
+            r"^(#{3,4} .+)\n\nRead \[[^]]+\]\((theme-[a-z]+\.md)\)", start, re.MULTILINE
+        )
+        assert [
+            (name, heading[: len(h)])
+            for (heading, name), (_, h) in zip(order, THEME_STAGE_ORDER, strict=True)
+        ] == THEME_STAGE_ORDER
+
+    @pytest.mark.parametrize(
+        ("name", "said"),
+        [
+            ("theme-reflection.md", "After each part, come back here for the next one"),
+            ("theme-draft.md", "go back to the theme reflection for what comes next"),
+            ("theme-ask.md", "go back to the theme reflection for what comes next"),
+        ],
+    )
+    def test_a_file_with_two_parts_sends_back_to_the_order(
+        self, name: str, said: str
+    ) -> None:
+        """AC 3: read straight on, the file would skip the part between its two."""
+        assert said in unwrap(_reference("analysis-reflection", name))
 
     def test_the_entry_points_to_the_first_file_of_each_route_only(self) -> None:
         """AC 2: the files of the later stages are read when the stage is reached."""

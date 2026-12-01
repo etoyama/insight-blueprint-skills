@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The theme reflection is read stage by stage.** Its reference files are split into reading, drafting,
+  asking, writing, presenting and deciding; what it does is unchanged (#350).
+
 ## [0.24.0] - 2026-11-29
 
 ### Added

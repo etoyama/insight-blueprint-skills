@@ -1,15 +1,15 @@
 # /analysis-reflection — Ask before the answers are written
 
-The two parts of Step T3 of [the theme reflection](theme-reflection.md) that ask the
-analyst, kept here because they are read only once the statements of every node are
+The two parts of Step T3 of [the theme reflection](theme-reflection.md) that stop
+for the analyst, kept here because they are read only once the statements of every node are
 drafted (Step T2). After each of the two, go back to the theme reflection for what comes
 next: the drafts are finished and checked between them.
 
 #### Before writing: the analyst's view of the subject
 
 The answer of the root starts from how the analyst sees the results (ADR-0068). Ask it
-once, after the drafts of the nodes below the root and before the question of the next
-section. Ask only about the root: never ask it about another node. When you come back to
+once, after the drafts of the nodes below the root and before the part
+*Before writing: the question*. Ask only about the root: never ask it about another node. When you come back to
 this step from a violation or from Step T4, do not ask again. When no journal event of the
 tree was recorded since the current answer of the root, do not ask: the round has no
 result to see, and the root's draft is its kept statements.
@@ -54,7 +54,7 @@ Wait for the reply. What happens next depends on it:
 - When the analyst writes a view, the view becomes one statement of the root's draft with
   `"analyst_view": true` and a `text` exactly as the analyst wrote it, line breaks included.
   Never reword, shorten, split or merge it, and never correct a number in it. You choose its
-  `kind` and the analyst confirms the place in the next section. Its `cites` are the
+  `kind` and the analyst confirms the place in *Before writing: the question*. Its `cites` are the
   results the analyst confirms there.
 
   ```json
@@ -68,10 +68,15 @@ Wait for the reply. What happens next depends on it:
 - What the analyst writes beside the view (a question to you, an instruction) is not part
   of it. When you cannot tell where the view ends, ask.
 - A view of an earlier round stays beside the new one, sent as Step T2 says, unless the
-  analyst says the new one replaces it. The next section shows both, so the analyst can
+  analyst says the new one replaces it. The part *Before writing: the question* shows both, so the analyst can
   say so there.
 
 #### Before writing: the question
+
+Ask it once, after the reply to the view and before the `tree_io answer` of this reflection.
+When you come back to this step from Step T4, do not ask again for the results: check the
+new draft of that node as **The draft** of *Before writing: results no answer above rests on*
+says and show it under 直した所 before it is sent.
 
 **The question.** Skip the question and send the answers only when `statement_changes`
 is empty, no node leaves an event out, the analyst wrote no view,
@@ -221,7 +226,8 @@ once the answers are written, another result or another wording needs another ro
 - When the reply changes the draft (a number taken out or added, the view said again, a
   sentence corrected, a statement of **Overstated** weakened or dropped), change the
   file as the points below say, run `tree_io answer --dry-run` again and fix as under
-  **The draft**. Then list only the lines that differ from the ones shown before, under
+  **The draft** of *Before writing: results no answer above rests on*.
+  Then list only the lines that differ from the ones shown before, under
   直した所: a line of the new `statement_changes` that was not shown (a line about a
   statement shown before takes the place of its line), a line shown before that the new output no
   longer holds, as 足すのをやめる, 言い直しをやめる (with the sentence that stays) or
