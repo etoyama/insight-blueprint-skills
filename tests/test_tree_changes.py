@@ -205,6 +205,38 @@ class TestHowAnEventChanged:
 
         assert kinds(change) == {E1: ChangeKind.view_changed}
 
+    @pytest.mark.parametrize(
+        ("before", "after"),
+        [
+            ({"strength": "stated"}, {"strength": "suggested"}),
+            ({}, {"strength": "suggested"}),
+            ({"strength": "stated"}, {}),
+        ],
+        ids=["down", "chosen", "taken off"],
+    )
+    def test_the_same_words_said_at_another_strength_are_reworded(
+        self, before: dict, after: dict
+    ) -> None:
+        # No kind of its own (ADR-0079 4): how far a claim is said is part of what it says.
+        change = change_of(
+            answer(1, said("claim", "延ばす", E1) | before),
+            answer(2, said("claim", "延ばす", E1) | after),
+        )
+
+        assert kinds(change) == {E1: ChangeKind.reworded}
+
+    def test_another_strength_and_another_mark_of_the_view_are_reworded(self) -> None:
+        change = change_of(
+            answer(1, said("claim", "延ばす", E1) | {"strength": "stated"}),
+            answer(
+                2,
+                said("claim", "延ばす", E1)
+                | {"strength": "suggested", "analyst_view": True},
+            ),
+        )
+
+        assert kinds(change) == {E1: ChangeKind.reworded}
+
     def test_other_words_with_another_mark_are_reworded(self) -> None:
         change = change_of(
             answer(1, said("claim", "延ばす", E1)),
@@ -632,6 +664,19 @@ class TestTheRoundTheAnswerAboveChangedIt:
         assert found.round == 3
         assert found.reworded_in == 3
 
+    def test_a_later_answer_above_at_another_strength_is_its_round(self) -> None:
+        tree = three_levels(
+            root=(
+                answer(2, said("claim", "上がった", F1) | {"strength": "stated"}),
+                answer(3, said("claim", "上がった", F1) | {"strength": "suggested"}),
+            ),
+            q03=(answer(2, said("claim", "0.30 上がる", F1)),),
+        )
+
+        (found,) = cited_above(tree)["LIB-Q03"]
+
+        assert found.reworded_in == 3
+
     def test_the_first_round_that_changed_it_is_kept_after_more_rewriting(
         self,
     ) -> None:
@@ -1050,11 +1095,15 @@ class TestStatementChange:
             ),
             (said("claim", "346 件", E1, E2), ["cites"]),
             (
+                said("claim", "346 件", E1) | {"strength": "suggested"},
+                ["strength_added"],
+            ),
+            (
                 said("undetermined", "346 件か", E1, E2) | {"analyst_view": True},
                 ["text", "kind", "analyst_view_added", "cites"],
             ),
         ],
-        ids=["words", "kind", "marked", "cites", "all"],
+        ids=["words", "kind", "marked", "cites", "strength", "all"],
     )
     def test_a_pair_names_what_differs(self, after: dict, differs: list[str]) -> None:
         # Gate of Epic 37 (F10): the step copies these values into words (ADR-0072).
@@ -1095,8 +1144,9 @@ class TestStatementChange:
             said("weakening", "346 件", E1),
             said("claim", "346 件", E1, E2),
             said("claim", "346 件", E1) | {"analyst_view": True},
+            said("claim", "346 件", E1) | {"strength": "stated"},
         ],
-        ids=["kind", "cites", "analyst_view"],
+        ids=["kind", "cites", "analyst_view", "strength"],
     )
     def test_the_same_words_are_kept_only_with_the_same_kind_cites_and_mark(
         self, after: dict
@@ -1124,3 +1174,156 @@ class TestStatementChange:
         )
 
         assert (change.kept, statements_of(change)["removed"]) == (1, [])
+
+
+STATED = {"strength": "stated"}
+SUGGESTED = {"strength": "suggested"}
+
+
+class TestTheStrengthOfAPair:
+    """Epic 38, US-2 AC 3: a pair says how the strength changed (ADR-0079 4)."""
+
+    @pytest.mark.parametrize(
+        ("before", "after", "differs"),
+        [
+            ({}, SUGGESTED, ["strength_added"]),
+            ({}, STATED, ["strength_added"]),
+            (STATED, {}, ["strength_removed"]),
+            (STATED, SUGGESTED, ["strength_changed"]),
+            (SUGGESTED, STATED, ["strength_changed"]),
+        ],
+        ids=["suggested", "stated", "taken off", "down", "up"],
+    )
+    def test_a_pair_that_differs_only_in_strength_says_how(
+        self, before: dict, after: dict, differs: list[str]
+    ) -> None:
+        change = statement_change_of(
+            answer(1, said("claim", "346 件", E1) | before),
+            answer(2, said("claim", "346 件", E1) | after),
+        )
+
+        assert [list(r.changed) for r in change.reworded] == [differs]
+
+    def test_a_marked_claim_that_becomes_undetermined_loses_the_strength(self) -> None:
+        change = statement_change_of(
+            answer(1, said("claim", "346 件", E1) | STATED),
+            answer(2, said("undetermined", "346 件", E1)),
+        )
+
+        assert [list(r.changed) for r in change.reworded] == [
+            ["kind", "strength_removed"]
+        ]
+
+
+def weakened_of(*answers: dict) -> list[tuple[str, str | None]]:
+    """The text of each weakened statement, with the text that took its place."""
+    change = statement_change_of(*answers)
+    return [(w.before.text, w.after.text if w.after else None) for w in change.weakened]
+
+
+class TestWhichStatementsWereWeakened:
+    """Epic 38, US-2 AC 5: the statement change says which statements were weakened."""
+
+    @pytest.mark.parametrize(
+        ("before", "after"),
+        [
+            (
+                said("claim", "346 件", E1) | STATED,
+                said("claim", "346 件", E1) | SUGGESTED,
+            ),
+            (
+                said("claim", "346 件", E1) | STATED,
+                said("undetermined", "346 件か", E1),
+            ),
+            (
+                said("claim", "346 件", E1) | SUGGESTED,
+                said("undetermined", "346 件か", E1),
+            ),
+            (said("claim", "346 件", E1), said("undetermined", "346 件か", E1)),
+        ],
+        ids=[
+            "stated to suggested",
+            "stated to undetermined",
+            "suggested to undetermined",
+            "unmarked to undetermined",
+        ],
+    )
+    def test_a_claim_said_less_strongly_was_weakened(
+        self, before: dict, after: dict
+    ) -> None:
+        assert weakened_of(answer(1, before), answer(2, after)) == [
+            (before["text"], after["text"])
+        ]
+
+    def test_a_claim_left_out_with_nothing_in_its_place_was_weakened(self) -> None:
+        kept = said("claim", "取消は 12 件", E2)
+
+        found = weakened_of(
+            answer(1, said("claim", "346 件", E1), kept), answer(2, kept)
+        )
+
+        assert found == [("346 件", None)]
+
+    @pytest.mark.parametrize(
+        ("before", "after"),
+        [
+            (said("claim", "346 件", E1), said("claim", "346 件", E1) | SUGGESTED),
+            (said("claim", "346 件", E1), said("claim", "346 件", E1) | STATED),
+            (
+                said("claim", "346 件", E1) | SUGGESTED,
+                said("claim", "346 件", E1) | STATED,
+            ),
+            (
+                said("claim", "346 件", E1) | STATED,
+                said("claim", "346 件を数えた", E1) | STATED,
+            ),
+            (said("undetermined", "346 件か", E1), said("claim", "346 件", E1)),
+            (said("weakening", "取消を含む", E1), said("undetermined", "含むか", E1)),
+        ],
+        ids=[
+            "unmarked to suggested",
+            "unmarked to stated",
+            "suggested to stated",
+            "reworded at the same strength",
+            "undetermined to claim",
+            "never a claim",
+        ],
+    )
+    def test_any_other_pair_was_not_weakened(self, before: dict, after: dict) -> None:
+        assert weakened_of(answer(1, before), answer(2, after)) == []
+
+    def test_a_statement_that_was_not_a_claim_and_is_left_out_was_not_weakened(
+        self,
+    ) -> None:
+        kept = said("claim", "取消は 12 件", E2)
+
+        found = weakened_of(
+            answer(1, said("weakening", "取消を含む", E1), kept), answer(2, kept)
+        )
+
+        assert found == []
+
+    def test_an_unmarked_claim_now_suggested_had_no_strength_before(self) -> None:
+        # ADR-0079 6: not counted as weakened; the pair says the mark is new.
+        change = statement_change_of(
+            answer(1, said("claim", "346 件", E1)),
+            answer(2, said("claim", "346 件", E1) | SUGGESTED),
+        )
+
+        assert change.weakened == ()
+        assert [list(r.changed) for r in change.reworded] == [["strength_added"]]
+
+    def test_a_first_answer_weakened_nothing(self) -> None:
+        assert weakened_of(answer(1, said("undetermined", "346 件か", E1))) == []
+
+    def test_the_weakened_pairs_come_first_then_the_claims_left_out(self) -> None:
+        found = weakened_of(
+            answer(
+                1,
+                said("claim", "取消は 12 件", E2),
+                said("claim", "346 件", E1) | STATED,
+            ),
+            answer(2, said("claim", "346 件", E1) | SUGGESTED),
+        )
+
+        assert found == [("346 件", "346 件"), ("取消は 12 件", None)]

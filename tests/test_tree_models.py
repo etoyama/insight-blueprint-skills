@@ -1076,3 +1076,68 @@ class TestTheQuestionsAClosedWalkHeld:
         tree = build(branching_tree(self.HANDED))
 
         assert tree.closed_with(tree.decisions[-1]) == []
+
+
+def tree_with_root_answers(*answers: dict) -> dict:
+    data = tree_dict()
+    data["nodes"][0]["answers"] = list(answers)
+    return data
+
+
+class TestTheStrengthOfAStatement:
+    """Epic 38, US-2 AC 1: only a claim of the subject holds a strength (ADR-0079)."""
+
+    @pytest.mark.parametrize("strength", ["stated", "suggested"])
+    def test_a_claim_of_the_subject_keeps_the_strength_it_was_given(
+        self, strength: str
+    ) -> None:
+        marked = answer(statements=[statement(strength=strength)])
+
+        tree = QuestionTree.model_validate(tree_with_root_answers(marked))
+
+        assert tree.root().answers[0].statements[0].strength == strength
+
+    def test_a_statement_holds_no_strength_unless_given_one(self) -> None:
+        tree = QuestionTree.model_validate(tree_with_root_answers(answer()))
+
+        assert tree.root().answers[0].statements[0].strength is None
+
+    def test_a_statement_without_a_strength_is_written_back_without_the_key(
+        self,
+    ) -> None:
+        both = answer(statements=[statement(), statement(strength="suggested")])
+
+        dumped = QuestionTree.model_validate(tree_with_root_answers(both)).model_dump(
+            mode="json", exclude_none=True, exclude_defaults=True
+        )
+
+        plain, marked = dumped["nodes"][0]["answers"][0]["statements"]
+        assert "strength" not in plain
+        assert marked["strength"] == "suggested"
+
+    @pytest.mark.parametrize("kind", ["undetermined", "weakening"])
+    def test_a_statement_that_is_not_a_claim_holds_no_strength(self, kind: str) -> None:
+        marked = answer(statements=[statement(kind=kind, strength="suggested")])
+
+        with pytest.raises(ValidationError, match="strength"):
+            QuestionTree.model_validate(tree_with_root_answers(marked))
+
+    def test_a_statement_below_the_subject_holds_no_strength(self) -> None:
+        marked = answer(statements=[statement(strength="stated")])
+
+        with pytest.raises(ValidationError, match="strength"):
+            QuestionTree.model_validate(tree_with_answers(marked))
+
+    def test_an_earlier_answer_below_the_subject_holds_no_strength_either(
+        self,
+    ) -> None:
+        marked = answer(statements=[statement(strength="stated")])
+
+        with pytest.raises(ValidationError, match="strength"):
+            QuestionTree.model_validate(tree_with_answers(marked, answer(round=2)))
+
+    def test_cannot_say_yet_is_not_a_strength(self) -> None:
+        marked = answer(statements=[statement(strength="undetermined")])
+
+        with pytest.raises(ValidationError, match="strength"):
+            QuestionTree.model_validate(tree_with_root_answers(marked))

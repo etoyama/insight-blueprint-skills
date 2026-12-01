@@ -15,7 +15,7 @@ import pytest
 from skills._shared import tree_check, tree_io
 from skills._shared._atomic import write_lock
 from tests import _wide_tree as wide
-from tests.tree_io._support import _entry, _run_cli
+from tests.tree_io._support import _entry, _finish, _run_cli
 
 
 def _files(base: Path) -> dict[Path, bytes | None]:
@@ -77,6 +77,7 @@ class TestADraftThatPasses:
                     "added": [_statement("期限切れは152件")],
                     "removed": [],
                     "reworded": [],
+                    "weakened": [],
                 }
             ],
         }
@@ -118,6 +119,7 @@ class TestADraftThatPasses:
                         "changed": ["text", "analyst_view_added"],
                     }
                 ],
+                "weakened": [],
             }
         ]
 
@@ -426,3 +428,108 @@ class TestTheCheckAndTheWriteGiveTheSameKeys:
         assert set(tree_io.RoundCheck.__annotations__) < set(
             tree_io.DraftCheck.__annotations__
         )
+
+
+def _subject(*statements: dict) -> dict:
+    return {"node_id": "LIB-Q01", "statements": list(statements)}
+
+
+class TestTheStrengthOfADraft:
+    """Epic 38, US-2 AC 3-5: the strength goes the way every other change goes."""
+
+    def test_a_draft_that_only_changes_the_strength_is_a_new_round(
+        self, world: Path
+    ) -> None:
+        plain = _statement("期限切れは152件")
+        tree_io.answer("LIB", answers=[_subject(plain)], base_dir=world)
+        suggested = plain | {"strength": "suggested"}
+
+        result = _dry_run(world, _subject(suggested))
+
+        assert [w["node_id"] for w in result["written"]] == ["LIB-Q01"]
+        assert result["statement_changes"] == [
+            {
+                "node_id": "LIB-Q01",
+                "first_answer": False,
+                "kept": 0,
+                "added": [],
+                "removed": [],
+                "reworded": [
+                    {"before": plain, "after": suggested, "changed": ["strength_added"]}
+                ],
+                "weakened": [],
+            }
+        ]
+        written = tree_io.answer("LIB", answers=[_subject(suggested)], base_dir=world)
+        assert written["round"] == 2
+
+    def test_a_statement_shows_its_strength_only_where_it_holds_one(
+        self, world: Path
+    ) -> None:
+        plain = _statement("期限切れは152件")
+
+        (change,) = _dry_run(world, _subject(plain))["statement_changes"]
+
+        assert change["added"] == [plain]
+
+    def test_a_weakened_statement_is_named_with_what_took_its_place(
+        self, world: Path
+    ) -> None:
+        _finish(world, "LIB-H01")
+        stated = _statement("期限切れは152件") | {"strength": "stated"}
+        dropped = _statement("取消除外後は34.6%")
+        tree_io.answer("LIB", answers=[_subject(stated, dropped)], base_dir=world)
+        suggested = stated | {"strength": "suggested"}
+
+        (change,) = _dry_run(world, _subject(suggested))["statement_changes"]
+
+        assert change["weakened"] == [
+            {"before": stated, "after": suggested},
+            {"before": dropped, "after": None},
+        ]
+
+    def test_a_stated_claim_on_an_analysis_without_a_verdict_is_refused(
+        self, world: Path
+    ) -> None:
+        stated = _statement("期限切れは152件") | {"strength": "stated"}
+
+        result = _dry_run(world, _subject(stated))
+
+        assert result["written"] == []
+        assert result["statement_changes"] is None
+        (violation,) = result["violations"]
+        assert (violation["kind"], violation["text"]) == (
+            "stated-without-verdict",
+            "LIB-H01",
+        )
+        assert "fix" in violation
+
+    def test_the_same_claim_is_written_once_the_analysis_has_a_verdict(
+        self, world: Path
+    ) -> None:
+        _finish(world, "LIB-H01")
+        stated = _statement("期限切れは152件") | {"strength": "stated"}
+
+        written = tree_io.answer("LIB", answers=[_subject(stated)], base_dir=world)
+
+        assert written["violations"] == []
+        saved = tree_io.load_tree("LIB", base_dir=world)["nodes"][0]["answers"]
+        assert saved[-1]["statements"] == [stated]
+
+    def test_a_strength_below_the_subject_is_refused_and_nothing_is_written(
+        self, world: Path
+    ) -> None:
+        before = _files(world)
+        marked = _statement("期限切れは152件") | {"strength": "suggested"}
+
+        ran = _run_cli(
+            world,
+            "answer",
+            "--theme",
+            "LIB",
+            payload={"answers": [{"node_id": "LIB-Q02", "statements": [marked]}]},
+        )
+
+        assert ran.returncode not in (0, 3)
+        assert "strength" in ran.stderr
+        assert _files(world) == before

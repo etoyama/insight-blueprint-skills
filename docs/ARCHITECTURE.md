@@ -84,6 +84,7 @@ flowchart TD
   現時点の答えは `tree_io answer` で書く。`tree_io answer` は書く前にツリーの検査を呼び、違反があれば何も書かない。
   `tree_io answer --dry-run`（下書きの検査、`check_draft`）は、同じ入力を同じ関数で検査し、論点ツリーを書かない。違反は、書こうとして拒まれるときと同じものが出る。違反が0件のときだけ、書くことになる論点のうち文が変わる論点ごとの文の変化（`StatementChange`）を返す。文の変化は保存せず、`tree_changes` が候補の論点ツリーから導く。分析者に書く前に見せる答えの下書きの文は、この出力からだけ取る（[ADR-0073](adr/0073-a-checked-draft-may-be-shown-before-it-is-written.md)、[ADR-0075](adr/0075-answer-dry-run-checks-without-writing-and-gives-what-is-shown.md)）。
   答えの文は分析者の見立ての印（`analyst_view`）を持てる。印のある文も同じ検査を受け、書いた答えの印は後から変えられない（[ADR-0068](adr/0068-an-answer-statement-may-be-the-analysts-view.md)）。
+  主題の「これまでわかっていること」の文は強さの印（`strength`。言える `stated`、示唆まで `suggested`）を持てる。論点の答えの文と、ほかの種類の文が印を持つ論点ツリーは、型が拒む。印の無い文は印の無いまま読む。「言える」の文が引用する、仮説を判定する分析設計は、状態が `supported` か `rejected` でなければならず、破る答えはツリーの検査が拒む（`stated-without-verdict`）。規則は `tree_check.designs_without_verdict` の1か所にある。強さだけが変わる文も新しい振り返りの回として書く。文の変化は、強さの変化を `changed` に、前の回より弱まった文を `weakened` に返す。答えの変化は、強さだけが変わった文を `reworded` に数える（[ADR-0079](adr/0079-an-answer-statement-holds-the-strength-the-analyst-chose.md)）。
   論点ツリーの決定は `tree_io decide` で書く。決定が理由の根拠にした出来事を引用していれば、書く前にツリーの検査を呼び、違反があれば何も書かない。引用を持たない決定は検査しない（[ADR-0058](adr/0058-a-tree-decision-may-cite-the-events-behind-its-reason.md)）。
   進捗は項目に無いので、保存できない。結んだ分析設計の状態から進捗を導く規則は `QuestionTree.progress` にあり、ページ・`tree_io progress`・レポートがこれを呼ぶ。ファイルを読んで渡すのは `tree_read` で、CLI は `tree_io progress` である。
   答えの変化、上の論点での引用、引用していない下の結果も項目に無く、保存しない。`tree_changes` が論点ツリーだけから導き、`tree_io render` の表示に出す。同じ値を `tree_io changes` が JSON で返す（[ADR-0056](adr/0056-answer-changes-are-derived-from-cites-and-shown-on-both-cards.md)）。
@@ -770,12 +771,18 @@ classDiagram
         text
         cites
         analyst_view
+        strength
     }
     class StatementKind {
         <<enumeration>>
         claim
         undetermined
         weakening
+    }
+    class Strength {
+        <<enumeration>>
+        stated
+        suggested
     }
     class AimKind {
         <<enumeration>>
@@ -876,6 +883,7 @@ classDiagram
     QuestionNode "1" *-- "0..1" NextCandidate
     Answer "1" *-- "1..*" AnswerStatement
     AnswerStatement --> StatementKind
+    AnswerStatement --> Strength : 0..1（主題の claim だけ）
     QuestionTree "1" *-- "*" TreeDecision
     TreeDecision --> TreeDecisionKind
     TreeDecision ..> QuestionNode : node_id、with_node_ids

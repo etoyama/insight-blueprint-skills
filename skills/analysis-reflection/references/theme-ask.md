@@ -205,6 +205,7 @@ view and for this question, when the view passes the check.
   | `text` | 前: and 後: on two lines; without it the sentence is written once, on the line of 変える |
   | `kind` | both kinds in the brackets, [{前の種類} → {後の種類}]; without it the one kind |
   | `analyst_view_added`, `analyst_view_removed` | （分析者の見立てにした）, （分析者の見立てから外した） at the end |
+  | `strength_added`, `strength_removed`, `strength_changed` | （どこまで言い切るか: {前} → {後}） at the end, each side 言える or 示唆まで; a side without a strength is 選んでいない |
   | `cites` | after ←, what it newly rests on with を足す and what it no longer rests on with を外す |
   | `cite_order` alone | （根拠の並び順だけが変わる） at the end; with another value, nothing |
 

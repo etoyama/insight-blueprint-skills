@@ -49,6 +49,7 @@ from skills._shared.tree_words import (
     left_as_written,
     mark_text,
     reflection,
+    strength_mark,
     view_mark,
 )
 
@@ -271,7 +272,7 @@ def statement_item(statement: AnswerStatement, *tail: str) -> Html:
         "li",
         el("span", KIND_WORDS[statement.kind][0], class_="kind"),
         el("span", mark, class_="view") if (mark := view_mark(statement)) else None,
-        f" {statement.text}",
+        f" {statement.text}{strength_mark(statement)}",
         *tail,
     )
 

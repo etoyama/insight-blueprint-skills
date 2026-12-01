@@ -109,6 +109,17 @@ class StatementKind(StrEnum):
     weakening = "weakening"
 
 
+class Strength(StrEnum):
+    """How far the analyst chose to say a claim of the subject (ADR-0079).
+
+    "Cannot say yet" is not a strength: such a sentence is an ``undetermined``
+    statement.
+    """
+
+    stated = "stated"
+    suggested = "suggested"
+
+
 class AnswerStatement(BaseModel):
     """One sentence of an answer and the journal events it rests on."""
 
@@ -121,6 +132,15 @@ class AnswerStatement(BaseModel):
     # The analyst's own words, which no agent rewords (ADR-0068). A marked
     # statement cites and is checked like any other.
     analyst_view: bool = False
+    # What the analyst chose, not what the record supports. A statement saved
+    # before the mark existed has none, and is never read as stated (ADR-0079 5).
+    strength: Strength | None = None
+
+    @model_validator(mode="after")
+    def _only_a_claim_has_a_strength(self) -> Self:
+        if self.strength is not None and self.kind is not StatementKind.claim:
+            raise ValueError(f"strength: a {self.kind.value} statement holds none")
+        return self
 
 
 class Answer(BaseModel):
@@ -394,6 +414,7 @@ class QuestionTree(BaseModel):
         self._check_node_ids()
         self._check_references()
         self._check_answer_revisions()
+        self._check_strengths()
         self._check_parents()
         # The decision checks walk parents, so they need _check_parents to have
         # ruled out cycles and missing parents first.
@@ -460,6 +481,19 @@ class QuestionTree(BaseModel):
                         f"{node.id}: answer round {answer.round} has root_revision "
                         f"{answer.root_revision}, but the current root revision "
                         f"is {current}"
+                    )
+
+    def _check_strengths(self) -> None:
+        # The answer to a question below says what was found; how far it may be
+        # said is chosen for the subject only (ADR-0079 10).
+        for node in self.nodes:
+            if node.is_root:
+                continue
+            for answer in node.answers:
+                if any(s.strength is not None for s in answer.statements):
+                    raise ValueError(
+                        f"strength: {node.id} round {answer.round} holds one, "
+                        "but only a claim of the root question does"
                     )
 
     def _check_decisions(self) -> None:

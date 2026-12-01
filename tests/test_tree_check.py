@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from insight_blueprint.models.design import AnalysisDesign
 from insight_blueprint.models.tree import QuestionTree
 from skills._shared import design_io, tree_check
 from skills._shared._atomic import atomic_write_yaml
@@ -1017,3 +1018,130 @@ class TestMain:
         run_main(capsys, tmp_path)
 
         assert list(tmp_path.iterdir()) == []
+
+
+def stated_tree(*statements: dict) -> QuestionTree:
+    """The subject answered with *statements*; LIB-Q02 links LIB-H01 and LIB-H02."""
+    tree = tree_with(node("LIB-Q02", "LIB-Q01", design_ids=["LIB-H01", "LIB-H02"]))
+    data = tree.model_dump(mode="json", exclude_none=True, exclude_defaults=True)
+    data["nodes"][0]["answers"] = [answer_of(*statements)]
+    return QuestionTree.model_validate(data)
+
+
+VERDICT_EVENTS = {"LIB-H01-E01": "期限切れは減った", "LIB-H02-E01": "取消は少ない"}
+
+
+def strength_violations(tree: QuestionTree, *without_verdict: str) -> list[tuple]:
+    found = find_violations(
+        tree, VERDICT_EVENTS, without_verdict=frozenset(without_verdict)
+    )
+    return [(v.node_id, v.statement, v.kind, v.text) for v in found]
+
+
+class TestAStatedClaimNeedsAVerdict:
+    """Epic 38, US-2 AC 4: a stated claim cites no judging analysis without a verdict."""
+
+    STATED = claim("期限切れは減った", "LIB-H01-E01") | {"strength": "stated"}
+
+    def test_a_stated_claim_citing_an_analysis_without_a_verdict_is_refused(
+        self,
+    ) -> None:
+        found = strength_violations(stated_tree(self.STATED), "LIB-H01")
+
+        assert found == [("LIB-Q01", 1, "stated-without-verdict", "LIB-H01")]
+
+    def test_a_stated_claim_citing_only_analyses_that_need_none_passes(self) -> None:
+        assert strength_violations(stated_tree(self.STATED), "LIB-H02") == []
+
+    @pytest.mark.parametrize("mark", [{"strength": "suggested"}, {}])
+    def test_a_claim_that_is_not_stated_may_cite_it(self, mark: dict) -> None:
+        said = claim("期限切れは減った", "LIB-H01-E01") | mark
+
+        assert strength_violations(stated_tree(said), "LIB-H01") == []
+
+    def test_each_analysis_without_a_verdict_is_named_once(self) -> None:
+        said = claim("減った", "LIB-H01-E01", "LIB-H02-E01", "LIB-H01-E01") | {
+            "strength": "stated"
+        }
+
+        found = strength_violations(stated_tree(said), "LIB-H01", "LIB-H02")
+
+        assert [text for *_, text in found] == ["LIB-H01", "LIB-H02"]
+
+    def test_the_violation_says_what_to_do_next(self) -> None:
+        (violation,) = find_violations(
+            stated_tree(self.STATED),
+            VERDICT_EVENTS,
+            without_verdict=frozenset({"LIB-H01"}),
+        )
+
+        assert "suggested" in tree_check.reported(violation)["fix"]
+
+
+def save_design(base: Path, design_id: str, status: str, **fields: object) -> None:
+    """A confirmation at *status*, unless *fields* make it another form."""
+    design = AnalysisDesign.model_validate(
+        {
+            "id": design_id,
+            "theme_id": "LIB",
+            "title": "期限の延長",
+            "hypothesis_statement": "延ばすと期限切れが減る",
+            "hypothesis_background": "受け取りに来られない人がいる",
+            "status": status,
+        }
+        | fields
+    )
+    atomic_write_yaml(
+        base / "designs" / f"{design_id}_hypothesis.yaml",
+        design.model_dump(mode="json", exclude_none=True),
+    )
+
+
+class TestTheVerdictIsReadFromTheDesign:
+    STATED = claim("期限切れは減った", "LIB-H01-E01") | {"strength": "stated"}
+
+    def checked(self, base: Path, *statements: dict) -> list[tuple[str, str]]:
+        write_tree(base, stated_tree(*statements))
+        write_journal(base, "LIB-H01", (1, "期限切れは減った"))
+        return [(v.kind, v.text) for v in tree_check.check_theme("LIB", base)]
+
+    @pytest.mark.parametrize("status", ["analyzing", "inconclusive"])
+    def test_a_confirmation_without_a_verdict_stops_a_stated_claim(
+        self, tmp_path: Path, status: str
+    ) -> None:
+        save_design(tmp_path, "LIB-H01", status)
+
+        assert self.checked(tmp_path, self.STATED) == [
+            ("stated-without-verdict", "LIB-H01")
+        ]
+
+    @pytest.mark.parametrize("status", ["supported", "rejected"])
+    def test_a_confirmation_with_a_verdict_lets_it_pass(
+        self, tmp_path: Path, status: str
+    ) -> None:
+        save_design(tmp_path, "LIB-H01", status)
+
+        assert self.checked(tmp_path, self.STATED) == []
+
+    @pytest.mark.parametrize("status", ["analyzing", "explored"])
+    def test_an_exploration_needs_no_verdict(self, tmp_path: Path, status: str) -> None:
+        save_design(
+            tmp_path,
+            "LIB-H01",
+            status,
+            analysis_intent="exploratory",
+            hypothesis_statement=None,
+            hypothesis_background=None,
+            exploration_question="期限切れは減ったか",
+            exploration_background="受け取りに来られない人がいる",
+        )
+
+        assert self.checked(tmp_path, self.STATED) == []
+
+    def test_a_tree_without_a_stated_claim_reads_no_design(
+        self, tmp_path: Path
+    ) -> None:
+        # A tree saved before the mark existed is checked as it was (ADR-0079 5).
+        unmarked = claim("期限切れは減った", "LIB-H01-E01")
+
+        assert self.checked(tmp_path, unmarked) == []

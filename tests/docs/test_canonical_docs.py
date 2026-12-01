@@ -342,6 +342,24 @@ class TestUbiquitousLanguage:
         }
         assert f"`{code_name}`" in rows[term][words.CODE_NAME]
 
+    @pytest.mark.parametrize(
+        ("term", "code_name"),
+        [
+            ("強さ", "strength"),
+            ("強さ", "Strength"),
+            ("文の変化", "weakened"),
+            ("ツリーの検査", "stated-without-verdict"),
+        ],
+    )
+    def test_a_term_of_story_38_2_names_what_holds_it(
+        self, term: str, code_name: str
+    ) -> None:
+        rows = {
+            r[words.TERM]: r
+            for r in words.terms_rows(_read("docs/UBIQUITOUS_LANGUAGE.md"))
+        }
+        assert f"`{code_name}`" in "".join(rows[term].values())
+
     def test_architecture_domain_model_shows_the_analysts_view(self) -> None:
         model = words.section(_read("docs/ARCHITECTURE.md"), "Domain Model")
         statement = model[model.index("class AnswerStatement {") :]

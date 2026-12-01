@@ -23,8 +23,14 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
-from insight_blueprint.models.tree import QuestionTree, design_id_of
-from skills._shared.design_io import DEFAULT_BASE_DIR, resolve_base_dir
+from insight_blueprint.models.design import AnalysisDesign, DesignStatus
+from insight_blueprint.models.tree import (
+    AnswerStatement,
+    QuestionTree,
+    Strength,
+    design_id_of,
+)
+from skills._shared.design_io import DEFAULT_BASE_DIR, load_design, resolve_base_dir
 from skills._shared.tree_words import REFLECTION_NAMED, REFLECTION_OF_N
 
 # The dashes and triangles writers use for "down" all read as one minus: a
@@ -117,7 +123,9 @@ def _sign_of(written: str | None) -> Sign:
     return "+" if written == "+" else "-"
 
 
-ViolationKind = Literal["missing-event", "unlinked-design", "number-not-cited"]
+ViolationKind = Literal[
+    "missing-event", "unlinked-design", "number-not-cited", "stated-without-verdict"
+]
 
 
 @dataclass(frozen=True)
@@ -139,11 +147,18 @@ class Violation:
     text: str
 
 
-def find_violations(tree: QuestionTree, events: Mapping[str, str]) -> list[Violation]:
+def find_violations(
+    tree: QuestionTree,
+    events: Mapping[str, str],
+    *,
+    without_verdict: frozenset[str] = frozenset(),
+) -> list[Violation]:
     """Violations of the last answer of every node.
 
     *events* maps the id of each journal event that exists to its content text.
-    Earlier rounds are history that cannot be rewritten, so they are not checked.
+    *without_verdict* holds the designs a stated claim may not cite
+    (``designs_without_verdict``). Earlier rounds are history that cannot be
+    rewritten, so they are not checked.
     """
     designs = tree.designs_by_branch()
     counted = _counted_in(tree)
@@ -156,11 +171,69 @@ def find_violations(tree: QuestionTree, events: Mapping[str, str]) -> list[Viola
             found = _cite_problems(
                 counted(statement.text), statement.cites, events, designs[node.id]
             )
+            found += _verdict_problems(statement, without_verdict)
             violations += [
                 Violation(node.id, answer.round, position, kind, text)
                 for kind, text in found
             ]
     return violations
+
+
+def _stated_designs(statement: AnswerStatement) -> list[str]:
+    """The designs *statement* cites if it is stated, each once, in cite order."""
+    if statement.strength is not Strength.stated:
+        return []
+    return list(dict.fromkeys(design_id_of(cite) for cite in statement.cites))
+
+
+def _verdict_problems(
+    statement: AnswerStatement, without_verdict: frozenset[str]
+) -> list[tuple[ViolationKind, str]]:
+    return [
+        ("stated-without-verdict", design_id)
+        for design_id in _stated_designs(statement)
+        if design_id in without_verdict
+    ]
+
+
+_VERDICTS = frozenset({DesignStatus.supported, DesignStatus.rejected})
+
+
+def designs_without_verdict(
+    design_ids: Iterable[str], base_dir: Path
+) -> frozenset[str]:
+    """Those of *design_ids* that judge a hypothesis and are not supported or rejected.
+
+    A claim that cites one of them is suggested at most (ADR-0079 7). The one
+    rule: the check refuses with it, and a screen reads it to say which
+    strength cannot be chosen. A design that does not exist is left out: its
+    cites are missing events already.
+    """
+    found = set()
+    for design_id in sorted(set(design_ids)):
+        saved = load_design(design_id, base_dir)
+        if not saved:
+            continue
+        design = AnalysisDesign.model_validate(saved)
+        if design.form().judges and design.status not in _VERDICTS:
+            found.add(design_id)
+    return frozenset(found)
+
+
+def stated_without_verdict(tree: QuestionTree, base_dir: Path) -> frozenset[str]:
+    """The designs without a verdict that a stated claim of a current answer cites.
+
+    A tree without a stated claim reads no design, so a tree saved before the
+    mark existed is checked as it was.
+    """
+    cited = (
+        design_id
+        for node in tree.nodes
+        if (answer := node.current_answer()) is not None
+        for statement in answer.statements
+        for design_id in _stated_designs(statement)
+    )
+    return designs_without_verdict(cited, base_dir)
 
 
 @dataclass(frozen=True)
@@ -182,15 +255,28 @@ NUMBER_FIX = (
 )
 
 
+# The check knows only whether a verdict is there, not what it was (ADR-0079).
+VERDICT_FIX = (
+    "The statement is stated, and the analysis named here tests a hypothesis "
+    "that is neither supported nor rejected. Write the statement with strength "
+    "suggested, or as an undetermined statement without a strength."
+)
+
+_FIXES: dict[ViolationKind, str] = {
+    "number-not-cited": NUMBER_FIX,
+    "stated-without-verdict": VERDICT_FIX,
+}
+
+
 def reported(violation: Violation | DecisionViolation) -> dict:
-    """A violation as a caller reads it: a number not cited carries its ``fix``.
+    """A violation as a caller reads it: one with a way out carries its ``fix``.
 
     Every command that prints violations goes through here, so the same
     violation never says how to fix it in one place and not in another.
     """
     shown = asdict(violation)
-    if violation.kind == "number-not-cited":
-        shown["fix"] = NUMBER_FIX
+    if violation.kind in _FIXES:
+        shown["fix"] = _FIXES[violation.kind]
     return shown
 
 
@@ -257,19 +343,27 @@ def check_tree(tree: QuestionTree, base_dir: Path) -> list[Violation]:
     """Check a tree already in memory against the journals under *base_dir*."""
     from skills._shared.tree_read import cited_events  # tree_read imports this
 
-    return check_cited(tree, *cited_events(current_cites(tree), base_dir))
+    return check_cited(tree, *cited_events(current_cites(tree), base_dir), base_dir)
 
 
 def check_cited(
-    tree: QuestionTree, events: Mapping[str, CitedEvent], duplicated: Iterable[str]
+    tree: QuestionTree,
+    events: Mapping[str, CitedEvent],
+    duplicated: Iterable[str],
+    base_dir: Path,
 ) -> list[Violation]:
     """Check *tree* against cited events already read (``tree_read.cited_events``).
 
     *events* may hold more than the current answers cite. A cited id that two
     events share raises ValueError: which of them backs the answer is unknown.
+    The designs a stated claim cites are read from *base_dir*.
     """
     _refuse_shared_ids(current_cites(tree), duplicated)
-    return find_violations(tree, {i: e.content for i, e in events.items()})
+    return find_violations(
+        tree,
+        {i: e.content for i, e in events.items()},
+        without_verdict=stated_without_verdict(tree, base_dir),
+    )
 
 
 def _refuse_shared_ids(cited: set[str], duplicated: Iterable[str]) -> None:

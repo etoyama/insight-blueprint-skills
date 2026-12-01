@@ -6,8 +6,8 @@ module existed. The values are models only so that a command can dump them as
 JSON. The content of an event is not known here: ``tree_render`` pairs the ids
 with the events it was given.
 
-A change is told only by which events an answer cites and by the kind and text
-of the statements that cite them. A reworded sentence and a withdrawn one look
+A change is told only by which events an answer cites and by the kind, text and
+strength of the statements that cite them. A reworded sentence and a withdrawn one look
 the same from here, so no value says why something changed.
 
 ``statement_change`` tells the same two answers apart statement by statement
@@ -28,6 +28,7 @@ from insight_blueprint.models.tree import (
     QuestionNode,
     QuestionTree,
     StatementKind,
+    Strength,
 )
 
 
@@ -163,9 +164,15 @@ def _evidence_change(
     return EvidenceChange(event_id=event_id, kind=kind, before=before, after=after)
 
 
-def _said(statements: tuple[AnswerStatement, ...]) -> set[tuple[StatementKind, str]]:
-    """What the statements say, without their order and their other cites."""
-    return {(s.kind, s.text) for s in statements}
+def _said(
+    statements: tuple[AnswerStatement, ...],
+) -> set[tuple[StatementKind, str, Strength | None]]:
+    """What the statements say, without their order and their other cites.
+
+    How far a claim is said is part of what it says: a change of strength
+    alone has no kind of its own (ADR-0079 4).
+    """
+    return {(s.kind, s.text, s.strength) for s in statements}
 
 
 def _views(statements: tuple[AnswerStatement, ...]) -> set[tuple[str, bool]]:
@@ -175,7 +182,15 @@ def _views(statements: tuple[AnswerStatement, ...]) -> set[tuple[str, bool]]:
 
 # What a reworded pair differs in. The order here is the order of ``Reworded.changed``.
 ChangedPart = Literal[
-    "text", "kind", "analyst_view_added", "analyst_view_removed", "cites", "cite_order"
+    "text",
+    "kind",
+    "analyst_view_added",
+    "analyst_view_removed",
+    "strength_added",
+    "strength_removed",
+    "strength_changed",
+    "cites",
+    "cite_order",
 ]
 
 
@@ -202,10 +217,41 @@ class Reworded(BaseModel):
             "kind": before.kind != after.kind,
             "analyst_view_added": after.analyst_view and not before.analyst_view,
             "analyst_view_removed": before.analyst_view and not after.analyst_view,
+            # Added says the statement before held no strength (ADR-0079 6).
+            "strength_added": before.strength is None and after.strength is not None,
+            "strength_removed": before.strength is not None and after.strength is None,
+            "strength_changed": None not in (before.strength, after.strength)
+            and before.strength != after.strength,
             "cites": not same_events,
             "cite_order": same_events and before.cites != after.cites,
         }
         return tuple(what for what, is_changed in found.items() if is_changed)
+
+
+class Weakened(BaseModel):
+    """A claim of the answer before that the last answer says less strongly.
+
+    ``after`` is the statement that took its place, ``None`` for a claim left
+    out with nothing paired to it.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    before: AnswerStatement
+    after: AnswerStatement | None
+
+
+def _is_weakened(before: AnswerStatement, after: AnswerStatement | None) -> bool:
+    """Whether *after* says the claim *before* less strongly (ADR-0079 6).
+
+    A claim without a strength that is now suggested is not counted: nobody
+    chose how far to say it before.
+    """
+    if before.kind is not StatementKind.claim:
+        return False
+    if after is None or after.kind is StatementKind.undetermined:
+        return True
+    return (before.strength, after.strength) == (Strength.stated, Strength.suggested)
 
 
 class StatementChange(BaseModel):
@@ -224,6 +270,20 @@ class StatementChange(BaseModel):
     added: tuple[AnswerStatement, ...]
     removed: tuple[AnswerStatement, ...]
     reworded: tuple[Reworded, ...]
+
+    @computed_field
+    @property
+    def weakened(self) -> tuple[Weakened, ...]:
+        """The claims said less strongly now: the reworded pairs, then those left out."""
+        candidates = [
+            *((pair.before, pair.after) for pair in self.reworded),
+            *((statement, None) for statement in self.removed),
+        ]
+        return tuple(
+            Weakened(before=before, after=after)
+            for before, after in candidates
+            if _is_weakened(before, after)
+        )
 
 
 def statement_change(node: QuestionNode) -> StatementChange:

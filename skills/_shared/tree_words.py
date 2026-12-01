@@ -28,6 +28,7 @@ from insight_blueprint.models.tree import (
     Progress,
     QuestionTree,
     StatementKind,
+    Strength,
     TreeDecision,
     TreeDecisionKind,
 )
@@ -316,6 +317,26 @@ def view_mark(statement: AnswerStatement) -> str:
     return f"（{VIEW_WORD}）" if statement.analyst_view else ""
 
 
+# How far the analyst chose to say a claim of the subject (ADR-0079). A
+# statement without a strength gets no word: it is never read as stated.
+STRENGTH_WORDS = {Strength.stated: "言える", Strength.suggested: "示唆まで"}
+STRENGTH_MEANING = (
+    f"{SUBJECT}の「{KIND_WORDS[StatementKind.claim][0]}」の文の終わりの"
+    f"「（{STRENGTH_WORDS[Strength.stated]}）」と「（{STRENGTH_WORDS[Strength.suggested]}）」は、"
+    "分析者が、顧客にどこまで言い切るかを選んだ文に付ける。"
+    f"「{STRENGTH_WORDS[Strength.stated]}」は言い切る文、"
+    f"「{STRENGTH_WORDS[Strength.suggested]}」はそう見えるというところにとどめる文。"
+    "選んでいない文には何も付けない。"
+)
+
+
+def strength_mark(statement: AnswerStatement) -> str:
+    """The mark at the end of *statement*; empty for one whose strength nobody chose."""
+    if statement.strength is None:
+        return ""
+    return f"（{STRENGTH_WORDS[statement.strength]}）"
+
+
 MARK_WORDS = {
     Mark.changed: (
         f"{_REFLECTION}で変わったこと",
@@ -334,7 +355,9 @@ MARK_WORDS = {
     Mark.violating: (
         "記録と合わない答え",
         "引用した出来事が journal に無い、結んでいない分析設計の出来事を引いている、"
-        "引用に無い数字を書いている、のどれかの答え。答えの文は閉じた中に畳む。",
+        "引用に無い数字を書いている、判定の出ていない検証の分析を引いて"
+        f"「{STRENGTH_WORDS[Strength.stated]}」としている、"
+        "のどれかの答え。答えの文は閉じた中に畳む。",
     ),
 }
 
@@ -354,7 +377,7 @@ CHANGE_WORDS = {
     ChangeKind.reworded: (
         "言っていることが変わった",
         "同じ分析結果を根拠にしたまま、その分析結果について言っている文か、"
-        "文の種類が変わった。"
+        "文の種類か、どこまで言い切るか（言える・示唆まで）が変わった。"
         "言い回しを変えただけでも、ここに出る。",
     ),
     # The human read the page: "印" is not a word the analyst uses for this.
@@ -392,6 +415,10 @@ VIOLATION_WORDS = {
     "missing-event": "journal に無い出来事",
     "unlinked-design": "この論点に結んでいない分析設計の出来事",
     "number-not-cited": "引用した出来事に無い数字",
+    "stated-without-verdict": (
+        f"「{STRENGTH_WORDS[Strength.stated]}」とした文が引く、"
+        "支持とも棄却とも判定していない検証の分析設計"
+    ),
 }
 
 
@@ -542,6 +569,7 @@ def legend() -> Html:
         el("p", f"{CURRENT_ANSWER_HEADING}は、文ごとに種類の言葉を付けて並べる。"),
         _word_list(KIND_WORDS.values()),
         el("p", VIEW_MEANING),
+        el("p", STRENGTH_MEANING),
         el("p", "答えの上に出す印。"),
         _word_list(
             (word.format(round="N"), meaning) for word, meaning in MARK_WORDS.values()

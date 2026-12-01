@@ -131,6 +131,12 @@ class TestTheChangingStatementsAreShownBeforeTheyAreWritten:
         views = table_row(offer, "`analyst_view_added`, `analyst_view_removed`")[1]
         assert "（分析者の見立てにした）" in views
         assert "（分析者の見立てから外した）" in views
+        strength = table_row(
+            offer, "`strength_added`, `strength_removed`, `strength_changed`"
+        )[1]
+        assert "（どこまで言い切るか: {前} → {後}）" in strength
+        assert "言える" in strength and "示唆まで" in strength
+        assert "選んでいない" in strength
         cites = table_row(offer, "`cites`")[1]
         assert "を足す" in cites and "を外す" in cites
         assert (

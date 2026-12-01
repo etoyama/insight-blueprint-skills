@@ -203,11 +203,15 @@ def _as_json(entry: BaseModel) -> dict[str, Any]:
     return cast(dict[str, Any], _view_where_marked(entry.model_dump(mode="json")))
 
 
-def _view_where_marked(value: object) -> object:
-    """*value* with ``analyst_view`` left out of each statement it is false in.
+_UNMARKED = (("analyst_view", False), ("strength", None))
 
-    A statement is shown as the tree file holds it: the analyst's view only
-    where marked. Every other field stays, default or not.
+
+def _view_where_marked(value: object) -> object:
+    """*value* with the marks of a statement left out where it holds none.
+
+    A statement is shown as the tree file holds it: ``analyst_view`` only
+    where marked, ``strength`` only where chosen. Every other field stays,
+    default or not.
     """
     if isinstance(value, list):
         return [_view_where_marked(item) for item in value]
@@ -216,7 +220,7 @@ def _view_where_marked(value: object) -> object:
     return {
         key: _view_where_marked(item)
         for key, item in value.items()
-        if not (key == "analyst_view" and item is False)
+        if (key, item) not in _UNMARKED
     }
 
 
@@ -451,7 +455,7 @@ def render(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, str]:
     )
     checked: list[Violation] | CheckFailed
     try:
-        checked = check_cited(tree, events, duplicated)
+        checked = check_cited(tree, events, duplicated, base_dir)
     except ValueError as exc:
         checked = CheckFailed(str(exc))
     html = render_tree_html(
@@ -690,7 +694,7 @@ def report(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, Any]:
     # Read once: a journal rewritten between the check and the report would
     # put a number the check never saw into the report.
     events, duplicated = cited_events(current_cites(tree), base_dir)
-    violations = check_cited(tree, events, duplicated)
+    violations = check_cited(tree, events, duplicated, base_dir)
     if violations:
         reasons.append(
             {

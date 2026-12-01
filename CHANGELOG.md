@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A sentence of the answer to the subject can hold how far the analyst chose to say it.** A `claim`
+  statement of the root question takes `strength`: `stated` or `suggested`. A statement of any other
+  kind, or of a question below the subject, is refused with one. A tree saved without the key reads
+  and is written back as it was, and a statement without a strength is shown without a word for it.
+  `tree_io answer` and `--dry-run` refuse a `stated` claim that cites an analysis testing a hypothesis
+  which is neither supported nor rejected (`stated-without-verdict`, with a `fix`). A change of
+  strength alone is written as a new reflection round. `statement_changes` names it in `changed`
+  (`strength_added`, `strength_removed`, `strength_changed`) and lists in `weakened` the claims the
+  draft says less strongly, with the statement that took their place. `tree_io changes` and the
+  table of what an answer changed list the same words said at another strength as `reworded`. The report and the tree page
+  end a marked sentence with （言える） or （示唆まで）
+  ([ADR-0079](docs/adr/0079-an-answer-statement-holds-the-strength-the-analyst-chose.md)).
+
 ### Changed
 
 - **The theme reflection is read stage by stage.** Its reference files are split into reading, drafting,

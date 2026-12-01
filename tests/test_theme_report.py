@@ -1630,3 +1630,34 @@ class TestTheAnalystsView:
 
         assert marked.startswith(f"- （{tree_words.VIEW_WORD}）{self.VIEW}")
         assert tree_words.VIEW_WORD not in other
+
+
+class TestTheStrengthOfAStatement:
+    """Epic 38, US-2 AC 2: the report marks the strength of a statement of the subject."""
+
+    TEXT = "延ばすと期限切れは減る"
+
+    def _line(self, **mark: str) -> str:
+        said = AnswerStatement(
+            kind="claim", text=self.TEXT, cites=["LIB-H01-E01"], **mark
+        )
+        lines = render_report(_report(said)).splitlines()
+        (line,) = [line for line in lines if line.startswith(f"- {self.TEXT}")]
+        return line
+
+    @pytest.mark.parametrize(
+        ("strength", "word"), [("stated", "言える"), ("suggested", "示唆まで")]
+    )
+    def test_a_marked_statement_ends_with_the_word_of_its_strength(
+        self, strength: str, word: str
+    ) -> None:
+        marked, plain = self._line(strength=strength), self._line()
+
+        assert marked.startswith(f"- {self.TEXT}（{word}）")
+        assert marked.removeprefix(f"- {self.TEXT}（{word}）") == plain.removeprefix(
+            f"- {self.TEXT}"
+        )
+
+    def test_a_statement_without_a_strength_gets_no_word(self) -> None:
+        assert "言える" not in self._line()
+        assert "示唆まで" not in self._line()

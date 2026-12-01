@@ -16,6 +16,7 @@ import pytest
 
 from insight_blueprint.models.tree import AnswerStatement, Progress
 from skills._shared import tree_words
+from skills._shared.tree_changes import ChangeKind
 from skills._shared.tree_words import Mark
 from tests._tree_page import (
     OLD_QUESTION,
@@ -300,3 +301,11 @@ class TestTheMarkOfTheAnalystsView:
         assert (
             tree_words.view_mark(AnswerStatement.model_validate(self.STATEMENT)) == ""
         )
+
+
+def test_the_meaning_of_reworded_names_how_far_a_claim_is_said() -> None:
+    # A change of strength alone is listed as reworded (ADR-0079 4), so the
+    # meaning on the page must not say that only the words or the kind changed.
+    meaning = tree_words.CHANGE_WORDS[ChangeKind.reworded][1]
+
+    assert "どこまで言い切るか（言える・示唆まで）が変わった" in meaning

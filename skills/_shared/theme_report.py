@@ -52,6 +52,7 @@ from skills._shared.tree_words import (
     SUBJECT,
     below_text,
     reflection,
+    strength_mark,
     view_mark,
 )
 from skills._shared.verdict_table import Fixed, Text, VerdictMetric, metric_tables
@@ -300,7 +301,7 @@ def _statements(answer: Answer, cites: _Cites) -> list[str]:
     for kind in _KIND_ORDER:
         heading = KIND_WORDS[kind][0]
         lines = [
-            f"- {view_mark(s)}{_e(s.text)}{cites.mark(s.cites)}"
+            f"- {view_mark(s)}{_e(s.text)}{strength_mark(s)}{cites.mark(s.cites)}"
             for s in answer.statements
             if s.kind is kind
         ]

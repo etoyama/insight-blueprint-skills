@@ -169,6 +169,7 @@ same statements (in another order, or said again for a new 主題) has no entry 
 | `number-not-cited` | The number in `text` is in none of the cited events; the violation's `fix` says so. Rewrite it the way the record wrote it: the same digits and the same sign. When the record states the direction in words ("3.2ポイント減った"), use those words instead of a sign ("−3.2"). If another event of the branch records the number, cite it, a value to compare with ("1を超える") included. If no event records it, the number was computed or remembered: take it out |
 | `missing-event` | The cited id is not in the journal of its design. Cite the event you actually read, or take the cite out |
 | `unlinked-design` | The cited event belongs to a design that is linked neither to the node nor to a node below it. Cite an event from the node's own branch, or take the cite out |
+| `stated-without-verdict` | The statement has `strength` `stated` and cites an event of the design in `text`, which tests a hypothesis that is neither supported nor rejected; the violation's `fix` says so. Write the statement with `strength` `suggested`, or as an `undetermined` statement without a strength. Never change the status of a design to make an answer pass |
 
 Never edit a journal to make an answer pass, and never add a number to a journal that the
 analysis did not produce. When a statement you wrote still violates after one rewrite,
