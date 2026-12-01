@@ -146,8 +146,9 @@ AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
 
 - [ ] AC 1: 巡回の中の探索の分析は、結果が戻ってから強さの画面まで、分析者に聞かない。画面の前に止まって聞くのは、
   計算の点検に食い違いがある分析と、検証の分析だけである。どの分析がそれに当たるかは、巡回の現在地が値で返す。
-- [ ] AC 2: 画面はまだ答えを書いていない結果があるときに出す。振り返り待ちの分析の結果と、先に終えた検証の分析・食い違いのある分析の結果が、それに当たる。
-  まだ使わない分析の結果は当たらない。当たる分析は、巡回の現在地が値で返す。
+- [ ] AC 2: 画面は、最新の決定が指す分析が全部走り終わり、振り返り待ちの分析があるか、この決定の回の案がまだ確定していないときに出す。
+  案はどの決定の回のものかを持つ。全部の分析を止めた回は書く結果が無いので、今ある「全部止めた回」の動きのままで、画面を出さない。
+  出すかどうかは、巡回の現在地が値で返す。
 - [ ] AC 3: 分析者が確定するまで、論点ツリーも、分析設計の状態も、journal も変わらない。変わるのは、この回の案のファイルだけである。
   足す文と書き換える文の案は、強さを選ぶまで確定できない。見直す文として上げた前の文は選ばなければそのまま残る。
 - [ ] AC 4: 「まだ使わない」はどの文で選んでも、その分析に基づくこの回の文を全部止める。確定で書く答えはその分析の結果を引用しない。
@@ -202,7 +203,7 @@ Decision `a-still-undecided-sentence-is-raised-when-the-question-it-names-is-ana
 - [ ] AC 1: 書いた後のチャットは主題の答えだけ全文を出す。下の論点は変わった文の数と入口を出す。
 - [ ] AC 2: 検査に通らず除いた文と、前の回より弱まった文は、下の論点のものも全文を出す。
 - [ ] AC 3: 確定の後も、ページは選んだ強さの話す言葉、想定問答、「まだ言えないこと」を出す。次の回の案で置き換わる。
-  確定の後には、主題の問いに直接答える、つないだ話し方を1つ足す。選んだ強さの文だけをもとに書き、引用を持つ文として下書きの検査を通ったものだけを出す。
+  確定の後には、主題の問いに直接答える、つないだ話し方を1つ足す。確定した後の主題の答えの文の全部（変えない文を含む）をもとに書き、引用を持つ文として下書きの検査を通ったものだけを出す。
   通らなければ、文ごとの話す言葉を並べた形のまま出す。チャットの書いた後の出力にも同じ文を出す。
 - [ ] AC 4: アップロードするページは話す言葉、想定問答、想定問答を名指しする警告を持たない。送るページはコードが作る。
 - [ ] AC 5: 次の決定は強さと同じ返事で受け、答えを書いた後に書く。選ばなければ、決定は書かない。
@@ -270,7 +271,7 @@ Decision `a-still-undecided-sentence-is-raised-when-the-question-it-names-is-ana
 | 主題の文の下にたたんで置く、もとになった論点の答え | この文のもとになった、論点 GYM-Q02 の答え（今回足す文と書き換える文）。開くと、文と「論点の答えには、調べて分かったことを書きます。どこまで言い切るかを選ぶのは、主題の文だけです。」 |
 | 主題に文が無い分析の、論点の答え | 主題の答えには文が無く、論点の答えにだけ書く文 N つ |
 | 主題の2つ目以降の文で、同じ分析の「まだ使わない」 | （分析 GYM-H01 の結果を今回使わないときは、上の 1 の文で選ぶ） |
-| 結果のレビューを勧める目安に当たる分析の、結果の行に添える1文 | この結果は、先にレビューを受けることを勧めます（数の照合が、データの中の足し上げだけのため）。受けるときは「今回はまだ答えに使わない」を選び、`/analysis-review GYM-H04` を受けてください。 |
+| 結果のレビューを勧める目安に当たる分析の、結果の行に添える1文 | この結果は、先にレビューを受けることを勧めます（数の照合が、データの中の足し上げだけのため）。受けるときは、確定の前に `/analysis-review GYM-H04` を受けてください。確定すると、この分析は終わり、レビューできなくなります。レビューの後、この画面をもう一度出します。 |
 | レポートの、主題の文の強さの印 | 文の終わりに（言える）、（示唆まで）。印の無い文には何も足さない |
 | まだ使わないを選んだ後の文 | 分析 GYM-H04 の結果を今回は使わないので、この文は答えに書きません。この分析は、後から調べ足せます。 |
 | 記録からの案（選んだ強さと同じとき） | 分析の記録から見ると、エージェントの案も「示唆まで」です。理由: … |
@@ -301,21 +302,21 @@ Story は PM のセッションが起票する。「触る所」が重なる Sto
 
 | Story issue | 波 | User Story | 扱う AC | 触る所 | 前提 |
 |---|---|---|---|---|---|
-| 38.1 テーマの振り返りの手順を段ごとに分ける | 1 | US-10 | AC 1, AC 2, AC 3 | `skills/analysis-reflection/SKILL.md`、`skills/analysis-reflection/references/`、Step を名前で指す所（`skills/analysis-auto/`）、`tests/skills/`（置き場の直しだけ） | なし |
-| 38.11 用語ごとに、分析者に見せる言葉を決める | 1 | US-11 | AC 1, AC 5 | `docs/UBIQUITOUS_LANGUAGE.md`（用語の表の全部の行、約 120 行に列を足す）、`tests/docs/`（空欄を拒むテスト） | なし |
+| #350 38.1 テーマの振り返りの手順を段ごとに分ける | 1 | US-10 | AC 1, AC 2, AC 3 | `skills/analysis-reflection/SKILL.md`、`skills/analysis-reflection/references/`、Step を名前で指す所（`skills/analysis-auto/`）、`tests/skills/`（置き場の直しだけ） | なし |
+| #360 38.11 用語ごとに、分析者に見せる言葉を決める | 1 | US-11 | AC 1, AC 5 | `docs/UBIQUITOUS_LANGUAGE.md`（用語の表の全部の行、約 120 行に列を足す）、`tests/docs/`（空欄を拒むテスト） | なし |
 | 人間が、「使わない」と言い換えを書いた行の一覧を読む | 1（38.11 の後） | — | — | 用語の表のうち、見せる言葉が「使わない」の行だけの一覧 | 38.11 |
-| 38.12 見せる言い回しの表、書き方の決まり、構造テスト | 1（38.11 の後） | US-11 | AC 2, AC 3, AC 4 | `docs/UBIQUITOUS_LANGUAGE.md`（言い回しの表、書き方の決まり）、`tests/skills/_shown.py` と新しい構造テスト、`.claude/rules/design-doc-template.md`、本書の「分析者に見せる言葉」 | 38.11 |
-| 38.2 強さの印と決まり | 1 | US-2 | AC 1, AC 2, AC 3, AC 4, AC 5 | `src/insight_blueprint/models/tree.py`、`skills/_shared/tree_check.py`・`tree_changes.py`・`tree_words.py`・`theme_report.py`、`tests/test_theme_report.py`、`tests/test_tree_models.py`・`test_tree_check.py`・`test_tree_changes.py`、`docs/UBIQUITOUS_LANGUAGE.md`、`docs/ARCHITECTURE.md` | なし |
-| 38.3 「まだ使わない」の段階 | 2 | US-3 | AC 1, AC 2, AC 3, AC 4 | `src/insight_blueprint/models/analysis_stage.py`・`journal.py`、`skills/_shared/design_io.py`・`tree_read.py`（`position`）・`tree_render_stage.py`・`design_note.py`、`tests/test_analysis_stage.py`・`test_journal_marks.py`・`test_stage_reading.py`、用語集 | なし |
-| 38.5 この回の案と、強さを選ぶ画面 | 2 | US-1 | AC 1, AC 2, AC 3, AC 4, AC 5 | `skills/_shared/tree_io.py`（案を書く命令）、`skills/_shared/tree_render.py` と新しい節のモジュール、`tests/test_tree_render*.py`、`tests/_tree_page.py`、用語集 | 38.2 |
+| #361 38.12 見せる言い回しの表、書き方の決まり、構造テスト | 1（38.11 の後） | US-11 | AC 2, AC 3, AC 4 | `docs/UBIQUITOUS_LANGUAGE.md`（言い回しの表、書き方の決まり）、`tests/skills/_shown.py` と新しい構造テスト、`.claude/rules/design-doc-template.md`、本書の「分析者に見せる言葉」 | 38.11 |
+| #351 38.2 強さの印と決まり | 1 | US-2 | AC 1, AC 2, AC 3, AC 4, AC 5 | `src/insight_blueprint/models/tree.py`、`skills/_shared/tree_check.py`・`tree_changes.py`・`tree_words.py`・`theme_report.py`、`tests/test_theme_report.py`、`tests/test_tree_models.py`・`test_tree_check.py`・`test_tree_changes.py`、`docs/UBIQUITOUS_LANGUAGE.md`、`docs/ARCHITECTURE.md` | なし |
+| #352 38.3 「まだ使わない」の段階 | 2 | US-3 | AC 1, AC 2, AC 3, AC 4 | `src/insight_blueprint/models/analysis_stage.py`・`journal.py`、`skills/_shared/design_io.py`・`tree_read.py`（`position`）・`tree_render_stage.py`・`design_note.py`、`tests/test_analysis_stage.py`・`test_journal_marks.py`・`test_stage_reading.py`、用語集 | なし |
+| #354 38.5 この回の案と、強さを選ぶ画面 | 2 | US-1 | AC 1, AC 2, AC 3, AC 4, AC 5 | `skills/_shared/tree_io.py`（案を書く命令）、`skills/_shared/tree_render.py` と新しい節のモジュール、`tests/test_tree_render*.py`、`tests/_tree_page.py`、用語集 | 38.2 |
 | 人間が実物の画面と言い回しの一覧を読む（FLOW-0019） | 2 の後 | — | — | 合成の論点ツリーで作ったページと、「分析者に見せる言葉」の表 | 38.5 |
-| 38.4 終える順と、確定の1回 | 3 | US-4 | AC 1, AC 2, AC 3, AC 4, AC 5 | テーマの振り返りの参照ファイル、`design-reflection.md`、`skills/analysis-auto/references/handover.md` の endings（まとめて任せた回の終え方の問い）、`skills/analysis-auto/SKILL.md` の巡回と `concluded` の行、`skills/_shared/tree_read.py`（`position` の状態）、`tests/skills/test_auto_walk_structure.py` ほか | 38.1、38.3、38.5 |
-| 38.6 チャットで選ぶ道と、図 | 3 | US-5 | AC 1, AC 2, AC 3, AC 4, AC 5 | テーマの振り返りの参照ファイル（聞く段）、案を読んでチャットの文を返す命令、`tests/skills/` | 38.4 |
-| 38.7 話す言葉、想定問答、まだ言えないこと、警告 | 4 | US-6 | AC 1, AC 2, AC 3, AC 4, AC 5 | 案の型と案を書く命令、画面の節、案からチャットの文を返す命令、テーマの振り返りの参照ファイル（案を作る段） | 38.6 |
+| #353 38.4 終える順と、確定の1回 | 3 | US-4 | AC 1, AC 2, AC 3, AC 4, AC 5 | テーマの振り返りの参照ファイル、`design-reflection.md`、`skills/analysis-auto/references/handover.md` の endings（まとめて任せた回の終え方の問い）、`skills/analysis-auto/SKILL.md` の巡回と `concluded` の行、`skills/_shared/tree_read.py`（`position` の状態）、`tests/skills/test_auto_walk_structure.py` ほか | 38.1、38.3、38.5 |
+| #355 38.6 チャットで選ぶ道と、図 | 3 | US-5 | AC 1, AC 2, AC 3, AC 4, AC 5 | テーマの振り返りの参照ファイル（聞く段）、案を読んでチャットの文を返す命令、`tests/skills/` | 38.4 |
+| #356 38.7 話す言葉、想定問答、まだ言えないこと、警告 | 4 | US-6 | AC 1, AC 2, AC 3, AC 4, AC 5 | 案の型と案を書く命令、画面の節、案からチャットの文を返す命令、テーマの振り返りの参照ファイル（案を作る段） | 38.6 |
 | 人間が、話す言葉と警告を読む（FLOW-0019） | 4（38.7 の後） | — | — | 合成の論点ツリーで作ったページの、話す言葉、想定問答、警告の文 | 38.7 |
-| 38.8 前の回の文と、見直す文の判定 | 4 | US-7 | AC 1, AC 2, AC 3, AC 4, AC 5 | `skills/_shared/tree_changes.py`（判定）、案の型、画面の節、案からチャットの文を返す命令、テーマの振り返りの参照ファイル（案を作る段） | 38.7 |
-| 38.9 確定の後の出力、アップロード、次の決定 | 4 | US-8 | AC 1, AC 2, AC 3, AC 4, AC 5 | テーマの振り返りの参照ファイル（書いた後、次の決定の段）、案からチャットの文を返す命令、`skills/_shared/tree_render.py`、`skills/tree-upload/SKILL.md`、`tests/skills/` | 38.8 |
-| 38.10 問いの形を揃える | 5 | US-9 | AC 1, AC 2, AC 3, AC 4, AC 5 | `skills/analysis-reflection/`、`skills/analysis-auto/references/handover.md`、`skills/analysis-auto/SKILL.md` のゲートの表、新しい構造テスト | 38.9 |
+| #357 38.8 前の回の文と、見直す文の判定 | 4 | US-7 | AC 1, AC 2, AC 3, AC 4, AC 5 | `skills/_shared/tree_changes.py`（判定）、案の型、画面の節、案からチャットの文を返す命令、テーマの振り返りの参照ファイル（案を作る段） | 38.7 |
+| #358 38.9 確定の後の出力、アップロード、次の決定 | 4 | US-8 | AC 1, AC 2, AC 3, AC 4, AC 5 | テーマの振り返りの参照ファイル（書いた後、次の決定の段）、案からチャットの文を返す命令、`skills/_shared/tree_render.py`、`skills/tree-upload/SKILL.md`、`tests/skills/` | 38.8 |
+| #359 38.10 問いの形を揃える | 5 | US-9 | AC 1, AC 2, AC 3, AC 4, AC 5 | `skills/analysis-reflection/`、`skills/analysis-auto/references/handover.md`、`skills/analysis-auto/SKILL.md` のゲートの表、新しい構造テスト | 38.9 |
 
 - 波 1 の 38.1・38.2・38.11 は並行で進められる。38.1 は SKILL と参照ファイルだけ、38.2 はコードを触る。用語集は 38.11 が形を変えるので、
   38.2 は用語集の行を 38.11 の後に足す。38.11 は約 120 行に効くので、列を埋める Story と、言い回しの表とテストの Story（38.12）に分けた。
@@ -349,7 +350,7 @@ Story が使う既存の helper（作り直さない。足りなければ同じ�
 - 追加: 強さ（`strength`）、この回の案（`RoundProposal`）、記録からの案（`proposed_strength`）、話す言葉（`spoken`）、主題への答え方（`spoken_answer`）、
   想定問答（`expected_questions`）、まだ言えないこと（`not_yet`）、見直す文（`revisit`）
 - 変更（用語集の形）: 用語の表に「分析者に見せる言葉」の列を足す（ADR-0083）
-- 変更: 分析の段階（「まだ使わない」`not_used_yet` を足す。ADR-0080）、巡回の現在地（まだ答えを書いていない結果を持つ分析を返す。ADR-0078）、
+- 変更: 分析の段階（「まだ使わない」`not_used_yet` を足す。ADR-0080）、巡回の現在地（強さを選ぶ画面を出すかどうかを返す。ADR-0078）、
   現時点の答え（文は強さの印を持てる。ADR-0079）、文の変化（強さの変化と、弱まったかを返す。ADR-0079）、
   根拠の推奨（別の問いに並べず、案の文が引く結果として画面に出る。ADR-0078）、
   アップロード（送るページは話す言葉と想定問答を持たない。ADR-0081）、任せる前の確認（script を持つ節が2つになる。ADR-0081）
@@ -522,11 +523,11 @@ classDiagram
 | `AnswerStatement` | 値オブジェクト | `strength` を持てるのは、主題の `claim` だけ。既定は無し。書いた文の印は後から変わらない（答えは追記だけ） |
 | `Strength` | 列挙 | 言える（`stated`）と示唆まで（`suggested`）の2つ。「まだ言えない」は `undetermined` の文で、印ではない |
 | `QuestionTree` | 集約ルート | `stated` の文が引用する検証の分析は、状態が `supported` か `rejected` である（ツリーの検査） |
-| `RoundProposal` | 集約ルート | テーマに1つ。入る文は下書きの検査を通っている。次の回の案で置き換わる。`chosen` は確定のときにだけ入る |
+| `RoundProposal` | 集約ルート | テーマに1つ。どの決定の回のものかを持つ。入る文は下書きの検査を通っている。次の回の案で置き換わる。`chosen` は確定のときにだけ入る |
 | `ProposedSentence` | エンティティ | 強さごとの文（`StrengthVariant`）を1〜3つ持つ。検証の上限で選べない強さは持たない。`raised_for` は、前の文を上げた理由（後で調べた、言い過ぎに見える）を持つ。もとになった論点の答えの文と、レビューを勧める目安に当たるかも持つ |
 | `ExpectedQuestion` | 値オブジェクト | 案に5つまで。答えは強さごとに持ち、引用を持つ |
 | `NotYet` | 値オブジェクト | 何を調べれば言えるか（`how_to_find_out`）が空でない。引用を1つ以上持つ |
-| 巡回の現在地（`tree_io position`） | 導く値（保存しない） | まだ答えを書いていない結果を持つ分析と、画面の前に1つずつ聞く分析を返す。まだ使わない分析の結果は、書いていない結果に数えない |
+| 巡回の現在地（`tree_io position`） | 導く値（保存しない） | 画面を出すかどうかと、画面の前に1つずつ聞く分析を返す。画面を出すのは、最新の決定が指す分析が全部走り終わり、振り返り待ちの分析があるか、この決定の回の案がまだ確定していないとき |
 | `AnalysisStage` | 列挙（保存しない） | 「まだ使わない」は、まだ使わないの印が、最後の結果より後にあるときだけ。規則は `AnalysisStage.of` の1か所 |
 
 `RoundProposal` の欄の名前と、ファイルの名前は、38.5 が決める。
@@ -560,7 +561,7 @@ sequenceDiagram
     participant F as .insight/
     Note over AG,F: 結果が戻った後。検証の分析と、計算の点検に食い違いがある分析は、先に1つずつ聞いて終える
     AG->>T: position
-    T-->>AG: まだ答えを書いていない結果を持つ分析
+    T-->>AG: 画面を出す（全部走り終わり、振り返り待ちの分析がある）
     AG->>T: changes（新しい結果、文の変化、見直す文）
     T-->>AG: この回に変わる文の材料
     AG->>T: 案を書く（論点の答えの案、主題の強さごとの文、話す言葉、想定問答、まだ言えないこと）
@@ -668,6 +669,7 @@ sequenceDiagram
   （人間の条件）。
 - 話す言葉と想定問答の答えに、記録に無い勧めを書くこと（#195 と同じ穴）。
 - つないだ話し方が、主題の問いに答えようとして、記録に無い勧めや結論を足すこと。主題が「先に試すか」のような問いでも、書けるのは、どこまで言えるかまでである。
+  強さの印の無い変えない文を、つなぐときに強めることも止まらない。印の無い文は文のとおりに言う。
   38.7 の後に人間が読む段と、実データで使う段で見る。
 - 数字の無い言い過ぎの文に「言える」を選ぶこと。記録からの案と警告は出るが、止めない。
 - `rejected` の検証を引いて「検証仮説のとおり」と書いた文。検証の上限は判定の有無だけを見る。選ぶときに、引いた検証の判定を文に並べて見せる。
@@ -737,3 +739,4 @@ sequenceDiagram
 - 2026-12-02 — 人間が想定問答の前に、これまでの全体の結果を踏まえた顧客向けの主題への答え方を出してほしいと言った（このセッションで）: US-6 の AC 5 と ADR-0081 の 9 に入れた。変えない文と今回の文の話す言葉を並べる形で、新しい文は足さない。見本は Version 8。
 - 2026-12-02 — 人間が確定の後に、主題の問いへ直接答えるつないだ話し方を1つ書くと決めた（このセッションで「書く」と答えた）: US-8 の AC 3 と ADR-0081 の 10 に入れた。選んでいる間のページは文ごとの話す言葉を並べた形のままである。
 - 2026-12-02 — 人間が初版を承認した（このセッションで「承認」と答えた）: ADR-0078〜0083 を Accepted にした。Story は 12 本（38.1〜38.12）で、PM のセッションが起票する。
+- 2026-12-02 — 承認の後に直した（人間の言葉は「入れて始める」。PM のセッションで人間が答え、PM が伝えた）: 3つ。レビューを勧める文は確定の前に受けると書く（「まだ使わない」を選ぶと、レビューは結果を足さないので画面に戻らなかった）。画面を出す条件に「全部走り終わってから」を戻し、見分けは案が確定済みかで見る（引用で見ると、引用しなかった検証の結果で同じ画面に戻り続けた）。つないだ話し方のもとは確定した後の主題の答えの全部にする（「選んだ強さの文だけ」では、変えない文が入らなかった）。Stories 表に issue 番号（#350〜#361）を入れた。
