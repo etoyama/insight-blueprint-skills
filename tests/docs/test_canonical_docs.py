@@ -1630,9 +1630,9 @@ class TestExplorationAndConfirmationTerms:
 
 def _shown_problem(term: str, value: str) -> str | None:
     """Why *value* does not tell a writer what to show for *term*, or None."""
-    if value in ("", "—", "-"):
+    if not re.search(r"[^\W_ー]", value):
         return "empty"
-    if value.startswith("使わない") and not re.match(r"使わない。.", value):
+    if value.startswith("使わない") and not re.match(r"使わない。.*[^\W_ー]", value):
         return "使わない without what to say instead"
     if value == term:
         return "the term itself: write そのまま使う"
@@ -1734,7 +1734,17 @@ class TestWordsShownToTheAnalyst:
 
     @pytest.mark.parametrize(
         "value",
-        ["", "—", "-", "使わない", "使わない。", "使わない（内側の語）", "論点"],
+        [
+            "",
+            "—",
+            "-",
+            "ー",
+            "使わない",
+            "使わない。",
+            "使わない。—",
+            "使わない（内側の語）",
+            "論点",
+        ],
     )
     def test_a_cell_that_does_not_tell_what_to_write_is_refused(
         self, value: str
