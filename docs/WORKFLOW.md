@@ -42,7 +42,7 @@ flowchart TD
 |---|---|---|
 | `docs/PRD.md` | ビジョン、コアバリュー、機能/非機能要件、スコープ外、Epic ロードマップ、成功基準 | 実現方法 |
 | `docs/ARCHITECTURE.md` | 不変条件、全体構成図、コンテキストマップ、コンポーネント責務、ディレクトリ構成 | Epic 固有の詳細 |
-| `docs/UBIQUITOUS_LANGUAGE.md` | 用語・コード上の名前・定義・使わない言い換え | 設計の説明 |
+| `docs/UBIQUITOUS_LANGUAGE.md` | 用語・コード上の名前・定義・使わない言い換え・分析者に見せる言葉 | 設計の説明 |
 | `docs/design/epic-NN-*.md` | Epic の背景・ユーザーストーリー・AC・Scope・構成図・ドメインモデル図・シーケンス図・責務表・Epic-scoped な決定・Test Design Matrix | cross-epic の決定（→ ADR）、用語の定義（→ UBIQUITOUS_LANGUAGE） |
 | `docs/adr/NNNN-*.md` | cross-epic 決定・長期制約・ARCHITECTURE への変更 | Epic 内で完結する決定（→ DesignDoc） |
 | `CLAUDE.md` | AI への行動指示と各正本へのポインタ | 上記すべての実体 |

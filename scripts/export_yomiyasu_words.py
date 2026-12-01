@@ -18,6 +18,7 @@ TERM = "用語"
 CODE_NAME = "コード上の名前"
 DEFINITION = "定義"
 AVOID = "使わない言い換え"
+SHOWN = "分析者に見せる言葉"
 
 
 def strip_code_fences(markdown: str) -> str:

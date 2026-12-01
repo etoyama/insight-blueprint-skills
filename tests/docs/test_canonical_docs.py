@@ -1628,11 +1628,21 @@ class TestExplorationAndConfirmationTerms:
         assert phrase in unwrap(section(entry, "### Upgrade note"))
 
 
+def _shown_problem(term: str, value: str) -> str | None:
+    """Why *value* does not tell a writer what to show for *term*, or None."""
+    if value in ("", "—", "-"):
+        return "empty"
+    if value.startswith("使わない") and not re.match(r"使わない。.", value):
+        return "使わない without what to say instead"
+    if value == term:
+        return "the term itself: write そのまま使う"
+    return None
+
+
 class TestWordsShownToTheAnalyst:
-    """Epic 34 US-5 AC 4: the glossary names the subject and copies the words to show."""
+    """Epic 34 US-5 AC 4 and Epic 38 US-11: the glossary holds the words to show."""
 
     GLOSSARY = "docs/UBIQUITOUS_LANGUAGE.md"
-    DESIGN_DOC = "docs/design/epic-34-what-moved-the-answer.md"
     SECTION = "Words shown to the analyst"
 
     def _rows(self) -> dict[str, dict[str, str]]:
@@ -1694,25 +1704,67 @@ class TestWordsShownToTheAnalyst:
             assert value in definition
 
     def test_a_round_and_a_revision_are_shown_in_words(self) -> None:
-        """Chosen after reading the real pages (Decision
+        """Chosen after reading the real pages (Epic 34, Decision
         words-chosen-after-reading-the-real-pages): no 回 N and no 版 on screen."""
-        shown = {
-            row[0]: row[1]
-            for row in table_rows(words.section(_read(self.GLOSSARY), self.SECTION))[2:]
-        }
-        assert shown["振り返りの回（`round`）、回 N"] == "N回目の振り返り"
-        assert shown["主題の版（`RootRevision`）"].startswith(
-            "主題を見直した回数を言葉で言う"
+        terms = self._rows()
+        assert terms["振り返りの回"][words.SHOWN] == "N回目の振り返り"
+        assert terms["主題の版"][words.SHOWN].startswith(
+            "使わない。主題を見直した回数を言葉で言う"
         )
 
-    def test_the_glossary_copies_the_table_of_the_design_doc(self) -> None:
-        def rows(markdown: str) -> list[list[str]]:
-            return table_rows(markdown)[2:]
+    def test_every_term_says_how_the_analyst_is_shown_it(self) -> None:
+        """ADR-0083 1: the words to show, 使わない with what to say instead, or the
+        term as it is. A writer who adds a term decides it in the same change."""
+        problems = {
+            term: problem
+            for term, row in self._rows().items()
+            if (problem := _shown_problem(term, row.get(words.SHOWN, "")))
+        }
+        assert problems == {}
 
-        us5 = section(_read(self.DESIGN_DOC), "### US-5:")
-        glossary = words.section(_read(self.GLOSSARY), self.SECTION)
-        assert rows(glossary) == rows(us5)
-        assert rows(glossary)
+    @pytest.mark.parametrize(
+        "value", ["そのまま使う", "そのまま使う（レポートでは「分析」）"]
+    )
+    def test_a_term_may_be_shown_as_it_is(self, value: str) -> None:
+        assert _shown_problem("論点", value) is None
+
+    @pytest.mark.parametrize("value", ["N回目の振り返り", "使わない。対象を行に出す"])
+    def test_a_term_may_be_shown_in_other_words(self, value: str) -> None:
+        assert _shown_problem("論点", value) is None
+
+    @pytest.mark.parametrize(
+        "value",
+        ["", "—", "-", "使わない", "使わない。", "使わない（内側の語）", "論点"],
+    )
+    def test_a_cell_that_does_not_tell_what_to_write_is_refused(
+        self, value: str
+    ) -> None:
+        assert _shown_problem("論点", value) is not None
+
+    @pytest.mark.parametrize(
+        ("inner", "shown"),
+        [
+            ("引用する（`cites`）", "根拠にする"),
+            ("分析の段階: 実行前（`before_run`）", "任せる前"),
+            ("点検の結果: 食い違う（`differs`）", "分析設計と違う"),
+            ("直した後の締めの問い", "この文で、答えを書いてよいですか。"),
+        ],
+    )
+    def test_the_words_of_the_closed_epics_are_in_the_glossary(
+        self, inner: str, shown: str
+    ) -> None:
+        """US-11 AC 5: one phrase of each closed DesignDoc of Epics 34 to 37."""
+        rows = {
+            r[0]: r[1]
+            for r in table_rows(words.section(_read(self.GLOSSARY), self.SECTION))[2:]
+        }
+        assert rows[inner] == shown
+
+    def test_the_glossary_is_the_canonical_home_of_the_words(self) -> None:
+        """ADR-0083: a closed DesignDoc is frozen, so it cannot hold the words."""
+        preamble = words.section(_read(self.GLOSSARY), self.SECTION).split("|", 1)[0]
+        assert "ADR-0083" in preamble
+        assert "表の正本は [Epic 34" not in preamble
 
     def test_prd_requires_the_tree_to_start_from_the_subject(self) -> None:
         requirements = section(_read("docs/PRD.md"), "### 機能要件")
