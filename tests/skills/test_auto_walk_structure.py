@@ -23,7 +23,7 @@ from tests.skills._auto import auto_step as _step
 from tests.skills._auto import framing_section as _framing
 from tests.skills._auto import round_item as _round_item
 from tests.skills._markdown import section, table_row, table_rows, unwrap
-from tests.skills._reflection import reflection_section
+from tests.skills._reflection import before_writing
 from tests.skills._shown import (
     run_shown_commands,
     run_shown_line,
@@ -473,9 +473,7 @@ class TestTheDraftShownBeforeWritingStaysInsideTheGateOfTheReflection:
         )
 
     def test_the_reflection_asks_a_correction_inside_the_same_question(self) -> None:
-        offer = unwrap(
-            reflection_section("#### Before writing: results no answer above rests on")
-        )
+        offer = unwrap(before_writing())
         assert re.search(r"(?i)直した所 is the same question going on", offer)
         assert re.search(r"(?i)add no second closing question of your own", offer)
 

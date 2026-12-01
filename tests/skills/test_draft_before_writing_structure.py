@@ -21,10 +21,9 @@ from skills._shared import tree_check, tree_io
 from skills._shared.tree_changes import ChangedPart
 from tests import _wide_tree
 from tests.skills._markdown import table_row, table_rows, unwrap
-from tests.skills._reflection import reflection_section
+from tests.skills._reflection import before_writing, reflection_section
 
 VIEW = "#### Before writing: the analyst's view of the subject"
-OFFER = "#### Before writing: results no answer above rests on"
 SEND = "#### Send the answers"
 
 DRY_RUN = "tree_io answer --theme {theme_id} --dry-run < {file}"
@@ -39,7 +38,7 @@ CLOSING = (
 
 
 def _offer() -> str:
-    return reflection_section(OFFER)
+    return before_writing()
 
 
 def _send() -> str:
@@ -471,7 +470,7 @@ class TestAnAnswerTheRecordNoLongerBearsIsWrittenAgainInTheSameRound:
         assert re.search(r"(?i)exit code 2[^.]*could not run[^.]*stop", self._load())
 
     def test_the_line_of_such_a_statement_says_why_it_goes(self) -> None:
-        assert "（記録と合わなくなった）" in reflection_section(OFFER)
+        assert "（記録と合わなくなった）" in before_writing()
 
     def test_the_check_after_writing_stays_for_what_is_still_wrong(self) -> None:
         check = unwrap(reflection_section("### Step T4: "))

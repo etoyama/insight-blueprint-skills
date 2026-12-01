@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.skills._reflection import reflection_section
+from tests.skills._reflection import before_writing, reflection_section
 from tests.skills._skill_text import skill_text
 from tests.skills.test_skill_structure import _read_skill
 
@@ -34,7 +34,9 @@ def test_a_skill_that_talks_about_the_tree_names_the_analysts_words(
 
 def test_the_theme_reflection_never_shows_a_round_as_a_bare_number() -> None:
     present = reflection_section("### Step T5: ")
-    ask = reflection_section("### Step T3: ")
+    ask = (
+        reflection_section("#### Before writing: the analyst's view") + before_writing()
+    )
 
     for text in (present, ask):
         assert "回 {" not in text

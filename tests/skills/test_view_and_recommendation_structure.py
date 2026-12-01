@@ -21,7 +21,7 @@ from skills._shared.tree_changes import UncitedBelow
 from tests import _wide_tree
 from tests.skills._auto import gate_row, round_item
 from tests.skills._markdown import table_row, unwrap
-from tests.skills._reflection import reflection_section
+from tests.skills._reflection import before_writing, reflection_section
 
 VIEW = "#### Before writing: the analyst's view of the subject"
 OFFER = "#### Before writing: results no answer above rests on"
@@ -43,7 +43,7 @@ def _view() -> str:
 
 
 def _offer() -> str:
-    return reflection_section(OFFER)
+    return before_writing()
 
 
 def _send() -> str:

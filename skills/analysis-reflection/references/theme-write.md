@@ -1,7 +1,7 @@
 # /analysis-reflection — Write and check the answers
 
 The end of Step T3 and Step T4 of [the theme reflection](theme-reflection.md), kept here
-because they are read only once [the question before writing](theme-answers.md) is asked.
+because they are read only once [the question before writing](theme-ask.md) is asked.
 
 #### Send the answers
 
@@ -33,8 +33,8 @@ rejects a rewritten answer, and only `tree_io answer` checks the answer before i
   current root revision; nothing is written for them. `round` is the last round the tree
   now holds.
 - Exit code 3: `violations` is not empty and `tree_io` wrote nothing, for any node. The
-  file passed the check, so the record changed since: fix it as **A violation** of the
-  question says, check the draft again and show 直した所 before you send it.
+  file passed the check, so the record changed since: fix it as **A violation** of
+  [the draft](theme-draft.md) says, check the draft again and show 直した所 before you send it.
 - Exit code 1: nothing was written, and the reason is on stderr. When it names the
   payload (unknown node, a missing field, JSON that does not parse), fix the payload and
   send it again. When a tree, design or journal file cannot be read or holds the same

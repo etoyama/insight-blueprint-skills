@@ -23,7 +23,7 @@ from skills._shared.tree_changes import AnswerChange, ChangeKind, UncitedBelow
 from skills._shared.tree_words import CHANGE_WORDS
 from tests.skills._auto import round_item
 from tests.skills._markdown import table_row, unwrap
-from tests.skills._reflection import reflection_section
+from tests.skills._reflection import before_writing, reflection_section
 from tests.skills.test_next_candidate_structure import _library
 from tests.skills.test_theme_reflection_structure import _step
 
@@ -37,7 +37,7 @@ def _drafts() -> str:
 
 
 def _offer() -> str:
-    return reflection_section(OFFER)
+    return before_writing()
 
 
 class TestAStatementWhoseMeaningStaysIsSentAsItWas:
@@ -120,7 +120,9 @@ class TestResultsNoAnswerAboveRestsOnAreAskedBeforeTheAnswersAreWritten:
         assert OFFER in write
         assert write.index(OFFER) < write.index("#### Send the answers")
         # The call that writes is shown only where the answers are sent.
-        assert "| tree_io answer --theme" not in write
+        asked = reflection_section("#### Before writing: the analyst's view")
+        for part in (write, asked, before_writing()):
+            assert "| tree_io answer --theme" not in part
         assert "| tree_io answer --theme" in reflection_section("#### Send the answers")
 
     def test_the_question_is_asked_once_in_a_reflection(self) -> None:

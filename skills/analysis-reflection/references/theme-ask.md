@@ -1,9 +1,9 @@
 # /analysis-reflection — Ask before the answers are written
 
-Step T3 of [the theme reflection](theme-reflection.md), kept here because it is read
-only once the statements of every node are drafted (Step T2).
-
-### Step T3: Write the answers through tree_io
+The two parts of Step T3 of [the theme reflection](theme-reflection.md) that ask the
+analyst, kept here because they are read only once the statements of every node are
+drafted (Step T2). After each of the two, go back to the theme reflection for what comes
+next: the drafts are finished and checked between them.
 
 #### Before writing: the analyst's view of the subject
 
@@ -71,109 +71,7 @@ Wait for the reply. What happens next depends on it:
   analyst says the new one replaces it. The next section shows both, so the analyst can
   say so there.
 
-#### Before writing: results no answer above rests on
-
-Ask it once, after the reply to the view and before the `tree_io answer` of this reflection.
-When you come back to this step from Step T4, do not ask again for the results: check the
-new draft of that node as **The draft** says and show it under 直した所 before it is sent.
-
-**The list.** First apply the rules of Step T2 to the drafts: a `contradicts` event that
-bears on a node is cited in its draft, in the `kind` Step T2 gives it, not offered. Write the drafts to a temporary
-JSON file in the shape `tree_io answer` takes (below), without the statement of the view,
-which has no `cites` yet. Leave out of the file a node whose draft has no statement yet,
-as the root's often is in its first round: the command then lists every result below it.
-Run:
-
-```bash
-tree_io changes --theme {theme_id} --with-answers < {file}
-```
-
-It writes nothing. On exit code 1 nothing is listed and the reason is on stderr: fix the
-file when it names the payload, and otherwise report the message to the analyst and stop.
-For the root and every node with nodes below it, `uncited_below` holds
-every event cited by the answer of a node below it (its draft, or its current answer when
-it gets none in this round) but not by its own draft. Never build the list by hand: the
-command splits it the way `tree_io changes` and the page split it after writing. The
-`statements` in its output are drafts that are not checked yet: never show them to the
-analyst, who sees each event by its content here and the statements under **The draft**.
-
-Each entry falls in one of three groups:
-
-- `shown_before` is `false` and `last_cited_round` is `null`: a result new to the list in
-  this round, which you recommend for the answer of that node or not.
-- `shown_before` is `true`: a result shown in an earlier round that no answer took, which
-  the question gives as a count, not by its content.
-- `shown_before` is `false` and `last_cited_round` is a round: a result an earlier answer
-  of the node rested on and the draft does not, shown with that round.
-
-**What you recommend.** Recommend a new result when the answer of the node needs it: for
-the root, when it bears out, limits or leaves open what the view says (what your draft
-says, when the analyst started from the draft). A detail of a result you already
-recommend, a result that speaks of something the node's question does not ask, and a
-candidate for the next analysis are not recommended. Give each recommended result one line
-of reason: the part of the view or of the answer it bears on, and whether it goes in as
-これまでわかっていること, 注意すべきこと or まだ決められないこと. For each result you do not
-recommend, say why not in a few words. The reason is said here only: never write it into a
-statement, and the record keeps none (ADR-0069).
-
-Raise a result shown before to the recommended ones only when a result of this round
-changes what it means: a new result bears it out, speaks against it, or answers what it
-left open. Its reason names the result of this round that changes it, and its line ends
-with （前の回にも見せた）. Every other result shown before stays in the count.
-
-**The draft.** Finish the drafts as they read when the analyst takes the recommendation
-as it stands: add or rewrite, under the rules of Step T2, the statements that rest on a
-recommended result, and give the view the `cites` its line 根拠 names. A recommended
-result that bears out the view goes into the `cites` of the view; one that limits it or
-leaves it open gets a statement of its own, in the `kind` its reason names. Write every draft
-to a temporary JSON file in the shape `tree_io answer` takes, and run the command that
-checks it the way `tree_io answer` does and writes nothing (ADR-0075):
-
-```bash
-tree_io answer --theme {theme_id} --dry-run < {file}
-```
-
-- Exit code 3: `violations` is not empty and `statement_changes` is `null`. Fix each
-  violation as **A violation** below says (a statement you wrote: one rewrite, then remove
-  it and keep a note) and run it again. A view that breaks the check is asked about before
-  the question is shown, in the words given there: never rewrite or remove it
-  yourself (ADR-0068). Show the parts **Recommended** and **Not recommended** of the
-  root with it, so that the analyst can name a result to add.
-- Exit code 0: `statement_changes` holds one entry for each node whose statements change:
-  `first_answer`, `kept` (how many statements stay) and the statements under `added`,
-  `removed` and `reworded` (pairs of `before` and `after`, with what differs under
-  `changed`). Exit code 1 is as for `tree_io answer`.
-
-Show a statement of a draft only from `statement_changes`, and only when it is not `null`
-(ADR-0072, ADR-0073). Never build the lines by hand, from the file or from two answers:
-the command compares the statements the way `tree_io answer` does. Every node of
-`statement_changes` is listed, whatever its depth: never fold the statements of a node
-into a count, a node without nodes below it included (ADR-0074). A node written with the
-same statements (in another order, or said again for a new 主題) has no entry there.
-
-**A violation.** What `tree_io answer --dry-run` and `tree_io answer` report is fixed here:
-
-| Violation `kind` | How to fix it |
-|---|---|
-| `number-not-cited` | The number in `text` is in none of the cited events; the violation's `fix` says so. Rewrite it the way the record wrote it: the same digits and the same sign. When the record states the direction in words ("3.2ポイント減った"), use those words instead of a sign ("−3.2"). If another event of the branch records the number, cite it, a value to compare with ("1を超える") included. If no event records it, the number was computed or remembered: take it out |
-| `missing-event` | The cited id is not in the journal of its design. Cite the event you actually read, or take the cite out |
-| `unlinked-design` | The cited event belongs to a design that is linked neither to the node nor to a node below it. Cite an event from the node's own branch, or take the cite out |
-
-Never edit a journal to make an answer pass, and never add a number to a journal that the
-analysis did not produce. When a statement you wrote still violates after one rewrite,
-remove the statement from the draft and keep a note of its text and the violation for
-the part **Removed** of the question and for Step T5. When every statement of a node is
-removed or leaves the draft, send no answer for that node in this round.
-
-A statement with `analyst_view` that violates is never rewritten and never removed by you
-(ADR-0068). Show the analyst the violation and the sentence as they wrote it, and ask how
-it should read: 「あなたの見立ての「{the number or the result}」が、根拠にした分析結果の
-どれにも書かれていません。文をどう直しますか。根拠にする分析結果を足すこともできます。」
-Put what the analyst says into the draft, exactly as they say it and with the mark, and
-run `tree_io answer --dry-run` again. Asking this ends no question and writes nothing:
-also after Step T4, the answers are sent only once the analyst took the draft as it was
-last shown. When they take the sentence back, leave it out and list it under Removed
-statements in Step T5.
+#### Before writing: the question
 
 **The question.** Skip the question and send the answers only when `statement_changes`
 is empty, no node leaves an event out, the analyst wrote no view,
@@ -389,8 +287,3 @@ a dropped one as 外す with （あなたが選んだとおり落とした）. S
 `{reason}`, as 「前の答えの文を、あなたが選んだとおり弱めた」 or
 「前の答えの文を、あなたが選んだとおり落とした」, and is never the first place the analyst
 reads the sentence (ADR-0074).
-
-#### Send the answers
-
-Read [theme-write.md](theme-write.md) before you send the answers, and follow it and its
-Step T4 there.

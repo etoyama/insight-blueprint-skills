@@ -14,9 +14,8 @@ from __future__ import annotations
 import re
 
 from tests.skills._markdown import unwrap
-from tests.skills._reflection import reflection_section
+from tests.skills._reflection import before_writing, reflection_section
 
-OFFER = "#### Before writing: results no answer above rests on"
 OVERSTATED = "根拠より強く言っているように見える、前の答えの文"
 CHOICE = "残す・弱める・落とす"
 
@@ -26,7 +25,7 @@ def _drafts() -> str:
 
 
 def _offer() -> str:
-    return reflection_section(OFFER)
+    return before_writing()
 
 
 def _sentences(prose: str, phrase: str) -> list[str]:

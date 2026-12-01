@@ -273,7 +273,8 @@ class TestViolationsAreFixedBeforeTheAnalystSeesThem:
         )
         send = _step(SEND)
         assert re.search(
-            r"(?i)fix it as \*\*A violation\*\* of the question says", send
+            r"(?i)fix it as \*\*A violation\*\* of \[the draft\]\(theme-draft\.md\) says",
+            send,
         )
 
     def test_the_journal_is_never_edited_to_pass(self) -> None:

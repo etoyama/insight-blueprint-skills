@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from tests.skills._markdown import section, unwrap
+from tests.skills._reflection import reflection_section
 from tests.skills._skill_text import IN_STEP, MOVED
 from tests.skills.test_skill_structure import SKILLS_DIR, _read_skill
 
@@ -68,10 +69,13 @@ class TestAMovedPartIsReadFromItsReference:
         self, skill: str, name: str, pointing: str, heading: str
     ) -> None:
         body = _pointing(skill, pointing)
-        moved = set(_HEADING.findall(_reference(skill, name))) - {
-            line for line in _HEADING.findall(body) if line.startswith(heading)
-        }
-        assert moved, f"{name} holds no heading"
+        held = set(_HEADING.findall(_reference(skill, name)))
+        assert held, f"{name} holds no heading"
+        # One reference may hold several parts, each with a pointer of its own.
+        pointed = tuple(
+            h for s, n, p, h in MOVED if (s, n, p) == (skill, name, pointing)
+        )
+        moved = {line for line in held if not line.startswith(pointed)}
         assert [h for h in moved if h in body.splitlines()] == []
 
 
@@ -192,6 +196,20 @@ STEP_HEADINGS = [
     "### Step T7: Record what the analyst heard and decided (KEEP gate)",
 ]
 
+# US-10 of Epic 38: each stage of the theme reflection is read from a file of its own.
+THEME_STAGES = [
+    ("theme-reflection.md", "### Step T1: "),
+    ("theme-draft.md", "### Step T2: "),
+    ("theme-draft.md", "#### Before writing: results no answer above rests on"),
+    ("theme-ask.md", "#### Before writing: the analyst's view of the subject"),
+    ("theme-ask.md", "#### Before writing: the question"),
+    ("theme-write.md", "#### Send the answers"),
+    ("theme-write.md", "### Step T4: "),
+    ("theme-present.md", "### Step T5: "),
+    ("theme-decide.md", "### Step T6: "),
+    ("theme-decide.md", "### Step T7: "),
+]
+
 
 def _lines(path: Path) -> int:
     return len(path.read_text(encoding="utf-8").splitlines())
@@ -255,3 +273,39 @@ class TestTheReflectionEntryOnlyRoutes:
             )
         ]
         assert len(holders) == 1, holders
+
+
+class TestEachStageOfTheThemeReflectionHasItsFile:
+    """US-10 of Epic 38: the dialogue agent reads the steps of the stage it is in."""
+
+    @pytest.mark.parametrize(("name", "heading"), THEME_STAGES)
+    def test_the_part_is_held_by_the_file_of_its_stage(
+        self, name: str, heading: str
+    ) -> None:
+        """AC 1."""
+        reference = _reference("analysis-reflection", name)
+        assert section(reference, heading) == reflection_section(heading)
+
+    def test_the_start_of_the_theme_route_gives_the_parts_in_their_order(self) -> None:
+        """AC 1: the files are not read in the order of the parts, so the order is said."""
+        start = _reference("analysis-reflection", "theme-reflection.md")
+        links = re.findall(r"\]\((theme-[a-z]+\.md)\)", start)
+        assert links == [
+            "theme-draft.md",
+            "theme-ask.md",
+            "theme-draft.md",
+            "theme-ask.md",
+            "theme-write.md",
+            "theme-write.md",
+            "theme-present.md",
+            "theme-decide.md",
+            "theme-decide.md",
+        ]
+
+    def test_the_entry_points_to_the_first_file_of_each_route_only(self) -> None:
+        """AC 2: the files of the later stages are read when the stage is reached."""
+        entry = _read_skill("analysis-reflection")
+        assert {t for t in _LINK.findall(entry) if t.startswith("references/")} == {
+            "references/design-reflection.md",
+            "references/theme-reflection.md",
+        }

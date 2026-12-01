@@ -14,7 +14,7 @@ from pathlib import Path
 from skills._shared import design_io, tree_io
 from tests import _wide_tree
 from tests.skills._markdown import section, table_row, unwrap
-from tests.skills._reflection import reflection_section
+from tests.skills._reflection import before_writing, reflection_section
 from tests.skills.test_skill_structure import SKILLS_DIR, _read_skill
 
 CONTRACT = SKILLS_DIR / "analysis-notebook" / "references" / "notebook-contract.md"
@@ -86,7 +86,6 @@ class TestTheJournalSaysWhatDirectionLeansAgainst:
         ) in convention
 
 
-OFFER = "#### Before writing: results no answer above rests on"
 AGAINST_THE_HYPOTHESIS = "（分析設計の検証仮説には逆らう結果。この論点の答えは支える）"
 
 
@@ -95,7 +94,7 @@ def _drafts() -> str:
 
 
 def _offer() -> str:
-    return unwrap(reflection_section(OFFER))
+    return unwrap(before_writing())
 
 
 class TestAContradictingResultIsPlacedByItsDirectionToTheAnswer:
@@ -155,7 +154,7 @@ class TestAContradictingResultIsPlacedByItsDirectionToTheAnswer:
         self,
     ) -> None:
         """AC 4."""
-        offer = reflection_section(OFFER)
+        offer = before_writing()
         assert AGAINST_THE_HYPOTHESIS in offer
         assert "（分析設計の検証仮説には逆らう結果。主題の答えは支える）" in offer
         assert re.search(
@@ -169,7 +168,7 @@ class TestAContradictingResultIsPlacedByItsDirectionToTheAnswer:
         self,
     ) -> None:
         """AC 4: the note of a claim would be false for a statement that leaves it open."""
-        offer = unwrap(reflection_section(OFFER))
+        offer = unwrap(before_writing())
         assert re.search(
             r"(?i)an `undetermined` that cites one ends with （分析設計の検証仮説には逆らう結果）"
             r" alone",
@@ -181,14 +180,14 @@ class TestAContradictingResultIsPlacedByItsDirectionToTheAnswer:
         assert re.search(
             r"(?i)the note stands on a line of 足す and on the 後 line of 変える, after"
             r" what follows ←, and never on 外す",
-            unwrap(reflection_section(OFFER)),
+            unwrap(before_writing()),
         )
 
     def test_the_direction_is_read_from_the_journal(self) -> None:
         """The output of the check holds the cited ids, not their `direction`."""
         assert re.search(
             r"(?i)the `direction` of a cited event is in the journal read in Step T1",
-            unwrap(reflection_section(OFFER)),
+            unwrap(before_writing()),
         )
 
     def test_the_tree_check_leaves_the_placing_to_the_step(
