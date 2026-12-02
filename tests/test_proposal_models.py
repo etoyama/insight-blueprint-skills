@@ -51,7 +51,6 @@ def _variants() -> list[dict]:
 
 def _sentence(**over: object) -> dict:
     return {
-        "node_id": "LIB-Q02",
         "variants": _variants(),
         "proposed_strength": "suggested",
         "reason": "1館の記録しか無い",
@@ -95,6 +94,18 @@ class TestAVariantWritesWhatItsChoiceSays:
         with pytest.raises(ValidationError, match="claim"):
             StrengthVariant.model_validate(
                 {"choice": choice, "statements": [_open("言えない")]}
+            )
+
+    def test_undetermined_writes_an_undetermined_statement(self) -> None:
+        caution = {
+            "kind": "weakening",
+            "text": "1館だけの記録",
+            "cites": ["LIB-H01-E01"],
+        }
+
+        with pytest.raises(ValidationError, match="undetermined statement"):
+            StrengthVariant.model_validate(
+                {"choice": "undetermined", "statements": [caution]}
             )
 
     def test_a_variant_without_a_statement_is_refused(self) -> None:
@@ -144,6 +155,12 @@ class TestASentenceHoldsOneVariantForEachChoice:
 
         assert sentence.replaces == "前の文"
         assert ProposedSentence.model_validate(_sentence()).replaces is None
+
+
+class TestASentenceNamesNoQuestion:
+    def test_the_question_is_read_from_the_cites_and_never_stored(self) -> None:
+        with pytest.raises(ValidationError, match="node_id"):
+            ProposedSentence.model_validate(_sentence(node_id="LIB-Q02"))
 
 
 class TestTheProposalOfARound:

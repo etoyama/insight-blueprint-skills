@@ -44,7 +44,6 @@ def _sentence(*choices: str, cite: str = E1, **over: object) -> dict:
     }
     chosen = choices or ("suggested", "undetermined")
     return {
-        "node_id": "LIB-Q02",
         "variants": [_variant(c, words[c], cite) for c in chosen],
         "proposed_strength": chosen[0],
         "reason": "1館の記録しか無い",
@@ -223,10 +222,6 @@ class TestWhatASentenceNames:
     def test_the_answer_to_the_subject_is_not_given_below(self, world: Path) -> None:
         with pytest.raises(ValueError, match="LIB-Q01"):
             _propose(world, answers=[_below("LIB-Q01")])
-
-    def test_a_question_the_tree_does_not_hold_is_refused(self, world: Path) -> None:
-        with pytest.raises(ValueError, match="LIB-Q09"):
-            _propose(world, sentences=[_sentence(node_id="LIB-Q09")])
 
     def test_a_sentence_rewrites_only_a_statement_of_the_current_answer(
         self, world: Path

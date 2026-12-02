@@ -54,6 +54,10 @@ class StrengthVariant(BaseModel):
         if mark is None:
             if claims:
                 raise ValueError("choice: undetermined writes no claim")
+            if not any(s.kind is StatementKind.undetermined for s in self.statements):
+                raise ValueError(
+                    "choice: undetermined writes an undetermined statement"
+                )
             return self
         if not claims:
             raise ValueError(f"choice: {self.choice.value} writes a claim")
@@ -69,8 +73,6 @@ class ProposedSentence(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    # The question whose answer the sentence comes from.
-    node_id: str
     # The text of the statement of the current answer this one rewrites; None adds one.
     replaces: str | None = None
     variants: list[StrengthVariant] = Field(min_length=1)

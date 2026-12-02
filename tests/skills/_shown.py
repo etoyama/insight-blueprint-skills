@@ -85,6 +85,7 @@ _spec.loader.exec_module(_words)
 # The files whose sentences for the analyst are read for the words the glossary says not
 # to use. An Epic adds the files it rewrites (ADR-0082, ADR-0083).
 SHOWN_FILES = (
+    "skills/_shared/strength_screen.py",
     "skills/_shared/tree_words.py",
     "skills/analysis-reflection/references/design-reflection.md",
 )

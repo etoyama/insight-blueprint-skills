@@ -26,7 +26,7 @@ from skills._shared.strength_screen import (
     SET_ASIDE,
 )
 from skills._shared.tree_proposal import proposal_path
-from skills._shared.tree_words import SUBJECT
+from skills._shared.tree_words import SUBJECT, reflection
 from tests import _strength_tree as gym
 from tests._tree_page import Element, by_id, parse, squash
 
@@ -430,6 +430,91 @@ class TestASentenceOnAConfirmationWithoutAVerdict:
         assert "選べません" not in third.text()
         assert "分析 GYM-H03 の検証仮説の判定: 棄却" in third.text()
 
+    def test_a_verdict_lost_after_the_proposal_stops_stated_and_says_why(
+        self, tmp_path: Path
+    ) -> None:
+        base = tmp_path / ".insight"
+        gym.build(base, verdict_of_h03="rejected")
+        payload = gym.proposal(h03_has_verdict=True)
+        assert tree_io.propose(gym.THEME, base_dir=base, **payload)["written"]
+        # No command takes a verdict back: the file is edited by hand.
+        design = base / "designs" / "GYM-H03_hypothesis.yaml"
+        design.write_text(
+            design.read_text("utf-8").replace(
+                "status: rejected", "status: inconclusive"
+            ),
+            "utf-8",
+        )
+
+        *_, third = _sentences(_section(base))
+        stated, *_ = _buttons(third, "data-choice")
+
+        assert "disabled" in stated.attrs
+        assert "この文は「言える」を選べません。" in third.text()
+
+
+class TestWhichQuestionsASentenceComesFrom:
+    """Read from the cites: the questions that link the analyses a sentence cites."""
+
+    def _two_questions(self, tmp_path: Path) -> Path:
+        base = tmp_path / ".insight"
+        gym.build(base)
+        payload = gym.proposal()
+        second = payload["sentences"][1]
+        for variant in second["variants"]:
+            variant["statements"][0]["cites"].append("GYM-H01-E03")
+        assert tree_io.propose(gym.THEME, base_dir=base, **payload)["written"]
+        return base
+
+    def test_a_sentence_on_two_analyses_names_both_questions(
+        self, tmp_path: Path
+    ) -> None:
+        _, second, _ = _sentences(_section(self._two_questions(tmp_path)))
+
+        assert second.children[0].text() == (
+            "論点 GYM-Q02「退会は入会後のいつに多いか」と"
+            "論点 GYM-Q03「スタッフの声かけは利用を保つか」を調べた、"
+            "分析 GYM-H02、分析 GYM-H01 の結果から書く文です。"
+        )
+
+    def test_the_answer_to_each_question_is_folded_under_it(
+        self, tmp_path: Path
+    ) -> None:
+        _, second, _ = _sentences(_section(self._two_questions(tmp_path)))
+
+        assert [
+            e.attrs["data-below"]
+            for e in second.walk()
+            if e.tag == "details" and "data-below" in e.attrs
+        ] == ["GYM-Q02", "GYM-Q03"]
+
+    def test_an_analysis_only_the_answer_below_cites_is_set_aside_there(
+        self, tmp_path: Path
+    ) -> None:
+        base = tmp_path / ".insight"
+        gym.build(base)
+        payload = gym.proposal()
+        payload["answers"][1]["statements"].append(
+            {
+                "kind": "claim",
+                "text": "休会の制度を使った会員は、使わない会員より退会が少なかった",
+                "cites": ["GYM-H04-E01"],
+            }
+        )
+        tree_io.link_design(gym.THEME, "GYM-Q03", "GYM-H04", base_dir=base)
+        assert tree_io.propose(gym.THEME, base_dir=base, **payload)["written"]
+
+        section = _section(base)
+        _, second, _ = _sentences(section)
+        (button,) = [
+            b
+            for b in _buttons(section, "data-set-aside")
+            if b.attrs["data-set-aside"] == "GYM-H04"
+        ]
+
+        assert button in list(second.walk())
+        assert _folded(button)
+
 
 class TestTheScreenReadsTheProposal:
     """US-1 AC 4."""
@@ -532,7 +617,7 @@ class TestTheScript:
         assert "readonly" in gathered.attrs and "hidden" in gathered.attrs
         assert (
             gathered.attrs["data-head"]
-            == f"GYM の{SUBJECT}への答えを書き直す案への返事"
+            == f"GYM の{SUBJECT}への答えを書き直す案（{reflection(2)}）への返事"
         )
         assert ONCE_PASTED in section.text()
 

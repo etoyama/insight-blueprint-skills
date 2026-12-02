@@ -101,15 +101,15 @@ AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
 （[ADR-0078](../adr/0078-the-theme-reflection-asks-the-strength-of-each-sentence-on-one-screen.md)、
 [ADR-0081](../adr/0081-the-proposal-of-a-round-is-kept-in-one-file-and-left-out-of-the-upload.md)）。
 
-- [ ] AC 1: この回に変わる主題の文は強さを選ばない状態で出る。記録からの案とその理由は、分析者がその文の強さを選んだ後にだけ出る。
-- [ ] AC 2: 選ぶ前に全文を出すのは主題の文だけである。もとになった論点の答えは主題の文の下にたたんで置き、開けば全部読める。
+- [x] AC 1: この回に変わる主題の文は強さを選ばない状態で出る。記録からの案とその理由は、分析者がその文の強さを選んだ後にだけ出る。
+- [x] AC 2: 選ぶ前に全文を出すのは主題の文だけである。もとになった論点の答えは主題の文の下にたたんで置き、開けば全部読める。
   論点の答えの文には強さを選ぶ欄を置かない。下書きの検査はたたんだ文にもかける。まだ使わないの選択は分析ごとに1か所に置く
   （主題の2つの文が同じ分析をもとにするときは最初の文に、主題に文が無い分析は論点の答えの所に置く）。
-- [ ] AC 3: 文ごとに、根拠にする分析の結果が並ぶ。指標は分析設計に書いた説明で出し、値と件数を添える。
+- [x] AC 3: 文ごとに、根拠にする分析の結果が並ぶ。指標は分析設計に書いた説明で出し、値と件数を添える。
   図は題・軸の説明・図の読み方を出す。分析ノートの結果へ飛べる。案の文が引かなかったこの回の結果は、たたんで件数を出し、開けば理由と一緒に読める。
   結果のレビューを勧める目安に当たる分析には、その行に、勧める1文（どうすれば受けられるか）を添える。選ぶものは足さない。
-- [ ] AC 4: 画面に出る文はどれも「この回の案」の記録から取る。この回の案に入るのは、下書きの検査を通った文だけである。
-- [ ] AC 5: ページの script はページの中の文を出し分けて集めるだけである。外へ何も送らず、外部の script を読まない。
+- [x] AC 4: 画面に出る文はどれも「この回の案」の記録から取る。この回の案に入るのは、下書きの検査を通った文だけである。
+- [x] AC 5: ページの script はページの中の文を出し分けて集めるだけである。外へ何も送らず、外部の script を読まない。
   選んだ内容は1つの文にまとめてページに出る。
 
 ### US-2: 分析者が選んだ強さが、記録に残る
@@ -122,7 +122,7 @@ AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
 - [x] AC 2: レポートは主題の文に強さの印を出す。印の無い文には何も足さない。
 - [x] AC 3: 強さだけが変わる文も、ほかの変更と同じ道（下書きの検査、新しい振り返りの回）で書く。
   文の変化は強さが変わったことを返す。強さだけを変える命令は無い。
-- [ ] AC 4: 「言える」の文が引用する検証の分析は、判定が支持か棄却でなければならない。判定の無い検証や、結論しない検証を引く文を
+- [x] AC 4: 「言える」の文が引用する検証の分析は、判定が支持か棄却でなければならない。判定の無い検証や、結論しない検証を引く文を
   「言える」で書こうとすると、ツリーの検査が拒む。画面はその文の「言える」を選べなくし、理由を出す。
 - [x] AC 5: 前の回より弱まった文かどうかは、文の変化が返す。「言える」から「示唆まで」になった文、
   「これまでわかっていること」（印に関わらず）が「まだ決められないこと」になった文、対にならずに消えた「これまでわかっていること」の文を、弱まったと数える。
@@ -298,6 +298,10 @@ Decision `a-still-undecided-sentence-is-raised-when-the-question-it-names-is-ana
 - ページの分析の段階の言葉と、言葉の説明: まだ使わない
 - ページの分析設計のカードに添える、まだ使わない理由
 - 分析ノートの、状態の下の行: まだ使わない
+- まとめた文の1行目と行（38.5）
+- まとめる前に足りないもの（38.5）
+- 説明の無い指標の数（38.5）
+- たたんだ論点の答えの、文の前の語（38.5）
 
 ## Stories
 
@@ -350,7 +354,7 @@ Story が使う既存の helper（作り直さない。足りなければ同じ�
 この Epic で追加・変更する語。定義の正本は [docs/UBIQUITOUS_LANGUAGE.md](../UBIQUITOUS_LANGUAGE.md) で、表はコード上の名前を入れた Story が直す。
 コード上の名前は初版の案で、Story が変えたら PR 説明に書く。
 
-- 追加: 強さ（`strength`）、この回の案（`RoundProposal`）、記録からの案（`proposed_strength`）、話す言葉（`spoken`）、主題への答え方（`spoken_answer`）、
+- 追加: 強さ（`strength`）、強さの選び方（`StrengthChoice`）、この回の案（`RoundProposal`）、強さを選ぶ画面（`StrengthScreen`）、記録からの案（`proposed_strength`）、話す言葉（`spoken`）、主題への答え方（`spoken_answer`）、
   想定問答（`expected_questions`）、まだ言えないこと（`not_yet`）、見直す文（`revisit`）
 - 変更（用語集の形）: 用語の表に「分析者に見せる言葉」の列を足す（ADR-0083）
 - 変更: 分析の段階（「まだ使わない」`not_used_yet` を足す。ADR-0080）、巡回の現在地（強さを選ぶ画面を出すかどうかを返す。ADR-0078）、
@@ -470,20 +474,34 @@ classDiagram
         <<Aggregate Root>>
         +theme_id
         +round
+        +answers
+        +left_out
+        +review_advised
         +chosen
+    }
+    class AnswerDraft {
+        <<Value Object>>
+        +node_id
+        +statements
     }
     class ProposedSentence {
         <<Entity>>
-        +node_id
-        +design_ids
+        +replaces
         +proposed_strength
         +reason
         +raised_for
     }
     class StrengthVariant {
         <<Value Object>>
+        +choice
         +statements
         +spoken
+    }
+    class StrengthChoice {
+        <<enumeration>>
+        stated
+        suggested
+        undetermined
     }
     class ExpectedQuestion {
         <<Value Object>>
@@ -511,8 +529,12 @@ classDiagram
     QuestionTree "1" *-- "0..*" Answer
     Answer "1" *-- "1..*" AnswerStatement
     AnswerStatement --> Strength : 0..1
+    RoundProposal "1" *-- "0..*" AnswerDraft : 論点の答えの案
+    AnswerDraft "1" *-- "1..*" AnswerStatement
     RoundProposal "1" *-- "1..*" ProposedSentence
     ProposedSentence "1" *-- "1..3" StrengthVariant
+    ProposedSentence --> StrengthChoice : proposed_strength
+    StrengthVariant --> StrengthChoice
     StrengthVariant --> AnswerStatement : 書くことになる文
     RoundProposal "1" *-- "0..5" ExpectedQuestion
     RoundProposal "1" *-- "0..*" NotYet
@@ -526,14 +548,17 @@ classDiagram
 | `AnswerStatement` | 値オブジェクト | `strength` を持てるのは、主題の `claim` だけ。既定は無し。書いた文の印は後から変わらない（答えは追記だけ） |
 | `Strength` | 列挙 | 言える（`stated`）と示唆まで（`suggested`）の2つ。「まだ言えない」は `undetermined` の文で、印ではない |
 | `QuestionTree` | 集約ルート | `stated` の文が引用する検証の分析は、状態が `supported` か `rejected` である（ツリーの検査） |
-| `RoundProposal` | 集約ルート | テーマに1つ。どの決定の回のものかを持つ。入る文は下書きの検査を通っている。次の回の案で置き換わる。`chosen` は確定のときにだけ入る |
-| `ProposedSentence` | エンティティ | 強さごとの文（`StrengthVariant`）を1〜3つ持つ。検証の上限で選べない強さは持たない。`raised_for` は、前の文を上げた理由（後で調べた、言い過ぎに見える）を持つ。もとになった論点の答えの文と、レビューを勧める目安に当たるかも持つ |
+| `RoundProposal` | 集約ルート | テーマに1つ（`.insight/themes/{theme}_proposal.yaml`）。`round` は書いたときの最新の回で、画面はそれが今の回のときだけ出る。入る文は、選べる強さのどれを選んでも下書きの検査を通る。次の回の案で置き換わる。`left_out` は、案の文が引かなかった今回の結果と理由で、鍵は命令が数えた集合と一致する。`review_advised` は、レビューを勧める分析設計の id（案が引用する分析だけ）。`chosen` は確定のときにだけ入る（38.4 が足す。38.5 の型には無い） |
+| `AnswerDraft` | 値オブジェクト | 論点の答えの案。`tree_io answer` の下書きと同じ形。主題の答えは入らない（主題の文は `ProposedSentence` から組む） |
+| `ProposedSentence` | エンティティ | 強さごとの文（`StrengthVariant`）を1〜3つ持つ。選び方は重ならない。検証の上限で選べない「言える」は持たず、それ以外の選び方は全部持つ。`replaces` は書き換える今の答えの文の本文で、無ければ足す文。もとになる分析設計と論点は保存せず、文の引用から導く（分析設計は event id から、論点はその分析設計を結んだ論点から）。`raised_for` は 38.8 が足す |
+| `StrengthVariant` | 値オブジェクト | `stated`・`suggested` の文は、その印の `claim` を1つ以上持つ。`undetermined` の文は `claim` を持たず、「まだ決められないこと」の文を1つ以上持つ。`spoken` は 38.7 が足す |
+| `StrengthChoice` | 列挙 | 画面で選べる3つ（`stated`・`suggested`・`undetermined`）。文に残る印（`Strength`）は前の2つだけで、`undetermined` は印にならない |
 | `ExpectedQuestion` | 値オブジェクト | 案に5つまで。答えは強さごとに持ち、引用を持つ |
 | `NotYet` | 値オブジェクト | 何を調べれば言えるか（`how_to_find_out`）が空でない。引用を1つ以上持つ |
 | 巡回の現在地（`tree_io position`） | 導く値（保存しない） | 画面を出すかどうかと、画面の前に1つずつ聞く分析を返す。画面を出すのは、最新の決定が指す分析が全部走り終わり、振り返り待ちの分析があるか、この決定の回の案がまだ確定していないとき |
 | `AnalysisStage` | 列挙（保存しない） | 「まだ使わない」は、まだ使わないの印が、最後の結果より後にあるときだけ。規則は `AnalysisStage.of` の1か所 |
 
-`RoundProposal` の欄の名前と、ファイルの名前は、38.5 が決める。
+`RoundProposal` の欄の名前と、ファイルの名前は、38.5 が決めた（上の表）。
 
 ### State Diagram
 
@@ -578,6 +603,12 @@ Story の実装に合わせて詳細化する。初版ではArchitecture の図�
 | `skills/_shared/tree_words.py::STAGE_WORDS`、`NOT_USED_REASON`、`note_stage_line` | 段階の言葉、理由の見出し、分析ノートの行を1か所に持つ | 画面の言葉を持たない → 38.5 と用語集 |
 | `skills/_shared/tree_render_stage.py::stage_notes`、`skills/_shared/design_note_read.py::load_design_note` | カードと分析ノートに、`StageReading` から読んだ理由を出す | journal を自分で読まない → `StageReading` |
 | `skills/_shared/tree_read.py::_view_where_marked` | 命令が返す文から、印の無い `strength` を省く（ファイルにあるとおりに見せる） | — |
+| `src/insight_blueprint/models/proposal.py` | この回の案の型（`RoundProposal`、`ProposedSentence`、`StrengthVariant`、`StrengthChoice`）。選び方と文の種類・印の対応を拒む | 論点ツリーも分析設計も読まない → `tree_io.propose` |
+| `skills/_shared/tree_io.py::propose` | 案を検査して `.insight/themes/{theme}_proposal.yaml` に書く。選び方ごとに主題の下書きを組み、`answer --dry-run` と同じ検査（`_checked_round`）に通す。検証の上限に当たる文に「言える」が在れば拒み、ほかの選び方が欠けても拒む。`left_out` の鍵を自分で数えた集合と照らす。通らなければ何も書かない | 論点ツリーを書かない（確定は 38.4）。強さを選ばない → 画面 |
+| `skills/_shared/tree_proposal.py::subject_draft` | 案と選んだ強さから、主題の答えの下書きを組む。書き換える文は同じ位置で差し替え、足す文は後ろに足す。検査も確定も、この1つの道を通る | 選んだ強さを保存しない → 38.4 |
+| `skills/_shared/strength_screen.py::screen_of` | 案・論点ツリー・分析ノート・今の判定から、画面に出す値（`StrengthScreen`）と、分析者に見せる文を全部組む。「言える」を選べるかは `SentenceShown.can_choose` の1か所（案に文が在り、今の `designs_without_verdict` に当たらない） | HTML を組まない → `tree_render_strength`。チャットの文は 38.6 が同じ値から組む |
+| `skills/_shared/tree_render_strength.py` | 画面の節の HTML・CSS・script。script は `data-*` と `hidden` を見て出し分け、選んだ内容を1つの文に集めるだけ（外へ送らない、外部の script を読まない、規則を持たない） | 文を作らない → `strength_screen`。確定しない → 38.4 |
+| `skills/_shared/tree_read.py::render` | 案を読み、案が引く記録を引用の集合に足し、`screen_of` の結果をページに渡す | 案の回が今の回かを決めない → `screen_of` |
 | `tests/skills/_shown.py::shown_texts`、`shown_in_markdown`、`shown_in_python` | ファイルから、分析者に見せる文だけを取り出す | どの語を拒むかを持たない → `not_shown_words` が用語集から読む |
 | `tests/skills/_shown.py::SHOWN_FILES` | 見せる文を見るファイルの一覧を1か所に持つ（ADR-0082 の一覧と同じ所） | ファイルを足すのは、そのファイルを書き直す Story |
 
@@ -798,6 +829,58 @@ sequenceDiagram
 - Affected modules: `skills/analysis-auto/SKILL.md`、`tests/skills/test_auto_walk_structure.py`・`test_handover_round_structure.py`。
 - Alternatives considered: 行を足して「入らない」と書く（テストは空でない入口を求めるので、うその入口を書くことになる）。
 - Consequences: まだ使わない分析を後の回でどう出すかは、強さを選ぶ画面（38.4、38.5）が `StageReading` から読んで決める。
+### Decision: the-choice-of-a-strength-is-its-own-enumeration
+
+- What: 画面で選ぶ3つ（言える、示唆まで、まだ言えない）を `StrengthChoice` の列挙に持つ。文に残る印の `Strength`（2つ）とは別の型にする。
+  Domain Model の図に `StrengthChoice` と `AnswerDraft` を足した（計画外の判断 1。PM が賛成し、図の変更は人間に承認を聞く）。
+- Why: 「まだ言えない」は印ではなく文の種類なので（ADR-0079）、`Strength` に足せない。文字列のままでは、案の型が選び方の重なりや欠けを拒めない。
+- Criteria: 案の型が、選び方と文の対応を拒めること（US-1 AC 4）。`Strength` の2つの値の意味を変えないこと（ADR-0079）。決め手は前者。
+- Affected modules: `src/insight_blueprint/models/proposal.py`、`skills/_shared/tree_words.py::CHOICE_WORDS`、`docs/ARCHITECTURE.md` の図。
+- Alternatives considered: `Strength | None` で表す（`None` が「印なし」と「まだ言えない」の2つの意味になる）。
+- Consequences: 選び方の語は `CHOICE_WORDS` の1か所。`StrengthChoice.mark()` が印への対応を持つ。
+
+### Decision: a-result-is-shown-by-what-the-design-says-it-compares
+
+- What: 結果の行の指標の説明は、分析設計の `metrics[].comparison` を使う。`comparison` のある指標だけを値と件数つきで出し、
+  無い指標は「分析 X のほかの指標 N 個は、下の分析ノートで見る。」と数で出す。指標の名前（`target`）は出さない。新しい欄は足さない（計画外の判断 2。PM が決めた）。
+- Why: US-1 AC 3 は「指標は分析設計に書いた説明で出す」と言うが、分析設計に説明の欄は無い。在る欄で、分析者が書いた文は `comparison` だけである。
+- Criteria: 欄を足さないこと（「増やさない」）。識別子を分析者に見せないこと（US-9 AC 5）。
+- Affected modules: `skills/_shared/strength_screen.py::_analysis`。
+- Alternatives considered: `target` を出す（識別子が画面に出る）。説明の欄を足す（分析設計の型と手順が変わる）。
+- Consequences: 検証の分析の `comparison` は判定の基準の文で、そのまま出る。`comparison` を書かなかった分析は、分析ノートへの入口だけになる。
+
+### Decision: the-questions-of-a-sentence-are-read-from-its-cites
+
+- What: 案の文に `node_id` を持たせない。画面の「論点 … を調べた、分析 … の結果から書く文です」と、たたんで置く論点の答えは、文の引用から導く。
+  分析設計は引用の event id から、論点はその分析設計を結んだ論点（`QuestionNode.design_ids`）から取る。2つ以上の論点に当たるときは「論点 A「…」と論点 B「…」を調べた、…」と並べ、
+  論点の答えも論点ごとにたたんで置く（レビューで見つけ、PM が決めた）。
+- Why: `node_id` を保存すると、引用と食い違う値を書ける。合成の論点ツリーで、別の論点の id を入れた案が通り、画面が偽の文を出した。
+- Criteria: 保存した値を検査する決まりを足さないこと。画面の文が偽にならないこと。`design_ids` を保存せず引用から導く、と同じ考え方。
+- Affected modules: `src/insight_blueprint/models/proposal.py::ProposedSentence`、`skills/_shared/strength_screen.py::screen_of`。
+- Alternatives considered: `propose` が「文の引用は全部、その論点の答えが引用している」を確かめる（決まりが1つ増え、2つの論点にまたがる文を書けない）。
+- Consequences: 同じ論点が2つの文のもとになると、その論点の答えは両方の文の下に出る。「まだ使わない」は最初の所にだけ出る。
+
+### Decision: the-gathered-text-names-the-round
+
+- What: まとめた文の1行目に、案が書く回を入れる（「GYM の主題への答えを書き直す案（2回目の振り返り）への返事」）。レビューで見つけ、PM が決めた。
+- Why: 文の番号だけでは、どの案への返事かが分からない。案を書き直す前に開いたページから貼ると、番号が別の文に当たる。
+- Criteria: 確定（38.4）が、案の回と照らして拒めること。
+- Affected modules: `skills/_shared/strength_screen.py::gathered_head`。
+- Alternatives considered: 足さずに 38.4 に任せる（照らす材料が無い）。
+- Consequences: 同じ回の中で案を書き直した場合は見分けられない（下の穴）。
+
+### Decision: the-holes-the-strength-screen-does-not-close
+
+Story 38.5 のレビューで見つけ、塞がなかった穴。決まりを足さずに塞げないものを、ここに残す。
+
+- 案を書いた後に検証の判定が付いても、案を書き直すまで、その文の「言える」は選べず、理由の行も出ない（案に「言える」の文が無い）。
+  レビューの後は画面を出し直す（案を書き直す）ので、手順（38.4）が `propose` をもう一度呼ぶ。逆（判定が外れる）は命令では起きないが、画面は今の判定で「言える」を止めて理由を出す。
+- 同じ回の中で案を書き直すと、前のページでまとめた文の番号が別の文に当たる。まとめた文は回だけを持つ（38.4 に申し送る）。
+- 同じ文を2回足す案、今の主題の答えにある文と同じ本文を足す案は、通る。
+- 主題を書き直しても（`revise_root`）回は進まないので、同じ回の案の画面が出続ける。
+- 案のファイルが壊れていると、ページ全体が出ない（論点ツリーのファイルと同じ扱い）。
+- 形の合わない引用（分析設計の id として読めないもの）は、違反ではなく例外になる（`tree_io answer` と同じ）。
+- 案を書いた後に記録へ足した結果は、「答えのもとにしなかったもの」に出ない（数えるのは `propose` のときだけ）。
 
 ### Cross-epic decisions (links to ADR)
 
@@ -822,7 +905,7 @@ sequenceDiagram
 | 38.2 強さの印と決まり | ✓ | ✓ | —（選ぶ画面と手順は 38.5 以降。合成の論点ツリーで命令を通して確かめた） |
 | 38.3 「まだ使わない」の段階 | ✓ | ✓ | —（選ぶ画面と確定の手順は 38.4・38.5。合成のシナリオ `lib-stages` で命令を通し、`stage`・`position`・`progress` の出力と、ページのカード、分析ノートの行を読んで確かめた） |
 | 38.4 終える順と、確定の1回 | ☐ | ☐ | ☐ |
-| 38.5 この回の案と、強さを選ぶ画面 | ☐ | ☐ | ☐ |
+| 38.5 この回の案と、強さを選ぶ画面 | ✓ | ✓ | —（ページを押すテストは CI に入れない。合成の論点ツリーのページを headless の Chromium（幅 375）で押し、選んだ内容が1つの文にまとまる所まで確かめた） |
 | 38.6 チャットで選ぶ道と、図 | ☐ | ☐ | ☐ |
 | 38.7 話す言葉、想定問答、まだ言えないこと、警告 | ☐ | ☐ | ☐ |
 | 38.8 前の回の文と、見直す文の判定 | ☐ | ☐ | ☐ |
@@ -871,3 +954,6 @@ sequenceDiagram
 - 2026-12-02 — Story 38.12 completed: 本書の「分析者に見せる言葉」の表（43行）を用語集の言い回しの表に移し、本書には行の名前だけを残した。同じ行が用語集にあった4行はまとめ、言い回しの表で「この回」を言っていた3行を「今回」に直した。見せる文の書き方の決まり3つを用語集に、DesignDoc の雛形に1行を足した。「使わない」の語が一覧のファイルの見せる文に出ないことを構造テストが見る。一覧は2ファイルで始めた。レビュー1本（バグ、出力に無い条件、同じ値を出す所）: 見出しと `+` でつないだ文を読まない穴、用語集の中の「この回」、DesignDoc の表の見出しを見るテストの緩さを直した。出力に無い条件で出し分ける文は無い（記録からの案と警告の文は 38.5 以降で作る）。一覧の外で拒む語を見せているのは `theme-ask.md`（この回）だけ。
 - 2026-12-02 — Story 38.3 completed: 分析の段階に「まだ使わない」（`not_used_yet`）を足した。理由は `design_io not-used-yet` だけが、印を付けて分析の journal に書く。理由の無い印と、結果の無い分析への印は拒む。印より後に結果が足されると、振り返り待ちに戻る。巡回の現在地はこの分析を待たず、論点の進捗は終わった分析に数えない。論点ツリーの HTML のカード、分析ノート、`design_io stage` は、同じ読み取り（`StageReading`）から段階と理由を出す。US-3 の AC 4 のうち、後の回の画面は 38.5 が同じ読み取りを使って作るので、チェックは 38.5 が付ける。合成のシナリオ `lib-stages` に、まだ使わない分析を1つ足した。見本と、人間が読む段は 38.5 の後に回す（選ぶ画面がまだ無い。ページに出る3つの言い回しは、用語集の言い回しの表に足した）。
 - 2026-12-02 — Story 38.3 のレビュー1本（バグ・セキュリティ、出力に無い条件、同じ値を出す所）: 重大な指摘は無し。段階と理由が食い違う journal は作れなかった。直したのは5件で、ページの説明から「主題への」を外した（下の論点の文も止めるため）、journal の手順に「印より後の出来事は結果と読む」を足した、CHANGELOG の言い過ぎ、`tree_io report` のコメント、理由がエスケープされることのテスト。残した指摘: 分析者が見た後、命令の前に足された結果も一緒に使わないことになる（確定はエージェントが動いていないときに呼ぶので足さない）。結果のレビューが分析設計を持っている間は「後から調べ足せる」が当たらない。38.4 に渡す指摘: 途中で止まって再開した回で、まだ使わない分析の結果から下書きを作らないこと（`theme-reflection.md` の Step T1 の 5）。
+- 2026-12-02 — Story 38.5: 計画外の判断は4件（`StrengthChoice` の列挙、結果の行の説明に `comparison` を使う、文の論点を引用から導く、まとめた文に回を入れる）。どれも PM に聞いて決め、Decisions に書いた。Domain Model の図に `StrengthChoice` と `AnswerDraft` を足した（人間の承認は PM が聞く）。
+- 2026-12-02 — Story 38.5: バグ・セキュリティのレビュー1本。直した4件（「言える」を押せなくする所と理由の行を今の判定の1か所から出す、論点の答えだけが引く分析の「まだ使わない」をたたんだ答えの所に出す、「まだ言えない」の案に「まだ決められないこと」の文を求める、分析者が打った改行をまとめた文で空白にする）。塞がなかった穴は Decisions に書いた。HTML と script への差し込みは通らなかった。
+- 2026-12-02 — Story 38.5 completed: この回の案（`RoundProposal`、`tree_io propose`、`.insight/themes/{theme}_proposal.yaml`）と、論点ツリーのページの強さを選ぶ節を足した。US-1 の AC 1〜5 と、US-2 の AC 4 の後半（画面が「言える」を選べなくし、理由を出す）。話す言葉・想定問答・警告（38.7）、前の回の文（38.8）、確定の後の表示と次の決定（38.9）、確定（38.4）、チャットの道（38.6）は作っていない。合成の論点ツリー（GYM）のページを幅 375 で押して確かめた。人間が実物の画面と言い回しの一覧を読む段は、この後。

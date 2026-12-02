@@ -717,7 +717,6 @@ def _require_it_fits(
                 f"to {root.id}, and one sentence rewrites it"
             )
     for number, sentence in enumerate(proposal.sentences, start=1):
-        tree.node(sentence.node_id)
         _require_every_choice(number, sentence, base_dir)
     cited = set(proposal.design_ids())
     for design_id in proposal.review_advised:

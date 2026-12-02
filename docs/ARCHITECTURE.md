@@ -799,7 +799,6 @@ classDiagram
     }
     class ProposedSentence {
         <<Entity>>
-        node_id
         replaces
         proposed_strength
         reason

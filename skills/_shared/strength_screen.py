@@ -9,7 +9,7 @@ other sentence is worded here, from a value of the records.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
@@ -29,7 +29,7 @@ from insight_blueprint.models.tree import (
 from skills._shared.design_note import DesignNote, status_word
 from skills._shared.tree_changes import statement_change
 from skills._shared.tree_check import CitedEvent
-from skills._shared.tree_words import CHOICE_WORDS, KIND_WORDS, SUBJECT
+from skills._shared.tree_words import CHOICE_WORDS, KIND_WORDS, SUBJECT, reflection
 
 HEADING = f"今回の分析結果で、{SUBJECT}への答えをどう書き直すか"
 CHOICES_MEAN = (
@@ -116,17 +116,39 @@ class ChangedBelow:
 
 
 @dataclass(frozen=True)
-class SentenceShown:
-    number: int
+class SourceShown:
+    """A question a sentence comes from: one that links an analysis the sentence cites."""
+
     node_id: str
     question: str
+    changes: tuple[
+        ChangedBelow, ...
+    ]  # its answer as the draft changes it; none without a draft
+    set_aside: tuple[
+        AnalysisShown, ...
+    ]  # analyses only its answer cites, set aside here
+
+
+@dataclass(frozen=True)
+class SentenceShown:
+    number: int
+    sources: tuple[SourceShown, ...]
     text: str
     replaces: str | None
     analyses: tuple[AnalysisShown, ...]
     variants: Mapping[StrengthChoice, tuple[AnswerStatement, ...]]
     proposed: StrengthChoice
     reason: str
-    below: tuple[ChangedBelow, ...]  # the answer to node_id, as the draft changes it
+
+    def can_choose(self, choice: StrengthChoice) -> bool:
+        """Whether *choice* can be pressed: it has a variant, and stating needs every verdict."""
+        if choice is StrengthChoice.stated and self.capped_by():
+            return False
+        return choice in self.variants
+
+    def capped_by(self) -> tuple[AnalysisShown, ...]:
+        """The analyses that judge a hypothesis and hold no verdict today."""
+        return tuple(a for a in self.analyses if not a.has_verdict)
 
 
 @dataclass(frozen=True)
@@ -149,6 +171,7 @@ class LeftOut:
 @dataclass(frozen=True)
 class StrengthScreen:
     theme_id: str
+    round: int  # the round the proposal would write
     subject: str
     sentences: tuple[SentenceShown, ...]
     below_only: tuple[BelowOnly, ...]
@@ -194,38 +217,60 @@ def screen_of(
         )
 
     drafts = {draft.node_id: draft for draft in proposal.answers}
-    sentences = tuple(
-        _sentence(tree, number, sentence, drafts.get(sentence.node_id), analysis)
-        for number, sentence in enumerate(proposal.sentences, start=1)
-    )
-    named = {sentence.node_id for sentence in proposal.sentences}
-    below_only = []
-    for draft in proposal.answers:
-        if draft.node_id in named:
-            continue
-        changes = _changes(tree, draft)
-        cited = dict.fromkeys(
-            design_id_of(cite)
-            for change in changes
-            if change.change != "removed" and change.change != "before"
-            for cite in change.statement.cites
-        )
-        set_aside = [d for d in cited if d in awaiting and d not in first_at]
-        for design_id in set_aside:
-            first_at[design_id] = 0
-        below_only.append(
-            BelowOnly(
-                draft.node_id,
-                tree.node(draft.node_id).question,
-                changes,
-                tuple(analysis(d, []) for d in set_aside),
+    changes = {node_id: _changes(tree, draft) for node_id, draft in drafts.items()}
+
+    def set_aside_here(node_id: str, place: int) -> tuple[AnalysisShown, ...]:
+        """The awaiting analyses only the answer to *node_id* cites, set aside at *place*."""
+        found = [
+            d
+            for d in _designs_written(changes.get(node_id, ()))
+            if d in awaiting and d not in first_at
+        ]
+        for design_id in found:
+            first_at[design_id] = place
+        return tuple(analysis(d, []) for d in found)
+
+    def sources(sentence: ProposedSentence, number: int) -> tuple[SourceShown, ...]:
+        cited = set(sentence.design_ids())
+        return tuple(
+            SourceShown(
+                node.id,
+                node.question,
+                changes.get(node.id, ()),
+                set_aside_here(node.id, number),
             )
+            for node in tree.nodes
+            if cited.intersection(node.design_ids)
         )
+
+    sourced = [
+        sources(sentence, number)
+        for number, sentence in enumerate(proposal.sentences, start=1)
+    ]
+    sentences = tuple(
+        _sentence(number, sentence, source, analysis)
+        for number, (sentence, source) in enumerate(
+            zip(proposal.sentences, sourced, strict=True), start=1
+        )
+    )
+    named = {source.node_id for found in sourced for source in found}
+    below_only = tuple(
+        BelowOnly(
+            node_id,
+            tree.node(node_id).question,
+            changes[node_id],
+            # 0: no sentence of the subject comes from this answer.
+            set_aside_here(node_id, 0),
+        )
+        for node_id in drafts
+        if node_id not in named
+    )
     return StrengthScreen(
         theme_id=tree.theme_id,
+        round=proposal.round + 1,
         subject=tree.root().question,
         sentences=sentences,
-        below_only=tuple(below_only),
+        below_only=below_only,
         left_out=tuple(
             LeftOut(event_id, _content(events, event_id), reason)
             for event_id, reason in proposal.left_out.items()
@@ -233,11 +278,22 @@ def screen_of(
     )
 
 
+def _designs_written(changes: Iterable[ChangedBelow]) -> list[str]:
+    """The designs the statements a draft writes cite, in the order they are cited."""
+    return list(
+        dict.fromkeys(
+            design_id_of(cite)
+            for change in changes
+            if change.change not in ("removed", "before")
+            for cite in change.statement.cites
+        )
+    )
+
+
 def _sentence(
-    tree: QuestionTree,
     number: int,
     sentence: ProposedSentence,
-    draft: AnswerDraft | None,
+    sources: tuple[SourceShown, ...],
     analysis: Callable[[str, list[str]], AnalysisShown],
 ) -> SentenceShown:
     cited: dict[str, list[str]] = {}
@@ -249,15 +305,13 @@ def _sentence(
                     found.append(cite)
     return SentenceShown(
         number=number,
-        node_id=sentence.node_id,
-        question=tree.node(sentence.node_id).question,
+        sources=sources,
         text=_said_at_most(sentence),
         replaces=sentence.replaces,
         analyses=tuple(analysis(d, cites) for d, cites in cited.items()),
         variants={v.choice: tuple(v.statements) for v in sentence.variants},
         proposed=sentence.proposed_strength,
         reason=sentence.reason,
-        below=_changes(tree, draft) if draft else (),
     )
 
 
@@ -357,10 +411,8 @@ def lead(screen: StrengthScreen) -> str:
 def source_line(sentence: SentenceShown) -> str:
     """Which question, studied by which analyses, the sentence is written from."""
     designs = "、".join(f"分析 {a.design_id}" for a in sentence.analyses)
-    return (
-        f"論点 {sentence.node_id}「{sentence.question}」を調べた、"
-        f"{designs} の結果から書く文です。"
-    )
+    nodes = "と".join(f"論点 {s.node_id}「{s.question}」" for s in sentence.sources)
+    return f"{nodes}を調べた、{designs} の結果から書く文です。"
 
 
 def change_line(sentence: SentenceShown) -> str:
@@ -451,9 +503,9 @@ def proposed_line(sentence: SentenceShown, chosen: StrengthChoice) -> str:
     )
 
 
-def below_summary(sentence: SentenceShown) -> str:
+def below_summary(source: SourceShown) -> str:
     return (
-        f"この文のもとになった、論点 {sentence.node_id} の答え"
+        f"この文のもとになった、論点 {source.node_id} の答え"
         "（今回足す文と書き換える文）"
     )
 
@@ -472,4 +524,7 @@ def left_out_summary(screen: StrengthScreen) -> str:
 
 
 def gathered_head(screen: StrengthScreen) -> str:
-    return f"{screen.theme_id} の{SUBJECT}への答えを書き直す案への返事"
+    return (
+        f"{screen.theme_id} の{SUBJECT}への答えを書き直す案"
+        f"（{reflection(screen.round)}）への返事"
+    )

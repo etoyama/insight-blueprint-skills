@@ -87,6 +87,7 @@ STRENGTH_SCRIPT = """(function () {
   var items = [].slice.call(root.querySelectorAll("[data-sentence]"));
   var boxes = [].slice.call(root.querySelectorAll("[data-aside-box]"));
   var chosen = {};
+  function oneLine(text) { return text.replace(/\\s+/g, " ").trim(); }
   function box(design) {
     return boxes.filter(function (b) { return b.dataset.asideBox === design; })[0];
   }
@@ -139,11 +140,11 @@ STRENGTH_SCRIPT = """(function () {
     });
     boxes.forEach(function (b) {
       if (b.hidden) { return; }
-      var why = b.querySelector("textarea").value.trim();
+      var why = oneLine(b.querySelector("textarea").value);
       if (!why) { missing.push(b.dataset.asideBox + " " + words.needWhy); }
       lines.push(b.dataset.asideBox + " " + words.setAside + ": " + why);
     });
-    var view = document.getElementById("strength-view").value.trim();
+    var view = oneLine(document.getElementById("strength-view").value);
     if (view) { lines.push(words.view + ": " + view); }
     if (missing.length) {
       message.textContent = missing.join(words.joiner);
@@ -193,7 +194,7 @@ def _set_aside(analysis: AnalysisShown, here: int) -> list[Html]:
     ]
 
 
-def _results(analysis: AnalysisShown) -> list[Html]:
+def _results(analysis: AnalysisShown) -> list[Html | None]:
     return [
         *(el("p", result_line(analysis, result)) for result in analysis.results),
         el("p", other_metrics_line(analysis), class_="meta")
@@ -247,8 +248,8 @@ def _sentence(sentence: SentenceShown) -> Html:
             data_choice=choice.value,
             aria_pressed="false",
             # Nothing to write for it: its confirmation has no verdict.
-            data_unheld=None if choice in sentence.variants else "",
-            disabled=None if choice in sentence.variants else "",
+            data_unheld=None if sentence.can_choose(choice) else "",
+            disabled=None if sentence.can_choose(choice) else "",
         )
         for choice in StrengthChoice
     ]
@@ -273,17 +274,22 @@ def _sentence(sentence: SentenceShown) -> Html:
             ),
         )
     ]
-    below = (
+    below = [
         el(
             "details",
-            el("summary", below_summary(sentence)),
-            _changed(sentence.below),
+            el("summary", below_summary(source)),
+            _changed(source.changes),
             el("p", BELOW_NOTE, class_="meta"),
-            data_below=sentence.node_id,
+            *(
+                part
+                for a in source.set_aside
+                for part in _set_aside(a, sentence.number)
+            ),
+            data_below=source.node_id,
         )
-        if sentence.below
-        else None
-    )
+        for source in sentence.sources
+        if source.changes
+    ]
     return el(
         "div",
         # Which question was studied comes first, then the sentence.
@@ -291,11 +297,7 @@ def _sentence(sentence: SentenceShown) -> Html:
         el("p", el("strong", f"{sentence.number}. {sentence.text}")),
         el("p", change_line(sentence), class_="meta"),
         *(_analysis(a, sentence.number) for a in sentence.analyses),
-        *(
-            el("p", capped_line(a), class_="meta")
-            for a in sentence.analyses
-            if not a.has_verdict
-        ),
+        *(el("p", capped_line(a), class_="meta") for a in sentence.capped_by()),
         el("p", ASK_STRENGTH, class_="meta"),
         el("div", *buttons),
         *after,
@@ -306,7 +308,7 @@ def _sentence(sentence: SentenceShown) -> Html:
             data_set_aside_note="",
             hidden="",
         ),
-        below,
+        *below,
         class_="item",
         data_sentence=str(sentence.number),
         data_designs=" ".join(a.design_id for a in sentence.analyses),

@@ -251,7 +251,6 @@ def proposal(*, h03_has_verdict: bool = False) -> dict:
         ],
         "sentences": [
             {
-                "node_id": "GYM-Q02",
                 "replaces": EARLY,
                 "variants": _variants(
                     "入会から間もない月の退会が、それ以降の月より多い",
@@ -265,7 +264,6 @@ def proposal(*, h03_has_verdict: bool = False) -> dict:
                 "reason": "季節による偏りを、まだ数えていない。",
             },
             {
-                "node_id": "GYM-Q03",
                 "variants": _variants(
                     "入会直後に声をかけた会員は、翌月も利用が続いていた",
                     ["GYM-H02-E01"],
@@ -280,7 +278,6 @@ def proposal(*, h03_has_verdict: bool = False) -> dict:
                 "reason": "声をかけた店は限られ、店長の違いと分けられない。",
             },
             {
-                "node_id": "GYM-Q04",
                 "variants": _variants(
                     "料金プランによる退会の差は小さい",
                     ["GYM-H03-E01"],

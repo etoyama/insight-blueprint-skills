@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The proposal of a round, and the section of the tree page where the analyst chooses how far to say
+  each sentence.** `tree_io propose` writes `.insight/themes/{theme}_proposal.yaml`: the sentences of the
+  answer to the subject that change, each with what it would write for 言える, 示唆まで and まだ言えない. Every
+  choice goes through the check of `answer --dry-run`, and nothing is written when one fails. A sentence
+  that cites an analysis testing a hypothesis without a verdict holds no 言える. `tree_io render` shows the
+  section while the proposal is of the current round: the analyst presses a choice per sentence, may set
+  an analysis aside with a reason, and gathers the choices into one text to paste into the chat. Nothing
+  is written to the tree yet (#354).
 - **A sentence of the answer to the subject can hold how far the analyst chose to say it.** A `claim`
   statement of the root question takes `strength`: `stated` or `suggested`. A statement of any other
   kind, or of a question below the subject, is refused with one. A tree saved without the key reads
