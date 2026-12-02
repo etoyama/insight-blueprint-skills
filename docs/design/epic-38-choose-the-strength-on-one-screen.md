@@ -559,6 +559,7 @@ classDiagram
 | `AnalysisStage` | 列挙（保存しない） | 「まだ使わない」は、まだ使わないの印が、最後の結果より後にあるときだけ。規則は `AnalysisStage.of` の1か所 |
 
 `RoundProposal` の欄の名前と、ファイルの名前は、38.5 が決めた（上の表）。
+図に `StrengthChoice` を足すことは、人間が承認した（2026-12-02。PM のセッションで人間が「足していい」と答え、PM が伝えた）。
 
 ### State Diagram
 
@@ -832,7 +833,7 @@ sequenceDiagram
 ### Decision: the-choice-of-a-strength-is-its-own-enumeration
 
 - What: 画面で選ぶ3つ（言える、示唆まで、まだ言えない）を `StrengthChoice` の列挙に持つ。文に残る印の `Strength`（2つ）とは別の型にする。
-  Domain Model の図に `StrengthChoice` と `AnswerDraft` を足した（計画外の判断 1。PM が賛成し、図の変更は人間に承認を聞く）。
+  Domain Model の図に `StrengthChoice` と `AnswerDraft` を足した（計画外の判断 1。PM が賛成し、図の変更は人間が承認した）。
 - Why: 「まだ言えない」は印ではなく文の種類なので（ADR-0079）、`Strength` に足せない。文字列のままでは、案の型が選び方の重なりや欠けを拒めない。
 - Criteria: 案の型が、選び方と文の対応を拒めること（US-1 AC 4）。`Strength` の2つの値の意味を変えないこと（ADR-0079）。決め手は前者。
 - Affected modules: `src/insight_blueprint/models/proposal.py`、`skills/_shared/tree_words.py::CHOICE_WORDS`、`docs/ARCHITECTURE.md` の図。
@@ -957,3 +958,4 @@ Story 38.5 のレビューで見つけ、塞がなかった穴。決まりを足
 - 2026-12-02 — Story 38.5: 計画外の判断は4件（`StrengthChoice` の列挙、結果の行の説明に `comparison` を使う、文の論点を引用から導く、まとめた文に回を入れる）。どれも PM に聞いて決め、Decisions に書いた。Domain Model の図に `StrengthChoice` と `AnswerDraft` を足した（人間の承認は PM が聞く）。
 - 2026-12-02 — Story 38.5: バグ・セキュリティのレビュー1本。直した4件（「言える」を押せなくする所と理由の行を今の判定の1か所から出す、論点の答えだけが引く分析の「まだ使わない」をたたんだ答えの所に出す、「まだ言えない」の案に「まだ決められないこと」の文を求める、分析者が打った改行をまとめた文で空白にする）。塞がなかった穴は Decisions に書いた。HTML と script への差し込みは通らなかった。
 - 2026-12-02 — Story 38.5 completed: この回の案（`RoundProposal`、`tree_io propose`、`.insight/themes/{theme}_proposal.yaml`）と、論点ツリーのページの強さを選ぶ節を足した。US-1 の AC 1〜5 と、US-2 の AC 4 の後半（画面が「言える」を選べなくし、理由を出す）。話す言葉・想定問答・警告（38.7）、前の回の文（38.8）、確定の後の表示と次の決定（38.9）、確定（38.4）、チャットの道（38.6）は作っていない。合成の論点ツリー（GYM）のページを幅 375 で押して確かめた。人間が実物の画面と言い回しの一覧を読む段は、この後。
+- 2026-12-02 — Story 38.5: Domain Model の図に `StrengthChoice` を足すことを、人間が承認した（PM のセッションで人間が答え、PM が伝えた。人間の言葉は「足していい」）。
