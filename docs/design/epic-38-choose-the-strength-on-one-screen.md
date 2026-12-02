@@ -133,10 +133,10 @@ AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
 分析者として、結果そのものに気になる点があるときに受け入れずに済むように、その分析の結果をこの回は使わないと選び、理由を残したい
 （[ADR-0080](../adr/0080-an-analysis-not-used-yet-keeps-its-reason-and-does-not-hold-the-walk.md)）。
 
-- [ ] AC 1: 「まだ使わない」は分析ごとに持つ。理由はその分析の journal に印つきで残る。印は専用の命令だけが書く。
-- [ ] AC 2: 分析の段階は、まだ使わないの印が最後の結果より後にあるとき「まだ使わない」になる。印より後に結果が足されると、振り返り待ちに戻る。
+- [x] AC 1: 「まだ使わない」は分析ごとに持つ。理由はその分析の journal に印つきで残る。印は専用の命令だけが書く。
+- [x] AC 2: 分析の段階は、まだ使わないの印が最後の結果より後にあるとき「まだ使わない」になる。印より後に結果が足されると、振り返り待ちに戻る。
   まだ使わない分析には結果を足せる。
-- [ ] AC 3: 巡回の現在地はまだ使わない分析を終わっていない分析に数えない。論点の進捗はまだ使わない分析を終わった分析に数えない。
+- [x] AC 3: 巡回の現在地はまだ使わない分析を終わっていない分析に数えない。論点の進捗はまだ使わない分析を終わった分析に数えない。
 - [ ] AC 4: 論点ツリーの HTML、分析ノート、巡回の現在地、後の回の画面は、この段階を同じ規則から読み、理由を添えて出す。
 
 ### US-4: 分析者が、結果が戻ってから確定まで、探索の分析では止まらない
@@ -295,6 +295,9 @@ Decision `a-still-undecided-sentence-is-raised-when-the-question-it-names-is-ana
 - 記録に残る文
 - 記録からの案
 - 根拠の記録
+- ページの分析の段階の言葉と、言葉の説明: まだ使わない
+- ページの分析設計のカードに添える、まだ使わない理由
+- 分析ノートの、状態の下の行: まだ使わない
 
 ## Stories
 
@@ -566,6 +569,14 @@ Story の実装に合わせて詳細化する。初版ではArchitecture の図�
 | `skills/_shared/tree_words.py::strength_mark` | 強さの語（言える、示唆まで）を1か所に持つ。印の無い文には空を返す | 選ぶ画面の言葉を持たない → 38.5 と用語集 |
 | `skills/_shared/theme_report.py::_statements`、`skills/_shared/tree_render_parts.py::statement_item` | 文の終わりに `strength_mark` を出す | 強さを選ばせない → 38.5 |
 | `skills/_shared/tree_changes.py::_said`（`EvidenceChange`、`CitedAbove.reworded_in`） | 強さだけが変わった文を、今ある `reworded` に数える | 強さの変化だけの種類や表示を持たない（ADR-0079 の 4） |
+| `src/insight_blueprint/models/analysis_stage.py::AnalysisStage.of`、`not_used_reason` | 「まだ使わない」の段階を導く。journal の並びで、まだ使わない理由の印が最後の結果より後にあるときだけ。規則はここだけにある | 印を書かない → `design_io.not_used_yet` |
+| `src/insight_blueprint/models/analysis_stage.py::StageReading.not_used_reason` | まだ使わない理由（最後の印の文）を、段階と一緒に持つ。この段階のときだけ | 言葉にしない → `tree_words` |
+| `src/insight_blueprint/models/analysis_stage.py::OFF_THE_WALK`、`NOT_USED_FROM`、`RECORDS_FROM` | 巡回が待たない段階、印を書ける段階、結果を足せる段階を持つ。`SETTLED`（終わった分析）にはまだ使わないを入れない | 論点の進捗を畳まない → `models/tree.py::Progress.of`（`SETTLED` を読む。変えていない） |
+| `src/insight_blueprint/models/journal.py::JOURNAL_MARKS`、`MARK_COMMANDS` | 印の名前と、印を書く命令の一覧を1か所に持つ。検証 hook と `design_io` の拒む文が同じ一覧を言う | — |
+| `skills/_shared/design_io.py::not_used_yet`（`design_io not-used-yet`） | まだ使わない理由を、印を付けて journal に書く。理由の無い印と、結果の無い分析への印を拒む。分析設計の状態は変えない | どの分析で選ぶかを決めない → 強さを選ぶ画面と確定（38.4、38.5） |
+| `skills/_shared/tree_read.py::position` | 終わっていない分析に、まだ使わない分析を数えない（`OFF_THE_WALK`） | 画面を出すかを返さない → 38.4 |
+| `skills/_shared/tree_words.py::STAGE_WORDS`、`NOT_USED_REASON`、`note_stage_line` | 段階の言葉、理由の見出し、分析ノートの行を1か所に持つ | 画面の言葉を持たない → 38.5 と用語集 |
+| `skills/_shared/tree_render_stage.py::stage_notes`、`skills/_shared/design_note_read.py::load_design_note` | カードと分析ノートに、`StageReading` から読んだ理由を出す | journal を自分で読まない → `StageReading` |
 | `skills/_shared/tree_read.py::_view_where_marked` | 命令が返す文から、印の無い `strength` を省く（ファイルにあるとおりに見せる） | — |
 | `tests/skills/_shown.py::shown_texts`、`shown_in_markdown`、`shown_in_python` | ファイルから、分析者に見せる文だけを取り出す | どの語を拒むかを持たない → `not_shown_words` が用語集から読む |
 | `tests/skills/_shown.py::SHOWN_FILES` | 見せる文を見るファイルの一覧を1か所に持つ（ADR-0082 の一覧と同じ所） | ファイルを足すのは、そのファイルを書き直す Story |
@@ -760,6 +771,34 @@ sequenceDiagram
 - Consequences: 表のセル、HTML、行をまたいで割れた語、`.format()` と `%` で組む文は読まない。日本語で始まる英語の手順の行は見せる文として読むので、誤って落ちることはある（逆に抜けることはない）。`theme-ask.md` は今「この回」を見せる文に3か所持つので、
   書き直す 38.4〜38.6 が一覧に足す。一覧に足す手順は引き継ぎに書いた。
 
+### Decision: a-result-is-set-aside-by-one-command-and-may-be-set-aside-again
+
+- What: まだ使わない理由は `design_io not-used-yet --id {design_id}` が書く。理由は stdin の `{"content": "…"}` で渡す（`stop` と同じ形）。
+  書けるのは、分析の段階が振り返り待ちか、まだ使わないの分析である。まだ使わない分析に付け直すと、後の理由を読む。
+  「最後の結果より後」は時刻ではなく、journal の並びで読む。`design_io stage` は `not_used_reason` を返す。
+  巡回が待たない段階は `OFF_THE_WALK`（終わった、止めた、まだ使わない）に置き、終わった分析の集合 `SETTLED` は変えない。
+- Why: 確定は、まだ使わないを選んだ分析の数だけこの命令を呼ぶ。途中で止まって送り直したときに、既に印のある分析で拒むと、38.4 の手順に場合分けが要る。
+  付け直しを受ければ、送り直しても同じ所に着く。集合を分けるのは、巡回と進捗で数え方が逆だからである（ADR-0080 の 5・6）。
+- Criteria: 「止めた」と同じ形にし、新しい仕組みを作らないこと（PM のブリーフ）。手順に場合分けを足さないこと（共通ブリーフの「増やさない」）。決め手は後者。
+- Affected modules: `src/insight_blueprint/models/analysis_stage.py`・`journal.py`、`skills/_shared/design_io.py`・`tree_read.py`。
+- Alternatives considered: 振り返り待ちからだけ書ける（送り直しで拒む。後の回でもう一度まだ使わないを選ぶ分析にも、呼ばない場合分けが要る）。
+  `SETTLED` にまだ使わないを入れる（論点が分析済みになり、聞いてきた答えを写せなくなり、分析者の答えも拒む）。
+- Consequences: 付け直すたびに journal に出来事が1つ増える。前の理由は journal に残るが、ページと `stage` は後の理由だけを出す。
+  印より後に、手で journal に出来事を書くと、結果が足されたと読み、振り返り待ちに戻る（結果の数え方は ADR-0061 の 6.4 のまま）。
+  `tree_io report` の `unfinished_designs` は、まだ使わない分析を含む（`SETTLED` で数える。巡回の現在地とは数え方が違う。
+  レポートがまだ使わない結果をどう言うかは、ADR-0080 の Negative のとおり決めていない）。
+
+### Decision: no-step-is-entered-by-a-stage-the-walk-does-not-wait-for
+
+- What: `/analysis-auto` の、段階ごとの入口の表と、まとめて任せた回の項目には、まだ使わないの行を足さない。
+  構造テストが行を求める段階の集合を、「終わっていない段階」から「巡回が待つ段階」（`OFF_THE_WALK` の外）に変えた。
+  巡回の現在地の表の `in_progress` と `concluded` の行には、まだ使わない分析の数え方を書いた。
+- Why: 入口の表は `in_progress` の `design_ids` を段階で読む表で、まだ使わない分析はそこに並ばない。行を足すと、入らない入口を書くことになる。
+- Criteria: 手順が、コードの出力に無い条件を言わないこと（ADR-0072）。
+- Affected modules: `skills/analysis-auto/SKILL.md`、`tests/skills/test_auto_walk_structure.py`・`test_handover_round_structure.py`。
+- Alternatives considered: 行を足して「入らない」と書く（テストは空でない入口を求めるので、うその入口を書くことになる）。
+- Consequences: まだ使わない分析を後の回でどう出すかは、強さを選ぶ画面（38.4、38.5）が `StageReading` から読んで決める。
+
 ### Cross-epic decisions (links to ADR)
 
 - [ADR-0078: テーマの振り返りは、文ごとに強さを選ぶ1つの画面で聞く](../adr/0078-the-theme-reflection-asks-the-strength-of-each-sentence-on-one-screen.md):
@@ -781,7 +820,7 @@ sequenceDiagram
 |---|---|---|---|
 | 38.1 手順を段ごとに分ける | ✓ | —（SKILL の参照ファイルの文だけを動かし、コードは変えていない） | —（振る舞いは変えていない。分ける前と後の参照ファイルを行ごとに比べ、違いは見出しとリンク、各ファイルの頭の文、節をまたぐ参照の直し、問いの節へ動かした1段落（問いは1回だけ）だけだった。対話エージェントに手順を読ませては通していない） |
 | 38.2 強さの印と決まり | ✓ | ✓ | —（選ぶ画面と手順は 38.5 以降。合成の論点ツリーで命令を通して確かめた） |
-| 38.3 「まだ使わない」の段階 | ☐ | ☐ | ☐ |
+| 38.3 「まだ使わない」の段階 | ✓ | ✓ | —（選ぶ画面と確定の手順は 38.4・38.5。合成のシナリオ `lib-stages` で命令を通し、`stage`・`position`・`progress` の出力と、ページのカード、分析ノートの行を読んで確かめた） |
 | 38.4 終える順と、確定の1回 | ☐ | ☐ | ☐ |
 | 38.5 この回の案と、強さを選ぶ画面 | ☐ | ☐ | ☐ |
 | 38.6 チャットで選ぶ道と、図 | ☐ | ☐ | ☐ |
@@ -830,3 +869,4 @@ sequenceDiagram
 - 2026-12-02 — Story 38.2 completed: 主題の「これまでわかっていること」の文に強さの印（`strength`）を持たせ、検証の上限（`stated-without-verdict`）、文の変化の強さの変化と弱まった文、レポートと論点ツリーの HTML の語を足した。US-2 の AC 4 のうち、画面が「言える」を選べなくする所は 38.5 が `tree_check.designs_without_verdict` を呼んで作る。合成の論点ツリー（GYM）で `tree_io answer`・`--dry-run`・`tree_check`・`render` を通して確かめた。見本と、人間が読む段は 38.5 の後に回す（選ぶ画面がまだ無い）。
 - 2026-12-02 — 人間が言い回しの一覧（「使わない」27行）を読んだ: 指摘 2 件（今直した 2 件、後の Story で直す 0 件）。finding は「その分析でわかったこと」、リスクレベルはどうするかを理由と一緒に言う。
 - 2026-12-02 — Story 38.12 completed: 本書の「分析者に見せる言葉」の表（43行）を用語集の言い回しの表に移し、本書には行の名前だけを残した。同じ行が用語集にあった4行はまとめ、言い回しの表で「この回」を言っていた3行を「今回」に直した。見せる文の書き方の決まり3つを用語集に、DesignDoc の雛形に1行を足した。「使わない」の語が一覧のファイルの見せる文に出ないことを構造テストが見る。一覧は2ファイルで始めた。レビュー1本（バグ、出力に無い条件、同じ値を出す所）: 見出しと `+` でつないだ文を読まない穴、用語集の中の「この回」、DesignDoc の表の見出しを見るテストの緩さを直した。出力に無い条件で出し分ける文は無い（記録からの案と警告の文は 38.5 以降で作る）。一覧の外で拒む語を見せているのは `theme-ask.md`（この回）だけ。
+- 2026-12-02 — Story 38.3 completed: 分析の段階に「まだ使わない」（`not_used_yet`）を足した。理由は `design_io not-used-yet` だけが、印を付けて分析の journal に書く。理由の無い印と、結果の無い分析への印は拒む。印より後に結果が足されると、振り返り待ちに戻る。巡回の現在地はこの分析を待たず、論点の進捗は終わった分析に数えない。論点ツリーの HTML のカード、分析ノート、`design_io stage` は、同じ読み取り（`StageReading`）から段階と理由を出す。US-3 の AC 4 のうち、後の回の画面は 38.5 が同じ読み取りを使って作るので、チェックは 38.5 が付ける。合成のシナリオ `lib-stages` に、まだ使わない分析を1つ足した。見本と、人間が読む段は 38.5 の後に回す（選ぶ画面がまだ無い。ページに出る3つの言い回しは、用語集の言い回しの表に足した）。

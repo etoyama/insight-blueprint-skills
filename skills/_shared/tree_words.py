@@ -191,6 +191,11 @@ STAGE_WORDS = {
         "止めた",
         "分析を止めた。再開はしない。やり直すときは、別の分析設計を作る。",
     ),
+    AnalysisStage.not_used_yet: (
+        "まだ使わない",
+        "この分析の結果を、まだ主題への答えに使わないとあなたが選んだ。"
+        "この分析は、後から調べ足せる。",
+    ),
     AnalysisStage.awaiting_reflection: (
         "計算が終わり、振り返りを待っている",
         "notebook の計算が終わり、結果を振り返るのを待っている。",
@@ -201,19 +206,26 @@ STAGE_WORDS = {
 STAGE_LABEL = "分析の段階"
 
 
-def note_stage_line(stage: AnalysisStage, stop_reason: str | None) -> str | None:
-    """The line the note of a stopped design adds under its status; None for any other.
+# The stages a design reaches by a reason the analyst gave, keeping its status.
+STAGES_WITH_REASON = (AnalysisStage.stopped, AnalysisStage.not_used_yet)
 
-    The status line copies the YAML, and a stopped design keeps its status
-    (ADR-0064 7): read alone, "分析中" would say the analysis still runs.
+
+def note_stage_line(stage: AnalysisStage, reason: str | None) -> str | None:
+    """The line the note adds under the status of a design stopped or not used yet.
+
+    None for any other stage. The status line copies the YAML, and such a
+    design keeps its status (ADR-0064 7, ADR-0080): read alone, "分析中" would
+    say the analysis still runs. *reason* is the one the stage was given.
     """
-    if stage is not AnalysisStage.stopped:
+    if stage not in STAGES_WITH_REASON:
         return None
     word = STAGE_WORDS[stage][0]
-    return f"段階: {word}" if stop_reason is None else f"段階: {word}（{stop_reason}）"
+    return f"段階: {word}" if reason is None else f"段階: {word}（{reason}）"
 
 
 STOP_REASON = "止めた理由"
+# The words of the field the analyst wrote the reason in (the screen of Epic 38).
+NOT_USED_REASON = "この結果のどこが気になるか"
 CHECK_OPEN = "点検の結果を開く"
 WHAT_IS_ASKED = "確認したいこと"
 LINKED_NODES = "結んだ論点"
@@ -546,7 +558,9 @@ def legend() -> Html:
             "p",
             f"「{STAGE_WORDS[AnalysisStage.awaiting_confirmation][0]}」の分析は、"
             f"ページの冒頭にも抜き出す。止めた分析には{STOP_REASON}を、確認待ちの分析には"
-            f"{WHAT_IS_ASKED}を添える。分析設計の状態の言葉は、"
+            f"{WHAT_IS_ASKED}を、"
+            f"「{STAGE_WORDS[AnalysisStage.not_used_yet][0]}」の"
+            f"分析には「{NOT_USED_REASON}」を添える。分析設計の状態の言葉は、"
             + "と".join(f"「{STAGE_WORDS[s][0]}」" for s in STAGES_WITH_STATUS)
             + "の分析設計にだけ添える。",
         ),

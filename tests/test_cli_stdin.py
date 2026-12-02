@@ -82,6 +82,7 @@ WITH_PAYLOAD = [
     (design_io, "check"),
     (design_io, "create"),
     (design_io, "journal-append"),
+    (design_io, "not-used-yet"),
     (design_io, "review-batch"),
     (design_io, "stop"),
     (design_io, "update"),

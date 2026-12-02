@@ -13,7 +13,7 @@ import pytest
 from insight_blueprint.models.journal import JOURNAL_MARKS
 from insight_blueprint.validate import validate_journal_change
 
-ASKS_ANALYST, ANSWERS, STOPPED = JOURNAL_MARKS
+ASKS_ANALYST, ANSWERS, STOPPED, NOT_USED_YET = JOURNAL_MARKS
 
 
 def _event(event_id: str, kind: str = "observe", **metadata: object) -> dict:

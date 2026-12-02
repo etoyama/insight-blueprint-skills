@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from insight_blueprint.models.analysis_stage import SETTLED, AnalysisStage
+from insight_blueprint.models.analysis_stage import OFF_THE_WALK, AnalysisStage
 from skills._shared import design_io, tree_io
 from tests.skills._auto import auto as _auto
 from tests.skills._auto import auto_all
@@ -122,13 +122,17 @@ class TestTheThemeIsTheEntry:
         for state in ("in_progress", "concluded"):
             assert "`node_ids`" in rows[f"`{state}`"], state
         assert "stopped" in rows["`in_progress`"]
+        # Epic 38 US-3 AC 3: nor does the walk wait for an analysis not used yet.
+        for state in ("in_progress", "concluded"):
+            assert "`not_used_yet`" in rows[f"`{state}`"], state
         assert "`undesigned_node_ids`" in rows["`not_started`"]
 
     def test_an_unfinished_design_is_entered_by_its_stage(self) -> None:
         """The stage is derived in one place (ADR-0061 6): the driver reads it, never its inputs."""
         locate = _step("### Step 1:")
         enter = {cells[0]: cells[-1] for cells in table_rows(locate)}
-        for stage in set(AnalysisStage) - SETTLED:
+        # A stage the walk does not wait for is never listed in `design_ids`.
+        for stage in set(AnalysisStage) - OFF_THE_WALK:
             assert enter[f"`{stage.value}`"] not in ("", "—"), stage
         # A design moved into the analysis with no result yet goes through premortem again.
         assert enter["`running`"] == "**premortem**"

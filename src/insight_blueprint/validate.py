@@ -30,7 +30,7 @@ from insight_blueprint.models.design import (
     DesignStatus,
     MetricTier,
 )
-from insight_blueprint.models.journal import JOURNAL_MARKS, marks_held
+from insight_blueprint.models.journal import JOURNAL_MARKS, MARK_COMMANDS, marks_held
 from insight_blueprint.models.tree import QuestionTree
 
 # State-transition allow-table, for every form at once: which conclusion a
@@ -513,7 +513,7 @@ def validate_journal_change(new: dict, current: dict | None) -> list[str]:
         return []
     return [
         f"metadata.{'/'.join(JOURNAL_MARKS)}: events with these marks are written "
-        "only by design_io ask-analyst, answer-analyst and stop, and never "
+        f"only by {MARK_COMMANDS}, and never "
         "changed or removed by hand"
     ]
 

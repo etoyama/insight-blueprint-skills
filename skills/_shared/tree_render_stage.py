@@ -26,6 +26,7 @@ from skills._shared.tree_words import (
     ASKS_LEAD,
     CHECK_OPEN,
     LINKED_NODES,
+    NOT_USED_REASON,
     STAGE_WORDS,
     STAGES_WITH_STATUS,
     STOP_REASON,
@@ -33,6 +34,8 @@ from skills._shared.tree_words import (
     asks_heading,
 )
 
+# Not used yet has a result on record, like one waiting for its reflection: the
+# same colour, and a dotted frame to tell them apart without it.
 # Stopped is grey, near the grey of not started, so it also has a shape: a
 # dashed frame on its question and stripes on its stage (the analyst read the real page).
 STAGE_CSS = """.progress-stopped { border-left-color: var(--stopped); border-left-style: dashed; }
@@ -49,6 +52,7 @@ STAGE_CSS = """.progress-stopped { border-left-color: var(--stopped); border-lef
     -45deg, transparent 0 4px, color-mix(in srgb, currentColor 22%, transparent) 4px 6px
   );
 }
+.stage-not_used_yet { color: var(--awaiting-reflection); border-style: dotted; }
 .stage-awaiting_reflection { color: var(--awaiting-reflection); }
 .stage-finished { color: var(--analyzed); }
 .asks {
@@ -79,10 +83,12 @@ def stage_parts(design: DesignSummary) -> list[Html | str]:
 
 
 def stage_notes(design: DesignSummary) -> list[Html]:
-    """What a design waiting for the analyst asks, or why it was stopped."""
+    """What a design waiting for the analyst asks, or why it was stopped or set aside."""
     notes = [el("p", f"{WHAT_IS_ASKED}: {ask}") for ask in design.asks]
     if design.stop_reason is not None:
         notes.append(el("p", f"{STOP_REASON}: {design.stop_reason}"))
+    if design.not_used_reason is not None:
+        notes.append(el("p", f"{NOT_USED_REASON}: {design.not_used_reason}"))
     return notes
 
 

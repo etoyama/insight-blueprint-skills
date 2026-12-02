@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from insight_blueprint.models.analysis_stage import SETTLED, AnalysisStage
+from insight_blueprint.models.analysis_stage import OFF_THE_WALK, AnalysisStage
 from scripts.handoff_trial import build, load_scenario
 from skills._shared import design_io, tree_io
 from skills._shared.tree_words import HANDOVER_HEADING, STAGE_WORDS
@@ -423,7 +423,8 @@ class TestSeveralNodesGoThroughOneCheck:
         )
         assert list(heads) == HANDOVER
         named = " ".join(heads.values())
-        for stage in set(AnalysisStage) - SETTLED:
+        # No item acts on a design the walk does not wait for.
+        for stage in set(AnalysisStage) - OFF_THE_WALK:
             assert f"`{stage.value}`" in named, stage
         assert "`undesigned_node_ids`" in heads["briefs"]
         assert re.search(r"skipped when there are none", unwrap(self._handover()))

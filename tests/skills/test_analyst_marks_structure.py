@@ -16,7 +16,7 @@ from skills._shared import design_io
 from tests.skills._markdown import section, table_row, unwrap
 from tests.skills.test_skill_structure import _read_skill
 
-ASKS_ANALYST, ANSWERS, STOPPED = JOURNAL_MARKS
+ASKS_ANALYST, ANSWERS, STOPPED, NOT_USED_YET = JOURNAL_MARKS
 
 
 def _convention() -> str:
@@ -25,7 +25,7 @@ def _convention() -> str:
 
 @pytest.mark.parametrize(
     ("kind", "marks"),
-    [("`question`", [ASKS_ANALYST]), ("`decide`", [ANSWERS, STOPPED])],
+    [("`question`", [ASKS_ANALYST]), ("`decide`", [ANSWERS, STOPPED, NOT_USED_YET])],
 )
 def test_the_row_of_the_event_names_its_marks(kind: str, marks: list[str]) -> None:
     # An escaped pipe in the metadata cell splits it, so the cells after the
@@ -38,13 +38,13 @@ def test_the_row_of_the_event_names_its_marks(kind: str, marks: list[str]) -> No
 def test_the_commands_the_table_names_are_commands_of_design_io() -> None:
     named = set(re.findall(r"`design_io ([a-z-]+)`", _convention()))
 
-    assert named == {"ask-analyst", "answer-analyst", "stop"}
+    assert named == {"ask-analyst", "answer-analyst", "stop", "not-used-yet"}
     assert named <= set(design_io._COMMANDS)
 
 
 def test_the_skill_never_writes_the_marks_by_hand() -> None:
     convention = unwrap(_convention())
     assert re.search(r"(?i)never write[^.]*by hand", convention)
-    for mark in (ASKS_ANALYST, ANSWERS, STOPPED):
+    for mark in JOURNAL_MARKS:
         sentence = next(s for s in convention.split(". ") if "by hand" in s)
         assert f"`{mark}`" in sentence

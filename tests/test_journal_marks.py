@@ -6,7 +6,7 @@ import pytest
 
 from insight_blueprint.models.journal import JOURNAL_MARKS, marks_held
 
-ASKS_ANALYST, ANSWERS, STOPPED = JOURNAL_MARKS
+ASKS_ANALYST, ANSWERS, STOPPED, NOT_USED_YET = JOURNAL_MARKS
 
 
 class TestMarksHeld:

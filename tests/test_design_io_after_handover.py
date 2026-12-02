@@ -328,6 +328,7 @@ class TestStageCommand:
             "result_on_record": False,
             "asks": [],
             "stop_reason": None,
+            "not_used_reason": None,
         }
 
     def test_it_gives_the_reason_of_a_stop(self, insight: Path) -> None:
@@ -435,7 +436,7 @@ class TestJournalAppend:
     def test_a_mark_is_still_written_only_by_its_command(self, insight: Path) -> None:
         design_id = _design(insight)
 
-        with pytest.raises(ValueError, match="answer-analyst and stop"):
+        with pytest.raises(ValueError, match="answer-analyst, stop and not-used-yet"):
             design_io.append_journal_events(
                 design_id,
                 [{"type": "decide", "content": "x", "metadata": {"stopped": True}}],

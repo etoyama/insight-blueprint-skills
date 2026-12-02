@@ -6,8 +6,9 @@ from insight_blueprint.models.analysis_stage import AnalysisStage
 from insight_blueprint.models.design import DesignStatus
 from insight_blueprint.models.journal import JOURNAL_MARKS
 
-ASKS_ANALYST, ANSWERS, STOPPED = JOURNAL_MARKS
+ASKS_ANALYST, ANSWERS, STOPPED, NOT_USED_YET = JOURNAL_MARKS
 ANALYZING = DesignStatus.analyzing
+NOT_USED_WHY = "季節による偏りを、まだ数えていない"
 
 
 def stage_of_status(status: DesignStatus | str) -> AnalysisStage:
@@ -39,6 +40,17 @@ def stop_event(event_id: str = "FP-H01-E09") -> dict:
         "type": "decide",
         "content": "別の論点を先に見る",
         "metadata": {STOPPED: True},
+    }
+
+
+def not_used_event(
+    event_id: str = "FP-H01-E08", content: object = NOT_USED_WHY
+) -> dict:
+    return {
+        "id": event_id,
+        "type": "decide",
+        "content": content,
+        "metadata": {NOT_USED_YET: True},
     }
 
 

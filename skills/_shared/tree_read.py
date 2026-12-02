@@ -23,7 +23,11 @@ from typing import Any, cast
 
 from pydantic import BaseModel
 
-from insight_blueprint.models.analysis_stage import SETTLED, AnalysisStage
+from insight_blueprint.models.analysis_stage import (
+    OFF_THE_WALK,
+    SETTLED,
+    AnalysisStage,
+)
 from insight_blueprint.models.common import THEME_ID_PATTERN
 from insight_blueprint.models.design import DesignStatus
 from insight_blueprint.models.tree import (
@@ -271,7 +275,8 @@ def position(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
     The walk reads every node the last decision names: its ``node_id`` and the
     nodes handed over with it (ADR-0061 5). An analysis is unfinished until it
     is finished or stopped; a stopped one is never resumed, so it does not hold
-    the walk. ``state`` is a ``WalkState``:
+    the walk. Nor does one whose result is not used yet, though it is not over
+    (ADR-0080 5). ``state`` is a ``WalkState``:
 
     - ``no_tree`` / ``no_decision``: nothing names a node yet.
     - ``in_progress``: ``design_ids`` are the unfinished designs on the nodes.
@@ -311,7 +316,7 @@ def position(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
             d for d in design_ids if _made_after(d, designs[d], decision.created_at)
         ]
 
-    unfinished = [d for d in linked if stages[d] not in SETTLED]
+    unfinished = [d for d in linked if stages[d] not in OFF_THE_WALK]
     if closed:
         unfinished = later(unfinished)
     # A node handed over is not dropped for want of a design: the walk waits for

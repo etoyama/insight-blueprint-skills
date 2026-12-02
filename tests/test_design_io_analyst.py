@@ -28,7 +28,7 @@ def insight(tmp_path: Path) -> Path:
     return base
 
 
-ASKS_ANALYST, ANSWERS, STOPPED = JOURNAL_MARKS
+ASKS_ANALYST, ANSWERS, STOPPED, NOT_USED_YET = JOURNAL_MARKS
 
 
 def _design(insight: Path, status: str = "analyzing") -> str:

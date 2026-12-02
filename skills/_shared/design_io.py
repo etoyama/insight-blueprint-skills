@@ -28,6 +28,7 @@ from ruamel.yaml import YAML
 
 from insight_blueprint.models.analysis_stage import (
     ASKS_FROM,
+    NOT_USED_FROM,
     RECORDS_FROM,
     SETTLED,
     STOPS_FROM,
@@ -38,13 +39,16 @@ from insight_blueprint.models.analysis_stage import (
     confirmation,
     stop,
 )
+from insight_blueprint.models.analysis_stage import (
+    not_used_yet as not_used_yet_event,
+)
 from insight_blueprint.models.common import THEME_ID_PATTERN, now_jst
 from insight_blueprint.models.design import (
     TERMINAL_STATUSES,
     AnalysisDesign,
     DesignStatus,
 )
-from insight_blueprint.models.journal import marks_held
+from insight_blueprint.models.journal import MARK_COMMANDS, marks_held
 from insight_blueprint.models.review import BatchComment, ReviewBatch
 from insight_blueprint.validate import (
     VALID_TRANSITIONS,
@@ -455,9 +459,9 @@ def append_journal_event(
     set here. A journal that does not exist yet gets the header
     ``/analysis-journal`` writes. A journal that is not a mapping with a list of
     events is refused and left untouched: reading it as empty would overwrite it.
-    The marks of a confirmation, an answer and a stop are refused here, so a
-    writer through this module goes through ``ask_analyst``, ``answer_analyst``
-    or ``stop_analysis``. A journal written by hand is held to the same rule by
+    The marks of a confirmation, an answer, a stop and a result not used yet are
+    refused here, so a writer through this module goes through ``ask_analyst``,
+    ``answer_analyst``, ``stop_analysis`` or ``not_used_yet``. A journal written by hand is held to the same rule by
     the skills' own text (analysis-journal, ADR-0064 8).
     """
     _refuse_marks(event_fields)
@@ -466,10 +470,7 @@ def append_journal_event(
 
 def _refuse_marks(event_fields: dict) -> None:
     if marked := marks_held(event_fields):
-        raise ValueError(
-            f"metadata.{marked[0]} is written only by design_io ask-analyst, "
-            "answer-analyst and stop"
-        )
+        raise ValueError(f"metadata.{marked[0]} is written only by {MARK_COMMANDS}")
 
 
 def append_journal_events(
@@ -605,7 +606,8 @@ def stage_report(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
 
     What a skill reads instead of working these out from the status and the
     journal. ``asks`` lists the confirmations no answer names yet, each with
-    the id an answer names; ``stop_reason`` is the reason of a stop.
+    the id an answer names; ``stop_reason`` is the reason of a stop, and
+    ``not_used_reason`` the reason a result is not used yet.
     """
     reading = stage_reading(design_id, base_dir)
     return {
@@ -614,6 +616,7 @@ def stage_report(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
         "result_on_record": reading.result_on_record,
         "asks": [ask._asdict() for ask in reading.asks],
         "stop_reason": reading.stop_reason,
+        "not_used_reason": reading.not_used_reason,
     }
 
 
@@ -679,6 +682,25 @@ def stop_analysis(
     with write_lock(base_dir):
         _check_stage(design_id, STOPS_FROM, "it cannot be stopped", base_dir)
         return _append_event(design_id, stop(reason), base_dir)
+
+
+def not_used_yet(
+    design_id: str, reason: str | None, base_dir: Path = DEFAULT_BASE_DIR
+) -> dict:
+    """Record why the result of *design_id* is not used yet. Its status does not change.
+
+    The analysis is not over: it takes more results, and a result written
+    after this one waits for its reflection again (ADR-0080 3, 4).
+    """
+    reason = _required_text(reason, "the reason")
+    with write_lock(base_dir):
+        _check_stage(
+            design_id,
+            NOT_USED_FROM,
+            "only a result on record is set aside as not used yet",
+            base_dir,
+        )
+        return _append_event(design_id, not_used_yet_event(reason), base_dir)
 
 
 # ---------------------------------------------------------------------------
@@ -818,6 +840,10 @@ _COMMANDS: dict[str, tuple[_Handler, bool]] = {
     ),
     "stop": (
         lambda a, base, p: stop_analysis(a.id, p.get("content"), base_dir=base),
+        True,
+    ),
+    "not-used-yet": (
+        lambda a, base, p: not_used_yet(a.id, p.get("content"), base_dir=base),
         True,
     ),
     "stage": (lambda a, base, p: stage_report(a.id, base_dir=base), False),

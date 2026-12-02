@@ -4,8 +4,9 @@ ADR-0061 6 fixes the order of the rule, and this module is the one place that
 applies it. A reader that shows how far an analysis went calls
 ``AnalysisStage.of`` instead of reading statuses and events itself.
 
-The marks of a confirmation, of its answer and of a stop are written only by
-the commands ADR-0064 8 names, from the events built here. A mark counts only on the kind of
+The marks of a confirmation, of its answer, of a stop and of a result not used
+yet are written only by the commands ADR-0064 8 and ADR-0080 2 name, from the
+events built here. A mark counts only on the kind of
 event its builder makes, so reading and writing a mark sit side by side.
 """
 
@@ -20,7 +21,7 @@ from typing import NamedTuple
 from insight_blueprint.models.design import TERMINAL_STATUSES, DesignStatus
 from insight_blueprint.models.journal import DECIDE, HEARING, JOURNAL_MARKS, QUESTION
 
-_ASKS_ANALYST, _ANSWERS, _STOPPED = JOURNAL_MARKS
+_ASKS_ANALYST, _ANSWERS, _STOPPED, _NOT_USED_YET = JOURNAL_MARKS
 
 
 def confirmation(content: str) -> dict:
@@ -36,6 +37,11 @@ def answer(question_id: str, content: str) -> dict:
 def stop(reason: str) -> dict:
     """The fields of the reason the analysis was stopped."""
     return {"type": DECIDE, "content": reason, "metadata": {_STOPPED: True}}
+
+
+def not_used_yet(reason: str) -> dict:
+    """The fields of the reason the result of the analysis is not used yet."""
+    return {"type": DECIDE, "content": reason, "metadata": {_NOT_USED_YET: True}}
 
 
 def _metadata(event: dict) -> dict:
@@ -61,6 +67,11 @@ def stops(event: dict) -> bool:
     return event.get("type") == DECIDE and _metadata(event).get(_STOPPED) is True
 
 
+def marks_not_used_yet(event: dict) -> bool:
+    """Whether *event* is the reason the result of the analysis is not used yet."""
+    return event.get("type") == DECIDE and _metadata(event).get(_NOT_USED_YET) is True
+
+
 def answered_confirmation_ids(events: Iterable[dict]) -> set[str]:
     """The ids of the confirmations among *events* that an answer names.
 
@@ -81,14 +92,16 @@ def open_confirmations(events: Iterable[dict]) -> list[dict]:
 def _records_a_result(event: dict, started_at: datetime | None) -> bool:
     """Whether *event* is a result of the run that began at *started_at*.
 
-    A hearing, a confirmation, its answer and the reason of a stop are not
-    results. Nor is an event written before the analysis mark: /analysis-journal may record reasoning
+    A hearing, a confirmation, its answer, the reason of a stop and the reason
+    a result is not used yet are not results. Nor is an event written before the analysis mark: /analysis-journal may record reasoning
     before the run (ADR-0061 6.4 as amended). An event whose time cannot be
     compared with the mark counts, as every event did before the amendment.
     """
     if event.get("type") == HEARING:
         return False
     if asks_analyst(event) or answers_of(event) or stops(event):
+        return False
+    if marks_not_used_yet(event):
         return False
     if started_at is None:
         return True
@@ -106,6 +119,26 @@ def records_a_result(events: Iterable[dict], started_at: datetime | str | None) 
     """
     start = _mark(started_at)
     return any(_records_a_result(e, start) for e in events)
+
+
+def not_used_reason(
+    events: Iterable[dict], started_at: datetime | str | None
+) -> str | None:
+    """Why the last result among *events* is not used yet; None if it is not set aside.
+
+    The journal is read in its order: a mark sets aside the results before it,
+    and a result written after the mark is not set aside (ADR-0080 3). A mark
+    with no result before it sets nothing aside.
+    """
+    start = _mark(started_at)
+    reason = None
+    seen_result = False
+    for event in events:
+        if _records_a_result(event, start):
+            seen_result, reason = True, None
+        elif seen_result and marks_not_used_yet(event):
+            reason = _text(event.get("content"))
+    return reason
 
 
 def _moment(value: object) -> datetime:
@@ -131,6 +164,7 @@ class AnalysisStage(StrEnum):
     running = "running"
     awaiting_confirmation = "awaiting_confirmation"
     stopped = "stopped"
+    not_used_yet = "not_used_yet"
     awaiting_reflection = "awaiting_reflection"
     finished = "finished"
 
@@ -160,6 +194,8 @@ class AnalysisStage(StrEnum):
         # result stays on record (ADR-0054); one taken back without a result is
         # read before its run, to be handed over again.
         if result_on_record(status, events, started_at):
+            if not_used_reason(events, started_at) is not None:
+                return cls.not_used_yet
             return cls.awaiting_reflection
         if status is DesignStatus.analyzing:
             return cls.running
@@ -187,7 +223,7 @@ def result_on_record(
 # of docs/design/epic-35-hand-over-questions.md). Only a running analysis asks:
 # one before its run is read before it is handed over, and one with results has
 # touched the data already (ADR-0064 1). One with results waits for its
-# reflection, which ends it instead of a stop.
+# reflection, which ends it instead of a stop, and so does one not used yet.
 ASKS_FROM = frozenset({AnalysisStage.running})
 STOPS_FROM = frozenset(
     {
@@ -203,12 +239,31 @@ STOPS_FROM = frozenset(
 # record; a stopped or a finished one keeps the record it ended on. A design a
 # review of its result holds is awaiting_reflection but not analyzing: its run
 # is over, so a writer checks the status as well.
-RECORDS_FROM = frozenset({AnalysisStage.running, AnalysisStage.awaiting_reflection})
+# One not used yet takes more: the analyst may look into it further (ADR-0080 4).
+RECORDS_FROM = frozenset(
+    {
+        AnalysisStage.running,
+        AnalysisStage.awaiting_reflection,
+        AnalysisStage.not_used_yet,
+    }
+)
+
+# The stages a result is set aside from: there is one to set aside. Marking
+# again is taken, so a confirmation sent twice ends where one does; the later
+# reason is the one read.
+NOT_USED_FROM = frozenset(
+    {AnalysisStage.awaiting_reflection, AnalysisStage.not_used_yet}
+)
 
 # The stages that are over: a finished analysis has its end, and a stopped one is
 # never resumed (ADR-0064). Neither holds the walk, and a node whose analyses are
 # all over is analyzed unless every one of them was stopped (ADR-0061 7).
 SETTLED = frozenset({AnalysisStage.finished, AnalysisStage.stopped})
+
+# The stages the walk does not wait for (ADR-0080 5). An analysis not used yet
+# is not over, so it is off the walk without being settled: the question it
+# sits on is not analyzed (ADR-0080 6).
+OFF_THE_WALK = SETTLED | {AnalysisStage.not_used_yet}
 
 
 class Ask(NamedTuple):
@@ -229,9 +284,10 @@ class StageReading:
 
     Read once from the design and its journal, so no reader works out again
     whether a result is on record, what is asked or why it was stopped.
-    ``asks`` is empty unless the analysis waits for the analyst, and
-    ``stop_reason`` is None unless it was stopped: a finished analysis that
-    once asked or stopped carries neither.
+    ``asks`` is empty unless the analysis waits for the analyst,
+    ``stop_reason`` is None unless it was stopped, and ``not_used_reason`` is
+    None unless its result is not used yet: a finished analysis that once
+    asked, stopped or was set aside carries none of them.
     """
 
     stage: AnalysisStage
@@ -239,6 +295,7 @@ class StageReading:
     result_on_record: bool  # analysis_stage.result_on_record
     asks: tuple[Ask, ...]
     stop_reason: str | None
+    not_used_reason: str | None
 
     @classmethod
     def of(
@@ -268,9 +325,12 @@ class StageReading:
             )
             if stopped
             else None,
+            not_used_reason=not_used_reason(events, started_at)
+            if stage is AnalysisStage.not_used_yet
+            else None,
         )
 
     @property
     def takes_a_result(self) -> bool:
-        """Whether a run may record a result now: only while it is under way."""
+        """Whether a run may record a result now: only while the design is analyzing."""
         return self.stage in RECORDS_FROM and self.status is DesignStatus.analyzing

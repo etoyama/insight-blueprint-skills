@@ -11,6 +11,7 @@ stages:
       開館日数の分析は計算が終わり、振り返りを待っている。次の予約者の待ちの分析は、対象を変えてよいかを分析者に聞いて止まっている。
       曜日ごとの通知時刻の分析は、通知の時刻が記録されていなかったので、任せる前に止めた。
       来館できる日の分析は、まだ任せていない。待ちの延び方を別の数え方で見る分析は、進行中である。
+      開館日数を館ごとに見る分析は、結果が出たが、分析者がまだ答えに使わないと選んだ。
     steps:
       - add_node:
           question: 曜日ごとに通知の時刻は違うか
@@ -65,3 +66,18 @@ stages:
           exploration_question: 確保した曜日ごとに、期限までに来館できる日は何日あるか
           exploration_background: 開館日が少ない期間に期限が来るなら、延長で救える
       - link_design: {node_id: LIB-Q04, design_id: LIB-H07}
+      - create_design:
+          title: 通知から期限までの開館日数を館ごとに見る
+          analysis_intent: exploratory
+          exploration_question: 通知から期限までの開館日は、館ごとにどう違うか
+          exploration_background: 開館日の少ない館だけで期限切れが多いのかもしれない
+      - link_design: {node_id: LIB-Q06, design_id: LIB-H08}
+      - transition_status: {design_id: LIB-H08, target: analyzing}
+      - append_journal_event:
+          design_id: LIB-H08
+          event_fields:
+              type: observe
+              content: 開館日が週5日の館では、通知から期限までの開館日が平均1日少なかった
+      - not_used_yet:
+          design_id: LIB-H08
+          reason: 週5日の館は2館だけで、休館が続いた月が入っている。その月を除いて数え直してから使う

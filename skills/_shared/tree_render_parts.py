@@ -67,6 +67,7 @@ class DesignSummary:
     stage: AnalysisStage
     comments_after_analysis: int = 0  # review comments of the result review
     stop_reason: str | None = None  # as DesignNote.stop_reason
+    not_used_reason: str | None = None  # as DesignNote.not_used_reason
     asks: tuple[str, ...] = ()  # as DesignNote.asks
     check: NoteCheck = field(default_factory=NoteCheck)  # as DesignNote.check
 
@@ -86,6 +87,7 @@ class DesignSummary:
             stage=note.stage,
             comments_after_analysis=comments_after_analysis(note.reviews),
             stop_reason=note.stop_reason,
+            not_used_reason=note.not_used_reason,
             asks=note.asks,
             check=note.check,
         )

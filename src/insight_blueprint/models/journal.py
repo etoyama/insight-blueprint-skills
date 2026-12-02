@@ -1,16 +1,19 @@
 """The parts of a journal that carry rules. A journal has no schema of its own.
 
-Skills write the events of ``{id}_journal.yaml`` by hand. Three metadata keys
+Skills write the events of ``{id}_journal.yaml`` by hand. Four metadata keys
 mark an event that decides the stage of an analysis, and only the commands of
-design_io write them (ADR-0064 8, ADR-0067). They live here, in the package
+design_io write them (ADR-0064 8, ADR-0067, ADR-0080 2). They live here, in the package
 the pre-write hook can import, so the hook and the stage rule read one list.
 """
 
 from typing import cast
 
-# A confirmation asked of the analyst, the analyst's answer to one, and the
-# reason an analysis was stopped.
-JOURNAL_MARKS = ("asks_analyst", "answers", "stopped")
+# A confirmation asked of the analyst, the analyst's answer to one, the reason
+# an analysis was stopped, and the reason its result is not used yet.
+JOURNAL_MARKS = ("asks_analyst", "answers", "stopped", "not_used_yet")
+# The commands of design_io that write them, in that order: every refusal of a
+# hand-written mark names the same list.
+MARK_COMMANDS = "design_io ask-analyst, answer-analyst, stop and not-used-yet"
 
 
 def marks_held(event: object) -> list[str]:

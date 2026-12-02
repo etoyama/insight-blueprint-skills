@@ -22,6 +22,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   end a marked sentence with （言える） or （示唆まで）
   ([ADR-0079](docs/adr/0079-an-answer-statement-holds-the-strength-the-analyst-chose.md)).
 
+- **The result of an analysis can be set aside as not used yet, with a reason.** `design_io not-used-yet
+  --id {design_id}` writes the reason to the journal of the analysis under the mark `not_used_yet`, and
+  refuses an empty reason or an analysis with no result on record. The analysis is then at the stage
+  `not_used_yet` until a result is added, which puts it back to waiting for its reflection. It is not
+  over: its question is not analyzed, but `tree_io position` no longer waits for it, so the round ends
+  and the next decision can be taken. The tree page, the analysis note and `design_io stage`
+  (`not_used_reason`) show the stage as まだ使わない with the reason. The pre-write hook keeps the mark
+  as it keeps the others
+  ([ADR-0080](docs/adr/0080-an-analysis-not-used-yet-keeps-its-reason-and-does-not-hold-the-walk.md)).
+
 ### Changed
 
 - **The theme reflection is read stage by stage.** Its reference files are split into reading, drafting,

@@ -444,7 +444,11 @@ def load_design_note(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> Desig
         stage=reading.stage,
         reviews=_read_reviews(base / "designs" / f"{design_id}_reviews.yaml"),
         stop_reason=reading.stop_reason,
-        stage_line=note_stage_line(reading.stage, reading.stop_reason),
+        not_used_reason=reading.not_used_reason,
+        # At most one of the two is held, by the stage (StageReading).
+        stage_line=note_stage_line(
+            reading.stage, reading.stop_reason or reading.not_used_reason
+        ),
         asks=tuple(ask.content for ask in reading.asks),
         check=NoteCheck.of(check_reading(design_id, base_dir)),
     )

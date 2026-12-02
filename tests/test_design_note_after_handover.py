@@ -13,7 +13,11 @@ import pytest
 from insight_blueprint.models.analysis_stage import AnalysisStage
 from skills._shared import design_io
 from skills._shared.design_note_read import load_design_note, render_design_note
-from skills._shared.tree_words import STAGE_WORDS, note_stage_line
+from skills._shared.tree_words import (
+    STAGE_WORDS,
+    STAGES_WITH_REASON,
+    note_stage_line,
+)
 
 ASKED = "予約の記録が2025年10月より前に無い。対象を変えてよいか"
 WHY = "通知の時刻が記録されていなかった"
@@ -91,9 +95,11 @@ class TestTheNoteOfAStoppedDesignSaysSo:
         assert line == f"段階: {STAGE_WORDS[AnalysisStage.stopped][0]}（{WHY}）"
 
     @pytest.mark.parametrize(
-        "stage", sorted(set(AnalysisStage) - {AnalysisStage.stopped})
+        "stage", sorted(set(AnalysisStage) - set(STAGES_WITH_REASON))
     )
-    def test_only_a_stopped_design_gets_the_line(self, stage: AnalysisStage) -> None:
+    def test_a_design_at_a_stage_without_a_reason_gets_no_line(
+        self, stage: AnalysisStage
+    ) -> None:
         assert note_stage_line(stage, None) is None
 
     def test_the_note_page_adds_the_line_under_the_status(self, insight: Path) -> None:
