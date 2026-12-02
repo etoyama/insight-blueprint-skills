@@ -15,7 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   choice goes through the check of `answer --dry-run`, and nothing is written when one fails. A sentence
   that cites an analysis testing a hypothesis without a verdict holds no 言える. `tree_io render` shows the
   section while the proposal is of the current round: the analyst presses a choice per sentence, may set
-  an analysis aside with a reason, and gathers the choices into one text to paste into the chat. Nothing
+  an analysis aside with a reason, may take a choice back by pressing it again, and gathers the choices
+  into one text to paste into the chat. Where a review of a result is advised, 先にレビューを受ける holds
+  every other choice and gathers only the request for the review. Nothing
   is written to the tree yet (#354).
 - **A sentence of the answer to the subject can hold how far the analyst chose to say it.** A `claim`
   statement of the root question takes `strength`: `stated` or `suggested`. A statement of any other

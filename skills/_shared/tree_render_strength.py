@@ -18,7 +18,9 @@ from skills._shared.strength_screen import (
     CHOICES_MEAN,
     GATHER_BUTTON,
     GATHERED_DONE,
+    GATHERED_DONE_REVIEW,
     GATHERED_LABEL,
+    GATHERED_REVIEW,
     GATHERED_SENTENCE,
     GATHERED_SET_ASIDE,
     GATHERED_VIEW,
@@ -28,7 +30,12 @@ from skills._shared.strength_screen import (
     NEED_WHY,
     ONCE_CHOSEN,
     ONCE_PASTED,
+    REVIEW_FIRST,
+    REVIEW_NOTE,
+    REVIEW_WHAT,
+    REVIEW_WHY,
     SET_ASIDE_WHY,
+    UNDO_NOTE,
     VIEW_LABEL,
     VIEW_NOTE,
     WRITTEN_HEAD,
@@ -51,7 +58,6 @@ from skills._shared.strength_screen import (
     proposed_line,
     records_summary,
     result_line,
-    review_line,
     set_aside_above,
     set_aside_button,
     set_aside_note,
@@ -86,7 +92,10 @@ STRENGTH_SCRIPT = """(function () {
   var message = document.getElementById("strength-message");
   var items = [].slice.call(root.querySelectorAll("[data-sentence]"));
   var boxes = [].slice.call(root.querySelectorAll("[data-aside-box]"));
-  var chosen = {};
+  var chosen = {}, reviews = {};
+  function reviewed() {
+    return Object.keys(reviews).filter(function (d) { return reviews[d]; });
+  }
   function oneLine(text) { return text.replace(/\\s+/g, " ").trim(); }
   function box(design) {
     return boxes.filter(function (b) { return b.dataset.asideBox === design; })[0];
@@ -98,19 +107,31 @@ STRENGTH_SCRIPT = """(function () {
     });
   }
   function show() {
+    var held = reviewed().length > 0;
+    root.querySelectorAll("button[data-review]").forEach(function (b) {
+      b.setAttribute("aria-pressed", String(!!reviews[b.dataset.review]));
+    });
+    root.querySelectorAll("[data-review-note]").forEach(function (p) {
+      p.hidden = !reviews[p.dataset.reviewNote];
+    });
+    root.querySelectorAll("button[data-set-aside]").forEach(function (b) {
+      b.disabled = held;
+    });
     items.forEach(function (item) {
-      var pick = chosen[item.dataset.sentence], off = setAside(item);
+      var off = held || setAside(item);
+      var pick = off ? null : chosen[item.dataset.sentence];
       item.querySelectorAll("button[data-choice]").forEach(function (b) {
-        b.setAttribute("aria-pressed", String(!off && b.dataset.choice === pick));
+        b.setAttribute("aria-pressed", String(b.dataset.choice === pick));
         b.disabled = off || b.hasAttribute("data-unheld");
       });
+      item.querySelector("[data-undo]").hidden = !pick;
       item.querySelectorAll("[data-after]").forEach(function (p) {
         p.hidden = off || p.dataset.after !== pick;
       });
       item.querySelectorAll("[data-written]").forEach(function (p) {
         p.hidden = off || p.dataset.written !== pick;
       });
-      item.querySelector("[data-set-aside-note]").hidden = !off;
+      item.querySelector("[data-set-aside-note]").hidden = held || !setAside(item);
     });
     out.hidden = true;
   }
@@ -118,7 +139,11 @@ STRENGTH_SCRIPT = """(function () {
     var b = event.target.closest("button");
     if (!b) { return; }
     if (b.dataset.choice) {
-      chosen[b.closest("[data-sentence]").dataset.sentence] = b.dataset.choice;
+      var n = b.closest("[data-sentence]").dataset.sentence;
+      chosen[n] = chosen[n] === b.dataset.choice ? null : b.dataset.choice;
+      show();
+    } else if (b.dataset.review) {
+      reviews[b.dataset.review] = !reviews[b.dataset.review];
       show();
     } else if (b.dataset.setAside) {
       var target = box(b.dataset.setAside);
@@ -131,6 +156,11 @@ STRENGTH_SCRIPT = """(function () {
   });
   function gather() {
     var words = out.dataset, lines = [words.head], missing = [];
+    var asked = reviewed();
+    if (asked.length) {
+      asked.forEach(function (d) { lines.push(d + " " + words.review); });
+      return paste(lines, words.doneReview);
+    }
     items.forEach(function (item) {
       var n = item.dataset.sentence;
       if (setAside(item)) { return; }
@@ -151,7 +181,10 @@ STRENGTH_SCRIPT = """(function () {
       out.hidden = true;
       return;
     }
-    message.textContent = words.done;
+    paste(lines, words.done);
+  }
+  function paste(lines, done) {
+    message.textContent = done;
     out.value = lines.join("\\n");
     out.hidden = false;
     out.focus();
@@ -194,6 +227,30 @@ def _set_aside(analysis: AnalysisShown, here: int) -> list[Html]:
     ]
 
 
+def _review(analysis: AnalysisShown) -> Html:
+    """Why a review is advised, what it is, and the one place it is asked for."""
+    return el(
+        "div",
+        el("p", REVIEW_WHY, class_="meta"),
+        el("p", REVIEW_WHAT, class_="meta"),
+        el(
+            "button",
+            REVIEW_FIRST,
+            type="button",
+            data_review=analysis.design_id,
+            aria_pressed="false",
+        ),
+        el(
+            "p",
+            REVIEW_NOTE,
+            class_="after",
+            data_review_note=analysis.design_id,
+            hidden="",
+        ),
+        class_="box",
+    )
+
+
 def _results(analysis: AnalysisShown) -> list[Html | None]:
     return [
         *(el("p", result_line(analysis, result)) for result in analysis.results),
@@ -208,9 +265,7 @@ def _results(analysis: AnalysisShown) -> list[Html | None]:
         el("p", verdict_line(analysis))
         if analysis.status and analysis.has_verdict
         else None,
-        el("p", review_line(analysis), class_="meta")
-        if analysis.review_advised
-        else None,
+        _review(analysis) if analysis.review_advised else None,
     ]
 
 
@@ -300,6 +355,7 @@ def _sentence(sentence: SentenceShown) -> Html:
         *(el("p", capped_line(a), class_="meta") for a in sentence.capped_by()),
         el("p", ASK_STRENGTH, class_="meta"),
         el("div", *buttons),
+        el("p", UNDO_NOTE, class_="meta", data_undo="", hidden=""),
         *after,
         el(
             "p",
@@ -401,6 +457,8 @@ def strength_section(screen: StrengthScreen | None) -> Html | None:
                 data_need_why=NEED_WHY,
                 data_joiner="、",
                 data_done=GATHERED_DONE,
+                data_review=GATHERED_REVIEW,
+                data_done_review=GATHERED_DONE_REVIEW,
             ),
             class_="item",
         ),

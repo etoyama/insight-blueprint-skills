@@ -31,7 +31,7 @@ from skills._shared.tree_changes import statement_change
 from skills._shared.tree_check import CitedEvent
 from skills._shared.tree_words import CHOICE_WORDS, KIND_WORDS, SUBJECT, reflection
 
-HEADING = f"今回の分析結果で、{SUBJECT}への答えをどう書き直すか"
+HEADING = f"今回の分析結果で、{SUBJECT}への答えをどう更新するか"
 CHOICES_MEAN = (
     "選び方は3つです。"
     f"「{CHOICE_WORDS[StrengthChoice.stated]}」は言い切ります。"
@@ -70,7 +70,25 @@ GATHERED_SET_ASIDE = f"の結果は{SET_ASIDE}"
 GATHERED_VIEW = "見立て"
 NEED_STRENGTH = "の文を、どこまで言い切るかがまだ選ばれていない"
 NEED_WHY = "の結果のどこが気になるかがまだ書かれていない"
-REVIEW_GROUND = "数の照合が、データの中の足し上げだけのため"
+REVIEW_WHY = (
+    "この結果は、先にレビューを受けることを勧めます。"
+    "集計した数が正しいかを、同じデータの中で合計が合うかでしか確かめておらず、"
+    "公表されている数や別の台帳の数とは比べていないためです。"
+    "データを抜き出す期間や条件を間違えていても、この確かめ方では気づけません。"
+)
+REVIEW_WHAT = (
+    "レビューでは、別のエージェントが分析ノート、計算結果、図を読み、"
+    "比べ方が問いに合っているか、ほかの説明がつかないかを確かめて、コメントを残します。"
+)
+REVIEW_FIRST = "先にレビューを受ける"
+REVIEW_NOTE = (
+    "レビューを受けるので、今回は答えを更新しません。"
+    "どこまで言い切るかは、レビューの後にこの画面をもう一度出したときに選びます。"
+    "まとめた文を貼ると、レビューが始まります。"
+)
+GATHERED_REVIEW = "の結果は、答えを更新する前にレビューを受ける"
+GATHERED_DONE_REVIEW = f"{GATHERED_DONE}レビューが始まり、答えは更新しません。"
+UNDO_NOTE = "押した選び方をもう一度押すと、選んでいない状態に戻ります。"
 # What a statement of an answer below does to that answer.
 CHANGE_WORDS = {
     "first": "初めての答えに書く文",
@@ -402,7 +420,7 @@ def _analysis(
 def lead(screen: StrengthScreen) -> str:
     """What the analyst decides here, said before anything is laid out (ADR-0077)."""
     return (
-        f"ここでは、今回の分析結果をもとに、{SUBJECT}「{screen.subject}」への答えを書き直します。"
+        f"ここでは、今回の分析結果をもとに、{SUBJECT}「{screen.subject}」への答えを更新します。"
         f"答えに足す文と書き換える文の案が、下に{len(screen.sentences)}つあります。"
         "それぞれについて、もとになった分析の結果を確かめて、顧客にどこまで言い切れるかを決めてください。"
     )
@@ -465,15 +483,6 @@ def capped_line(analysis: AnalysisShown) -> str:
     )
 
 
-def review_line(analysis: AnalysisShown) -> str:
-    return (
-        f"この結果は、先にレビューを受けることを勧めます（{REVIEW_GROUND}）。"
-        f"受けるときは、確定の前に /analysis-review {analysis.design_id} を受けてください。"
-        "確定すると、この分析は終わり、レビューできなくなります。"
-        "レビューの後、この画面をもう一度出します。"
-    )
-
-
 def set_aside_button(analysis: AnalysisShown) -> str:
     return f"分析 {analysis.design_id} の結果は、{SET_ASIDE}"
 
@@ -525,6 +534,6 @@ def left_out_summary(screen: StrengthScreen) -> str:
 
 def gathered_head(screen: StrengthScreen) -> str:
     return (
-        f"{screen.theme_id} の{SUBJECT}への答えを書き直す案"
+        f"{screen.theme_id} の{SUBJECT}への答えを更新する案"
         f"（{reflection(screen.round)}）への返事"
     )

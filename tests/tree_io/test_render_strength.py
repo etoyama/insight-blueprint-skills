@@ -22,8 +22,12 @@ from skills._shared.strength_screen import (
     GATHER_BUTTON,
     HEADING,
     ONCE_PASTED,
-    REVIEW_GROUND,
+    REVIEW_FIRST,
+    REVIEW_NOTE,
+    REVIEW_WHAT,
+    REVIEW_WHY,
     SET_ASIDE,
+    UNDO_NOTE,
 )
 from skills._shared.tree_proposal import proposal_path
 from skills._shared.tree_words import SUBJECT, reflection
@@ -91,7 +95,7 @@ class TestWhatTheScreenAsks:
         heading, lead, *_ = section.children
 
         assert heading.tag == "h2" and heading.text() == HEADING
-        assert f"{SUBJECT}「{gym.SUBJECT}」への答えを書き直します" in lead.text()
+        assert f"{SUBJECT}「{gym.SUBJECT}」への答えを更新します" in lead.text()
         assert "案が、下に3つあります" in lead.text()
 
     def test_it_says_what_each_of_the_three_choices_means(self, base: Path) -> None:
@@ -372,15 +376,57 @@ class TestTheResultsASentenceRestsOn:
     ) -> None:
         first, second, _ = _sentences(_section(base))
 
-        assert REVIEW_GROUND in second.text()
-        assert "確定の前に /analysis-review GYM-H02 を受けてください" in second.text()
+        assert REVIEW_WHY in second.text()
         assert "レビュー" not in first.text()
 
-    def test_advising_a_review_adds_nothing_to_choose(self, base: Path) -> None:
-        _, second, _ = _sentences(_section(base))
+    def test_the_advice_says_why_and_what_the_review_is(self) -> None:
+        assert REVIEW_WHY == (
+            "この結果は、先にレビューを受けることを勧めます。"
+            "集計した数が正しいかを、同じデータの中で合計が合うかでしか確かめておらず、"
+            "公表されている数や別の台帳の数とは比べていないためです。"
+            "データを抜き出す期間や条件を間違えていても、この確かめ方では気づけません。"
+        )
+        assert REVIEW_WHAT == (
+            "レビューでは、別のエージェントが分析ノート、計算結果、図を読み、"
+            "比べ方が問いに合っているか、ほかの説明がつかないかを確かめて、コメントを残します。"
+        )
 
-        assert len(_buttons(second, "data-choice")) == 3
-        assert not [e for e in second.walk() if e.tag in ("input", "select")]
+    def test_the_review_is_asked_for_where_it_is_advised(self, base: Path) -> None:
+        section = _section(base)
+        _, second, _ = _sentences(section)
+        (button,) = _buttons(section, "data-review")
+
+        assert button in list(second.walk())
+        assert button.text() == REVIEW_FIRST
+        assert button.attrs["data-review"] == "GYM-H02"
+        assert button.attrs["aria-pressed"] == "false"
+        assert REVIEW_WHAT in second.text()
+        assert "/analysis-review" not in section.text()
+
+    def test_what_asking_for_the_review_does_is_said_only_once_it_is_asked(
+        self, base: Path
+    ) -> None:
+        section = _section(base)
+        (note,) = [e for e in section.walk() if "data-review-note" in e.attrs]
+
+        assert note.text() == REVIEW_NOTE
+        assert REVIEW_NOTE == (
+            "レビューを受けるので、今回は答えを更新しません。"
+            "どこまで言い切るかは、レビューの後にこの画面をもう一度出したときに選びます。"
+            "まとめた文を貼ると、レビューが始まります。"
+        )
+        assert note.attrs["data-review-note"] == "GYM-H02"
+        assert _hidden(note, section)
+
+    def test_a_choice_can_be_taken_back(self, base: Path) -> None:
+        section = _section(base)
+        notes = [e for e in section.walk() if "data-undo" in e.attrs]
+
+        assert len(notes) == 3
+        assert all(
+            note.text() == UNDO_NOTE and _hidden(note, section) for note in notes
+        )
+        assert UNDO_NOTE == "押した選び方をもう一度押すと、選んでいない状態に戻ります。"
 
 
 class TestASentenceOnAConfirmationWithoutAVerdict:
@@ -617,7 +663,7 @@ class TestTheScript:
         assert "readonly" in gathered.attrs and "hidden" in gathered.attrs
         assert (
             gathered.attrs["data-head"]
-            == f"GYM の{SUBJECT}への答えを書き直す案（{reflection(2)}）への返事"
+            == f"GYM の{SUBJECT}への答えを更新する案（{reflection(2)}）への返事"
         )
         assert ONCE_PASTED in section.text()
 
@@ -633,6 +679,8 @@ class TestTheScript:
             "need-strength",
             "need-why",
             "done",
+            "review",
+            "done-review",
         ):
             assert gathered.attrs.get(f"data-{name}"), name
 
