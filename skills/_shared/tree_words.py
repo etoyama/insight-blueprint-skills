@@ -193,7 +193,7 @@ STAGE_WORDS = {
     ),
     AnalysisStage.not_used_yet: (
         "まだ使わない",
-        "この分析の結果を、まだ主題への答えに使わないとあなたが選んだ。"
+        "この分析の結果を、まだ答えに使わないとあなたが選んだ。"
         "この分析は、後から調べ足せる。",
     ),
     AnalysisStage.awaiting_reflection: (

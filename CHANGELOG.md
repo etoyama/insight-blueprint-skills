@@ -24,12 +24,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The result of an analysis can be set aside as not used yet, with a reason.** `design_io not-used-yet
   --id {design_id}` writes the reason to the journal of the analysis under the mark `not_used_yet`, and
-  refuses an empty reason or an analysis with no result on record. The analysis is then at the stage
-  `not_used_yet` until a result is added, which puts it back to waiting for its reflection. It is not
-  over: its question is not analyzed, but `tree_io position` no longer waits for it, so the round ends
-  and the next decision can be taken. The tree page, the analysis note and `design_io stage`
-  (`not_used_reason`) show the stage as まだ使わない with the reason. The pre-write hook keeps the mark
-  as it keeps the others
+  refuses an empty reason. Only an analysis waiting for its reflection, or one already set aside,
+  takes the mark. The analysis is then at the stage `not_used_yet` until it ends or an event other
+  than a hearing is written to its journal after the mark, which is read as a new result and puts it
+  back to waiting for its reflection. It is not over: its question is not analyzed, but `tree_io
+  position` no longer waits for it, so the round ends and the next decision can be taken. The tree
+  page and the analysis note show the stage as まだ使わない with the reason, and `design_io stage`
+  returns `not_used_yet` with `not_used_reason`. The pre-write hook refuses a hand write that adds,
+  changes or removes the mark
   ([ADR-0080](docs/adr/0080-an-analysis-not-used-yet-keeps-its-reason-and-does-not-hold-the-walk.md)).
 
 ### Changed

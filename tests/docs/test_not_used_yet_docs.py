@@ -42,6 +42,22 @@ class TestTheGlossary:
         ]
         assert shown == [STAGE_WORDS[stage][0]]
 
+    def test_the_phrases_of_the_page_are_in_the_table_of_phrases(self) -> None:
+        shown = _shown()
+        word, said = STAGE_WORDS[AnalysisStage.not_used_yet]
+        stage_row = shown["ページの分析の段階の言葉と、言葉の説明: まだ使わない"]
+        assert word in stage_row and said in stage_row
+        reason_row = shown["ページの分析設計のカードに添える、まだ使わない理由"]
+        assert reason_row.startswith(f"{NOT_USED_REASON}: ")
+        note_row = shown["分析ノートの、状態の下の行: まだ使わない"]
+        assert note_row.startswith(f"段階: {word}（")
+
+    def test_the_word_of_the_page_does_not_narrow_the_answer_to_the_subject(
+        self,
+    ) -> None:
+        """ADR-0080 1: the choice holds back the sentences of lower questions too."""
+        assert "主題" not in STAGE_WORDS[AnalysisStage.not_used_yet][1]
+
     def test_the_reason_is_a_term_with_its_mark_and_its_command(self) -> None:
         row = _term("まだ使わない理由")
         assert row["コード上の名前"] == "`not_used_yet`、`not-used-yet`"

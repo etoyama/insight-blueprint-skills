@@ -723,8 +723,9 @@ def report(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, Any]:
         # A later round may have answered other nodes only, so the last round
         # does not say how old the answer to the root is.
         "root_answer_round": root_answer.round,
-        # By the stage, as position counts them: a stopped design has no
-        # conclusion to wait for, so the analyst reads it apart.
+        # By the stage: a stopped design has no conclusion to wait for, so the
+        # analyst reads it apart. One not used yet has none either and is not
+        # over, so it is listed here, though position does not wait for it.
         "unfinished_designs": [
             d.id for d in theme_report.designs if d.stage not in SETTLED
         ],

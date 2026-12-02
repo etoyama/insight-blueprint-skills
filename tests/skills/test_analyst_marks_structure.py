@@ -48,3 +48,12 @@ def test_the_skill_never_writes_the_marks_by_hand() -> None:
     for mark in JOURNAL_MARKS:
         sentence = next(s for s in convention.split(". ") if "by hand" in s)
         assert f"`{mark}`" in sentence
+
+
+def test_the_skill_says_an_event_after_the_mark_ends_not_used_yet() -> None:
+    """The hook keeps the mark, not its effect: a later event is read as a result."""
+    convention = unwrap(_convention())
+    sentence = next(
+        s for s in convention.split(". ") if "after" in s and NOT_USED_YET in s
+    )
+    assert "waiting for its reflection" in sentence

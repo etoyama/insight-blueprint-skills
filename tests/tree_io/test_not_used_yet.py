@@ -160,3 +160,16 @@ class TestThePages:
     def test_the_page_explains_the_word_and_what_goes_with_it(self, html: str) -> None:
         assert STAGE_WORDS[AnalysisStage.not_used_yet][1] in html
         assert f"分析には「{NOT_USED_REASON}」を" in html
+
+
+def test_a_reason_with_markup_is_shown_as_text(
+    round_of_two: tuple[Path, str, str],
+) -> None:
+    base, _, set_aside = round_of_two
+    design_io.not_used_yet(set_aside, "<script>x</script>", base)
+
+    html = _rendered(base)
+
+    assert "<script>x</script>" not in html
+    assert f"{NOT_USED_REASON}: &lt;script&gt;x&lt;/script&gt;" in html
+    assert "（&lt;script&gt;x&lt;/script&gt;）</p>" in html
