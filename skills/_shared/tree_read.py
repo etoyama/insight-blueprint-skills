@@ -36,7 +36,6 @@ from insight_blueprint.models.tree import (
     Progress,
     QuestionNode,
     QuestionTree,
-    TreeDecision,
     TreeDecisionKind,
     design_id_of,
 )
@@ -277,7 +276,7 @@ def _made_after(design_id: str, design: dict, decision_time: datetime | None) ->
 
 def _before_the_screen(
     theme_id: str,
-    decision: TreeDecision,
+    decisions: int,
     unfinished: list[str],
     no_analysis_yet: list[str],
     made_since: list[str],
@@ -301,7 +300,7 @@ def _before_the_screen(
     if all(stages[d] is AnalysisStage.stopped for d in made_since):
         return [], False
     proposal = load_proposal(theme_id, base_dir)
-    confirmed = proposal is not None and proposal.confirmed_since(decision.round)
+    confirmed = proposal is not None and proposal.confirmed_for(decisions)
     return [], not confirmed
 
 
@@ -381,8 +380,8 @@ def position(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
         if n.id in undesigned and not set(n.design_ids) & set(unfinished)
     ]
     ask_first, screen = _before_the_screen(
-        theme_id, decision, unfinished, no_analysis_yet, later(linked), designs,
-        stages, base_dir,
+        theme_id, len(tree.decisions), unfinished, no_analysis_yet, later(linked),
+        designs, stages, base_dir,
     )  # fmt: skip
     if unfinished:
         state, design_ids = WalkState.in_progress, unfinished

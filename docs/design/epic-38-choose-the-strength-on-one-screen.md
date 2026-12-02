@@ -476,6 +476,7 @@ classDiagram
         <<Aggregate Root>>
         +theme_id
         +round
+        +decisions
         +answers
         +left_out
         +review_advised
@@ -533,7 +534,7 @@ classDiagram
     AnswerStatement --> Strength : 0..1
     RoundProposal "1" *-- "0..*" AnswerDraft : 論点の答えの案
     AnswerDraft "1" *-- "1..*" AnswerStatement
-    RoundProposal "1" *-- "1..*" ProposedSentence
+    RoundProposal "1" *-- "0..*" ProposedSentence
     ProposedSentence "1" *-- "1..3" StrengthVariant
     ProposedSentence --> StrengthChoice : proposed_strength
     StrengthVariant --> StrengthChoice
@@ -550,7 +551,7 @@ classDiagram
 | `AnswerStatement` | 値オブジェクト | `strength` を持てるのは、主題の `claim` だけ。既定は無し。書いた文の印は後から変わらない（答えは追記だけ） |
 | `Strength` | 列挙 | 言える（`stated`）と示唆まで（`suggested`）の2つ。「まだ言えない」は `undetermined` の文で、印ではない |
 | `QuestionTree` | 集約ルート | `stated` の文が引用する検証の分析は、状態が `supported` か `rejected` である（ツリーの検査） |
-| `RoundProposal` | 集約ルート | テーマに1つ（`.insight/themes/{theme}_proposal.yaml`）。`round` は書いたときの最新の回で、画面はそれが今の回のときだけ出る。入る文は、選べる強さのどれを選んでも下書きの検査を通る。次の回の案で置き換わる。`left_out` は、案の文が引かなかった今回の結果と理由で、鍵は命令が数えた集合と一致する。`review_advised` は、レビューを勧める分析設計の id（案が引用する分析だけ）。`chosen` は確定のときにだけ入る（38.4 が足した。文ごとの選んだ強さで、まだ使わない分析に基づく文は空） |
+| `RoundProposal` | 集約ルート | テーマに1つ（`.insight/themes/{theme}_proposal.yaml`）。`round` は書いたときの最新の回で、画面はそれが今の回のときだけ出る。入る文は、選べる強さのどれを選んでも下書きの検査を通る。次の回の案で置き換わる。`left_out` は、案の文が引かなかった今回の結果と理由で、鍵は命令が数えた集合と一致する。`review_advised` は、レビューを勧める分析設計の id（案が引用する分析だけ）。`chosen` は確定のときにだけ入る（38.4 が足した。文ごとの選んだ強さで、まだ使わない分析に基づく文は空）。`decisions` は書いたときに論点ツリーが持っていた決定の数で、その最後の決定に答える案である（38.4 が足した）。主題の変わる文は0個でもよいが、文も論点の答えの案も無い案は書けない（38.4 が 1..* から改めた） |
 | `AnswerDraft` | 値オブジェクト | 論点の答えの案。`tree_io answer` の下書きと同じ形。主題の答えは入らない（主題の文は `ProposedSentence` から組む） |
 | `ProposedSentence` | エンティティ | 強さごとの文（`StrengthVariant`）を1〜3つ持つ。選び方は重ならない。検証の上限で選べない「言える」は持たず、それ以外の選び方は全部持つ。`replaces` は書き換える今の答えの文の本文で、無ければ足す文。もとになる分析設計と論点は保存せず、文の引用から導く（分析設計は event id から、論点はその分析設計を結んだ論点から）。`raised_for` は 38.8 が足す |
 | `StrengthVariant` | 値オブジェクト | `stated`・`suggested` の文は、その印の `claim` を1つ以上持つ。`undetermined` の文は `claim` を持たず、「まだ決められないこと」の文を1つ以上持つ。`spoken` は 38.7 が足す |
@@ -606,7 +607,7 @@ Story の実装に合わせて詳細化する。初版ではArchitecture の図�
 | `skills/_shared/tree_read.py::_before_the_screen`、`_asked_first` | 画面を出す条件（ADR-0078 の 10）と、先に聞く分析（ADR-0078 の 9: 仮説を判定する分析設計と、計算の点検に食い違いがある分析）を1か所に持つ | 点検を回さない → 手順（`computation-check.md`）。案を書かない → `tree_io propose` |
 | `skills/_shared/tree_io.py::confirm`（`tree_io confirm`、`--dry-run`） | 確定の1回の書き込み。返事の回を案と照らし、案と選んだ強さから答えを組み、`answer` と同じ検査に通して書き、選んだ強さを案に残す。同じ返事をもう一度受けても回を増やさない | まだ使わないの印を書かない → `design_io not-used-yet`。分析を終えない → `design_io transition`。順は手順（`theme-write.md`）が持つ |
 | `skills/_shared/tree_proposal.py::chosen_of`、`confirmed_answers`、`require_set_aside`、`require_no_review` | 返事の選び方を案の文と照らす（選んでいない文、案に無い選び方、まだ使わない分析に基づく文への選び方を拒む）。まだ使わない分析を引く文を、主題と論点の答えから外す。印の無い「まだ使わない」と、レビュー中の分析を引く答えを拒む | 論点ツリーを書かない → `tree_io.confirm` |
-| `src/insight_blueprint/models/proposal.py::RoundProposal.chosen`、`confirmed_since` | 確定で選んだ強さを文ごとに持つ。この決定の回の案が確定済みかを答える | どの決定の回かを自分で読まない → `tree_read.position` が決定の回を渡す |
+| `src/insight_blueprint/models/proposal.py::RoundProposal.chosen`、`decisions`、`confirmed_for` | 確定で選んだ強さを文ごとに持つ。どの決定に答える案かを、書いたときの決定の数で持つ。最新の決定の案が確定済みかを答える | 論点ツリーの決定を自分で読まない → `tree_io.propose` が決定の数を書き、`tree_read.position` が今の決定の数を渡す |
 | `skills/_shared/tree_words.py::STAGE_WORDS`、`NOT_USED_REASON`、`note_stage_line` | 段階の言葉、理由の見出し、分析ノートの行を1か所に持つ | 画面の言葉を持たない → 38.5 と用語集 |
 | `skills/_shared/tree_render_stage.py::stage_notes`、`skills/_shared/design_note_read.py::load_design_note` | カードと分析ノートに、`StageReading` から読んだ理由を出す | journal を自分で読まない → `StageReading` |
 | `skills/_shared/tree_read.py::_view_where_marked` | 命令が返す文から、印の無い `strength` を省く（ファイルにあるとおりに見せる） | — |
@@ -972,14 +973,137 @@ Story 38.5 のレビューで見つけ、塞がなかった穴。決まりを足
 - Consequences: 決定より前に作った分析が載る論点は `undesigned_node_ids` に残るが、その分析が走り終われば画面は出る（合成の論点ツリーの通しで、出ないまま進めなくなるのを見つけて直した）。
   決定が指す論点に分析がまだ1つも無い間は、画面は出ない。計算の点検がまだ済んでいない探索は `ask_first` に入らないので、手順が点検を先に回す。
 
+### Decision: a-round-that-changes-no-sentence-of-the-subject-still-ends
+
+PM と子が決めた（2026-12-03。人間の指示で、ボードの人間の番までは PM と子が決める）。
+
+- What: 主題の文が変わらない回を2つに分ける。
+  (1) 論点の答えだけが変わる回は、案の `sentences` を0個で書く。画面は強さの選び方を出さず、論点の答えに書く文（開いた状態）と「今回はまだ答えに使わない」と見立ての欄だけを出す。
+  見出しは「今回の分析結果で、論点への答えをどう更新するか」、チャットの問いと確定の説明も「論点への答えを書きます」と言う。まとめた文は1行目と、まだ使わない・見立ての行だけで、`confirm` の `choices` は `{}`。
+  主題の答えは変わらないので書かれず（`unchanged`）、論点の答えだけが1つの回として書かれる。見立てがあれば主題の答えに1文足す。文も論点の答えの案も無い案は、型が拒む。
+  (2) 何も変わらない回（`statement_changes` が空）は、画面を出さず、案も答えも印も書かない。振り返り待ちの探索を `explored` で終え、
+  チャットに「今回の結果では、主題の答えも論点の答えも変わらない。結果は分析ノートで見られる。」と分析ノートの入口を出して、Step T5 へ進む。
+- Why: どちらの回も画面と確定を通れず、振り返り待ちの探索が残って `screen` が true のままになっていた（レビューが再現した）。
+- Criteria: 探索が振り返り待ちのまま残らないこと（US-4 AC 1）。分析者が確かめていない答えを書かないこと（US-4 AC 3）。選ぶものが無い所で選ばせないこと（PM）。決め手は1つ目と3つ目。
+- Affected modules: `src/insight_blueprint/models/proposal.py`（`sentences` は 0..*）、`skills/_shared/strength_screen.py`（`heading`、`lead`、`once_pasted`）、`skills/_shared/tree_render_strength.py`、`theme-ask.md`。
+  Domain Model の図は `RoundProposal "1" *-- "0..*" ProposedSentence` に改めた（`docs/ARCHITECTURE.md` も）。
+- Alternatives considered: 何も変わらない回にも画面を出す（選ぶものも確かめる文も無い）。論点の答えだけの回を、画面を通さずに `tree_io answer` で書く（分析者が確かめる所が無くなり、AC 3 に反する）。
+- Consequences: 何も変わらない回は案を確定しないので、次の決定まで `screen` は true のままである。振り返りに入り直すと、終える探索が無いまま同じ1行を言って Step T5 へ進む。
+  論点の答えだけの画面でも、まとめた文の1行目は「主題への答えを更新する案」のままである（案の呼び名。`confirm` は回だけを読む）。たたんだ論点の答えは、この画面では開いて出す（読むものがそれだけなので）。
+
+### Decision: a-proposal-says-which-decision-it-answers
+
+PM と子が決めた（2026-12-03）。
+
+- What: この回の案は、書いたときに論点ツリーが持っていた決定の数（`decisions`）を持つ。`tree_io propose` が書き、巡回の現在地は「今の決定の数と同じで、`chosen` がある」ときだけ、案を確定済みと読む。
+- Why: 確定済みかを案の `round` で見ていた。何も書かない確定（全部まだ使わない）は回を進めないので、次の決定の後も前の案が確定済みに見え、画面が出なかった（レビューが再現した）。
+  ADR-0078 の 10 は「案はどの決定の回のものかを持つ」と決めている。
+- Criteria: ADR-0078 の 10 の文と合うこと。決定に id を足さないこと（論点ツリーのファイルの形を変えない）。決め手は後者。
+- Affected modules: `src/insight_blueprint/models/proposal.py`（`decisions`、`confirmed_for`）、`skills/_shared/tree_io.py::propose`、`skills/_shared/tree_read.py::_before_the_screen`。Domain Model の図の `RoundProposal` に `decisions` を足した。
+- Alternatives considered: 決定の `created_at` を持つ（古い決定には無いことがある）。決定に id を足す（論点ツリーの型と hook が変わる）。
+- Consequences: 決定は追記だけなので、数で1つに決まる。`decisions` の無い古い案のファイルは読めない（案は回ごとに書き直すもので、配布前の形。書き直せば読める）。
+
 ### Decision: the-holes-the-confirmation-does-not-close
 
 Story 38.4 で見つけ、塞がなかった穴。決まりを足さずに塞げないものを、ここに残す。
 
-- 主題の文が1つも変わらず、下の論点の答えだけが変わる回は、案を書けない（`RoundProposal.sentences` は1つ以上）。画面も確定も通れないので、
-  その回の探索は振り返り待ちのまま残る。手順はこの場合を書いていない（PM に知らせた。画面を持つ Story で決める）。
-- 下書きが何も変えない回（`statement_changes` が空）も、画面と確定を通らないので、同じく振り返り待ちの探索が残り、`screen` は true のままになる（レビューの指摘。PM に知らせた）。
 - 検証仮説に逆らう結果を「これまでわかっていること」で引く文の注記（ADR-0076）は、書く前の問いにあった。画面には無いので、書く前には出ない。
+  38.7 が画面に戻す（PM が決め、38.7 のブリーフに書く）。
+- 検査に通らず下書きから除いた文と、記録と合わなくなって外れる文の注記は、書く前には出ない（書いた後の Step T5 が言う）。
+- 主題の文の「落とす」と、検査に通らず除いた主題の文は、案で表せない（案は足す文と書き換える文だけを持つ。38.8 の「外す」まで）。
+  前の回の見立てを新しい見立てで置き換えることも、同じ理由でできない。
+- 記録からの案（`proposed_strength`）をどう付けるかの決まりは、手順に書いていない（38.7 が話す言葉と一緒に書く）。
+- 確定の3つの命令の途中で止まり、別の会話で再開すると、返事が手元に無い。答えまで書けていれば、下書きは何も変えないので、「何も変わらない回」の手順が残った探索を終える。
+  印だけ書いて答えを書く前に止まったときは、まだ使わない分析を除いた案を書き直して、画面をもう一度出す。
+- 同じ回の中で案を書き直すと、前のページでまとめた文の番号が別の文に当たる。まとめた文は回だけを持つ（38.4 に申し送る）。
+- 同じ文を2回足す案、今の主題の答えにある文と同じ本文を足す案は、通る。
+- 主題を書き直しても（`revise_root`）回は進まないので、同じ回の案の画面が出続ける。
+- 案のファイルが壊れていると、ページ全体が出ない（論点ツリーのファイルと同じ扱い）。
+- 形の合わない引用（分析設計の id として読めないもの）は、違反ではなく例外になる（`tree_io answer` と同じ）。
+- 案を書いた後に記録へ足した結果には、主題の答えのもとにしなかった理由が付かない（数えるのは `propose` のときだけ）。
+
+### Decision: the-screen-replaces-the-questions-before-writing-and-the-overstated-question-stays
+
+- What: 見立ての問いと、書く前の問い（勧める結果、勧めなかった結果、前に見せた結果、下書き、直した所）は、強さを選ぶ画面に置き換える（ADR-0078 の 1・4・5）。
+  言い過ぎに見える前の文の問い（残す・弱める・落とす）だけは、今の問いのまま、案を書く前に残す（38.8 が画面に上げるまで）。主題の文には「落とす」を出さない。
+  38.6 までの間、ページを開けないホストでは、まとめた文と同じ形でチャットに書いてもらう。
+- Why: 38.4 が確定を作ると、古い問いと画面の2か所で同じことを聞くことになる。言い過ぎに見える文の扱いは 38.8、書いた後の出力は 38.9 の範囲である。
+- Criteria: ADR-0078 で決まっていることに合うこと。後の Story の範囲を先取りしないこと（PM が答えた、2026-12-03）。
+- Affected modules: `theme-ask.md`、`theme-draft.md`、`theme-reflection.md`、`tests/skills/` の構造テスト。
+- Alternatives considered: 古い問いを残して確定だけを足す（ADR-0078 の 1 に合わない）。
+- Consequences: 画面に無い注記と並びは、38.8・38.9 が足すまで書く前には出ない（下の穴）。構造テストは、画面に置き換わった問いの 53 件を消し、残る規則の 12 件を新しい節に付け替え、確定と巡回の 27 件を足した。
+
+### Decision: the-confirmation-is-one-command-of-tree-io
+
+- What: 確定で答えを書くのは `tree_io confirm --theme T` の1つの命令である。stdin に返事の回（`round`）、文ごとの強さ（`choices`）、まだ使わない分析（`set_aside`）、見立て（`view`）を渡す。
+  案と選んだ強さから主題の答えを組み、まだ使わない分析を引く文を主題と論点の答えから外し、`answer` と同じ検査に通して書き、選んだ強さを案（`chosen`）に残す。
+  返事の `round` が、案が書く回（案の `round` + 1）と違えば、比べた2つの回を言って拒む（まとめた文の1行目の回と照らす。38.5 の申し送り）。
+  `--dry-run` は何も書かない。まだ使わないの印も、まだ求めない（見立ての確かめは、何も書く前にする）。
+  まだ使わないの印（`design_io not-used-yet`）と、探索を終える遷移（`design_io transition --target explored`）は別の命令のままで、手順が 印 → `confirm` → 遷移 の順に呼ぶ。
+- Why: 初版の Sequence Diagram は「`answer` に渡す」と「案に選んだ強さを足す」を別の段にしていた。対話エージェントが主題の文を組むと、強さごとの文の選び分けと、
+  まだ使わない分析を引く文の除外を、命令の出力に無い条件で手でやることになる。案を検査した道（`subject_draft`）で組めば、画面で読んだ文と書く文が同じになる。
+- Criteria: 文がコードの出力に無い条件で出し分けないこと（共通ブリーフ）。同じ返事で回を増やさずにやり直せること（US-4 の AC 5）。返事の回を案と照らせること（PM の条件）。決め手は1つ目。
+- Affected modules: `skills/_shared/tree_io.py::confirm`、`skills/_shared/tree_proposal.py`、`src/insight_blueprint/models/proposal.py`、`theme-write.md`。
+- Alternatives considered: `tree_io answer` に組んだ答えを渡し、別の命令で `chosen` を足す（組むのが手になる）。印と遷移も `confirm` に入れる（`tree_io` が分析設計と journal を書くことになる。
+  38.3 は印を「1つの命令で、付け直せる」と決めている）。
+- Consequences: 答え（論点ツリー）と `chosen`（案）は2つのファイルで、間で止まると答えだけが書けている。同じ返事でやり直すと、答えは変わらず `chosen` だけが入る。
+  別の選び方の返事は拒む。確定済みの案に別の選び方を渡しても拒む。`tree_io answer` は残る。
+
+### Decision: the-position-says-when-the-screen-is-shown
+
+- What: `tree_io position` は、決定があるとき、`ask_first` と `screen` を足して返す。状態（`state`）の値と意味は変えない。
+  `screen` は、最新の決定が指す分析が全部走り終わり、振り返り待ちの分析があるか、この決定の回の案がまだ確定していないときに true になる（ADR-0078 の 10 と同じ条件）。
+  全部の分析を止めた回は false のままである。`ask_first` は、振り返り待ちの分析のうち、仮説を判定する分析設計（検証の分析）と、計算の点検の記録に食い違いがある分析である（ADR-0078 の 9）。
+  `ask_first` が空でない間は、`screen` は false である。
+- Why: ADR-0078 の 10 は、出すかどうかを「巡回の現在地が値で返す」と決めている。`concluded` の意味を変えると、全部止めた回・検証だけの回・まだ使わないだけの回で、
+  今ある状態の読み手を全部読み直すことになる。
+- Criteria: ADR-0078 の 9・10 の文と食い違わないこと（PM の条件）。今ある状態の読み手を変えないこと。決め手は後者。
+- ADR-0078 の 10 と照らした結果（どれも `tests/tree_io/test_screen.py` にテストがある）:
+  「まだ使わないにした分析に後から結果が足された場面」は、その分析が振り返り待ちに戻るので true。
+  「検証の分析だけの回」は、検証を先に1つずつ終えた後、案がまだ確定していないので true。
+  「全部をまだ使わないにした回」は、確定が `chosen` を書くので false。「全部の分析を止めた回」は false。
+  「答えが結果を引用したかでは見分けない」は、引用を読まず、分析の段階と案の `chosen` だけで決めている。
+- Affected modules: `skills/_shared/tree_read.py`、`skills/analysis-auto/SKILL.md`（Step 1、Step 3 の 7・8）、`skills/analysis-auto/references/handover.md`（return、endings）、`theme-reflection.md`（Step T1）。
+- Alternatives considered: `concluded` を「画面を出す」に読み替える。状態を1つ足す（`WalkState` の読み手が全部変わる）。
+- Consequences: 決定より前に作った分析が載る論点は `undesigned_node_ids` に残るが、その分析が走り終われば画面は出る（合成の論点ツリーの通しで、出ないまま進めなくなるのを見つけて直した）。
+  決定が指す論点に分析がまだ1つも無い間は、画面は出ない。計算の点検がまだ済んでいない探索は `ask_first` に入らないので、手順が点検を先に回す。
+
+### Decision: a-round-that-changes-no-sentence-of-the-subject-still-ends
+
+PM と子が決めた（2026-12-03。人間の指示で、ボードの人間の番までは PM と子が決める）。
+
+- What: 主題の文が変わらない回を2つに分ける。
+  (1) 論点の答えだけが変わる回は、案の `sentences` を0個で書く。画面は強さの選び方を出さず、論点の答えに書く文（開いた状態）と「今回はまだ答えに使わない」と見立ての欄だけを出す。
+  見出しは「今回の分析結果で、論点への答えをどう更新するか」、チャットの問いと確定の説明も「論点への答えを書きます」と言う。まとめた文は1行目と、まだ使わない・見立ての行だけで、`confirm` の `choices` は `{}`。
+  主題の答えは変わらないので書かれず（`unchanged`）、論点の答えだけが1つの回として書かれる。見立てがあれば主題の答えに1文足す。文も論点の答えの案も無い案は、型が拒む。
+  (2) 何も変わらない回（`statement_changes` が空）は、画面を出さず、案も答えも印も書かない。振り返り待ちの探索を `explored` で終え、
+  チャットに「今回の結果では、主題の答えも論点の答えも変わらない。結果は分析ノートで見られる。」と分析ノートの入口を出して、Step T5 へ進む。
+- Why: どちらの回も画面と確定を通れず、振り返り待ちの探索が残って `screen` が true のままになっていた（レビューが再現した）。
+- Criteria: 探索が振り返り待ちのまま残らないこと（US-4 AC 1）。分析者が確かめていない答えを書かないこと（US-4 AC 3）。選ぶものが無い所で選ばせないこと（PM）。決め手は1つ目と3つ目。
+- Affected modules: `src/insight_blueprint/models/proposal.py`（`sentences` は 0..*）、`skills/_shared/strength_screen.py`（`heading`、`lead`、`once_pasted`）、`skills/_shared/tree_render_strength.py`、`theme-ask.md`。
+  Domain Model の図は `RoundProposal "1" *-- "0..*" ProposedSentence` に改めた（`docs/ARCHITECTURE.md` も）。
+- Alternatives considered: 何も変わらない回にも画面を出す（選ぶものも確かめる文も無い）。論点の答えだけの回を、画面を通さずに `tree_io answer` で書く（分析者が確かめる所が無くなり、AC 3 に反する）。
+- Consequences: 何も変わらない回は案を確定しないので、次の決定まで `screen` は true のままである。振り返りに入り直すと、終える探索が無いまま同じ1行を言って Step T5 へ進む。
+  論点の答えだけの画面でも、まとめた文の1行目は「主題への答えを更新する案」のままである（案の呼び名。`confirm` は回だけを読む）。たたんだ論点の答えは、この画面では開いて出す（読むものがそれだけなので）。
+
+### Decision: a-proposal-says-which-decision-it-answers
+
+PM と子が決めた（2026-12-03）。
+
+- What: この回の案は、書いたときに論点ツリーが持っていた決定の数（`decisions`）を持つ。`tree_io propose` が書き、巡回の現在地は「今の決定の数と同じで、`chosen` がある」ときだけ、案を確定済みと読む。
+- Why: 確定済みかを案の `round` で見ていた。何も書かない確定（全部まだ使わない）は回を進めないので、次の決定の後も前の案が確定済みに見え、画面が出なかった（レビューが再現した）。
+  ADR-0078 の 10 は「案はどの決定の回のものかを持つ」と決めている。
+- Criteria: ADR-0078 の 10 の文と合うこと。決定に id を足さないこと（論点ツリーのファイルの形を変えない）。決め手は後者。
+- Affected modules: `src/insight_blueprint/models/proposal.py`（`decisions`、`confirmed_for`）、`skills/_shared/tree_io.py::propose`、`skills/_shared/tree_read.py::_before_the_screen`。Domain Model の図の `RoundProposal` に `decisions` を足した。
+- Alternatives considered: 決定の `created_at` を持つ（古い決定には無いことがある）。決定に id を足す（論点ツリーの型と hook が変わる）。
+- Consequences: 決定は追記だけなので、数で1つに決まる。`decisions` の無い古い案のファイルは読めない（案は回ごとに書き直すもので、配布前の形。書き直せば読める）。
+
+### Decision: the-holes-the-confirmation-does-not-close
+
+Story 38.4 で見つけ、塞がなかった穴。決まりを足さずに塞げないものを、ここに残す。
+
+- 検証仮説に逆らう結果を「これまでわかっていること」で引く文の注記（ADR-0076）は、書く前の問いにあった。画面には無いので、書く前には出ない。
+  38.7 が画面に戻す（PM が決め、38.7 のブリーフに書く）。
 - 検査に通らず下書きから除いた文と、記録と合わなくなって外れる文の注記は、書く前には出ない（書いた後の Step T5 が言う）。
 - 主題の文の「落とす」と、検査に通らず除いた主題の文は、案で表せない（案は足す文と書き換える文だけを持つ。38.8 の「外す」まで）。
   前の回の見立てを新しい見立てで置き換えることも、同じ理由でできない。
@@ -1086,4 +1210,8 @@ Story 38.4 で見つけ、塞がなかった穴。決まりを足さずに塞げ
   古くなった説明（`position` と `tree_io` の docstring、巡回のゲートの表、handover の3か所）。塞がなかった指摘は Decisions の穴に書いた。`.insight` の外へ書かせる道は無かった。
 - 2026-12-03 — Story 38.4 completed: 巡回の現在地が `ask_first` と `screen` を返し、テーマの振り返りは案を書いてページを出し、まとめた文を受けて、印 → `tree_io confirm` → 探索を終える、の順に確定する。
   US-4 の AC 1〜5。チャットで選ぶ道（38.6）、話す言葉と警告（38.7）、前の回の文と「外す」（38.8）、確定の後の出力（38.9）は作っていない。
+- 2026-12-03 — Story 38.4: PM に送った3件を、PM と子が決めた。主題の文が変わらない回を2つに分けて直し（Decision: a-round-that-changes-no-sentence-of-the-subject-still-ends）、
+  案にどの決定のものかを持たせた（Decision: a-proposal-says-which-decision-it-answers）。ADR-0076 の注記は 38.7 が画面に戻す。
+  Domain Model の図を変えた: `RoundProposal` に `decisions` を足し、`ProposedSentence` との多重度を 1..* から 0..* にした（人間の承認の代わりに、PM と子が決めた）。
+  合成の論点ツリー（GYM）で、論点の答えだけが変わる回、何も変わらない回、何も書かない確定の後の次の決定の3場面を通した。
 - 2026-12-03 — 38.4 の見本と、人間が読む段を省いた（画面は 38.5 のままで、新しい見せる文はチャットの問い3つ。用語集の言い回しの表に足した。人間が次に画面を読む段（38.7 の後）で見る）。

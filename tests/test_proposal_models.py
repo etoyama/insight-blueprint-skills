@@ -165,19 +165,41 @@ class TestASentenceNamesNoQuestion:
 
 class TestTheProposalOfARound:
     def _proposal(self, **over: object) -> dict:
-        return {"theme_id": "LIB", "round": 1, "sentences": [_sentence()]} | over
+        return {
+            "theme_id": "LIB",
+            "round": 1,
+            "decisions": 2,
+            "sentences": [_sentence()],
+        } | over
 
     def test_it_holds_the_round_it_was_written_on_and_its_sentences(self) -> None:
         proposal = RoundProposal.model_validate(self._proposal())
 
         assert proposal.round == 1
+        assert proposal.decisions == 2
         assert proposal.answers == []
         assert proposal.left_out == {}
         assert proposal.review_advised == []
 
-    def test_a_proposal_without_a_sentence_is_refused(self) -> None:
-        with pytest.raises(ValidationError):
+    def test_one_that_changes_only_the_answers_below_holds_no_sentence(self) -> None:
+        below = {"node_id": "LIB-Q03", "statements": [_claim("来館は減った", "LIB-H03-E01")]}  # fmt: skip
+        proposal = RoundProposal.model_validate(
+            self._proposal(sentences=[], answers=[below])
+        )
+
+        assert proposal.sentences == []
+        assert proposal.design_ids() == ["LIB-H03"]
+
+    def test_one_that_changes_no_answer_is_refused(self) -> None:
+        with pytest.raises(ValidationError, match="changes no answer"):
             RoundProposal.model_validate(self._proposal(sentences=[]))
+
+    def test_one_that_does_not_say_which_decision_it_answers_is_refused(self) -> None:
+        without = self._proposal()
+        del without["decisions"]
+
+        with pytest.raises(ValidationError, match="decisions"):
+            RoundProposal.model_validate(without)
 
     def test_an_unknown_field_is_refused(self) -> None:
         with pytest.raises(ValidationError):

@@ -24,12 +24,10 @@ from skills._shared.strength_screen import (
     GATHERED_SENTENCE,
     GATHERED_SET_ASIDE,
     GATHERED_VIEW,
-    HEADING,
     LAID_OUT,
     NEED_STRENGTH,
     NEED_WHY,
     ONCE_CHOSEN,
-    ONCE_PASTED,
     REVIEW_FIRST,
     REVIEW_NOTE,
     REVIEW_WHAT,
@@ -51,9 +49,11 @@ from skills._shared.strength_screen import (
     change_line,
     figure_line,
     gathered_head,
+    heading,
     lead,
     left_out_line,
     note_link,
+    once_pasted,
     other_metrics_line,
     proposed_line,
     records_summary,
@@ -396,6 +396,8 @@ def _folded(screen: StrengthScreen) -> Html | None:
             el("p", BELOW_NOTE, class_="meta"),
             join(_below_only(below) for below in screen.below_only),
             id="strength-below-only",
+            # The only thing to read on a screen with no sentence to choose for.
+            **({} if screen.sentences else {"open": ""}),
         )
         if screen.below_only
         else None
@@ -409,11 +411,13 @@ def strength_section(screen: StrengthScreen | None) -> Html | None:
         return None
     return el(
         "section",
-        el("h2", HEADING),
+        el("h2", heading(screen)),
         el("p", lead(screen)),
-        el("p", LAID_OUT),
-        el("p", CHOICES_MEAN),
-        el("p", ONCE_CHOSEN),
+        *(
+            (el("p", LAID_OUT), el("p", CHOICES_MEAN), el("p", ONCE_CHOSEN))
+            if screen.sentences
+            else ()
+        ),
         join(_sentence(sentence) for sentence in screen.sentences),
         _folded(screen),
         el(
@@ -425,7 +429,7 @@ def strength_section(screen: StrengthScreen | None) -> Html | None:
         el(
             "div",
             el("button", GATHER_BUTTON, type="button", id="strength-gather"),
-            el("p", ONCE_PASTED, id="strength-message", role="status"),
+            el("p", once_pasted(screen), id="strength-message", role="status"),
             el(
                 "textarea",
                 "",

@@ -112,9 +112,14 @@ class RoundProposal(BaseModel):
     # The last round the tree held when this was written: the decision of that
     # round is the one it answers, and the round it would write is the next.
     round: int = Field(ge=0)
+    # How many decisions the tree held when this was written: the last of them
+    # is the decision it answers. A confirmation that writes no answer leaves
+    # the round where it was, so the round alone cannot tell (ADR-0078 10).
+    decisions: int = Field(ge=0)
     # The answers to the questions below the subject, as ``tree_io answer`` takes them.
     answers: list[AnswerDraft] = Field(default_factory=list)
-    sentences: list[ProposedSentence] = Field(min_length=1)
+    # Empty when the round changes no sentence of the subject, and only answers below.
+    sentences: list[ProposedSentence] = Field(default_factory=list)
     # Why each new result no sentence cites is left out, by its event id.
     left_out: dict[str, str] = Field(default_factory=dict)
     # The designs whose result is better reviewed before it is used (ADR-0078 16).
@@ -126,15 +131,20 @@ class RoundProposal(BaseModel):
 
     @model_validator(mode="after")
     def _one_choice_for_each_sentence(self) -> Self:
+        if not self.sentences and not self.answers:
+            raise ValueError(
+                "sentences: a proposal with no sentence and no answer below "
+                "changes no answer"
+            )
         if self.chosen is not None and len(self.chosen) != len(self.sentences):
             raise ValueError(
                 f"chosen: one entry for each of the {len(self.sentences)} sentences"
             )
         return self
 
-    def confirmed_since(self, decision_round: int) -> bool:
-        """Whether this proposal answers a decision of *decision_round* and is confirmed."""
-        return self.chosen is not None and self.round >= decision_round
+    def confirmed_for(self, decisions: int) -> bool:
+        """Whether this proposal is confirmed and answers the last of *decisions* decisions."""
+        return self.chosen is not None and self.decisions == decisions
 
     def design_ids(self) -> list[str]:
         """Every design the proposal cites: those of its sentences first."""

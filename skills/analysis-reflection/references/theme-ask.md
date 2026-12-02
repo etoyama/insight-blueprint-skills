@@ -70,8 +70,30 @@ section of the tree's HTML where the analyst chooses, for each sentence of the s
 that changes, how far it is said (ADR-0078). The answers below the subject are not
 chosen: they say what was measured.
 
-Skip this part and the next, and write nothing, only when the checked drafts change no
-statement of any node (`statement_changes` is empty).
+**A round that changes nothing.** When the checked drafts change no statement of any
+node (`statement_changes` is empty), show no screen and write no answer, no mark and no
+proposal: there is nothing to choose. End every exploration of the round whose result
+waits, each design of `design_ids` in `tree_io position` whose `stage` is
+`awaiting_reflection`:
+
+```bash
+design_io transition --id {design_id} --target explored
+```
+
+Ask nothing about them and record no `conclude` event. Then run
+`tree_io render --design {design_id}` for each design you ended (after a stop that left
+none to end, for each design of `design_ids`), and tell the analyst, with one
+`分析ノート:` line for each of them, from the `path` and `anchor` it prints:
+
+```
+今回の結果では、主題の答えも論点の答えも変わらない。結果は分析ノートで見られる。
+分析ノート: {path}#{anchor}
+```
+
+Skip the rest of this part, the next part, *Send the answers* and Step T4, and go to
+Step T5. Run again after a stop, it ends what is left and says the same. The question
+is skipped only then: a round that changes a statement is asked, even with no result to
+recommend.
 
 A statement with `analyst_view` that Step T2 says to ask about is asked about first,
 before the proposal is written: show the sentence, say what would change it, and put what
@@ -89,7 +111,7 @@ tree_io propose --theme {theme_id} < {file}
    | Field | What it takes |
    |---|---|
    | `answers` | The checked draft of every node but the subject, as `tree_io answer` takes them |
-   | `sentences` | One entry for each statement of the subject's draft that `statement_changes` lists under `added` or `reworded`. `replaces` is the `text` of the statement it rewrites (the `before` of the pair), and is left out for an added one |
+   | `sentences` | One entry for each statement of the subject's draft that `statement_changes` lists under `added` or `reworded`. `replaces` is the `text` of the statement it rewrites (the `before` of the pair), and is left out for an added one. When the subject's draft changes no statement and an answer below does, `sentences` is `[]`: the page asks for no choice of strength, and lays out the answers below with their analyses to set aside |
    | `variants` of a sentence | What each choice would write, as statements with their `cites`: `stated` writes the claim with `"strength": "stated"`; `suggested` writes it with `"strength": "suggested"`, and with it the statement of the draft that limits it or leaves it open, when there is one; `undetermined` writes no claim and one `undetermined` statement that says what cannot be said yet |
    | `proposed_strength`, `reason` | The choice the cited results support, and why, in one sentence of the words of those results. The analyst reads both only after choosing |
    | `left_out` | For each result new to this round that an answer below cites and no sentence does, by its event id: why it is not behind the answer to the subject, as **What you recommend** of [theme-draft.md](theme-draft.md) gave it |
@@ -117,6 +139,15 @@ tree_io render --theme {theme_id}
 ページを開けないときは、ページがまとめる文と同じ形で、このチャットに書いてください。
 ```
 
+   When `sentences` is `[]`, ask this instead:
+
+```
+今回の分析結果で、論点への答えをどう更新するかを確かめます。主題への答えの文は、今回は変わりません。
+論点ツリーのページの「今回の分析結果で、論点への答えをどう更新するか」に、論点の答えに書く文と、もとになった分析を並べました。
+ページで確かめ、「選んだ内容を、チャットに貼る文にまとめる」を押して、できた文をこのチャットに貼ってください。貼ると、そのとおりに論点への答えを書きます。貼るまでは、答えも分析の記録も変わりません。
+ページを開けないときは、ページがまとめる文と同じ形で、このチャットに書いてください。
+```
+
 Wait for the reply. Until the reply, never run `tree_io answer`, `tree_io confirm`,
 `design_io not-used-yet` or `design_io transition`: the analyst has confirmed nothing yet.
 
@@ -140,6 +171,8 @@ GYM-H02 の結果は今回はまだ答えに使わない: 声をかけた店が�
   the reason in the analyst's words. Every sentence that rests on it takes no choice and
   is not written, and no answer of this round cites it (ADR-0080).
 - `見立て: {text}` is the analyst's view of the subject, optional.
+- A reply to a screen with no sentence of the subject holds no `N の文` line, and
+  `choices` is `{}`. It may still set an analysis aside and hold a view.
 
 Never choose for the analyst. When a sentence that rests on no analysis set aside has no
 line, or an analysis set aside has no reason, ask for the missing choice and wait: it is

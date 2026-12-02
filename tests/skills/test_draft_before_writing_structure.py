@@ -100,11 +100,12 @@ class TestTheChangingStatementsAreShownBeforeTheyAreWritten:
     def test_a_round_that_changes_a_statement_is_asked_even_with_no_result_to_offer(
         self,
     ) -> None:
-        skipped = re.search(
-            r"(?i)skip this part and the next[^.]*only when([^.]*)\.", unwrap(_offer())
+        asked = unwrap(_offer())
+        assert "(`statement_changes` is empty), show no screen" in asked
+        assert (
+            "The question is skipped only then: a round that changes a statement "
+            "is asked, even with no result to recommend." in asked
         )
-        assert skipped
-        assert re.search(r"(?i)`statement_changes` is empty", skipped.group(1))
 
 
 class TestWhatIsShownPassedTheCheckAndIsWhatIsWritten:

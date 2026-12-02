@@ -21,6 +21,7 @@ from skills._shared.strength_screen import (
     CHOICES_MEAN,
     GATHER_BUTTON,
     HEADING,
+    HEADING_BELOW_ONLY,
     ONCE_PASTED,
     REVIEW_FIRST,
     REVIEW_NOTE,
@@ -728,3 +729,58 @@ class TestTheScript:
 
         assert view.tag == "textarea"
         assert "あなたの見立て（任意）" in squash(section.text())
+
+
+class TestARoundThatChangesOnlyTheAnswersBelow:
+    """No sentence of the subject changes: nothing to choose, an answer below to read."""
+
+    @pytest.fixture
+    def below_only(self, tmp_path: Path) -> Element:
+        insight = tmp_path / ".insight"
+        gym.build(insight)
+        tree_io.propose(gym.THEME, base_dir=insight, **gym.proposal_below_only())
+        return _section(insight)
+
+    def test_it_offers_no_choice_of_strength(self, below_only: Element) -> None:
+        assert _sentences(below_only) == []
+        assert _buttons(below_only, "data-choice") == []
+        assert CHOICES_MEAN not in below_only.text()
+        assert ASK_STRENGTH not in below_only.text()
+
+    def test_it_says_first_that_the_subject_keeps_its_answer(
+        self, below_only: Element
+    ) -> None:
+        heading, lead = below_only.children[0], below_only.children[1]
+
+        assert heading.text() == HEADING_BELOW_ONLY
+        assert (
+            f"{SUBJECT}「{gym.SUBJECT}」への答えの文は、今回は変わりません"
+            in lead.text()
+        )
+
+    def test_the_answer_below_is_laid_open(self, below_only: Element) -> None:
+        folded = by_id(below_only, "strength-below-only")
+
+        assert "open" in folded.attrs
+        assert gym.PAUSE in folded.text()
+
+    def test_its_analysis_can_be_set_aside_and_the_reply_gathered(
+        self, below_only: Element
+    ) -> None:
+        set_aside = [
+            b.attrs["data-set-aside"] for b in _buttons(below_only, "data-set-aside")
+        ]
+
+        assert set_aside == ["GYM-H04"]
+        assert by_id(below_only, "strength-gather").text() == GATHER_BUTTON
+        assert by_id(below_only, "strength-view").tag == "textarea"
+
+    def test_it_says_that_the_reply_writes_the_answers_below(
+        self, below_only: Element
+    ) -> None:
+        said = by_id(below_only, "strength-message").text()
+
+        assert said == (
+            "まとめた文をチャットに貼ると、そのとおりに論点への答えを書きます。"
+            "貼るまでは、答えも分析の記録も変わりません。"
+        )

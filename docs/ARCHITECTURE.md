@@ -796,6 +796,7 @@ classDiagram
         <<Aggregate Root>>
         theme_id
         round
+        decisions
         answers
         left_out
         review_advised
@@ -922,7 +923,7 @@ classDiagram
     AnswerStatement --> Strength : 0..1（主題の claim だけ）
     AnswerDraft "1" *-- "1..*" AnswerStatement
     RoundProposal "1" *-- "0..*" AnswerDraft : 論点の答えの案
-    RoundProposal "1" *-- "1..*" ProposedSentence
+    RoundProposal "1" *-- "0..*" ProposedSentence
     ProposedSentence "1" *-- "1..3" StrengthVariant
     ProposedSentence --> StrengthChoice : proposed_strength
     StrengthVariant --> StrengthChoice

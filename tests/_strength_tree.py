@@ -30,6 +30,7 @@ SUBJECT = "退会を減らす施策を先に試すか"
 EARLY = "退会は入会から日の浅い会員に多かった"
 KEPT = "利用の頻度が低い会員ほど退会していた"
 COMPARED = "入会から3か月以内とそれ以降の、退会の割合の差"
+PAUSE = "休会の制度を使った会員は、使わない会員より退会が少なかった"
 
 # node id -> (question, design id, title, whether the design is a confirmation)
 NODES = {
@@ -295,6 +296,17 @@ def proposal(*, h03_has_verdict: bool = False) -> dict:
         },
         "review_advised": ["GYM-H02"],
     }  # fmt: skip
+
+
+def proposal_below_only() -> dict:
+    """The payload of ``tree_io propose`` for a round that changes no sentence of the subject."""
+    return {
+        "sentences": [],
+        "answers": [
+            {"node_id": "GYM-Q05", "statements": [_claim(PAUSE, "GYM-H04-E01")]}
+        ],
+        "left_out": {"GYM-H04-E01": "休会の制度は、主題の文でまだ扱っていない"},
+    }
 
 
 def build_with_proposal(base_dir: Path) -> None:

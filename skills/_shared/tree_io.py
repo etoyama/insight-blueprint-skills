@@ -667,7 +667,8 @@ def propose(
     """Write the proposal of the round, if every statement in it passes the check.
 
     *sentences* are the sentences of the subject that change, each with the
-    statements every choice of strength would write; *answers* are the answers
+    statements every choice of strength would write, and none when only answers
+    below change; *answers* are the answers
     to the questions below, as ``answer`` takes them. The subject is checked as
     a draft once per choice (all stated, all suggested, all undetermined), each
     time with *answers*, on the path ``answer --dry-run`` takes: a statement is
@@ -686,6 +687,7 @@ def propose(
             {
                 "theme_id": theme_id,
                 "round": tree.current_round(),
+                "decisions": len(tree.decisions),
                 "sentences": sentences,
                 "answers": answers or [],
                 "left_out": left_out or {},

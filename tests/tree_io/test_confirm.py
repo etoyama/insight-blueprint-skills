@@ -277,6 +277,53 @@ class TestTheSameReplyAgain:
             _confirm(proposed, choices=CHOICES | {"1": "undetermined"})
 
 
+class TestARoundThatChangesOnlyTheAnswersBelow:
+    """The subject keeps its sentences; the answers below are still confirmed once."""
+
+    @pytest.fixture
+    def below_only(self, tmp_path: Path) -> Path:
+        base = tmp_path / ".insight"
+        gym.build(base)
+        written = tree_io.propose(gym.THEME, base_dir=base, **gym.proposal_below_only())
+        assert written["written"], written
+        return base
+
+    def test_the_answer_below_is_written_and_the_subject_stays(
+        self, below_only: Path
+    ) -> None:
+        before = _subject(below_only)
+
+        done = _confirm(below_only, choices={})
+
+        assert [w["node_id"] for w in done["written"]] == ["GYM-Q05"]
+        assert done["unchanged"] == [gym.ROOT]
+        assert _subject(below_only) == before
+        assert _texts(below_only, "GYM-Q05") == [gym.PAUSE]
+
+    def test_a_choice_names_no_sentence(self, below_only: Path) -> None:
+        with pytest.raises(ValueError, match="sentence 1 is not one of the 0"):
+            _confirm(below_only, choices={"1": "stated"})
+
+    def test_the_view_is_added_to_the_subject(self, below_only: Path) -> None:
+        view = {"kind": "claim", "text": "休会の制度から試したい", "cites": ["GYM-H04-E01"], "analyst_view": True}  # fmt: skip
+
+        done = _confirm(below_only, choices={}, view=view)
+
+        assert [w["node_id"] for w in done["written"]] == ["GYM-Q05", gym.ROOT]
+        assert _texts(below_only)[-1] == "休会の制度から試したい"
+
+    def test_with_its_analysis_set_aside_nothing_is_written(
+        self, below_only: Path
+    ) -> None:
+        _set_aside(below_only, "GYM-H04")
+
+        done = _confirm(below_only, choices={}, set_aside=["GYM-H04"])
+
+        assert done["written"] == []
+        assert _texts(below_only, "GYM-Q05") == []
+        assert load_proposal(gym.THEME, below_only).chosen == []
+
+
 class TestTheCommand:
     def test_it_takes_the_reply_on_stdin(self, proposed: Path) -> None:
         done = _run_cli(

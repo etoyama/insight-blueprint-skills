@@ -32,6 +32,7 @@ from skills._shared.tree_check import CitedEvent
 from skills._shared.tree_words import CHOICE_WORDS, KIND_WORDS, SUBJECT, reflection
 
 HEADING = f"今回の分析結果で、{SUBJECT}への答えをどう更新するか"
+HEADING_BELOW_ONLY = "今回の分析結果で、論点への答えをどう更新するか"
 CHOICES_MEAN = (
     "選び方は3つです。"
     f"「{CHOICE_WORDS[StrengthChoice.stated]}」は言い切ります。"
@@ -61,6 +62,10 @@ GATHER_BUTTON = "選んだ内容を、チャットに貼る文にまとめる"
 GATHERED_LABEL = "チャットに貼る文"
 ONCE_PASTED = (
     f"まとめた文をチャットに貼ると、選んだとおりに{SUBJECT}への答えを書きます。"
+    "貼るまでは、答えも分析の記録も変わりません。"
+)
+ONCE_PASTED_BELOW_ONLY = (
+    "まとめた文をチャットに貼ると、そのとおりに論点への答えを書きます。"
     "貼るまでは、答えも分析の記録も変わりません。"
 )
 GATHERED_DONE = "下の文をチャットに貼ってください。"
@@ -423,8 +428,23 @@ def _analysis(
     )
 
 
+def heading(screen: StrengthScreen) -> str:
+    return HEADING if screen.sentences else HEADING_BELOW_ONLY
+
+
+def once_pasted(screen: StrengthScreen) -> str:
+    return ONCE_PASTED if screen.sentences else ONCE_PASTED_BELOW_ONLY
+
+
 def lead(screen: StrengthScreen) -> str:
     """What the analyst decides here, said before anything is laid out (ADR-0077)."""
+    if not screen.sentences:
+        return (
+            "ここでは、今回の分析結果をもとに、論点への答えを更新します。"
+            f"{SUBJECT}「{screen.subject}」への答えの文は、今回は変わりません。"
+            "下の、論点の答えに書く文を確かめてください。"
+            f"分析の結果そのものに気になる点があれば、「{SET_ASIDE}」を選んでください。"
+        )
     return (
         f"ここでは、今回の分析結果をもとに、{SUBJECT}「{screen.subject}」への答えを更新します。"
         f"答えに足す文と書き換える文の案が、下に{len(screen.sentences)}つあります。"

@@ -104,7 +104,9 @@ class TestTheScreenIsShownFromThePosition:
 
     def test_the_proposal_is_written_and_shown_before_anything_is_asked(self) -> None:
         screen = _part(SCREEN)
-        assert screen.index("tree_io propose") < screen.index("tree_io render")
+        assert screen.index("tree_io propose --theme") < screen.index(
+            "tree_io render --theme"
+        )
         assert "writes nothing but the proposal" in screen
 
     def test_the_question_is_one_gate_however_many_replies_it_takes(self) -> None:
@@ -241,6 +243,53 @@ class TestTheStatementsThatSeemToSayMoreAreStillAsked:
         assert "残す・弱める・落とすから選べます（書かなければ残します）。" in part
         assert "A statement of the subject is not offered 落とす" in unwrap(part)
         assert "never weaken or drop it on your own" in unwrap(part)
+
+
+class TestARoundThatChangesNoSentenceOfTheSubject:
+    """A round with nothing to choose still ends, and one with answers below is confirmed."""
+
+    def test_a_round_that_changes_nothing_shows_no_screen_and_writes_no_answer(
+        self,
+    ) -> None:
+        screen = _part(SCREEN)
+        assert (
+            "(`statement_changes` is empty), show no screen and write no answer, "
+            "no mark and no proposal" in screen
+        )
+
+    def test_its_explorations_end_without_a_question(self) -> None:
+        screen = _part(SCREEN)
+        nothing = screen[screen.index("**A round that changes nothing.**") :]
+        nothing = nothing[: nothing.index("1. Write the proposal")]
+        assert "design_io transition --id {design_id} --target explored" in nothing
+        assert "Ask nothing about them and record no `conclude` event" in nothing
+        assert "go to Step T5" in nothing
+
+    def test_the_analyst_is_told_so_with_the_way_to_each_analysis_note(self) -> None:
+        shown = shown_in_markdown(reflection_section(SCREEN))
+        told = next(text for text in shown if "変わらない。" in text)
+        assert told == (
+            "今回の結果では、主題の答えも論点の答えも変わらない。結果は分析ノートで見られる。"
+            "分析ノート: {path}#{anchor}"
+        )
+
+    def test_a_round_that_changes_only_answers_below_holds_no_sentence(self) -> None:
+        screen = _part(SCREEN)
+        assert "`sentences` is `[]`" in screen
+        assert "the page asks for no choice of strength" in screen
+
+    def test_its_question_says_that_the_subject_keeps_its_answer(self) -> None:
+        shown = shown_in_markdown(reflection_section(SCREEN))
+        lead = next(
+            text for text in shown if strength_screen.HEADING_BELOW_ONLY in text
+        )
+        assert lead.index("主題への答えの文は、今回は変わりません。") < lead.index(
+            strength_screen.GATHER_BUTTON
+        )
+        assert "貼るまでは、答えも分析の記録も変わりません。" in lead
+
+    def test_its_reply_holds_no_choice(self) -> None:
+        assert "holds no `N の文` line, and `choices` is `{}`" in _part(REPLY)
 
 
 class TestTheWordsShownAreRead:

@@ -54,6 +54,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   screen (a confirmation with a result, an analysis whose check of the computation found a difference),
   and `screen`, whether the screen is shown now (#353,
   [ADR-0078](docs/adr/0078-the-theme-reflection-asks-the-strength-of-each-sentence-on-one-screen.md)).
+- **A round that changes no sentence of the subject still ends.** A proposal may hold no sentence when
+  only answers below the subject change: the screen then offers no choice of strength, lays out the
+  answers below with the analyses to set aside, and the confirmation writes them with `choices` `{}`.
+  A proposal with no sentence and no answer below is refused. When the drafts change nothing, the
+  reflection shows no screen, ends the explorations whose result waited and says so with the way to
+  each analysis note. The proposal holds `decisions`, how many decisions the tree held when it was
+  written, so a confirmation that wrote no answer is not read as the confirmation of the next decision
+  (#353).
 
 ### Changed
 

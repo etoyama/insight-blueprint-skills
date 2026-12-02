@@ -15,6 +15,7 @@ import pytest
 from insight_blueprint.models.proposal import RoundProposal
 from skills._shared import design_check, design_io, tree_io
 from skills._shared._atomic import atomic_write_yaml
+from skills._shared.tree_io import load_tree_model
 from skills._shared.tree_proposal import proposal_path
 from tests.test_design_check import _payload, _save_result
 from tests.tree_io._support import _add, _design
@@ -177,6 +178,7 @@ class TestAConfirmedProposal:
         proposal = RoundProposal(
             theme_id="LIB",
             round=round_,
+            decisions=len(load_tree_model("LIB", base).decisions),
             sentences=[
                 {
                     "variants": [{"choice": "suggested", "statements": [claim | {"strength": "suggested"}]}],
@@ -217,6 +219,20 @@ class TestAConfirmedProposal:
             answers=[{"node_id": "LIB-Q02", "statements": [{"kind": "claim", "text": "期限切れは月に34件ある", "cites": ["LIB-H01-E01"]}]}],
             base_dir=finished,
         )  # fmt: skip
+        tree_io.decide(
+            "LIB", kind="deepen", node_id="LIB-Q02", reason="続けて", base_dir=finished
+        )
+        design_id = _confirmation(finished)
+        _result(finished, design_id)
+        design_io.transition_status(design_id, "supported", base_dir=finished)
+
+        assert _screen(finished) == (True, [])
+
+    def test_one_confirmed_without_an_answer_keeps_the_screen_of_the_next_decision(
+        self, finished: Path
+    ) -> None:
+        """Every result was set aside, so the round did not move (ADR-0078 10)."""
+        self._proposal(finished, 0, confirmed=True)
         tree_io.decide(
             "LIB", kind="deepen", node_id="LIB-Q02", reason="続けて", base_dir=finished
         )
