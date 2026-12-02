@@ -10,8 +10,7 @@ The confirmation is the one write of the round, done only on the reply the analy
 ([the reply](theme-ask.md)). It takes three commands, in this order:
 
 1. For each analysis the reply sets aside, write the mark and the reason, in the
-   analyst's words. Skip an analysis whose `stage` in `design_io stage --id {design_id}`
-   is `not_used_yet` already, with that reason in `not_used_reason`:
+   analyst's words:
 
 ```bash
 echo '{"content": "声をかけた店が少ない"}' | design_io not-used-yet --id GYM-H02
@@ -43,9 +42,9 @@ design_io transition --id GYM-H01 --target explored
    ending of a confirmation was asked before it.
 
 When any of the three stops halfway, run the three again from the first, with the same
-reply: a mark already written is skipped, the same answers are unchanged, the choices are
-recorded if they were not, and a design already ended is no longer listed. It adds no
-round.
+reply: a mark is written again and the later one is read, the same answers are
+unchanged, the choices are recorded if they were not, and a design already ended is no
+longer listed. It adds no round.
 
 Never write `.insight/themes/{theme_id}_tree.yaml` or the proposal with the Write or
 Edit tool: the hook rejects a rewritten answer, and only `tree_io confirm` checks the

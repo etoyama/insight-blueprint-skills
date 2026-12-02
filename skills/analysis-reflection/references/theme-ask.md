@@ -162,7 +162,7 @@ review approved, or run `/analysis-revision` for it, before the round is confirm
 subject with `"analyst_view": true` and a `text` exactly as the analyst wrote it. Never reword,
 shorten, split or merge it, and never correct a number in it (ADR-0068). You choose its
 `kind` and recommend the results it rests on as its `cites`, from the results the screen
-showed. Check it with the choices of the reply, writing nothing:
+showed and never from an analysis the reply sets aside (`tree_io confirm` refuses it). Check it with the choices of the reply, writing nothing:
 
 ```bash
 tree_io confirm --theme {theme_id} --dry-run < {file}
@@ -196,8 +196,8 @@ Ask once, before anything is written:
 - When the analyst says the view again or changes the results it rests on, the
   statement takes the new words exactly and the confirmed results, and is checked again. A view that would
   rest on no result cannot be written: say so and ask which result it rests on.
-- A view of an earlier round stays beside the new one unless the analyst says the new
-  one replaces it.
+- A view of an earlier round stays beside the new one: the confirmation adds
+  statements of the subject and rewrites them, and takes none out.
 
 Once every sentence has its choice or is set aside, and the view is confirmed, go on to
 *Send the answers* ([theme-write.md](theme-write.md)).

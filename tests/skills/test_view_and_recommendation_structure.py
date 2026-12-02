@@ -305,12 +305,12 @@ class TestTheEdgesTheReviewFound:
             _drafts(),
         )
 
-    def test_an_earlier_view_stays_beside_a_new_one_unless_the_analyst_replaces_it(
+    def test_an_earlier_view_stays_beside_a_new_one(
         self,
     ) -> None:
         assert re.search(
-            r"(?i)a view of an earlier round stays beside the new one[^.]*unless the"
-            r" analyst says the new one replaces it",
+            r"(?i)a view of an earlier round stays beside the new one: the confirmation"
+            r" adds statements of the subject and rewrites them, and takes none out",
             unwrap(_view()),
         )
 

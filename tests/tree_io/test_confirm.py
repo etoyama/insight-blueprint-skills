@@ -214,6 +214,31 @@ class TestAnAnalysisNotUsedYet:
         with pytest.raises(ValueError, match="sentence 2 rests on GYM-H02"):
             _confirm(proposed, set_aside=["GYM-H02"])
 
+    def test_a_view_that_cites_it_is_refused(self, proposed: Path) -> None:
+        """Review of Story 38.4: the view went in unchecked and cited the result."""
+        _set_aside(proposed)
+        view = {
+            "kind": "claim",
+            "text": "声かけが効くと見る",
+            "cites": ["GYM-H02-E01"],
+            "analyst_view": True,
+        }
+        with pytest.raises(ValueError, match="view: it cites GYM-H02"):
+            _confirm(
+                proposed,
+                choices={"1": "suggested", "3": "undetermined"},
+                set_aside=["GYM-H02"],
+                view=view,
+            )
+        assert tree_io.load_tree_model(gym.THEME, proposed).current_round() == 1
+
+    @pytest.mark.parametrize("choices", [["stated"], {1: "stated"}, {"1": 2}, "stated"])
+    def test_choices_of_another_shape_are_refused(
+        self, proposed: Path, choices: object
+    ) -> None:
+        with pytest.raises(ValueError, match="choices: "):
+            _confirm(proposed, choices=choices)
+
     def test_one_the_proposal_does_not_cite_is_refused(self, proposed: Path) -> None:
         with pytest.raises(ValueError, match="GYM-H09"):
             _confirm(proposed, set_aside=["GYM-H09"])

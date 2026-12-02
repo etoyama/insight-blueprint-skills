@@ -135,6 +135,10 @@ def chosen_of(
                 f"set_aside: no statement of the proposal cites {design_id}"
             )
     count = len(proposal.sentences)
+    if not isinstance(choices, dict) or not all(
+        isinstance(key, str) and isinstance(said, str) for key, said in choices.items()
+    ):
+        raise ValueError("choices: an object of sentence numbers and their choices")
     for key in choices:
         if not key.isdigit() or not 1 <= int(key) <= count:
             raise ValueError(f"choices: sentence {key} is not one of the {count}")
@@ -186,6 +190,12 @@ def confirmed_answers(
     ]
     subject = subject_draft(tree, proposal, chosen)
     if view is not None:
+        # The view is the analyst's, and still no answer cites a result set aside.
+        for design_id in dict.fromkeys(design_id_of(c) for c in view.cites):
+            if design_id in set_aside:
+                raise ValueError(
+                    f"view: it cites {design_id}, whose result is not used yet"
+                )
         subject.append(view)
     if subject:
         answers.append(AnswerDraft(node_id=tree.root().id, statements=subject))

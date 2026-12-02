@@ -1775,7 +1775,11 @@ class TestWordsShownToTheAnalyst:
             ("引用する（`cites`）", "根拠にする"),
             ("分析の段階: 実行前（`before_run`）", "任せる前"),
             ("点検の結果: 食い違う（`differs`）", "分析設計と違う"),
-            ("直した後の締めの問い", "この文で、答えを書いてよいですか。"),
+            # The question of Epic 37 before writing gave way to the screen (ADR-0078).
+            (
+                "一緒に区切った論点のカード（論点ツリーの HTML）",
+                "2回目の振り返りの後に、GYM-Q05 と一緒に区切った。理由: …",
+            ),
         ],
     )
     def test_the_words_of_the_closed_epics_are_in_the_glossary(

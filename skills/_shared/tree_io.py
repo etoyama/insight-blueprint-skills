@@ -16,15 +16,18 @@ Usage from a skill (CLI):
     echo '{"answers": [...]}' | python -m skills._shared.tree_io answer --theme LIB
     echo '{"answers": [...]}' | python -m skills._shared.tree_io answer --theme LIB \\
         --dry-run   # the same check, and nothing is written
+    echo '{"round": 2, "choices": {"1": "stated"}}' | python -m skills._shared.tree_io \\
+        confirm --theme LIB   # the answers chosen on the screen; --dry-run writes nothing
     python -m skills._shared.tree_io render --design LIB-H01   # the analysis note
     python -m skills._shared.tree_io changes --theme LIB   # what each answer changed
     echo '{"answers": [...]}' | python -m skills._shared.tree_io changes --theme LIB \\
         --with-answers   # the same, as if those answers were written
     python -m skills._shared.tree_io report --theme LIB   # .insight/reports/LIB.md
 
-Exit 0: done. Exit 1: error (message on stderr). Exit 3 (answer, decide and report
-only): nothing was written, and why is in the JSON on stdout: the check found
-violations (answer, decide), or no report can be trusted (report, its ``reasons``).
+Exit 0: done. Exit 1: error (message on stderr). Exit 3 (answer, propose, confirm,
+decide and report only): nothing was written, and why is in the JSON on stdout: the
+check found violations (answer, propose, confirm, decide), or no report can be
+trusted (report, its ``reasons``).
 ``answer --dry-run`` never writes: it exits 3 when the check found violations and
 0 when it found none.
 """

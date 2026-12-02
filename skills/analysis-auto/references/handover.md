@@ -75,7 +75,8 @@ design_io transition --id LIB-H03 --target in_review
    risk as **premortem** of Step 3 says, and hand nothing over until the analyst has decided.
    A design `in_review` or `revision_requested` whose result is on record is
    `awaiting_reflection`, held by a review of its result: it is never moved into the analysis
-   here, and its ending is asked at **endings**.
+   here, and it ends as every analysis whose result is on record does (**endings** or the
+   theme reflection).
    Then move each `before_run` design into the analysis, one after another, and rebuild the
    page so that it shows them as 進行中:
 
@@ -111,7 +112,7 @@ tree_io position --theme LIB
    - `awaiting_confirmation` → **confirmation**, right away.
    - `awaiting_reflection` → start its check right away, and the design then waits for
      **endings** or for the theme reflection. Ask nothing about it yet: the check asks the
-     analyst nothing, and what it found is shown at **endings**. Run the check as
+     analyst nothing, and a difference it found is shown at **endings**. Run the check as
      [Run the check of the computation](../../analysis-reflection/references/computation-check.md)
      says, with one check agent for each design, started in the background when the host
      lets you, and never hold back an execution agent, a confirmation or another check for
@@ -221,7 +222,7 @@ echo '{"content": "先に予約の数え方を確かめたいので、今回は�
   The stop holds either way: `design_io journal-append` refuses a stopped analysis, so its
   agent records nothing more and returns.
 - `stop` refuses an analysis whose result is on record (`awaiting_reflection`): say so, and
-  that its ending is asked at **endings**.
+  that it ends at **endings** or with the theme reflection.
 - Never delete the design or unlink it from its node, and never move it: the page shows it
   as 止めた, with the reason, and `design_io transition` refuses a stopped design.
 - A stopped analysis is not resumed. To try again, derive a design from it with

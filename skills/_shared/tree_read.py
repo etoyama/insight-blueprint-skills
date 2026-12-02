@@ -331,8 +331,8 @@ def position(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
       After a ``close`` only designs made since the close count: what the
       analyst left unfinished when closing stays closed.
     - ``concluded``: ``design_ids`` were made after the decision, every node
-      has one of them, and none is unfinished; the round still lacks its theme
-      reflection and its decision.
+      has one of them, and none is unfinished; the round still lacks its
+      decision, and its theme reflection while ``screen`` is true.
     - ``not_started``: none is unfinished, and ``undesigned_node_ids`` names
       the nodes with no design made on them since the decision. A finished
       analysis on another node waits: the round is reflected on as one.
@@ -346,7 +346,9 @@ def position(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
     ``closed_with_node_ids``, the nodes a ``close`` stopped beside its own
     (none for another decision);
     ``nodes``, for each of
-    them in that order, every design linked there with its analysis stage.
+    them in that order, every design linked there with its analysis stage;
+    ``ask_first``, the analyses asked how they end before the strength screen,
+    and ``screen``, whether the screen is shown now (ADR-0078 9, 10).
     """
     if not load_tree(theme_id, base_dir):
         return {"state": WalkState.no_tree}

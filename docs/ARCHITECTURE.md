@@ -423,8 +423,8 @@ sequenceDiagram
             opt 分析者が、分析を1つ止めると言った
                 D->>IO: design_io stop（止めた理由。分析設計の状態は変えない）
             end
-            D->>U: 【KEEP】戻った分析の終え方を、まとめて聞く
-            D->>IO: 分析設計ごとに conclude と design_io transition（terminal status、順に）
+            D->>U: 【KEEP】戻った分析のうち、検証の分析と、計算の点検に食い違いがある分析の終え方を、まとめて聞く
+            D->>IO: その分析設計ごとに conclude と design_io transition（terminal status、順に）
             D->>IO: tree_io render
         end
 
@@ -461,9 +461,12 @@ sequenceDiagram
             D->>U: 【KEEP】実行前に承認要求
         end
 
-        D->>U: 【KEEP】/analysis-reflection {design_id} で結論（探索は `explored` で終え、検証は判定で終える。検証仮説を直すときは派生の分析設計を作る）+ terminal 遷移
-        Note over D,FS: /analysis-reflection {theme_id}（テーマを横断した振り返り）
-        D->>IO: tree_io answer（検査を通るまで書かない）→ tree_check → candidates / candidate → render
+        D->>U: 【KEEP】/analysis-reflection {design_id} で結論（検証の分析と、計算の点検に食い違いがある分析だけ。検証は判定で終える。検証仮説を直すときは派生の分析設計を作る。ほかの探索は終え方を聞かず、確定の後に `explored` で終える）+ terminal 遷移
+        Note over D,FS: /analysis-reflection {theme_id}（テーマを横断した振り返り。tree_io position の screen が true のとき）
+        D->>IO: tree_io propose（この回の案。検査を通るまで書かない）→ render（強さを選ぶ節）
+        D->>U: 【KEEP】論点ツリーの HTML のパスを示し、主題への答えの文ごとに、どこまで言い切るかを選んでもらう（まとめた文を受ける）
+        D->>IO: design_io not-used-yet（まだ使わない分析）→ tree_io confirm（検査を通るまで書かない）→ design_io transition（この回の探索を explored に）
+        D->>IO: tree_check → candidates / candidate → render
         D->>U: 【KEEP】論点ツリーの HTML のパスを示し、論点ツリーの決定（深める・親に戻る・区切る、次の論点、理由）か主題そのものを見直すかと、聞いてきた答えを聞く
         D->>IO: tree_io hear / decide / render
         D->>IO: tree_io position（次の巡回の現在地）
@@ -498,7 +501,7 @@ sequenceDiagram
 
 再開する所は `tree_io position` が導く。最新の論点ツリーの決定が指す全部の論点（次に調べる論点と一緒に任せた論点）を読み、
 終わっていない分析設計が1つでもあれば `in_progress`、決定が指す論点のどれかに決定より後の分析設計が無ければ `not_started`（`undesigned_node_ids` がその論点を並べる）、どれにもあって、どれも終わったか、止めたか、まだ使わないなら `concluded` になる。
-止めた分析は再開しないので、巡回を待たせない。まだ使わない分析も、巡回を待たせない。終わってはいないので、それを結んだ論点は分析済みにならない（[ADR-0080](adr/0080-an-analysis-not-used-yet-keeps-its-reason-and-does-not-hold-the-walk.md)）。`position` は論点ごとに、結んだ分析設計とその分析の段階も返す（[ADR-0061](adr/0061-a-tree-decision-may-hand-over-several-questions-and-the-stage-is-derived.md)）。最後の決定が区切る決定で、その後に分析設計を起こしていなければ `closed` になる。区切る決定は論点を1つ指し、前の決定が一緒に指した論点も区切る。`position` はその論点を `closed_with_node_ids` で返す。
+止めた分析は再開しないので、巡回を待たせない。まだ使わない分析も、巡回を待たせない。終わってはいないので、それを結んだ論点は分析済みにならない（[ADR-0080](adr/0080-an-analysis-not-used-yet-keeps-its-reason-and-does-not-hold-the-walk.md)）。`position` は論点ごとに、結んだ分析設計とその分析の段階も返す（[ADR-0061](adr/0061-a-tree-decision-may-hand-over-several-questions-and-the-stage-is-derived.md)）。決定があるときは、強さを選ぶ画面の前に終え方を1つずつ聞く分析（`ask_first`）と、画面をいま出すか（`screen`）も返す（[ADR-0078](adr/0078-the-theme-reflection-asks-the-strength-of-each-sentence-on-one-screen.md) の 9・10）。最後の決定が区切る決定で、その後に分析設計を起こしていなければ `closed` になる。区切る決定は論点を1つ指し、前の決定が一緒に指した論点も区切る。`position` はその論点を `closed_with_node_ids` で返す。
 
 ## Domain Model
 
@@ -796,6 +799,7 @@ classDiagram
         answers
         left_out
         review_advised
+        chosen
     }
     class ProposedSentence {
         <<Entity>>

@@ -44,8 +44,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   changes or removes the mark
   ([ADR-0080](docs/adr/0080-an-analysis-not-used-yet-keeps-its-reason-and-does-not-hold-the-walk.md)).
 
+- **One confirmation writes the answers the analyst chose.** `tree_io confirm --theme {theme}` takes the
+  reply to the screen (`round`, a choice for each sentence, the analyses set aside, the analyst's view),
+  builds the answer to the subject from the proposal, leaves out every statement that cites an analysis
+  set aside, checks the answers as `tree_io answer` does, appends them as one reflection round and records
+  the choices in the proposal. It refuses a reply to another round, a sentence without a choice, and an
+  answer resting on an analysis under review. The same reply again adds no round. `--dry-run` writes
+  nothing. `tree_io position` now also returns `ask_first`, the analyses whose ending is asked before the
+  screen (a confirmation with a result, an analysis whose check of the computation found a difference),
+  and `screen`, whether the screen is shown now (#353,
+  [ADR-0078](docs/adr/0078-the-theme-reflection-asks-the-strength-of-each-sentence-on-one-screen.md)).
+
 ### Changed
 
+- **The theme reflection asks on one screen, and an exploration of the walk is no longer asked how it
+  ends.** The question for the analyst's view and the question before writing gave way to the screen of
+  the tree page: the reflection writes the proposal, shows the page, and takes the text the page gathers.
+  Until that reply nothing but the proposal changes. The confirmation then writes the marks of the
+  analyses set aside, the answers, and ends every exploration of the round whose result waited, as
+  `explored`. `/analysis-auto` stops before the screen only for a confirmation and for an analysis whose
+  check found a difference. The question about an earlier sentence that seems to say more than its
+  evidence is still asked before the proposal is written (#353).
 - **The theme reflection is read stage by stage.** Its reference files are split into reading, drafting,
   asking, writing, presenting and deciding; what it does is unchanged (#350).
 

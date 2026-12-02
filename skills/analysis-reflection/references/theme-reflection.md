@@ -54,7 +54,9 @@ templates are shown as written (Language Rules of the SKILL.md).
      says, or the check reported a node, go on with Step T2 as usual.
    - Its `state` is `concluded`, `screen` is false and a design of the round is not
      stopped: the round is confirmed already. Write nothing: go to Step T5.
-   - Otherwise go on with Step T2.
+   - `screen` is true: go on with Step T2.
+   - Otherwise the round is not ready: an analysis of `design_ids` is still at work, or
+     a node of `undesigned_node_ids` has none. Say which, and exit.
    A design whose stage is `not_used_yet` in `nodes` is never answered from: draft no
    statement on its results. Its reason is `not_used_reason` of `design_io stage`.
 
