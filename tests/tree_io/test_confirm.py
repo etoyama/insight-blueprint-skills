@@ -147,6 +147,20 @@ class TestNothingIsWrittenUntilTheReplyFits:
         assert tree_io.load_tree_model(gym.THEME, proposed).current_round() == 1
         assert load_proposal(gym.THEME, proposed).chosen is None
 
+    def test_the_check_without_a_write_asks_for_no_mark_yet(
+        self, proposed: Path
+    ) -> None:
+        """The view is checked before anything is written, the mark included."""
+        result = _confirm(
+            proposed,
+            choices={"1": "suggested", "3": "undetermined"},
+            set_aside=["GYM-H02"],
+            dry_run=True,
+        )
+
+        assert result["violations"] == []
+        assert design_io.stage_reading("GYM-H02", proposed).not_used_reason is None
+
 
 class TestAnAnalysisNotUsedYet:
     def test_its_sentences_are_not_written_and_no_answer_cites_it(

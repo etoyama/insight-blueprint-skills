@@ -279,7 +279,7 @@ def _before_the_screen(
     theme_id: str,
     decision: TreeDecision,
     unfinished: list[str],
-    undesigned: list[str],
+    no_analysis_yet: list[str],
     made_since: list[str],
     designs: Mapping[str, dict],
     stages: Mapping[str, AnalysisStage],
@@ -294,7 +294,7 @@ def _before_the_screen(
     """
     waiting = [d for d in unfinished if stages[d] is AnalysisStage.awaiting_reflection]
     ask_first = [d for d in waiting if _asked_first(d, designs[d], base_dir)]
-    if ask_first or undesigned or len(waiting) < len(unfinished):
+    if ask_first or no_analysis_yet or len(waiting) < len(unfinished):
         return ask_first, False
     if waiting:
         return [], True
@@ -370,9 +370,17 @@ def position(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
     # A node handed over is not dropped for want of a design: the walk waits for
     # one on it. A close names where the walk stopped, so it waits for none.
     undesigned = [] if closed else [n.id for n in named if not later(n.design_ids)]
+    # A node that holds an analysis made before the decision is undesigned, yet the
+    # walk carries that analysis to its end first: only a node with nothing at work
+    # waits for a design before the screen.
+    no_analysis_yet = [
+        n.id
+        for n in named
+        if n.id in undesigned and not set(n.design_ids) & set(unfinished)
+    ]
     ask_first, screen = _before_the_screen(
-        theme_id, decision, unfinished, undesigned, later(linked), designs, stages,
-        base_dir,
+        theme_id, decision, unfinished, no_analysis_yet, later(linked), designs,
+        stages, base_dir,
     )  # fmt: skip
     if unfinished:
         state, design_ids = WalkState.in_progress, unfinished

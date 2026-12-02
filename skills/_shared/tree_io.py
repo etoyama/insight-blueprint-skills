@@ -718,7 +718,7 @@ def confirm(
     *round* is the round the reply names, the one the proposal would write;
     *choices* gives the choice of each sentence by its number from 1;
     *set_aside* names the analyses whose result is not used yet, each marked
-    with ``design_io not-used-yet`` first; *view* is the analyst's view as a
+    with ``design_io not-used-yet`` before the write; *view* is the analyst's view as a
     statement. The answers are checked and written as ``answer`` writes them,
     and the proposal then keeps the choices. With *dry_run* nothing is
     written and the result is the one ``answer --dry-run`` gives.
@@ -750,7 +750,9 @@ def confirm(
                 f"the tree holds round {tree.current_round()}, past the proposal: "
                 "write the proposal again"
             )
-        require_set_aside(set_aside, base_dir)
+        if not dry_run:
+            # The check comes before any write of the reply, the marks included.
+            require_set_aside(set_aside, base_dir)
         answers = [
             _dump(draft)
             for draft in confirmed_answers(

@@ -93,6 +93,19 @@ class TestTheScreenIsShownOnceEveryAnalysisHasRun:
 
         assert _screen(started) == (False, [])
 
+    def test_an_analysis_made_before_the_decision_does_not_hold_the_screen(
+        self, started: Path
+    ) -> None:
+        """Its node counts as undesigned, and the walk carries the analysis to its end."""
+        _result(started, _exploration(started))
+        tree_io.decide(
+            "LIB", kind="deepen", node_id="LIB-Q02", reason="続ける", base_dir=started
+        )
+        position = tree_io.position("LIB", base_dir=started)
+        assert position["undesigned_node_ids"] == ["LIB-Q02"]
+
+        assert (position["screen"], position["ask_first"]) == (True, [])
+
     def test_a_round_whose_analyses_are_all_stopped_shows_no_screen(
         self, started: Path
     ) -> None:
