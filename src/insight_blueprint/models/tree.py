@@ -154,6 +154,18 @@ class Answer(BaseModel):
     created_at: datetime | None = None
 
 
+class AnswerDraft(BaseModel):
+    """The draft of the next answer to one node, as a caller of ``answer`` gives it.
+
+    It holds nothing tree_io sets, and it is never stored as an answer.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    node_id: str
+    statements: list[AnswerStatement] = Field(min_length=1)
+
+
 class NextCandidate(BaseModel):
     """What the analyst keeps about a node to ask a person next.
 

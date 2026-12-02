@@ -38,15 +38,20 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple, TypedDict
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, TypeAdapter
 from ruamel.yaml import YAMLError
 
 from insight_blueprint.models.analysis_stage import SETTLED, AnalysisStage
 from insight_blueprint.models.common import now_jst
 from insight_blueprint.models.journal import HEARING, QUESTION
+from insight_blueprint.models.proposal import (
+    ProposedSentence,
+    RoundProposal,
+    StrengthChoice,
+)
 from insight_blueprint.models.tree import (
     Answer,
-    AnswerStatement,
+    AnswerDraft,
     NextCandidate,
     QuestionNode,
     QuestionTree,
@@ -65,7 +70,18 @@ from skills._shared.design_io import (
     resolve_base_dir,
     stage_reading,
 )
-from skills._shared.tree_check import check_last_decision, check_tree, reported
+from skills._shared.tree_changes import uncited_below
+from skills._shared.tree_check import (
+    check_last_decision,
+    check_tree,
+    designs_without_verdict,
+    reported,
+)
+from skills._shared.tree_proposal import (
+    proposal_path,
+    subject_draft,
+    subject_draft_of_every_variant,
+)
 from skills._shared.tree_read import (
     ReportStop,
     WalkState,
@@ -470,18 +486,6 @@ def copy_hearing(
         return {"copied": True, "event": event}
 
 
-class AnswerDraft(BaseModel):
-    """The draft of the next answer to one node, as a caller of ``answer`` gives it.
-
-    It holds nothing tree_io sets, and it is never stored as it is.
-    """
-
-    model_config = ConfigDict(extra="forbid")
-
-    node_id: str
-    statements: list[AnswerStatement] = Field(min_length=1)
-
-
 class RoundCheck(TypedDict):
     """What ``answer`` gives back: the round, and what was written, unchanged or refused."""
 
@@ -642,6 +646,166 @@ def _append_round(
     return written, unchanged
 
 
+def propose(
+    theme_id: str,
+    *,
+    sentences: list[dict],
+    answers: list[dict] | None = None,
+    left_out: dict[str, str] | None = None,
+    review_advised: list[str] | None = None,
+    base_dir: Path = DEFAULT_BASE_DIR,
+) -> dict[str, Any]:
+    """Write the proposal of the round, if every statement in it passes the check.
+
+    *sentences* are the sentences of the subject that change, each with the
+    statements every choice of strength would write; *answers* are the answers
+    to the questions below, as ``answer`` takes them. The subject is checked as
+    a draft once per choice (all stated, all suggested, all undetermined), each
+    time with *answers*, on the path ``answer --dry-run`` takes: a statement is
+    checked on its own, so the three drafts cover every variant. With any
+    violation nothing is written and the result holds the ``violations``. The
+    tree, the designs and the journals are never written (ADR-0081 1).
+
+    *left_out* gives, by event id, why each result new to the list below the
+    subject is cited by no sentence; *review_advised* names the designs whose
+    result is better reviewed first. A proposal that does not fit the tree
+    raises ``ValueError``.
+    """
+    with write_lock(base_dir):
+        tree = load_tree_model(theme_id, base_dir)
+        proposal = RoundProposal.model_validate(
+            {
+                "theme_id": theme_id,
+                "round": tree.current_round(),
+                "sentences": sentences,
+                "answers": answers or [],
+                "left_out": left_out or {},
+                "review_advised": review_advised or [],
+            }
+        )
+        _require_it_fits(tree, proposal, base_dir)
+        violations = _proposal_violations(tree, proposal, base_dir)
+        if violations:
+            return {"written": False, "violations": violations}
+        path = proposal_path(theme_id, base_dir)
+        atomic_write_yaml(path, _dump(proposal))
+        return {
+            "written": True,
+            "path": str(path),
+            "round": proposal.round,
+            "violations": [],
+        }
+
+
+def _require_it_fits(
+    tree: QuestionTree, proposal: RoundProposal, base_dir: Path
+) -> None:
+    """Raise unless *proposal* names what *tree* holds and leaves nothing unsaid."""
+    root = tree.root()
+    for draft in proposal.answers:
+        if tree.node(draft.node_id) is root:
+            raise ValueError(
+                f"answers: {root.id} is the subject, whose sentences go in sentences"
+            )
+    current = root.current_answer()
+    texts = [s.text for s in current.statements] if current else []
+    rewritten = [s.replaces for s in proposal.sentences if s.replaces is not None]
+    for text in rewritten:
+        if texts.count(text) != 1 or rewritten.count(text) != 1:
+            raise ValueError(
+                f"replaces: {text!r} names one statement of the current answer "
+                f"to {root.id}, and one sentence rewrites it"
+            )
+    for number, sentence in enumerate(proposal.sentences, start=1):
+        tree.node(sentence.node_id)
+        _require_every_choice(number, sentence, base_dir)
+    cited = set(proposal.design_ids())
+    for design_id in proposal.review_advised:
+        if design_id not in cited:
+            raise ValueError(
+                f"review_advised: no statement of the proposal cites {design_id}"
+            )
+    new = _new_results_left_out(tree, proposal)
+    for event_id in new:
+        if event_id not in proposal.left_out:
+            raise ValueError(
+                f"left_out: {event_id} is new below {root.id} and no sentence "
+                "cites it, so it needs the reason it is left out"
+            )
+    for event_id in proposal.left_out:
+        if event_id not in new:
+            raise ValueError(
+                f"left_out: {event_id} is not a new result the sentences leave out"
+            )
+
+
+def _require_every_choice(
+    number: int, sentence: ProposedSentence, base_dir: Path
+) -> None:
+    """Raise unless *sentence* holds the choices the analyst can make, and no other.
+
+    A sentence that cites a confirmation without a verdict is suggested at
+    most (``designs_without_verdict``, ADR-0079 7), so the screen never offers
+    a choice with nothing to write, and never withholds one without that reason.
+    """
+    capped = designs_without_verdict(sentence.design_ids(), base_dir)
+    held = {v.choice for v in sentence.variants}
+    for choice in StrengthChoice:
+        allowed = not (capped and choice is StrengthChoice.stated)
+        if allowed and choice not in held:
+            raise ValueError(
+                f"variants: sentence {number} needs what {choice.value} would write"
+            )
+        if not allowed and choice in held:
+            raise ValueError(
+                f"variants: sentence {number} cites {', '.join(sorted(capped))}, "
+                "which has no verdict, so it holds no stated"
+            )
+
+
+def _new_results_left_out(tree: QuestionTree, proposal: RoundProposal) -> list[str]:
+    """The results new to the list below the subject that no variant cites."""
+    candidate = tree.model_copy(deep=True)
+    root = candidate.root()
+    _append_round(
+        candidate,
+        [
+            *proposal.answers,
+            AnswerDraft(
+                node_id=root.id,
+                statements=subject_draft_of_every_variant(tree, proposal),
+            ),
+        ],
+    )
+    return [
+        row.event_id
+        for row in uncited_below(candidate).get(root.id, ())
+        if not row.shown_before and row.last_cited_round is None
+    ]
+
+
+def _proposal_violations(
+    tree: QuestionTree, proposal: RoundProposal, base_dir: Path
+) -> list[dict]:
+    """What the check of a draft reports for the proposal, each violation once."""
+    below = [_dump(draft) for draft in proposal.answers]
+    found: list[dict] = []
+    for choice in StrengthChoice:
+        picked = [
+            choice if sentence.variant(choice) else None
+            for sentence in proposal.sentences
+        ]
+        statements = subject_draft(tree, proposal, picked)
+        subject = (
+            [{"node_id": tree.root().id, "statements": [_dump(s) for s in statements]}]
+            if statements
+            else []
+        )
+        check, _ = _checked_round(proposal.theme_id, [*below, *subject], base_dir)
+        found += [v for v in check["violations"] if v not in found]
+    return found
+
+
 def changes(
     theme_id: str,
     *,
@@ -761,6 +925,7 @@ _COMMANDS: dict[str, tuple[_Handler, bool]] = {
         ),
         True,
     ),
+    "propose": (lambda a, base, p: propose(a.theme, base_dir=base, **p), True),
     "get": (_get, False),
     "position": (_position, False),
     "handover": (lambda a, base, p: handover(a.theme, base_dir=base), False),
@@ -774,6 +939,7 @@ _COMMANDS: dict[str, tuple[_Handler, bool]] = {
 # tell that apart from "rewrite the answer" or "fix what the reason names".
 _NOTHING_WRITTEN: dict[str, Callable[[dict], bool]] = {
     "answer": lambda result: bool(result["violations"]),
+    "propose": lambda result: bool(result["violations"]),
     "decide": lambda result: "violations" in result,
     "report": lambda result: not result["written"],
 }

@@ -1,0 +1,129 @@
+"""The proposal of a round: what the next answer to the subject may say (ADR-0081).
+
+Written before the analyst chooses how far each sentence of the subject is
+said, and never part of the tree: ``.insight/themes/{theme_id}_proposal.yaml``
+holds it, the next round's proposal replaces it, and the tree reads without it.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Iterable
+from enum import StrEnum
+from typing import Self
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from insight_blueprint.models.tree import (
+    AnswerDraft,
+    AnswerStatement,
+    StatementKind,
+    Strength,
+    design_id_of,
+)
+
+
+class StrengthChoice(StrEnum):
+    """What the analyst may choose for a sentence of the subject (ADR-0078 1).
+
+    One more than ``Strength``: "cannot say yet" is chosen like the other two,
+    and writes an ``undetermined`` statement, which holds no mark.
+    """
+
+    stated = "stated"
+    suggested = "suggested"
+    undetermined = "undetermined"
+
+    def mark(self) -> Strength | None:
+        """The mark the claims of this choice carry; None where it writes no claim."""
+        return None if self is StrengthChoice.undetermined else Strength(self.value)
+
+
+class StrengthVariant(BaseModel):
+    """The statements one choice would write for a sentence."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    choice: StrengthChoice
+    statements: list[AnswerStatement] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _statements_say_the_choice(self) -> Self:
+        claims = [s for s in self.statements if s.kind is StatementKind.claim]
+        mark = self.choice.mark()
+        if mark is None:
+            if claims:
+                raise ValueError("choice: undetermined writes no claim")
+            return self
+        if not claims:
+            raise ValueError(f"choice: {self.choice.value} writes a claim")
+        if any(s.strength is not mark for s in claims):
+            raise ValueError(
+                f"choice: every claim of {self.choice.value} holds that strength"
+            )
+        return self
+
+
+class ProposedSentence(BaseModel):
+    """One sentence of the subject that changes in the round, choice by choice."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # The question whose answer the sentence comes from.
+    node_id: str
+    # The text of the statement of the current answer this one rewrites; None adds one.
+    replaces: str | None = None
+    variants: list[StrengthVariant] = Field(min_length=1)
+    # What the records support, shown only once the analyst has chosen (ADR-0078 2).
+    proposed_strength: StrengthChoice
+    reason: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _check_variants(self) -> Self:
+        for choice, count in Counter(v.choice for v in self.variants).items():
+            if count > 1:
+                raise ValueError(f"variants: {choice.value} is given twice")
+        if self.variant(self.proposed_strength) is None:
+            raise ValueError(
+                f"proposed_strength: no variant writes {self.proposed_strength.value}"
+            )
+        return self
+
+    def variant(self, choice: StrengthChoice) -> StrengthVariant | None:
+        return next((v for v in self.variants if v.choice is choice), None)
+
+    def design_ids(self) -> list[str]:
+        """The designs any variant cites, in the order they are first cited.
+
+        Read from the cites and never stored, so setting an analysis aside
+        stops every sentence that rests on it.
+        """
+        return _designs_cited(s for v in self.variants for s in v.statements)
+
+
+class RoundProposal(BaseModel):
+    """The proposal of one round of a theme. Aggregate root."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    theme_id: str
+    # The last round the tree held when this was written: the decision of that
+    # round is the one it answers, and the round it would write is the next.
+    round: int = Field(ge=0)
+    # The answers to the questions below the subject, as ``tree_io answer`` takes them.
+    answers: list[AnswerDraft] = Field(default_factory=list)
+    sentences: list[ProposedSentence] = Field(min_length=1)
+    # Why each new result no sentence cites is left out, by its event id.
+    left_out: dict[str, str] = Field(default_factory=dict)
+    # The designs whose result is better reviewed before it is used (ADR-0078 16).
+    review_advised: list[str] = Field(default_factory=list)
+
+    def design_ids(self) -> list[str]:
+        """Every design the proposal cites: those of its sentences first."""
+        cited = [d for sentence in self.sentences for d in sentence.design_ids()]
+        cited += _designs_cited(s for a in self.answers for s in a.statements)
+        return list(dict.fromkeys(cited))
+
+
+def _designs_cited(statements: Iterable[AnswerStatement]) -> list[str]:
+    return list(dict.fromkeys(design_id_of(c) for s in statements for c in s.cites))

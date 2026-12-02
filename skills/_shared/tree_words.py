@@ -21,6 +21,7 @@ from enum import StrEnum
 from insight_blueprint.models.analysis_stage import AnalysisStage
 from insight_blueprint.models.check import CheckSubject
 from insight_blueprint.models.design import DesignForm, DesignStatus
+from insight_blueprint.models.proposal import StrengthChoice
 from insight_blueprint.models.tree import (
     AimKind,
     Answer,
@@ -340,6 +341,15 @@ STRENGTH_MEANING = (
     f"「{STRENGTH_WORDS[Strength.suggested]}」はそう見えるというところにとどめる文。"
     "選んでいない文には何も付けない。"
 )
+
+
+# What the analyst may choose for a sentence of the subject (ADR-0078 1): the
+# two strengths in their own words, and the choice that writes no claim.
+CHOICE_WORDS = {
+    StrengthChoice.stated: STRENGTH_WORDS[Strength.stated],
+    StrengthChoice.suggested: STRENGTH_WORDS[Strength.suggested],
+    StrengthChoice.undetermined: "まだ言えない",
+}
 
 
 def strength_mark(statement: AnswerStatement) -> str:

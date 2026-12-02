@@ -1,0 +1,415 @@
+"""Tests for ``tree_io propose``: the proposal of a round (Epic 38, Story 38.5).
+
+The command writes the one file the strength screen reads, and only once every
+statement in it passed the check ``answer --dry-run`` runs (US-1 AC 4). The tree,
+the designs and the journals stay as they were. Synthetic data only: the
+``world`` fixture holds LIB-Q02 and LIB-Q03, each with a confirmation that has
+no verdict yet and one journal event.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from insight_blueprint.models.proposal import StrengthChoice
+from skills._shared import design_io, tree_io
+from skills._shared.tree_proposal import load_proposal, proposal_path, subject_draft
+from tests.tree_io._support import _finish, _run_cli
+
+E1, E2 = "LIB-H01-E01", "LIB-H02-E01"
+
+
+def _statement(kind: str, text: str, *cites: str, strength: str | None = None) -> dict:
+    statement = {"kind": kind, "text": text, "cites": list(cites or (E1,))}
+    return statement | ({"strength": strength} if strength else {})
+
+
+def _variant(choice: str, text: str, *cites: str) -> dict:
+    if choice == "undetermined":
+        return {"choice": choice, "statements": [_statement(choice, text, *cites)]}
+    return {
+        "choice": choice,
+        "statements": [_statement("claim", text, *cites, strength=choice)],
+    }
+
+
+def _sentence(*choices: str, cite: str = E1, **over: object) -> dict:
+    words = {
+        "stated": "期限切れは152件あった",
+        "suggested": "期限切れは152件ほどありそうだ",
+        "undetermined": "期限切れが多いかは、まだ言えない",
+    }
+    chosen = choices or ("suggested", "undetermined")
+    return {
+        "node_id": "LIB-Q02",
+        "variants": [_variant(c, words[c], cite) for c in chosen],
+        "proposed_strength": chosen[0],
+        "reason": "1館の記録しか無い",
+    } | over
+
+
+def _below(node_id: str = "LIB-Q02", cite: str = E1) -> dict:
+    return {
+        "node_id": node_id,
+        "statements": [_statement("claim", "期限切れは152件", cite)],
+    }
+
+
+def _propose(base: Path, **payload: object) -> dict:
+    payload.setdefault("sentences", [_sentence()])
+    return tree_io.propose("LIB", base_dir=base, **payload)
+
+
+def _files(base: Path) -> dict[str, bytes]:
+    return {
+        str(p.relative_to(base)): p.read_bytes()
+        for p in sorted(base.rglob("*"))
+        if p.is_file() and p.suffix != ".lock"
+    }
+
+
+class TestAProposalThatPasses:
+    def test_it_is_written_to_one_file_of_the_theme(self, world: Path) -> None:
+        result = _propose(world)
+
+        assert result == {
+            "written": True,
+            "path": str(world / "themes" / "LIB_proposal.yaml"),
+            "round": 0,
+            "violations": [],
+        }
+        assert proposal_path("LIB", world).is_file()
+
+    def test_nothing_else_under_the_base_dir_changes(self, world: Path) -> None:
+        before = _files(world)
+
+        _propose(world, answers=[_below()])
+
+        after = _files(world)
+        assert after.pop("themes/LIB_proposal.yaml")
+        assert after == before
+
+    def test_it_holds_the_round_the_tree_held_when_it_was_written(
+        self, world: Path
+    ) -> None:
+        tree_io.answer("LIB", answers=[_below()], base_dir=world)
+
+        _propose(world)
+
+        proposal = load_proposal("LIB", world)
+        assert proposal is not None
+        assert proposal.round == 1
+        assert proposal.theme_id == "LIB"
+
+    def test_it_reads_back_as_it_was_given(self, world: Path) -> None:
+        _propose(world, answers=[_below()])
+
+        proposal = load_proposal("LIB", world)
+
+        assert proposal is not None
+        assert [a.node_id for a in proposal.answers] == ["LIB-Q02"]
+        (sentence,) = proposal.sentences
+        assert sentence.proposed_strength is StrengthChoice.suggested
+        assert [v.choice.value for v in sentence.variants] == [
+            "suggested",
+            "undetermined",
+        ]
+
+    def test_the_next_proposal_replaces_it(self, world: Path) -> None:
+        _propose(world)
+
+        _propose(world, sentences=[_sentence(reason="別の理由")])
+
+        proposal = load_proposal("LIB", world)
+        assert proposal is not None
+        assert proposal.sentences[0].reason == "別の理由"
+
+    def test_a_theme_without_a_proposal_reads_as_none(self, world: Path) -> None:
+        assert load_proposal("LIB", world) is None
+
+
+class TestOnlyCheckedStatementsGoIn:
+    """US-1 AC 4: a statement that fails the check of a draft is never in the file."""
+
+    @pytest.mark.parametrize("choice", ["suggested", "undetermined"])
+    def test_a_number_no_record_holds_in_any_variant_refuses_the_proposal(
+        self, world: Path, choice: str
+    ) -> None:
+        sentence = _sentence()
+        index = ["suggested", "undetermined"].index(choice)
+        sentence["variants"][index]["statements"][0]["text"] = "期限切れは999件"
+
+        result = _propose(world, sentences=[sentence])
+
+        assert result["written"] is False
+        assert "path" not in result
+        assert [v["node_id"] for v in result["violations"]] == ["LIB-Q01"]
+        assert not proposal_path("LIB", world).exists()
+
+    def test_a_folded_answer_below_is_checked_too(self, world: Path) -> None:
+        below = _below()
+        below["statements"][0]["text"] = "期限切れは999件"
+
+        result = _propose(world, answers=[below])
+
+        assert result["written"] is False
+        assert [v["node_id"] for v in result["violations"]] == ["LIB-Q02"]
+
+    def test_a_violation_is_reported_once_however_many_drafts_hold_it(
+        self, world: Path
+    ) -> None:
+        below = _below()
+        below["statements"][0]["text"] = "期限切れは999件"
+
+        result = _propose(world, answers=[below])
+
+        assert len(result["violations"]) == 1
+
+    def test_a_refused_proposal_leaves_the_one_before_it(self, world: Path) -> None:
+        _propose(world)
+        kept = proposal_path("LIB", world).read_bytes()
+        broken = _sentence()
+        broken["variants"][0]["statements"][0]["text"] = "期限切れは999件"
+
+        _propose(world, sentences=[broken])
+
+        assert proposal_path("LIB", world).read_bytes() == kept
+
+
+class TestTheChoicesASentenceHolds:
+    """US-2 AC 4: a sentence resting on a confirmation without a verdict is never stated."""
+
+    def test_stated_is_refused_while_its_confirmation_has_no_verdict(
+        self, world: Path
+    ) -> None:
+        with pytest.raises(ValueError, match=r"LIB-H01.*stated"):
+            _propose(
+                world, sentences=[_sentence("stated", "suggested", "undetermined")]
+            )
+
+    def test_stated_is_required_once_its_confirmation_has_a_verdict(
+        self, world: Path
+    ) -> None:
+        _finish(world, "LIB-H01")
+
+        with pytest.raises(ValueError, match="stated"):
+            _propose(world, sentences=[_sentence("suggested", "undetermined")])
+
+    def test_every_choice_goes_in_once_its_confirmation_has_a_verdict(
+        self, world: Path
+    ) -> None:
+        _finish(world, "LIB-H01")
+
+        result = _propose(
+            world, sentences=[_sentence("stated", "suggested", "undetermined")]
+        )
+
+        assert result["written"] is True
+
+    @pytest.mark.parametrize("missing", ["suggested", "undetermined"])
+    def test_a_choice_the_analyst_could_make_is_never_missing(
+        self, world: Path, missing: str
+    ) -> None:
+        held = [c for c in ("suggested", "undetermined") if c != missing]
+
+        with pytest.raises(ValueError, match=missing):
+            _propose(world, sentences=[_sentence(*held)])
+
+
+class TestWhatASentenceNames:
+    def test_the_answer_to_the_subject_is_not_given_below(self, world: Path) -> None:
+        with pytest.raises(ValueError, match="LIB-Q01"):
+            _propose(world, answers=[_below("LIB-Q01")])
+
+    def test_a_question_the_tree_does_not_hold_is_refused(self, world: Path) -> None:
+        with pytest.raises(ValueError, match="LIB-Q09"):
+            _propose(world, sentences=[_sentence(node_id="LIB-Q09")])
+
+    def test_a_sentence_rewrites_only_a_statement_of_the_current_answer(
+        self, world: Path
+    ) -> None:
+        with pytest.raises(ValueError, match="replaces"):
+            _propose(world, sentences=[_sentence(replaces="どこにも無い文")])
+
+    def test_two_sentences_do_not_rewrite_the_same_statement(self, world: Path) -> None:
+        tree_io.answer("LIB", answers=[_below("LIB-Q01")], base_dir=world)
+        twice = [_sentence(replaces="期限切れは152件") for _ in range(2)]
+
+        with pytest.raises(ValueError, match="replaces"):
+            _propose(world, sentences=twice)
+
+    def test_a_review_is_advised_only_for_a_design_the_proposal_cites(
+        self, world: Path
+    ) -> None:
+        with pytest.raises(ValueError, match="LIB-H02"):
+            _propose(world, review_advised=["LIB-H02"])
+
+    def test_a_review_advised_for_a_cited_design_goes_in(self, world: Path) -> None:
+        _propose(world, review_advised=["LIB-H01"])
+
+        proposal = load_proposal("LIB", world)
+        assert proposal is not None
+        assert proposal.review_advised == ["LIB-H01"]
+
+
+class TestTheNewResultsNoSentenceCites:
+    """US-1 AC 3: each new result the subject leaves out is listed with its reason."""
+
+    def test_a_new_result_below_that_no_sentence_cites_needs_its_reason(
+        self, world: Path
+    ) -> None:
+        with pytest.raises(ValueError, match=E2):
+            _propose(world, answers=[_below(), _below("LIB-Q03", E2)])
+
+    def test_with_its_reason_the_proposal_is_written(self, world: Path) -> None:
+        _propose(
+            world,
+            answers=[_below(), _below("LIB-Q03", E2)],
+            left_out={E2: "主題の文が言うことを測った結果ではない"},
+        )
+
+        proposal = load_proposal("LIB", world)
+        assert proposal is not None
+        assert proposal.left_out == {E2: "主題の文が言うことを測った結果ではない"}
+
+    def test_a_result_some_variant_cites_is_not_left_out(self, world: Path) -> None:
+        # Cited by one choice only: the screen shows it under that sentence.
+        sentence = _sentence()
+        sentence["variants"][0]["statements"].append(
+            _statement("weakening", "取消を除いた割合は別の館の記録", E2)
+        )
+
+        result = _propose(
+            world, sentences=[sentence], answers=[_below(), _below("LIB-Q03", E2)]
+        )
+
+        assert result["written"] is True
+
+    def test_a_reason_for_a_result_that_is_not_left_out_is_refused(
+        self, world: Path
+    ) -> None:
+        with pytest.raises(ValueError, match=E1):
+            _propose(world, answers=[_below()], left_out={E1: "理由"})
+
+    def test_a_result_shown_in_an_earlier_round_needs_no_reason(
+        self, world: Path
+    ) -> None:
+        # Left out by round 1, so it is not new to the list in this round.
+        tree_io.answer(
+            "LIB",
+            answers=[_below(), _below("LIB-Q03", E2), _below("LIB-Q01")],
+            base_dir=world,
+        )
+
+        result = _propose(world, sentences=[_sentence(replaces="期限切れは152件")])
+
+        assert result["written"] is True
+
+
+class TestTheDraftOfTheSubject:
+    """What a choice would write: the one path the check and the confirmation share."""
+
+    def _proposed(self, world: Path, *sentences: dict):
+        tree_io.answer(
+            "LIB",
+            answers=[
+                {
+                    "node_id": "LIB-Q01",
+                    "statements": [
+                        _statement("claim", "期限切れは152件"),
+                        _statement("weakening", "取消除外後34.6%"),
+                    ],
+                }
+            ],
+            base_dir=world,
+        )
+        _propose(world, sentences=list(sentences))
+        proposal = load_proposal("LIB", world)
+        assert proposal is not None
+        return tree_io.load_tree_model("LIB", world), proposal
+
+    def test_a_chosen_variant_takes_the_place_of_the_statement_it_rewrites(
+        self, world: Path
+    ) -> None:
+        tree, proposal = self._proposed(world, _sentence(replaces="期限切れは152件"))
+
+        draft = subject_draft(tree, proposal, [StrengthChoice.suggested])
+
+        assert [s.text for s in draft] == [
+            "期限切れは152件ほどありそうだ",
+            "取消除外後34.6%",
+        ]
+
+    def test_a_chosen_variant_that_rewrites_nothing_is_added_at_the_end(
+        self, world: Path
+    ) -> None:
+        tree, proposal = self._proposed(world, _sentence())
+
+        draft = subject_draft(tree, proposal, [StrengthChoice.undetermined])
+
+        assert [s.text for s in draft] == [
+            "期限切れは152件",
+            "取消除外後34.6%",
+            "期限切れが多いかは、まだ言えない",
+        ]
+
+    def test_a_sentence_not_chosen_leaves_the_current_answer_as_it_is(
+        self, world: Path
+    ) -> None:
+        tree, proposal = self._proposed(world, _sentence(replaces="期限切れは152件"))
+
+        draft = subject_draft(tree, proposal, [None])
+
+        assert [s.text for s in draft] == ["期限切れは152件", "取消除外後34.6%"]
+
+    def test_a_choice_the_sentence_does_not_hold_is_refused(self, world: Path) -> None:
+        tree, proposal = self._proposed(world, _sentence())
+
+        with pytest.raises(ValueError, match="stated"):
+            subject_draft(tree, proposal, [StrengthChoice.stated])
+
+    def test_one_choice_is_given_for_each_sentence(self, world: Path) -> None:
+        tree, proposal = self._proposed(world, _sentence())
+
+        with pytest.raises(ValueError, match="one choice"):
+            subject_draft(tree, proposal, [])
+
+
+class TestTheCommand:
+    def test_it_writes_the_proposal_and_exits_0(self, world: Path) -> None:
+        done = _run_cli(
+            world, "propose", "--theme", "LIB", payload={"sentences": [_sentence()]}
+        )
+
+        assert done.returncode == 0, done.stderr
+        assert json.loads(done.stdout)["written"] is True
+
+    def test_a_violation_exits_3_and_writes_nothing(self, world: Path) -> None:
+        sentence = _sentence()
+        sentence["variants"][0]["statements"][0]["text"] = "期限切れは999件"
+
+        done = _run_cli(
+            world, "propose", "--theme", "LIB", payload={"sentences": [sentence]}
+        )
+
+        assert done.returncode == 3
+        assert json.loads(done.stdout)["violations"]
+        assert not proposal_path("LIB", world).exists()
+
+    def test_a_payload_that_is_not_a_proposal_exits_1(self, world: Path) -> None:
+        done = _run_cli(world, "propose", "--theme", "LIB", payload={"sentences": []})
+
+        assert done.returncode == 1
+        assert "tree_io:" in done.stderr
+
+    def test_a_journal_is_never_written(self, world: Path) -> None:
+        before = design_io.journal_events("LIB-H01", world)
+
+        _run_cli(
+            world, "propose", "--theme", "LIB", payload={"sentences": [_sentence()]}
+        )
+
+        assert design_io.journal_events("LIB-H01", world) == before

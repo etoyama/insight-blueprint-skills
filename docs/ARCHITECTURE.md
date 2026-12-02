@@ -784,6 +784,37 @@ classDiagram
         stated
         suggested
     }
+    class AnswerDraft {
+        <<Value Object>>
+        node_id
+        statements
+    }
+    class RoundProposal {
+        <<Aggregate Root>>
+        theme_id
+        round
+        answers
+        left_out
+        review_advised
+    }
+    class ProposedSentence {
+        <<Entity>>
+        node_id
+        replaces
+        proposed_strength
+        reason
+    }
+    class StrengthVariant {
+        <<Value Object>>
+        choice
+        statements
+    }
+    class StrengthChoice {
+        <<enumeration>>
+        stated
+        suggested
+        undetermined
+    }
     class AimKind {
         <<enumeration>>
         business
@@ -886,6 +917,14 @@ classDiagram
     Answer "1" *-- "1..*" AnswerStatement
     AnswerStatement --> StatementKind
     AnswerStatement --> Strength : 0..1（主題の claim だけ）
+    AnswerDraft "1" *-- "1..*" AnswerStatement
+    RoundProposal "1" *-- "0..*" AnswerDraft : 論点の答えの案
+    RoundProposal "1" *-- "1..*" ProposedSentence
+    ProposedSentence "1" *-- "1..3" StrengthVariant
+    ProposedSentence --> StrengthChoice : proposed_strength
+    StrengthVariant --> StrengthChoice
+    StrengthVariant "1" *-- "1..*" AnswerStatement : 書くことになる文
+    RoundProposal ..> QuestionTree : 次の回の下書き
     QuestionTree "1" *-- "*" TreeDecision
     TreeDecision --> TreeDecisionKind
     TreeDecision ..> QuestionNode : node_id、with_node_ids

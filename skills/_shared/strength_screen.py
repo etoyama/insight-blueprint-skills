@@ -1,0 +1,475 @@
+"""What the strength screen shows: the proposal of a round read with the records (ADR-0078).
+
+Pure: no I/O and no markup. ``screen_of`` turns the proposal, the tree and the
+analysis notes into the values and the sentences a screen lays out, so the tree
+page and the chat say the same thing from the same output (ADR-0072, ADR-0081 8).
+Every statement comes from the proposal, which holds only checked ones; every
+other sentence is worded here, from a value of the records.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+
+from insight_blueprint.models.analysis_stage import AnalysisStage
+from insight_blueprint.models.proposal import (
+    ProposedSentence,
+    RoundProposal,
+    StrengthChoice,
+)
+from insight_blueprint.models.tree import (
+    Answer,
+    AnswerDraft,
+    AnswerStatement,
+    QuestionTree,
+    StatementKind,
+    design_id_of,
+)
+from skills._shared.design_note import DesignNote, status_word
+from skills._shared.tree_changes import statement_change
+from skills._shared.tree_check import CitedEvent
+from skills._shared.tree_words import CHOICE_WORDS, KIND_WORDS, SUBJECT
+
+HEADING = f"今回の分析結果で、{SUBJECT}への答えをどう書き直すか"
+CHOICES_MEAN = (
+    "選び方は3つです。"
+    f"「{CHOICE_WORDS[StrengthChoice.stated]}」は言い切ります。"
+    f"「{CHOICE_WORDS[StrengthChoice.suggested]}」は、そう見えるというところにとどめます。"
+    f"「{CHOICE_WORDS[StrengthChoice.undetermined]}」は、"
+    f"答えに「{KIND_WORDS[StatementKind.undetermined][0]}」として書きます。"
+)
+LAID_OUT = "文ごとに、もとになった分析の記録と結果を並べました。確かめてから選べます。"
+SET_ASIDE = "今回はまだ答えに使わない"
+ONCE_CHOSEN = (
+    f"選ぶと、{SUBJECT}への答えに書く文が決まります。"
+    f"分析の結果そのものに気になる点があれば、「{SET_ASIDE}」を選んでください。"
+)
+ASK_STRENGTH = "この文を、顧客にどこまで言い切るか"
+WRITTEN_HEAD = f"{SUBJECT}への答えに書く文"
+BELOW_NOTE = (
+    "論点の答えには、調べて分かったことを書きます。"
+    f"どこまで言い切るかを選ぶのは、{SUBJECT}の文だけです。"
+)
+SET_ASIDE_WHY = "この結果のどこが気になるか（書いた内容は、この分析の記録に残ります）"
+VIEW_LABEL = "あなたの見立て"
+VIEW_NOTE = (
+    f"（任意）今回の結果が{SUBJECT}への答えにどう効くかを、あなたの言葉で書けます。"
+    f"書くと、そのまま{SUBJECT}への答えの1文になります。"
+)
+GATHER_BUTTON = "選んだ内容を、チャットに貼る文にまとめる"
+GATHERED_LABEL = "チャットに貼る文"
+ONCE_PASTED = (
+    f"まとめた文をチャットに貼ると、選んだとおりに{SUBJECT}への答えを書きます。"
+    "貼るまでは、答えも分析の記録も変わりません。"
+)
+GATHERED_DONE = "下の文をチャットに貼ってください。"
+# The words the gathered text is made of. The script holds none of them.
+GATHERED_SENTENCE = "の文"
+GATHERED_SET_ASIDE = f"の結果は{SET_ASIDE}"
+GATHERED_VIEW = "見立て"
+NEED_STRENGTH = "の文を、どこまで言い切るかがまだ選ばれていない"
+NEED_WHY = "の結果のどこが気になるかがまだ書かれていない"
+REVIEW_GROUND = "数の照合が、データの中の足し上げだけのため"
+# What a statement of an answer below does to that answer.
+CHANGE_WORDS = {
+    "first": "初めての答えに書く文",
+    "added": "足す文",
+    "removed": "外す文",
+    "before": "書き換える前の文",
+    "after": "書き換えた後の文",
+}
+
+
+@dataclass(frozen=True)
+class FigureShown:
+    number: int
+    title: str
+    axes: str
+    how_to_read: str
+
+
+@dataclass(frozen=True)
+class AnalysisShown:
+    """One analysis a sentence rests on, as it reads under that sentence."""
+
+    design_id: str
+    title: str
+    records: tuple[str, ...]  # the content of each event the sentence cites
+    results: tuple[str, ...]  # what was compared, its value and its count
+    other_metrics: int  # metrics of the verdict that have no row above
+    figures: tuple[FigureShown, ...]
+    status: str | None  # the status in words, for a design that judges a hypothesis
+    has_verdict: bool  # False: a sentence that cites it is suggested at most
+    review_advised: bool
+    # Where the analyst sets the result aside: here, or at the sentence of this
+    # number, where the design came first. None for a design not awaiting reflection.
+    set_aside_at: int | None
+
+
+@dataclass(frozen=True)
+class ChangedBelow:
+    """One statement of an answer below, and what the draft does with it."""
+
+    change: str  # a key of CHANGE_WORDS
+    statement: AnswerStatement
+
+
+@dataclass(frozen=True)
+class SentenceShown:
+    number: int
+    node_id: str
+    question: str
+    text: str
+    replaces: str | None
+    analyses: tuple[AnalysisShown, ...]
+    variants: Mapping[StrengthChoice, tuple[AnswerStatement, ...]]
+    proposed: StrengthChoice
+    reason: str
+    below: tuple[ChangedBelow, ...]  # the answer to node_id, as the draft changes it
+
+
+@dataclass(frozen=True)
+class BelowOnly:
+    """An answer below that no sentence of the subject comes from."""
+
+    node_id: str
+    question: str
+    changes: tuple[ChangedBelow, ...]
+    set_aside: tuple[AnalysisShown, ...]  # the analyses set aside here
+
+
+@dataclass(frozen=True)
+class LeftOut:
+    event_id: str
+    content: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class StrengthScreen:
+    theme_id: str
+    subject: str
+    sentences: tuple[SentenceShown, ...]
+    below_only: tuple[BelowOnly, ...]
+    left_out: tuple[LeftOut, ...]
+
+
+def screen_of(
+    tree: QuestionTree,
+    proposal: RoundProposal | None,
+    notes: Mapping[str, DesignNote],
+    events: Mapping[str, CitedEvent],
+    without_verdict: frozenset[str],
+) -> StrengthScreen | None:
+    """The screen of *proposal*, or None when there is nothing to choose.
+
+    A proposal written on an earlier round answers a decision the tree has
+    moved past, so it shows nothing. *without_verdict* is what
+    ``tree_check.designs_without_verdict`` gives for the designs of the proposal.
+    """
+    if proposal is None or proposal.round != tree.current_round():
+        return None
+    awaiting = {
+        design_id
+        for design_id in proposal.design_ids()
+        if design_id in notes
+        and notes[design_id].stage is AnalysisStage.awaiting_reflection
+    }
+    first_at: dict[str, int] = {}
+    for number, sentence in enumerate(proposal.sentences, start=1):
+        for design_id in sentence.design_ids():
+            if design_id in awaiting:
+                first_at.setdefault(design_id, number)
+
+    def analysis(design_id: str, cites: list[str]) -> AnalysisShown:
+        return _analysis(
+            design_id,
+            cites,
+            notes,
+            events,
+            has_verdict=design_id not in without_verdict,
+            review_advised=design_id in proposal.review_advised,
+            set_aside_at=first_at.get(design_id),
+        )
+
+    drafts = {draft.node_id: draft for draft in proposal.answers}
+    sentences = tuple(
+        _sentence(tree, number, sentence, drafts.get(sentence.node_id), analysis)
+        for number, sentence in enumerate(proposal.sentences, start=1)
+    )
+    named = {sentence.node_id for sentence in proposal.sentences}
+    below_only = []
+    for draft in proposal.answers:
+        if draft.node_id in named:
+            continue
+        changes = _changes(tree, draft)
+        cited = dict.fromkeys(
+            design_id_of(cite)
+            for change in changes
+            if change.change != "removed" and change.change != "before"
+            for cite in change.statement.cites
+        )
+        set_aside = [d for d in cited if d in awaiting and d not in first_at]
+        for design_id in set_aside:
+            first_at[design_id] = 0
+        below_only.append(
+            BelowOnly(
+                draft.node_id,
+                tree.node(draft.node_id).question,
+                changes,
+                tuple(analysis(d, []) for d in set_aside),
+            )
+        )
+    return StrengthScreen(
+        theme_id=tree.theme_id,
+        subject=tree.root().question,
+        sentences=sentences,
+        below_only=tuple(below_only),
+        left_out=tuple(
+            LeftOut(event_id, _content(events, event_id), reason)
+            for event_id, reason in proposal.left_out.items()
+        ),
+    )
+
+
+def _sentence(
+    tree: QuestionTree,
+    number: int,
+    sentence: ProposedSentence,
+    draft: AnswerDraft | None,
+    analysis: Callable[[str, list[str]], AnalysisShown],
+) -> SentenceShown:
+    cited: dict[str, list[str]] = {}
+    for variant in sentence.variants:
+        for statement in variant.statements:
+            for cite in statement.cites:
+                found = cited.setdefault(design_id_of(cite), [])
+                if cite not in found:
+                    found.append(cite)
+    return SentenceShown(
+        number=number,
+        node_id=sentence.node_id,
+        question=tree.node(sentence.node_id).question,
+        text=_said_at_most(sentence),
+        replaces=sentence.replaces,
+        analyses=tuple(analysis(d, cites) for d, cites in cited.items()),
+        variants={v.choice: tuple(v.statements) for v in sentence.variants},
+        proposed=sentence.proposed_strength,
+        reason=sentence.reason,
+        below=_changes(tree, draft) if draft else (),
+    )
+
+
+def _said_at_most(sentence: ProposedSentence) -> str:
+    """The sentence as it reads before a choice: the first statement of its strongest variant."""
+    strongest = next(v for c in StrengthChoice if (v := sentence.variant(c)))
+    return strongest.statements[0].text
+
+
+def _changes(tree: QuestionTree, draft: AnswerDraft) -> tuple[ChangedBelow, ...]:
+    """What *draft* changes in the current answer of its node, statement by statement."""
+    node = tree.node(draft.node_id).model_copy(deep=True)
+    node.answers.append(
+        Answer(
+            round=tree.current_round() + 1,
+            root_revision=tree.current_revision().revision,
+            statements=draft.statements,
+        )
+    )
+    change = statement_change(node)
+    return (
+        *(
+            ChangedBelow("first" if change.first_answer else "added", statement)
+            for statement in change.added
+        ),
+        *(
+            part
+            for pair in change.reworded
+            for part in (
+                ChangedBelow("before", pair.before),
+                ChangedBelow("after", pair.after),
+            )
+        ),
+        *(ChangedBelow("removed", statement) for statement in change.removed),
+    )
+
+
+def _content(events: Mapping[str, CitedEvent], event_id: str) -> str:
+    event = events.get(event_id)
+    return event.content if event else f"記録に見つからない {event_id}"
+
+
+def _analysis(
+    design_id: str,
+    cites: list[str],
+    notes: Mapping[str, DesignNote],
+    events: Mapping[str, CitedEvent],
+    *,
+    has_verdict: bool,
+    review_advised: bool,
+    set_aside_at: int | None,
+) -> AnalysisShown:
+    note = notes.get(design_id)
+    records = tuple(_content(events, cite) for cite in cites)
+    if note is None:
+        return AnalysisShown(
+            design_id, "", records, (), 0, (), None, True, review_advised, None
+        )
+    design = note.design
+    compared = {m.target: m.comparison for m in design.metrics if m.comparison}
+    measured = note.verdict.metrics if note.verdict else ()
+    # A metric is shown by what the design says it compares, never by its
+    # name in the records; one the design says nothing of is only counted.
+    results = tuple(
+        f"{compared[m.name]} {m.value}"
+        + (f"（{m.sample_size}件）" if m.sample_size else "")
+        for m in measured
+        if m.name in compared and m.value is not None
+    )
+    form = design.form()
+    return AnalysisShown(
+        design_id=design_id,
+        title=design.title,
+        records=records,
+        results=results,
+        other_metrics=len(measured) - len(results),
+        figures=tuple(
+            FigureShown(number, f.title, f.axes, f.how_to_read)
+            for number, f in enumerate(note.figures, start=1)
+        ),
+        status=status_word(form, design.status) if form.judges else None,
+        has_verdict=has_verdict,
+        review_advised=review_advised,
+        set_aside_at=set_aside_at,
+    )
+
+
+def lead(screen: StrengthScreen) -> str:
+    """What the analyst decides here, said before anything is laid out (ADR-0077)."""
+    return (
+        f"ここでは、今回の分析結果をもとに、{SUBJECT}「{screen.subject}」への答えを書き直します。"
+        f"答えに足す文と書き換える文の案が、下に{len(screen.sentences)}つあります。"
+        "それぞれについて、もとになった分析の結果を確かめて、顧客にどこまで言い切れるかを決めてください。"
+    )
+
+
+def source_line(sentence: SentenceShown) -> str:
+    """Which question, studied by which analyses, the sentence is written from."""
+    designs = "、".join(f"分析 {a.design_id}" for a in sentence.analyses)
+    return (
+        f"論点 {sentence.node_id}「{sentence.question}」を調べた、"
+        f"{designs} の結果から書く文です。"
+    )
+
+
+def change_line(sentence: SentenceShown) -> str:
+    if sentence.replaces is None:
+        return "答えに新しく足す文の案"
+    return f"いまの答えの文「{sentence.replaces}」を、この文に書き換える案"
+
+
+def records_summary(analysis: AnalysisShown) -> str:
+    return (
+        "この文のもとになった分析の記録を読む"
+        f"（分析 {analysis.design_id} の{len(analysis.records)}件）"
+    )
+
+
+def result_line(analysis: AnalysisShown, result: str) -> str:
+    return f"分析 {analysis.design_id} の結果: {result}"
+
+
+def other_metrics_line(analysis: AnalysisShown) -> str:
+    return (
+        f"分析 {analysis.design_id} のほかの指標 {analysis.other_metrics} 個は、"
+        "下の分析ノートで見る。"
+    )
+
+
+def figure_line(figure: FigureShown) -> str:
+    return (
+        f"図 {figure.number}「{figure.title}」。"
+        f"軸の説明: {figure.axes}。図の読み方: {figure.how_to_read}"
+    )
+
+
+def note_link(analysis: AnalysisShown) -> str:
+    return f"分析 {analysis.design_id} の結果と図を、下の分析ノートで見る"
+
+
+def verdict_line(analysis: AnalysisShown) -> str:
+    """The verdict of a design that judges a hypothesis, next to the sentence that cites it."""
+    return f"分析 {analysis.design_id} の{analysis.status}"
+
+
+def capped_line(analysis: AnalysisShown) -> str:
+    """Why the sentence cannot be stated: its confirmation has no verdict."""
+    stated = CHOICE_WORDS[StrengthChoice.stated]
+    return (
+        f"この文は「{stated}」を選べません。もとになった分析 {analysis.design_id} は"
+        "仮説を検証する分析で、まだ支持とも棄却とも判定していないからです"
+        f"（いまの状態: {analysis.status}）。"
+    )
+
+
+def review_line(analysis: AnalysisShown) -> str:
+    return (
+        f"この結果は、先にレビューを受けることを勧めます（{REVIEW_GROUND}）。"
+        f"受けるときは、確定の前に /analysis-review {analysis.design_id} を受けてください。"
+        "確定すると、この分析は終わり、レビューできなくなります。"
+        "レビューの後、この画面をもう一度出します。"
+    )
+
+
+def set_aside_button(analysis: AnalysisShown) -> str:
+    return f"分析 {analysis.design_id} の結果は、{SET_ASIDE}"
+
+
+def set_aside_above(analysis: AnalysisShown) -> str:
+    return (
+        f"（分析 {analysis.design_id} の結果を今回使わないときは、"
+        f"上の {analysis.set_aside_at} の文で選ぶ）"
+    )
+
+
+def set_aside_note(sentence: SentenceShown) -> str:
+    """What happens to the sentence once an analysis it rests on is set aside."""
+    kept = "いまの答えの文はそのまま残ります。" if sentence.replaces else ""
+    return (
+        "もとになった分析の結果を今回は使わないので、この文は答えに書きません。"
+        f"{kept}その分析は、後から調べ足せます。"
+    )
+
+
+def proposed_line(sentence: SentenceShown, chosen: StrengthChoice) -> str:
+    """The proposal from the records, read only after *chosen* was picked (ADR-0078 2)."""
+    particle = "も" if chosen is sentence.proposed else "は"
+    return (
+        f"分析の記録から見ると、エージェントの案{particle}"
+        f"「{CHOICE_WORDS[sentence.proposed]}」です。理由: {sentence.reason}"
+    )
+
+
+def below_summary(sentence: SentenceShown) -> str:
+    return (
+        f"この文のもとになった、論点 {sentence.node_id} の答え"
+        "（今回足す文と書き換える文）"
+    )
+
+
+def below_only_summary(screen: StrengthScreen) -> str:
+    count = sum(len(below.changes) for below in screen.below_only)
+    return f"{SUBJECT}の答えには文が無く、論点の答えにだけ書く文 {count}つ"
+
+
+def below_only_line(below: BelowOnly) -> str:
+    return f"論点 {below.node_id}「{below.question}」の答え"
+
+
+def left_out_summary(screen: StrengthScreen) -> str:
+    return f"今回の分析結果のうち、答えのもとにしなかったもの {len(screen.left_out)}件"
+
+
+def gathered_head(screen: StrengthScreen) -> str:
+    return f"{screen.theme_id} の{SUBJECT}への答えを書き直す案への返事"

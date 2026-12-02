@@ -30,6 +30,7 @@ from insight_blueprint.models.analysis_stage import (
 )
 from insight_blueprint.models.common import THEME_ID_PATTERN
 from insight_blueprint.models.design import DesignStatus
+from insight_blueprint.models.proposal import RoundProposal
 from insight_blueprint.models.tree import (
     Answer,
     Progress,
@@ -52,6 +53,7 @@ from skills._shared.design_io import (
 from skills._shared.design_note import DesignNote, note_anchor, render_note
 from skills._shared.design_note_read import load_design_note, render_design_note
 from skills._shared.handover import HandoverDesign, differing_rows, to_hand_over
+from skills._shared.strength_screen import screen_of
 from skills._shared.theme_report import (
     ReportDesign,
     ReportNode,
@@ -69,8 +71,10 @@ from skills._shared.tree_check import (
     Violation,
     check_cited,
     current_cites,
+    designs_without_verdict,
     reported,
 )
+from skills._shared.tree_proposal import load_proposal
 from skills._shared.tree_render import (
     CheckFailed,
     DesignSummary,
@@ -443,8 +447,10 @@ def render(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, str]:
     designs = {
         design_id: DesignSummary.of(note) for design_id, note in design_notes.items()
     }
+    proposal = load_proposal(theme_id, base_dir)
     # Every round is read, since the page shows the history of each answer, and
-    # so is every decision, since the page shows what each reason rests on.
+    # so is every decision, since the page shows what each reason rests on. The
+    # proposal of the round is read too: the strength screen shows what it cites.
     events, duplicated = cited_events(
         (
             *(
@@ -455,6 +461,7 @@ def render(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, str]:
                 for cite in statement.cites
             ),
             *(cite for decision in tree.decisions for cite in decision.cites),
+            *_proposal_cites(proposal),
         ),
         base_dir,
     )
@@ -471,6 +478,15 @@ def render(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, str]:
         {d: render_note(n) for d, n in design_notes.items()},
         shared=frozenset(duplicated),
         handover=_handover_designs(tree, design_notes),
+        strength=screen_of(
+            tree,
+            proposal,
+            design_notes,
+            events,
+            designs_without_verdict(proposal.design_ids(), base_dir)
+            if proposal
+            else frozenset(),
+        ),
     )
     path = tree_path(theme_id, base_dir).with_suffix(".html")
     atomic_write_text(path, html)
@@ -479,6 +495,20 @@ def render(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, str]:
     for design_id in design_notes:
         (Path(base_dir) / "notes" / f"{design_id}.html").unlink(missing_ok=True)
     return {"path": str(path)}
+
+
+def _proposal_cites(proposal: RoundProposal | None) -> Iterator[str]:
+    """Every event a statement of *proposal* cites."""
+    if proposal is None:
+        return
+    for draft in proposal.answers:
+        for statement in draft.statements:
+            yield from statement.cites
+    for sentence in proposal.sentences:
+        for variant in sentence.variants:
+            for statement in variant.statements:
+                yield from statement.cites
+    yield from proposal.left_out
 
 
 def _handover_designs(

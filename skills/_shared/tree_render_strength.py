@@ -1,0 +1,407 @@
+"""The strength screen on a tree page: one section, laid out from ``strength_screen``.
+
+Pure, like ``tree_render``: every string is untrusted and goes through
+``_html``. What is shown and how it is worded comes from ``strength_screen``;
+this module only gives it markup. The script shows, hides and gathers what the
+page already holds, and its words are the page's data attributes (ADR-0081 6).
+"""
+
+from __future__ import annotations
+
+from insight_blueprint.models.proposal import StrengthChoice
+from skills._shared._html import Html, el, join
+from skills._shared.design_note import note_anchor
+from skills._shared.strength_screen import (
+    ASK_STRENGTH,
+    BELOW_NOTE,
+    CHANGE_WORDS,
+    CHOICES_MEAN,
+    GATHER_BUTTON,
+    GATHERED_DONE,
+    GATHERED_LABEL,
+    GATHERED_SENTENCE,
+    GATHERED_SET_ASIDE,
+    GATHERED_VIEW,
+    HEADING,
+    LAID_OUT,
+    NEED_STRENGTH,
+    NEED_WHY,
+    ONCE_CHOSEN,
+    ONCE_PASTED,
+    SET_ASIDE_WHY,
+    VIEW_LABEL,
+    VIEW_NOTE,
+    WRITTEN_HEAD,
+    AnalysisShown,
+    BelowOnly,
+    ChangedBelow,
+    SentenceShown,
+    StrengthScreen,
+    below_only_line,
+    below_only_summary,
+    below_summary,
+    capped_line,
+    change_line,
+    figure_line,
+    gathered_head,
+    lead,
+    left_out_summary,
+    note_link,
+    other_metrics_line,
+    proposed_line,
+    records_summary,
+    result_line,
+    review_line,
+    set_aside_above,
+    set_aside_button,
+    set_aside_note,
+    source_line,
+    verdict_line,
+)
+from skills._shared.tree_render_parts import statement_item
+from skills._shared.tree_words import CHOICE_WORDS
+
+STRENGTH_CSS = """.strength {
+  border: 2px solid var(--accent); padding: .2rem 1rem .6rem; margin: 1rem 0;
+  overflow-wrap: anywhere;
+}
+.strength h2 { margin-top: .6rem; }
+.strength .item { border-top: 1px solid var(--line); padding-top: .7rem; margin-top: .7rem; }
+.strength button, .strength textarea { font: inherit; }
+.strength button { padding: .3rem .8rem; margin: .2rem .3rem .2rem 0; }
+.strength button[aria-pressed="true"] { font-weight: 700; outline: 2px solid currentColor; }
+.strength button:disabled { opacity: .5; }
+.strength textarea { width: 100%; box-sizing: border-box; min-height: 3.5em; }
+.strength .after, .strength .box { background: var(--bg); padding: .4rem .6rem; margin: .4rem 0; }
+.strength ul { margin: .2rem 0; padding-left: 1.1rem; }
+.strength blockquote { margin: .2rem 0; padding-left: .6rem; border-left: 3px solid var(--line); }
+"""
+
+# A sentence is left out while the box of an analysis it rests on is open. The
+# gathered text is built from the page's own words and stays on the page.
+STRENGTH_SCRIPT = """(function () {
+  var root = document.getElementById("strength");
+  if (!root) { return; }
+  var out = document.getElementById("strength-gathered");
+  var message = document.getElementById("strength-message");
+  var items = [].slice.call(root.querySelectorAll("[data-sentence]"));
+  var boxes = [].slice.call(root.querySelectorAll("[data-aside-box]"));
+  var chosen = {};
+  function box(design) {
+    return boxes.filter(function (b) { return b.dataset.asideBox === design; })[0];
+  }
+  function setAside(item) {
+    return item.dataset.designs.split(" ").some(function (design) {
+      var b = box(design);
+      return b && !b.hidden;
+    });
+  }
+  function show() {
+    items.forEach(function (item) {
+      var pick = chosen[item.dataset.sentence], off = setAside(item);
+      item.querySelectorAll("button[data-choice]").forEach(function (b) {
+        b.setAttribute("aria-pressed", String(!off && b.dataset.choice === pick));
+        b.disabled = off || b.hasAttribute("data-unheld");
+      });
+      item.querySelectorAll("[data-after]").forEach(function (p) {
+        p.hidden = off || p.dataset.after !== pick;
+      });
+      item.querySelectorAll("[data-written]").forEach(function (p) {
+        p.hidden = off || p.dataset.written !== pick;
+      });
+      item.querySelector("[data-set-aside-note]").hidden = !off;
+    });
+    out.hidden = true;
+  }
+  root.addEventListener("click", function (event) {
+    var b = event.target.closest("button");
+    if (!b) { return; }
+    if (b.dataset.choice) {
+      chosen[b.closest("[data-sentence]").dataset.sentence] = b.dataset.choice;
+      show();
+    } else if (b.dataset.setAside) {
+      var target = box(b.dataset.setAside);
+      target.hidden = !target.hidden;
+      b.setAttribute("aria-pressed", String(!target.hidden));
+      show();
+    } else if (b.id === "strength-gather") {
+      gather();
+    }
+  });
+  function gather() {
+    var words = out.dataset, lines = [words.head], missing = [];
+    items.forEach(function (item) {
+      var n = item.dataset.sentence;
+      if (setAside(item)) { return; }
+      if (!chosen[n]) { missing.push(n + " " + words.needStrength); return; }
+      var pressed = item.querySelector('button[data-choice="' + chosen[n] + '"]');
+      lines.push(n + " " + words.ofSentence + ": " + pressed.textContent);
+    });
+    boxes.forEach(function (b) {
+      if (b.hidden) { return; }
+      var why = b.querySelector("textarea").value.trim();
+      if (!why) { missing.push(b.dataset.asideBox + " " + words.needWhy); }
+      lines.push(b.dataset.asideBox + " " + words.setAside + ": " + why);
+    });
+    var view = document.getElementById("strength-view").value.trim();
+    if (view) { lines.push(words.view + ": " + view); }
+    if (missing.length) {
+      message.textContent = missing.join(words.joiner);
+      out.hidden = true;
+      return;
+    }
+    message.textContent = words.done;
+    out.value = lines.join("\\n");
+    out.hidden = false;
+    out.focus();
+    out.select();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(out.value).catch(function () {});
+    }
+  }
+  show();
+})();
+"""
+
+
+def _set_aside(analysis: AnalysisShown, here: int) -> list[Html]:
+    """Where the analyst sets the result aside: once for an analysis, where it comes first."""
+    if analysis.set_aside_at is None:
+        return []
+    if analysis.set_aside_at != here:
+        return [el("p", set_aside_above(analysis), class_="meta")]
+    box = f"strength-aside-{analysis.design_id}"
+    return [
+        el(
+            "p",
+            el(
+                "button",
+                set_aside_button(analysis),
+                type="button",
+                aria_pressed="false",
+                data_set_aside=analysis.design_id,
+            ),
+        ),
+        el(
+            "div",
+            el("label", SET_ASIDE_WHY, for_=box),
+            el("textarea", "", id=box),
+            class_="box",
+            data_aside_box=analysis.design_id,
+            hidden="",
+        ),
+    ]
+
+
+def _results(analysis: AnalysisShown) -> list[Html]:
+    return [
+        *(el("p", result_line(analysis, result)) for result in analysis.results),
+        el("p", other_metrics_line(analysis), class_="meta")
+        if analysis.other_metrics
+        else None,
+        *(el("p", figure_line(figure), class_="meta") for figure in analysis.figures),
+        el(
+            "p",
+            el("a", note_link(analysis), href=f"#{note_anchor(analysis.design_id)}"),
+        ),
+        el("p", verdict_line(analysis))
+        if analysis.status and analysis.has_verdict
+        else None,
+        el("p", review_line(analysis), class_="meta")
+        if analysis.review_advised
+        else None,
+    ]
+
+
+def _analysis(analysis: AnalysisShown, here: int) -> Html:
+    return el(
+        "div",
+        el(
+            "details",
+            el("summary", records_summary(analysis)),
+            el("ul", join(el("li", record) for record in analysis.records)),
+            data_records=analysis.design_id,
+        ),
+        *_results(analysis),
+        *_set_aside(analysis, here),
+        data_analysis=analysis.design_id,
+    )
+
+
+def _changed(changes: tuple[ChangedBelow, ...]) -> Html:
+    return el(
+        "ul",
+        join(
+            statement_item(change.statement, f"（{CHANGE_WORDS[change.change]}）")
+            for change in changes
+        ),
+    )
+
+
+def _sentence(sentence: SentenceShown) -> Html:
+    buttons = [
+        el(
+            "button",
+            CHOICE_WORDS[choice],
+            type="button",
+            data_choice=choice.value,
+            aria_pressed="false",
+            # Nothing to write for it: its confirmation has no verdict.
+            data_unheld=None if choice in sentence.variants else "",
+            disabled=None if choice in sentence.variants else "",
+        )
+        for choice in StrengthChoice
+    ]
+    after = [
+        part
+        for choice, statements in sentence.variants.items()
+        for part in (
+            el(
+                "p",
+                proposed_line(sentence, choice),
+                class_="after",
+                data_after=choice.value,
+                hidden="",
+            ),
+            el(
+                "div",
+                el("p", WRITTEN_HEAD, class_="meta"),
+                el("ul", join(statement_item(s) for s in statements)),
+                class_="box",
+                data_written=choice.value,
+                hidden="",
+            ),
+        )
+    ]
+    below = (
+        el(
+            "details",
+            el("summary", below_summary(sentence)),
+            _changed(sentence.below),
+            el("p", BELOW_NOTE, class_="meta"),
+            data_below=sentence.node_id,
+        )
+        if sentence.below
+        else None
+    )
+    return el(
+        "div",
+        # Which question was studied comes first, then the sentence.
+        el("p", source_line(sentence), class_="meta"),
+        el("p", el("strong", f"{sentence.number}. {sentence.text}")),
+        el("p", change_line(sentence), class_="meta"),
+        *(_analysis(a, sentence.number) for a in sentence.analyses),
+        *(
+            el("p", capped_line(a), class_="meta")
+            for a in sentence.analyses
+            if not a.has_verdict
+        ),
+        el("p", ASK_STRENGTH, class_="meta"),
+        el("div", *buttons),
+        *after,
+        el(
+            "p",
+            set_aside_note(sentence),
+            class_="after",
+            data_set_aside_note="",
+            hidden="",
+        ),
+        below,
+        class_="item",
+        data_sentence=str(sentence.number),
+        data_designs=" ".join(a.design_id for a in sentence.analyses),
+    )
+
+
+def _below_only(below: BelowOnly) -> Html:
+    return el(
+        "div",
+        el("p", below_only_line(below)),
+        _changed(below.changes),
+        # 0: an analysis no sentence rests on is set aside here.
+        *(part for a in below.set_aside for part in _set_aside(a, 0)),
+    )
+
+
+def _folded(screen: StrengthScreen) -> Html | None:
+    below_only = (
+        el(
+            "details",
+            el("summary", below_only_summary(screen)),
+            el("p", BELOW_NOTE, class_="meta"),
+            join(_below_only(below) for below in screen.below_only),
+            id="strength-below-only",
+        )
+        if screen.below_only
+        else None
+    )
+    left_out = (
+        el(
+            "details",
+            el("summary", left_out_summary(screen)),
+            el(
+                "ul",
+                join(
+                    el(
+                        "li",
+                        el("blockquote", row.content),
+                        el("div", f"理由: {row.reason}", class_="meta"),
+                    )
+                    for row in screen.left_out
+                ),
+            ),
+            id="strength-left-out",
+        )
+        if screen.left_out
+        else None
+    )
+    if below_only is None and left_out is None:
+        return None
+    return el("div", below_only, left_out, class_="item")
+
+
+def strength_section(screen: StrengthScreen | None) -> Html | None:
+    """The section of *screen*; none when there is nothing to choose."""
+    if screen is None:
+        return None
+    return el(
+        "section",
+        el("h2", HEADING),
+        el("p", lead(screen)),
+        el("p", LAID_OUT),
+        el("p", CHOICES_MEAN),
+        el("p", ONCE_CHOSEN),
+        join(_sentence(sentence) for sentence in screen.sentences),
+        _folded(screen),
+        el(
+            "div",
+            el("label", el("strong", VIEW_LABEL), VIEW_NOTE, for_="strength-view"),
+            el("textarea", "", id="strength-view"),
+            class_="item",
+        ),
+        el(
+            "div",
+            el("button", GATHER_BUTTON, type="button", id="strength-gather"),
+            el("p", ONCE_PASTED, id="strength-message", role="status"),
+            el(
+                "textarea",
+                "",
+                id="strength-gathered",
+                readonly="",
+                hidden="",
+                rows="8",
+                aria_label=GATHERED_LABEL,
+                data_head=gathered_head(screen),
+                data_of_sentence=GATHERED_SENTENCE,
+                data_set_aside=GATHERED_SET_ASIDE,
+                data_view=GATHERED_VIEW,
+                data_need_strength=NEED_STRENGTH,
+                data_need_why=NEED_WHY,
+                data_joiner="、",
+                data_done=GATHERED_DONE,
+            ),
+            class_="item",
+        ),
+        class_="strength now",
+        id="strength",
+    )
