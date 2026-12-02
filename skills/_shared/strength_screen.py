@@ -26,7 +26,7 @@ from insight_blueprint.models.tree import (
     StatementKind,
     design_id_of,
 )
-from skills._shared.design_note import DesignNote, status_word
+from skills._shared.design_note import DesignNote, verdict_word
 from skills._shared.tree_changes import statement_change
 from skills._shared.tree_check import CitedEvent
 from skills._shared.tree_words import CHOICE_WORDS, KIND_WORDS, SUBJECT, reflection
@@ -117,7 +117,9 @@ class AnalysisShown:
     results: tuple[str, ...]  # what was compared, its value and its count
     other_metrics: int  # metrics of the verdict that have no row above
     figures: tuple[FigureShown, ...]
-    status: str | None  # the status in words, for a design that judges a hypothesis
+    verdict: (
+        str | None
+    )  # the verdict in the note's word, for a design that judges a hypothesis
     has_verdict: bool  # False: a sentence that cites it is suggested at most
     review_advised: bool
     # Where the analyst sets the result aside: here, or at the sentence of this
@@ -131,6 +133,9 @@ class ChangedBelow:
 
     change: str  # a key of CHANGE_WORDS
     statement: AnswerStatement
+    left_out: tuple[
+        str, ...
+    ] = ()  # why each result it cites is left out of the subject
 
 
 @dataclass(frozen=True)
@@ -180,20 +185,12 @@ class BelowOnly:
 
 
 @dataclass(frozen=True)
-class LeftOut:
-    event_id: str
-    content: str
-    reason: str
-
-
-@dataclass(frozen=True)
 class StrengthScreen:
     theme_id: str
     round: int  # the round the proposal would write
     subject: str
     sentences: tuple[SentenceShown, ...]
     below_only: tuple[BelowOnly, ...]
-    left_out: tuple[LeftOut, ...]
 
 
 def screen_of(
@@ -235,7 +232,10 @@ def screen_of(
         )
 
     drafts = {draft.node_id: draft for draft in proposal.answers}
-    changes = {node_id: _changes(tree, draft) for node_id, draft in drafts.items()}
+    changes = {
+        node_id: _changes(tree, draft, proposal.left_out)
+        for node_id, draft in drafts.items()
+    }
 
     def set_aside_here(node_id: str, place: int) -> tuple[AnalysisShown, ...]:
         """The awaiting analyses only the answer to *node_id* cites, set aside at *place*."""
@@ -289,10 +289,6 @@ def screen_of(
         subject=tree.root().question,
         sentences=sentences,
         below_only=below_only,
-        left_out=tuple(
-            LeftOut(event_id, _content(events, event_id), reason)
-            for event_id, reason in proposal.left_out.items()
-        ),
     )
 
 
@@ -339,7 +335,9 @@ def _said_at_most(sentence: ProposedSentence) -> str:
     return strongest.statements[0].text
 
 
-def _changes(tree: QuestionTree, draft: AnswerDraft) -> tuple[ChangedBelow, ...]:
+def _changes(
+    tree: QuestionTree, draft: AnswerDraft, left_out: Mapping[str, str]
+) -> tuple[ChangedBelow, ...]:
     """What *draft* changes in the current answer of its node, statement by statement."""
     node = tree.node(draft.node_id).model_copy(deep=True)
     node.answers.append(
@@ -350,9 +348,17 @@ def _changes(tree: QuestionTree, draft: AnswerDraft) -> tuple[ChangedBelow, ...]
         )
     )
     change = statement_change(node)
+
+    def written(kind: str, statement: AnswerStatement) -> ChangedBelow:
+        # Said once, where the answer cites the result: no list repeats it.
+        reasons = dict.fromkeys(
+            left_out[cite] for cite in statement.cites if cite in left_out
+        )
+        return ChangedBelow(kind, statement, tuple(reasons))
+
     return (
         *(
-            ChangedBelow("first" if change.first_answer else "added", statement)
+            written("first" if change.first_answer else "added", statement)
             for statement in change.added
         ),
         *(
@@ -360,7 +366,7 @@ def _changes(tree: QuestionTree, draft: AnswerDraft) -> tuple[ChangedBelow, ...]
             for pair in change.reworded
             for part in (
                 ChangedBelow("before", pair.before),
-                ChangedBelow("after", pair.after),
+                written("after", pair.after),
             )
         ),
         *(ChangedBelow("removed", statement) for statement in change.removed),
@@ -410,7 +416,7 @@ def _analysis(
             FigureShown(number, f.title, f.axes, f.how_to_read)
             for number, f in enumerate(note.figures, start=1)
         ),
-        status=status_word(form, design.status) if form.judges else None,
+        verdict=verdict_word(design.status) if form.judges else None,
         has_verdict=has_verdict,
         review_advised=review_advised,
         set_aside_at=set_aside_at,
@@ -470,7 +476,7 @@ def note_link(analysis: AnalysisShown) -> str:
 
 def verdict_line(analysis: AnalysisShown) -> str:
     """The verdict of a design that judges a hypothesis, next to the sentence that cites it."""
-    return f"分析 {analysis.design_id} の{analysis.status}"
+    return f"分析 {analysis.design_id} の判定: {analysis.verdict}"
 
 
 def capped_line(analysis: AnalysisShown) -> str:
@@ -479,7 +485,7 @@ def capped_line(analysis: AnalysisShown) -> str:
     return (
         f"この文は「{stated}」を選べません。もとになった分析 {analysis.design_id} は"
         "仮説を検証する分析で、まだ支持とも棄却とも判定していないからです"
-        f"（いまの状態: {analysis.status}）。"
+        + (f"（いまの判定: {analysis.verdict}）。" if analysis.verdict else "。")
     )
 
 
@@ -528,8 +534,9 @@ def below_only_line(below: BelowOnly) -> str:
     return f"論点 {below.node_id}「{below.question}」の答え"
 
 
-def left_out_summary(screen: StrengthScreen) -> str:
-    return f"今回の分析結果のうち、答えのもとにしなかったもの {len(screen.left_out)}件"
+def left_out_line(reason: str) -> str:
+    """Why a result the answer below cites is not behind the answer to the subject."""
+    return f"{SUBJECT}の答えのもとにしなかった理由: {reason}"
 
 
 def gathered_head(screen: StrengthScreen) -> str:

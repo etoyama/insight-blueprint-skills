@@ -52,7 +52,7 @@ from skills._shared.strength_screen import (
     figure_line,
     gathered_head,
     lead,
-    left_out_summary,
+    left_out_line,
     note_link,
     other_metrics_line,
     proposed_line,
@@ -263,7 +263,7 @@ def _results(analysis: AnalysisShown) -> list[Html | None]:
             el("a", note_link(analysis), href=f"#{note_anchor(analysis.design_id)}"),
         ),
         el("p", verdict_line(analysis))
-        if analysis.status and analysis.has_verdict
+        if analysis.verdict and analysis.has_verdict
         else None,
         _review(analysis) if analysis.review_advised else None,
     ]
@@ -288,7 +288,14 @@ def _changed(changes: tuple[ChangedBelow, ...]) -> Html:
     return el(
         "ul",
         join(
-            statement_item(change.statement, f"（{CHANGE_WORDS[change.change]}）")
+            statement_item(
+                change.statement,
+                f"（{CHANGE_WORDS[change.change]}）",
+                *(
+                    el("div", left_out_line(why), class_="meta")
+                    for why in change.left_out
+                ),
+            )
             for change in changes
         ),
     )
@@ -393,29 +400,7 @@ def _folded(screen: StrengthScreen) -> Html | None:
         if screen.below_only
         else None
     )
-    left_out = (
-        el(
-            "details",
-            el("summary", left_out_summary(screen)),
-            el(
-                "ul",
-                join(
-                    el(
-                        "li",
-                        el("blockquote", row.content),
-                        el("div", f"理由: {row.reason}", class_="meta"),
-                    )
-                    for row in screen.left_out
-                ),
-            ),
-            id="strength-left-out",
-        )
-        if screen.left_out
-        else None
-    )
-    if below_only is None and left_out is None:
-        return None
-    return el("div", below_only, left_out, class_="item")
+    return el("div", below_only, class_="item") if below_only else None
 
 
 def strength_section(screen: StrengthScreen | None) -> Html | None:

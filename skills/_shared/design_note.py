@@ -328,6 +328,11 @@ def status_word(form: DesignForm, status: DesignStatus) -> str:
     return f"{FORM_WORDS[form].statement}の判定: {_VERDICT_WORDS[status]}"
 
 
+def verdict_word(status: DesignStatus) -> str | None:
+    """The verdict alone, in the word the note uses; None while there is none."""
+    return _VERDICT_WORDS.get(status)
+
+
 def lead_sentence(form: DesignForm, status: DesignStatus) -> str | None:
     """The fixed sentence a conclusion opens with; None before the design concludes.
 

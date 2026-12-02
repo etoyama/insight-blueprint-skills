@@ -357,19 +357,40 @@ class TestTheResultsASentenceRestsOn:
         )
         assert "季節による偏りは、まだ数えていない" in records.text()
 
-    def test_the_new_results_no_sentence_cites_are_folded_with_their_reasons(
+    def test_why_a_result_is_left_out_is_said_where_the_answer_below_cites_it(
         self, base: Path
     ) -> None:
         section = _section(base)
-        folded = by_id(section, "strength-left-out")
+        (first, *_) = _sentences(section)
+        (folded,) = [
+            e for e in first.walk() if e.tag == "details" and "data-below" in e.attrs
+        ]
+        (cited,) = [
+            li for li in folded.walk() if li.tag == "li" and "自由記述" in li.text()
+        ]
 
-        assert folded.tag == "details"
-        assert folded.children[0].text() == (
-            "今回の分析結果のうち、答えのもとにしなかったもの 2件"
-        )
-        assert "退会の理由の自由記述は集めていない" in folded.text()
-        assert f"理由: {_LEFT_OUT_WHY}" in folded.text()
+        assert f"{SUBJECT}の答えのもとにしなかった理由: {_LEFT_OUT_WHY}" in cited.text()
         assert _LEFT_OUT_WHY not in _shown_text(section)
+
+    def test_a_result_left_out_is_said_once(self, base: Path) -> None:
+        section = _section(base)
+
+        assert section.text().count("退会の理由の自由記述は集めていない") == 1
+        assert section.text().count(_LEFT_OUT_WHY) == 1
+        assert section.text().count("休会の制度を使った会員は") == 1
+        assert not [
+            e for e in section.walk() if e.attrs.get("id") == "strength-left-out"
+        ]
+
+    def test_a_statement_that_cites_nothing_left_out_gives_no_reason(
+        self, base: Path
+    ) -> None:
+        (first, *_) = _sentences(_section(base))
+        (folded,) = [
+            e for e in first.walk() if e.tag == "details" and "data-below" in e.attrs
+        ]
+
+        assert folded.text().count("のもとにしなかった理由") == 1
 
     def test_a_review_is_advised_on_the_result_it_is_advised_for(
         self, base: Path
@@ -448,8 +469,25 @@ class TestASentenceOnAConfirmationWithoutAVerdict:
         assert (
             "この文は「言える」を選べません。もとになった分析 GYM-H03 は"
             "仮説を検証する分析で、まだ支持とも棄却とも判定していないからです"
-            "（いまの状態: 検証仮説の判定: 結論できず）。"
+            "（いまの判定: 結論できず）。"
         ) in third.text()
+
+    def test_an_analysis_not_judged_yet_gives_no_verdict_in_the_reason(
+        self, base: Path
+    ) -> None:
+        # The fixture ends the confirmation; one still running is written by hand.
+        design = base / "designs" / "GYM-H03_hypothesis.yaml"
+        design.write_text(
+            design.read_text("utf-8").replace(
+                "status: inconclusive", "status: analyzing"
+            ),
+            "utf-8",
+        )
+
+        *_, third = _sentences(_section(base))
+
+        assert "まだ支持とも棄却とも判定していないからです。" in third.text()
+        assert "いまの判定" not in third.text()
 
     def test_no_other_sentence_gives_that_reason(self, base: Path) -> None:
         first, second, _ = _sentences(_section(base))
@@ -474,7 +512,7 @@ class TestASentenceOnAConfirmationWithoutAVerdict:
 
         assert not [b for b in _buttons(third, "data-choice") if "disabled" in b.attrs]
         assert "選べません" not in third.text()
-        assert "分析 GYM-H03 の検証仮説の判定: 棄却" in third.text()
+        assert "分析 GYM-H03 の判定: 棄却" in third.text()
 
     def test_a_verdict_lost_after_the_proposal_stops_stated_and_says_why(
         self, tmp_path: Path
