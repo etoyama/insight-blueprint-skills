@@ -9,7 +9,6 @@ it shows is accepted by the real tree_io, and what it does with a violation.
 
 from __future__ import annotations
 
-import io
 import re
 from pathlib import Path
 from typing import get_args
@@ -22,7 +21,6 @@ from skills._shared._atomic import atomic_write_yaml
 from skills._shared.tree_words import BELOW_WORDS, PROGRESS_WORDS
 from tests.skills._markdown import table_row, unwrap
 from tests.skills._reflection import reflection_all, reflection_section
-from tests.skills._shown import PIPED
 from tests.skills.test_skill_structure import _read_skill
 
 _COMMAND = re.compile(r"(?<![\w/])tree_(io|check) ([a-z][a-z-]*|--theme)")
@@ -166,24 +164,8 @@ class TestParentAnswersCiteDescendants:
 class TestAnswersGoThroughTreeIo:
     """US-3 AC 3: append-only, with the round and the root revision tree_io sets."""
 
-    def test_the_shown_command_writes_the_first_round(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        insight = tmp_path / ".insight"
-        _library(insight)
-        (shown,) = PIPED.finditer(reflection_section(SEND))
-        monkeypatch.setattr("sys.stdin", io.StringIO(shown["payload"]))
-
-        code = tree_io._main([*shown["args"].split(), "--base-dir", str(insight)])
-
-        assert code == 0
-        nodes = {n["id"]: n for n in tree_io.load_tree("LIB", insight)["nodes"]}
-        (answer,) = nodes["LIB-Q02"]["answers"]
-        assert (answer["round"], answer["root_revision"]) == (1, 1)
-        assert tree_check.check_theme("LIB", insight) == []
-
     def test_one_call_carries_every_node_of_the_reflection(self) -> None:
-        assert "one call" in _step(SEND)
+        assert "One call is one reflection round" in _step(SEND)
 
     def test_the_skill_never_sets_the_round_itself(self) -> None:
         write = _step(SEND)

@@ -24,6 +24,12 @@ design_io stage --id {design_id}
      before the analysis ran (the answer `/analysis-design` copied in as a `hearing`, say):
      "ジャーナルがない。まず /analysis-journal {id} で推論過程を記録してから振り返ろう" → exit
 
+Called on its own, this reflection asks how the design ends, whatever its form: an
+analysis whose result is not used yet may be ended here as well. Inside the walk of
+`/analysis-auto` it runs only for a design of `ask_first` in `tree_io position`: an
+exploration that is not there is not asked here, and ends after the theme reflection
+(ADR-0078 9).
+
 ### Step 2: Present Analysis Summary
 
 Show structured overview:

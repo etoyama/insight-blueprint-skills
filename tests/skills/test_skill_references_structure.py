@@ -200,9 +200,10 @@ STEP_HEADINGS = [
 # is the order of the round, which is not the order of the parts in the files.
 THEME_STAGE_ORDER = [
     ("theme-draft.md", "### Step T2: "),
-    ("theme-ask.md", "#### Before writing: the analyst's view of the subject"),
     ("theme-draft.md", "#### Before writing: results no answer above rests on"),
+    ("theme-ask.md", "#### Before writing: statements that seem to say more"),
     ("theme-ask.md", "#### Before writing: the question"),
+    ("theme-ask.md", "#### Before writing: the reply"),
     ("theme-write.md", "#### Send the answers"),
     ("theme-write.md", "### Step T4: "),
     ("theme-present.md", "### Step T5: "),

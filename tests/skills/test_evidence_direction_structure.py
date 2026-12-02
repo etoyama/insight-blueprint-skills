@@ -86,9 +86,6 @@ class TestTheJournalSaysWhatDirectionLeansAgainst:
         ) in convention
 
 
-AGAINST_THE_HYPOTHESIS = "（分析設計の検証仮説には逆らう結果。この論点の答えは支える）"
-
-
 def _drafts() -> str:
     return unwrap(reflection_section("### Step T2: "))
 
@@ -127,7 +124,8 @@ class TestAContradictingResultIsPlacedByItsDirectionToTheAnswer:
         offer = _offer()
         assert re.search(r"(?i)`contradicts` event[^.]*is cited[^.]*not offered", offer)
         assert re.search(
-            r"(?i)other than a `contradicts` event Step T2 makes the node cite", offer
+            r"(?i)other than a `contradicts` event the rules below make it cite",
+            _drafts(),
         )
 
     def test_a_kept_statement_is_not_changed_for_citing_it_outside_a_weakening(
@@ -149,46 +147,6 @@ class TestAContradictingResultIsPlacedByItsDirectionToTheAnswer:
                 assert not re.search(
                     r"cite[sd]?[^.]*\bin (a|its) `weakening`", sentence
                 ), sentence
-
-    def test_the_draft_says_when_a_claim_rests_on_a_result_against_the_hypothesis(
-        self,
-    ) -> None:
-        """AC 4."""
-        offer = before_writing()
-        assert AGAINST_THE_HYPOTHESIS in offer
-        assert "（分析設計の検証仮説には逆らう結果。主題の答えは支える）" in offer
-        assert re.search(
-            r"(?i)a `claim` that cites a `contradicts` event ends with", unwrap(offer)
-        )
-        assert re.search(
-            r"(?i)so that the analyst can move it before it is written", unwrap(offer)
-        )
-
-    def test_an_open_statement_on_such_a_result_does_not_say_it_bears_the_answer_out(
-        self,
-    ) -> None:
-        """AC 4: the note of a claim would be false for a statement that leaves it open."""
-        offer = unwrap(before_writing())
-        assert re.search(
-            r"(?i)an `undetermined` that cites one ends with （分析設計の検証仮説には逆らう結果）"
-            r" alone",
-            offer,
-        )
-
-    def test_the_note_stands_on_the_sentence_that_will_be_written(self) -> None:
-        """AC 4: on 足す and on the 後 of 変える, never on a sentence that goes."""
-        assert re.search(
-            r"(?i)the note stands on a line of 足す and on the 後 line of 変える, after"
-            r" what follows ←, and never on 外す",
-            unwrap(before_writing()),
-        )
-
-    def test_the_direction_is_read_from_the_journal(self) -> None:
-        """The output of the check holds the cited ids, not their `direction`."""
-        assert re.search(
-            r"(?i)the `direction` of a cited event is in the journal read in Step T1",
-            unwrap(before_writing()),
-        )
 
     def test_the_tree_check_leaves_the_placing_to_the_step(
         self, tmp_path: Path

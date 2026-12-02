@@ -137,7 +137,10 @@ class TestTheThemeIsTheEntry:
         # A design moved into the analysis with no result yet goes through premortem again.
         assert enter["`running`"] == "**premortem**"
         assert "**premortem**" in enter["`before_run`"]
-        assert enter["`awaiting_reflection`"] == "**reflection**"
+        # An exploration of the walk is not asked how it ends (ADR-0078 9).
+        assert enter["`awaiting_reflection`"].startswith(
+            "**reflection** when it is in `ask_first`"
+        )
         assert re.search(
             r"[Nn]ever work the stage out[^.]*status[^.]*journal", unwrap(locate)
         )
@@ -478,10 +481,12 @@ class TestTheDraftShownBeforeWritingStaysInsideTheGateOfTheReflection:
 
     def test_the_reflection_asks_a_correction_inside_the_same_question(self) -> None:
         offer = unwrap(before_writing())
-        assert re.search(r"(?i)直した所 is the same question going on", offer)
-        assert re.search(r"(?i)add no second closing question of your own", offer)
+        assert (
+            "it is the same question going on, and nothing is written meanwhile"
+            in offer
+        )
 
     def test_the_round_copies_nothing_of_the_draft_the_step_shows(self) -> None:
         item = _round_item("theme reflection")
-        for copied in ("下書き", "直した所"):
+        for copied in ("下書き", "言える", "示唆まで"):
             assert copied not in item

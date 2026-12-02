@@ -2,7 +2,7 @@
 
 Step T2 of [the theme reflection](theme-reflection.md), and the part of its Step T3 that
 lists the results and checks the drafts. After each of the two, go back to the theme
-reflection for what comes next: the analyst's view is asked between them.
+reflection for what comes next.
 
 ### Step T2: Write the statements of each node
 
@@ -13,9 +13,10 @@ holds no journal event gets no answer in this round: say so in Step T5 instead.
 The draft of the root and of a node with nodes below it does not yet cite an event of a
 design linked only to a node below it that its current answer does not cite, other than a
 `contradicts` event the rules below make it cite. A statement kept from the current answer
-keeps its cites. A new result from below enters an answer above only after the analyst
-confirmed it in Step T3 (ADR-0069). The root's draft is finished there, after the
-analyst's view.
+keeps its cites. A new result from below enters an answer above in **The draft** of Step
+T3, where you recommend it, and the answer to the subject cites it only once the analyst
+chose how far the sentence that cites it is said (ADR-0078 4). The root's draft is
+finished there.
 
 Each statement has a `kind`, a `text` and `cites`:
 
@@ -78,19 +79,16 @@ rewording the reader cannot tell from a change buries the change that matters.
   and say so in Step T5. A statement the new 主題 does not change still keeps its words.
 - A statement with `analyst_view` is sent character for character in every later round,
   with the mark, as the analyst wrote it (ADR-0068). Where a rule of this step, a new
-  result or a new 主題 would change it, ask the analyst in Step T3, next to the view: show
-  the sentence and say what would change it. It changes only when the analyst says how it
-  now reads, and then it reads exactly as they say.
+  result or a new 主題 would change it, ask the analyst in Step T3, before the proposal
+  is written: show the sentence and say what would change it. It changes only when the
+  analyst says how it now reads, and then it reads exactly as they say.
 
 #### Before writing: results no answer above rests on
 
-When you come back to this step from Step T4, read the start of *Before writing: the question*
-in [theme-ask.md](theme-ask.md) first.
-
 **The list.** First apply the rules of Step T2 to the drafts: a `contradicts` event that
 bears on a node is cited in its draft, in the `kind` Step T2 gives it, not offered. Write the drafts to a temporary
-JSON file in the shape `tree_io answer` takes ([Send the answers](theme-write.md)), without the statement of the view,
-which has no `cites` yet. Leave out of the file a node whose draft has no statement yet,
+JSON file in the shape `tree_io answer` takes (`{"answers": [{"node_id": …, "statements": […]}]}`).
+Leave out of the file a node whose draft has no statement yet,
 as the root's often is in its first round: the command then lists every result below it.
 Run:
 
@@ -105,38 +103,36 @@ every event cited by the answer of a node below it (its draft, or its current an
 it gets none in this round) but not by its own draft. Never build the list by hand: the
 command splits it the way `tree_io changes` and the page split it after writing. The
 `statements` in its output are drafts that are not checked yet: never show them to the
-analyst, who sees each event by its content and the statements under **The draft** in
+analyst, who reads the checked drafts on the page of
 *Before writing: the question* ([theme-ask.md](theme-ask.md)).
 
 Each entry falls in one of three groups:
 
 - `shown_before` is `false` and `last_cited_round` is `null`: a result new to the list in
   this round, which you recommend for the answer of that node or not.
-- `shown_before` is `true`: a result shown in an earlier round that no answer took, which
-  the question gives as a count, not by its content.
+- `shown_before` is `true`: a result shown in an earlier round that no answer took. It
+  is not raised again unless a result of this round changes what it means.
 - `shown_before` is `false` and `last_cited_round` is a round: a result an earlier answer
-  of the node rested on and the draft does not, shown with that round.
+  of the node rested on and the draft does not. Step T5 lists it with that round.
 
 **What you recommend.** Recommend a new result when the answer of the node needs it: for
-the root, when it bears out, limits or leaves open what the view says (what your draft
-says, when the analyst started from the draft). A detail of a result you already
-recommend, a result that speaks of something the node's question does not ask, and a
-candidate for the next analysis are not recommended. Give each recommended result one line
-of reason: the part of the view or of the answer it bears on, and whether it goes in as
-これまでわかっていること, 注意すべきこと or まだ決められないこと. For each result you do not
-recommend, say why not in a few words. The reason is said here only: never write it into a
-statement, and the record keeps none (ADR-0069).
+the root, when it bears out, limits or leaves open what your draft says. A detail of a
+result you already recommend, a result that speaks of something the node's question does
+not ask, and a candidate for the next analysis are not recommended. Know for each
+recommended result the part of the answer it bears on, and whether it goes in as
+これまでわかっていること, 注意すべきこと or まだ決められないこと. For each result new to this
+round that you do not recommend for the subject, say why not in a few words: the reason
+goes into `left_out` of the proposal and the page shows it. Never write a reason into a
+statement (ADR-0069).
 
 Raise a result shown before to the recommended ones only when a result of this round
 changes what it means: a new result bears it out, speaks against it, or answers what it
-left open. Its reason names the result of this round that changes it, and its line ends
-with （前の回にも見せた）. Every other result shown before stays in the count.
+left open. Every other result shown before stays out.
 
-**The draft.** Finish the drafts as they read when the analyst takes the recommendation
-as it stands: add or rewrite, under the rules of Step T2, the statements that rest on a
-recommended result, and give the view the `cites` its line 根拠 names. A recommended
-result that bears out the view goes into the `cites` of the view; one that limits it or
-leaves it open gets a statement of its own, in the `kind` its reason names. Write every draft
+**The draft.** Finish the drafts as they read with what you recommend: add or rewrite,
+under the rules of Step T2, the statements that rest on a recommended result. A
+recommended result that bears out a claim goes into its `cites`; one that limits it or
+leaves it open gets a statement of its own, in the `kind` you gave it. Write every draft
 to a temporary JSON file in the shape `tree_io answer` takes, and run the command that
 checks it the way `tree_io answer` does and writes nothing (ADR-0075):
 
@@ -146,21 +142,23 @@ tree_io answer --theme {theme_id} --dry-run < {file}
 
 - Exit code 3: `violations` is not empty and `statement_changes` is `null`. Fix each
   violation as **A violation** below says (a statement you wrote: one rewrite, then remove
-  it and keep a note) and run it again. A view that breaks the check is asked about before
-  the question is shown, in the words given there: never rewrite or remove it
-  yourself (ADR-0068). Show the parts **Recommended** and **Not recommended** of the
-  root with it, so that the analyst can name a result to add.
+  it and keep a note) and run it again. A statement with `analyst_view` that breaks the
+  check is asked about before the proposal is written, in the words given there: never
+  rewrite or remove it yourself (ADR-0068).
 - Exit code 0: `statement_changes` holds one entry for each node whose statements change:
   `first_answer`, `kept` (how many statements stay) and the statements under `added`,
   `removed` and `reworded` (pairs of `before` and `after`, with what differs under
   `changed`). Exit code 1 is as for `tree_io answer`.
 
-Show a statement of a draft only from `statement_changes`, and only when it is not `null`
-(ADR-0072, ADR-0073). Never build the lines by hand, from the file or from two answers:
-the command compares the statements the way `tree_io answer` does. Every node of
-`statement_changes` is listed, whatever its depth: never fold the statements of a node
-into a count, a node without nodes below it included (ADR-0074). A node written with the
-same statements (in another order, or said again for a new 主題) has no entry there.
+The analyst reads a statement of a draft only on the page, from the proposal, and the
+proposal is written only from drafts for which `statement_changes` is not `null`
+(ADR-0073, ADR-0081). Never write a statement of a draft into the chat, and never work
+out by hand, from the file or from two answers, which statements change: the command
+compares them the way `tree_io answer` does (ADR-0072). Every node of
+`statement_changes` goes into the proposal, whatever its depth, a node without nodes
+below it included (ADR-0074); the page folds the nodes below the subject and opens them
+when asked (ADR-0078 3). A node written with the same statements (in another order, or
+said again for a new 主題) has no entry there.
 
 **A violation.** What `tree_io answer --dry-run` and `tree_io answer` report is fixed here:
 
@@ -174,7 +172,7 @@ same statements (in another order, or said again for a new 主題) has no entry 
 Never edit a journal to make an answer pass, and never add a number to a journal that the
 analysis did not produce. When a statement you wrote still violates after one rewrite,
 remove the statement from the draft and keep a note of its text and the violation for
-the part **Removed** of the question and for Step T5. When every statement of a node is
+Step T5. When every statement of a node is
 removed or leaves the draft, send no answer for that node in this round.
 
 A statement with `analyst_view` that violates is never rewritten and never removed by you
@@ -183,6 +181,6 @@ it should read: 「あなたの見立ての「{the number or the result}」が�
 どれにも書かれていません。文をどう直しますか。根拠にする分析結果を足すこともできます。」
 Put what the analyst says into the draft, exactly as they say it and with the mark, and
 run `tree_io answer --dry-run` again. Asking this ends no question and writes nothing:
-also after Step T4, the answers are sent only once the analyst took the draft as it was
-last shown. When they take the sentence back, leave it out and list it under Removed
-statements in Step T5.
+also after Step T4, the answers are written only by the confirmation of
+[Send the answers](theme-write.md). When they take the sentence back, leave it out and
+list it under Removed statements in Step T5.

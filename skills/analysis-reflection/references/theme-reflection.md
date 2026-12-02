@@ -9,7 +9,9 @@ Writes the current answer of each node of the theme's question tree, then shows 
 candidates and records the decision the analyst takes. An answer is a list
 of statements, and each statement cites the journal events it rests on. The analyst sees
 an answer only after the tree check has passed (ADR-0025). A statement of the root's answer
-may be the analyst's view, in the analyst's own words (ADR-0068). The sentences of its
+may be the analyst's view, in the analyst's own words (ADR-0068). What the reflection asks
+before it writes is asked on one screen, where the analyst chooses how far each sentence
+of the subject is said (ADR-0078). The sentences of its
 templates are shown as written (Language Rules of the SKILL.md).
 
 ### Step T1: Load the tree, its designs and their journals
@@ -38,14 +40,23 @@ templates are shown as written (Language Rules of the SKILL.md).
    answers" in Step T5 with its violations and show its answer nowhere. Exit code 2: the
    check could not run (the message is on stderr): report the message to the analyst and
    stop.
-5. `tree_io position --theme {theme_id}` — where the walk stands. When its `state` is
-   `concluded` and every design of its `design_ids` has the stage `stopped` in `nodes`, the
-   round has no result to answer from. Tell the analyst "今回任せた分析はどれも止めたので、
-   新しい結果は無い。" and show each of those designs with its 止めた理由, as
-   `design_io stage --id {design_id}` gives it in `stop_reason`. Then ask whether the current answers stay as
-   they are. When they stay and the check reported no node, write no answer for this
-   round: skip Steps T2 to T5 and go to Step T6. When the analyst wants an answer changed
-   by what a reason says, or the check reported a node, go on with Step T2 as usual.
+5. `tree_io position --theme {theme_id}` — where the walk stands, and whether the screen
+   of Step T3 is shown (`screen`). Never work out yourself whether the screen is shown.
+   - `ask_first` is not empty: those analyses are asked how they end before the screen.
+     Say so and exit: `/analysis-reflection {design_id}` comes first for each.
+   - Its `state` is `concluded`, `screen` is false and every design of its `design_ids`
+     has the stage `stopped` in `nodes`: the round has no result to answer from. Tell
+     the analyst "今回任せた分析はどれも止めたので、新しい結果は無い。" and show each of
+     those designs with its 止めた理由, as `design_io stage --id {design_id}` gives it in
+     `stop_reason`. Then ask whether the current answers stay as they are. When they
+     stay and the check reported no node, write no answer for this round:
+     skip Steps T2 to T5 and go to Step T6. When the analyst wants an answer changed by what a reason
+     says, or the check reported a node, go on with Step T2 as usual.
+   - Its `state` is `concluded`, `screen` is false and a design of the round is not
+     stopped: the round is confirmed already. Write nothing: go to Step T5.
+   - Otherwise go on with Step T2.
+   A design whose stage is `not_used_yet` in `nodes` is never answered from: draft no
+   statement on its results. Its reason is `not_used_reason` of `design_io stage`.
 
 ### Step T2: Write the statements of each node
 
@@ -53,18 +64,22 @@ Read [theme-draft.md](theme-draft.md) when you reach this step, and follow its S
 
 ### Step T3: Write the answers through tree_io
 
-Its four parts come in this order. After each part, come back here for the next one: one
-file holds two parts that do not follow each other.
-
-#### Before writing: the analyst's view of the subject
-
-Read [theme-ask.md](theme-ask.md) when you reach this part, and follow this part there.
+Its five parts come in this order. After each part, come back here for the next one.
+Nothing but the proposal and the page is written before the last one.
 
 #### Before writing: results no answer above rests on
 
 Read [theme-draft.md](theme-draft.md) when you reach this part, and follow this part there.
 
+#### Before writing: statements that seem to say more
+
+Read [theme-ask.md](theme-ask.md) when you reach this part, and follow this part there.
+
 #### Before writing: the question
+
+Read [theme-ask.md](theme-ask.md) when you reach this part, and follow this part there.
+
+#### Before writing: the reply
 
 Read [theme-ask.md](theme-ask.md) when you reach this part, and follow this part there.
 

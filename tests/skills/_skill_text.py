@@ -37,18 +37,21 @@ MOVED = [
         "references/design-reflection.md",
         "### Step 2:",
     ),
-    # Step T3 keeps its heading in theme-reflection.md, which gives the order of its parts:
-    # the view is asked between the two parts of the draft.
+    # Step T3 keeps its heading in theme-reflection.md, which gives the order of its parts.
     *(
         ("analysis-reflection", name, "references/theme-reflection.md", heading)
         for name, heading in [
             ("theme-draft.md", "### Step T2:"),
-            ("theme-ask.md", "#### Before writing: the analyst's view of the subject"),
             (
                 "theme-draft.md",
                 "#### Before writing: results no answer above rests on",
             ),
+            (
+                "theme-ask.md",
+                "#### Before writing: statements that seem to say more",
+            ),
             ("theme-ask.md", "#### Before writing: the question"),
+            ("theme-ask.md", "#### Before writing: the reply"),
             ("theme-write.md", "#### Send the answers"),
             ("theme-write.md", "### Step T4:"),
             ("theme-present.md", "### Step T5:"),

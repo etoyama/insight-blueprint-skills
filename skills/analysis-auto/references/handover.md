@@ -110,8 +110,8 @@ tree_io position --theme LIB
    Then go by the `stage` of each design that came back:
    - `awaiting_confirmation` → **confirmation**, right away.
    - `awaiting_reflection` → start its check right away, and the design then waits for
-     **endings**. Ask nothing about it yet: the check asks the analyst nothing, and what it
-     found is shown at **endings**. Run the check as
+     **endings** or for the theme reflection. Ask nothing about it yet: the check asks the
+     analyst nothing, and what it found is shown at **endings**. Run the check as
      [Run the check of the computation](../../analysis-reflection/references/computation-check.md)
      says, with one check agent for each design, started in the background when the host
      lets you, and never hold back an execution agent, a confirmation or another check for
@@ -160,9 +160,15 @@ echo '{"answers": "LIB-H04-E01", "content": "2025年10月以降の予約に絞�
      **premortem**, which runs again before any data is touched, and then to **hand over**:
      add what it asked and the analyst's answer to the brief of its new agent.
    - The analyst stops it → *Stopping an analysis*.
-8. **endings** (`awaiting_reflection`): a KEEP gate, asked once for all of these designs,
-   when no execution agent is at work, no check is at work and no analysis waits for a
-   confirmation.
+8. **endings** (`awaiting_reflection`, the designs of `ask_first`): a KEEP gate, asked
+   once for all of these designs, when no execution agent is at work, no check is at work and no analysis waits
+   for a confirmation. Read `tree_io position` then: `ask_first` holds the confirmations
+   whose result is on record and the analyses whose check found a difference.
+   Ask nothing about a design that is not in `ask_first`: an exploration whose check found
+   no difference is not asked how it ends, and ends after the analyst has confirmed the
+   answers of the theme reflection (ADR-0078 9). When `ask_first` is empty and `screen` is
+   true, skip this item: run `tree_io render --theme {theme_id}` and go on to
+   **theme reflection** of Step 3.
    - For each design, in the order of `design_ids`, run `/analysis-reflection {design_id}`
      through its Step 2: the summary, the 点検 line and 読むもの. Ask nothing yet. That
      Step 2 runs a check only for a design whose check is not done, so a design checked at
@@ -197,7 +203,7 @@ echo '{"answers": "LIB-H04-E01", "content": "2025年10月以降の予約に絞�
      derive from, keeps the round open: carry on with it as its answer says and come back
      to this item. A derived design is a new design on its node, and goes through
      **check before handing over**.
-   - When every design of the round has ended or is stopped, run
+   - When `ask_first` is empty again and `screen` is true, run
      `tree_io render --theme {theme_id}` once more and go on to **theme reflection** of
      Step 3.
 

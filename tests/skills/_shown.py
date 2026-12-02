@@ -88,6 +88,7 @@ SHOWN_FILES = (
     "skills/_shared/strength_screen.py",
     "skills/_shared/tree_words.py",
     "skills/analysis-reflection/references/design-reflection.md",
+    "skills/analysis-reflection/references/theme-ask.md",
 )
 
 _JAPANESE = re.compile(r"[ぁ-んァ-ヶ一-鿿]")

@@ -28,11 +28,17 @@ def reflection_section(heading: str) -> str:
     return skill_section("analysis-reflection", heading)
 
 
-def before_writing() -> str:
-    """Step T3 after the view and up to the writing: the checked draft and the question.
+BEFORE_WRITING = (
+    "#### Before writing: results no answer above rests on",
+    "#### Before writing: statements that seem to say more",
+    "#### Before writing: the question",
+    "#### Before writing: the reply",
+)
 
-    The draft lives in ``theme-draft.md`` and the question in ``theme-ask.md``.
+
+def before_writing() -> str:
+    """Step T3 up to the writing: the checked draft, the questions and the reply.
+
+    The draft lives in ``theme-draft.md`` and what is asked in ``theme-ask.md``.
     """
-    return reflection_section(
-        "#### Before writing: results no answer above rests on"
-    ) + reflection_section("#### Before writing: the question")
+    return "".join(reflection_section(heading) for heading in BEFORE_WRITING)

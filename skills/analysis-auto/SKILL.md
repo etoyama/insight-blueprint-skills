@@ -124,6 +124,11 @@ tree_io position --theme LIB
    It prints a `state`, and with a decision the `node_id` it names, every node it names
    (`node_ids`), the `design_ids` in play, and in `nodes` each design on those nodes with its
    analysis `stage`. Never work the position out yourself from the tree file, the dates or the journals.
+   With a decision it also prints `ask_first`, the analyses whose ending is asked one by one
+   before the theme reflection (a confirmation whose result is on record, and an analysis
+   whose check of the computation found a difference), and `screen`, whether the theme
+   reflection shows its one question now. Never work out yourself which analysis is asked
+   first, or whether the screen is due.
    If it exits non-zero, show stderr and stop: a linked design is missing or unreadable, and
    the analyst has to fix it before the walk can go on.
 
@@ -149,7 +154,7 @@ tree_io position --theme LIB
 | `before_run` | Saved, and not run yet | **review** or **premortem** |
 | `running` | Moved into the analysis, with no result on record | **premortem** |
 | `awaiting_confirmation` | It asked the analyst something and waits for the answer | **confirmation** of Step 3H, then **premortem** |
-| `awaiting_reflection` | Its result is on record | **reflection** |
+| `awaiting_reflection` | Its result is on record | **reflection** when it is in `ask_first`; otherwise **theme reflection** once `screen` is true |
 
    With more than one unfinished design, carry the first and tell the analyst which ones wait.
 3. A `design_id` of a theme that has a tree is never asked about: carry that design, entering
@@ -159,11 +164,13 @@ tree_io position --theme LIB
    question of the round is for.
    - A round of one node: "論点ツリーの {node_id} から、design→premortem→notebook→journal→
      reflection→テーマを横断した振り返り の順に進める。意図と探索の問いか検証仮説の確定・コスト判定・
-     結論・論点ツリーの決定では止まる".
+     主題への答えをどこまで言い切るかの選択・論点ツリーの決定では止まる。検証の分析と、計算の点検に
+     食い違いがある分析は、その前に終わり方も聞く".
    - A round of several nodes: "論点 {node_ids} の分析設計をまとめて書く。書いた分析設計は論点ツリーの
      HTML の「分析を任せる前の確認」に横に並ぶので、1回読んで、任せるか、コメントするか、外すかを答えてほしい。
-     任せた分析は並べて走らせる。走っている分析から確認が来たら、そのつど答えてほしい。戻った分析の終わり方は
-     最後に1回でまとめて聞く。その後、テーマを横断した振り返りと論点ツリーの決定に進む".
+     任せた分析は並べて走らせる。走っている分析から確認が来たら、そのつど答えてほしい。戻った分析のうち、
+     検証の分析と、計算の点検に食い違いがある分析は、終わり方を先に1回でまとめて聞く。その後、テーマを
+     横断した振り返りで主題への答えをどこまで言い切るかを選んでもらい、論点ツリーの決定に進む".
    - For `closed` the analyst has not chosen the next nodes yet, so whether the round hands
      several of them over is not known: tell the plan of one node, and say that choosing
      several nodes hands them over together. Right after the analyst chooses several nodes
@@ -249,11 +256,15 @@ the round until the analyst closes the walk or says stop.
    (ADR-0027). If the methodology needs a non-allowlisted package, network egress beyond the
    declared source, or another side-effect, **stop** and get the user's go-ahead first.
 6. **journal**: the notebook step already records observe/evidence/question — no pause.
-7. **reflection**: run `/analysis-reflection {design_id}`; **pause at its third question,
-   この分析設計をどう終えるか**, and at the terminal transition. An exploration ends as
-   `explored` and is never asked for a verdict. Its Step 2 読むもの says what
-   the analyst reads; the driver adds no list of files of its own.
-8. **theme reflection**: run `/analysis-reflection {theme_id}`. Its Steps T3 and T7 are the
+7. **reflection**: only for a design of `ask_first` in `tree_io position`: run
+   `/analysis-reflection {design_id}`; **pause at its third question,
+   この分析設計をどう終えるか**, and at the terminal transition. Its Step 2 読むもの says what
+   the analyst reads; the driver adds no list of files of its own. An exploration that is
+   not in `ask_first` is not asked how it ends: run the check of its computation as that
+   Step 2 says, read `tree_io position` again, and go on to item 8, which ends it as
+   `explored` once the analyst has confirmed the answers (ADR-0078 9).
+8. **theme reflection**: when `screen` is true, or the `state` is `concluded`, run
+   `/analysis-reflection {theme_id}`. Its Steps T3 and T7 are the
    KEEP gates of the round. Everything T3 asks before it writes the answers belongs to that
    one gate, however many replies it takes, and the driver adds no question of its own.
    Before that gate, show the path of the tree's HTML, so the analyst decides

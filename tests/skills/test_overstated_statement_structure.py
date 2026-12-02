@@ -33,15 +33,11 @@ def _sentences(prose: str, phrase: str) -> list[str]:
     return [s for s in re.split(r"(?<=\.)\s", unwrap(prose)) if phrase in s]
 
 
-def _part(name: str) -> str:
-    """The text of one numbered part of the question, up to the next part."""
-    found = re.search(
-        rf"^\d\. \*\*{re.escape(name)}\*\*(.*?)(?=^\d\. \*\*)",
-        _offer(),
-        re.MULTILINE | re.DOTALL,
+def _asked() -> str:
+    """The question about the statements that seem to say more (kept until Story 38.8)."""
+    return unwrap(
+        reflection_section("#### Before writing: statements that seem to say more")
     )
-    assert found, f"no part named {name}"
-    return unwrap(found.group(1))
 
 
 class TestTheDraftNeverFixesAClaimThatSaysMoreOnItsOwn:
@@ -91,20 +87,13 @@ class TestTheDraftNeverFixesAClaimThatSaysMoreOnItsOwn:
 class TestTheQuestionListsTheStatementsThatSeemToSayMore:
     """US-3 AC 1: the question lists them and asks keep, weaken or drop."""
 
-    def test_the_part_comes_after_the_dropped_results_and_before_the_question(
-        self,
-    ) -> None:
-        parts = re.findall(r"^\d\. \*\*([^*]+)\*\*", _offer(), re.MULTILINE)
-        assert parts.index("Overstated") == parts.index("Dropped") + 1
-        assert parts[-1] == "The question"
-
     def test_the_part_lists_claims_of_the_current_answer_that_seem_to_say_more(
         self,
     ) -> None:
         assert re.search(
-            r"(?i)every claim of the node's current answer that seems to say more than"
-            r" the events it cites",
-            _part("Overstated"),
+            r"(?i)every claim of a node's current answer that seems to say more than"
+            r" the events it cites and that Step T2 keeps as it is",
+            _asked(),
         )
 
     def test_the_block_shows_the_heading_and_asks_keep_weaken_or_drop(self) -> None:
@@ -115,13 +104,13 @@ class TestTheQuestionListsTheStatementsThatSeemToSayMore:
     def test_the_block_says_what_the_cites_say_next_to_the_sentence(self) -> None:
         assert "← 根拠は{what its cited events say}" in _offer()
 
-    def test_only_a_claim_of_the_current_answer_is_listed_never_the_new_view(
+    def test_only_a_claim_of_the_current_answer_is_listed_never_a_new_statement(
         self,
     ) -> None:
         assert re.search(
-            r"(?i)only a claim of the current answer is listed, never the view of this"
-            r" round",
-            _part("Overstated"),
+            r"(?i)only a claim of the current answer is listed, never a statement this"
+            r" round's draft adds",
+            _asked(),
         )
 
     def test_a_kept_claim_is_listed_again_while_it_still_seems_to_say_more(
@@ -129,34 +118,15 @@ class TestTheQuestionListsTheStatementsThatSeemToSayMore:
     ) -> None:
         assert re.search(
             r"(?i)a claim the analyst kept in an earlier round is listed again",
-            _part("Overstated"),
-        )
-
-    def test_a_node_with_such_a_claim_gets_a_block(self) -> None:
-        assert re.search(
-            r"(?i)a node without nodes below it that has the part \*\*Overstated\*\*"
-            r" takes a block of its own",
-            unwrap(_offer()),
+            _asked(),
         )
 
     def test_the_question_is_skipped_only_when_no_statement_seems_to_say_more(
         self,
     ) -> None:
         assert re.search(
-            r"(?i)skip the question[^.]*only when[^.]*and no claim seems to say"
-            r" more than its cites",
-            unwrap(_offer()),
-        )
-
-    def test_the_closing_question_asks_what_to_do_with_the_statements(self) -> None:
-        offer = _offer()
-        assert (
-            "外す番号、足す番号、見立ての言い直し、文の直し、前の答えの文の扱いがあれば、"
-            "あわせて書いてください。" in unwrap(offer).replace(" ", "")
-        )
-        assert re.search(
-            r"(?i)leave out 、前の答えの文の扱い when no block has the part",
-            unwrap(offer),
+            r"(?i)without such a claim, ask nothing here",
+            _asked(),
         )
 
     def test_two_or_more_statements_are_marked_so_the_analyst_can_name_each(
@@ -241,12 +211,6 @@ class TestTheAnalystDecidesWhatHappensToEachStatement:
             unwrap(_offer()),
         )
 
-    def test_a_view_that_seems_to_say_more_is_listed_once(self) -> None:
-        assert re.search(
-            r"(?i)not again under \*\*The view\*\*",
-            _part("Overstated"),
-        )
-
     def test_step_t5_says_the_choice_in_the_same_words(self) -> None:
         offer = _offer()
         assert "前の答えの文を、あなたが選んだとおり弱めた" in offer
@@ -269,11 +233,10 @@ class TestAChoiceIsShownBeforeItIsWritten:
         offer = _offer()
         assert re.search(
             r"(?i)a statement weakened or dropped here is checked with the draft and"
-            r" shown under 直した所 before the answers are written",
+            r" goes into the proposal[^.]*so the page shows it before the answers are"
+            r" written",
             unwrap(offer),
         )
-        assert "（あなたが選んだとおり弱めた）" in offer
-        assert "（あなたが選んだとおり落とした）" in offer
 
     def test_step_t5_is_never_the_first_place_the_analyst_reads_it(self) -> None:
         assert re.search(

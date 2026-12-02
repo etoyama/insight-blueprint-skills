@@ -115,21 +115,6 @@ class TestAStatementWhoseMeaningStaysIsSentAsItWas:
 class TestResultsNoAnswerAboveRestsOnAreAskedBeforeTheAnswersAreWritten:
     """US-3 AC 4, second half."""
 
-    def test_the_question_is_asked_before_the_first_answer_is_sent(self) -> None:
-        write = reflection_section("### Step T3: ")
-        assert OFFER in write
-        assert write.index(OFFER) < write.index("#### Send the answers")
-        # The call that writes is shown only where the answers are sent.
-        asked = reflection_section("#### Before writing: the analyst's view")
-        for part in (write, asked, before_writing()):
-            assert "| tree_io answer --theme" not in part
-        assert "| tree_io answer --theme" in reflection_section("#### Send the answers")
-
-    def test_the_question_is_asked_once_in_a_reflection(self) -> None:
-        offer = unwrap(_offer())
-        assert re.search(r"(?i)ask it once", offer)
-        assert re.search(r"(?i)do not ask again", offer)
-
     def test_it_lists_the_results_an_answer_below_rests_on_and_the_parent_does_not(
         self,
     ) -> None:
@@ -145,35 +130,51 @@ class TestResultsNoAnswerAboveRestsOnAreAskedBeforeTheAnswersAreWritten:
             r"(?i)`contradicts` event[^.]*is cited[^.]*not offered", unwrap(_offer())
         )
 
-    def test_a_result_the_draft_dropped_is_shown_apart_in_the_analysts_words(
-        self,
-    ) -> None:
-        # The results never cited are split again, by the round that first listed
-        # them (Epic 36, test_view_and_recommendation_structure).
-        assert DROPPED in _offer()
+    def test_the_question_is_asked_before_the_answers_are_written(self) -> None:
+        write = reflection_section("### Step T3: ")
+        assert OFFER in write
+        assert write.index(OFFER) < write.index("#### Send the answers")
+        # The call that writes is shown only where the answers are sent (ADR-0078).
+        for part in (write, before_writing()):
+            assert "| tree_io answer --theme" not in part
+            assert "| tree_io confirm --theme" not in part
+        assert "| tree_io confirm --theme" in reflection_section(
+            "#### Send the answers"
+        )
 
-    def test_the_analyst_decides_and_the_answer_is_written_either_way(self) -> None:
-        offer = unwrap(_offer())
-        assert re.search(r"(?i)the analyst decides", offer)
-        assert re.search(r"(?i)written without them", offer)
+    def test_the_question_is_asked_once_in_a_reflection(self) -> None:
+        ask = unwrap(reflection_section("#### Before writing: the question"))
+        assert "is asked on one screen" in ask
+        assert "and ask once:" in ask
 
-    def test_the_skill_never_cites_a_result_the_analyst_did_not_confirm(
-        self,
-    ) -> None:
+    def test_a_result_the_draft_dropped_is_left_to_the_presentation(self) -> None:
         assert re.search(
-            r"(?i)never cite a result from below that the analyst did not confirm",
+            r"an earlier answer of the node rested on and the draft does not\."
+            r" Step T5 lists it with that round",
             unwrap(_offer()),
         )
 
-    def test_a_heard_answer_is_shown_by_its_own_name(self) -> None:
-        offer = _offer()
-        assert "`hearing`" in offer
-        assert "人に聞いた答え: {content}" in offer
+    def test_a_result_enters_the_answer_to_the_subject_only_by_a_sentence_chosen(
+        self,
+    ) -> None:
+        """ADR-0078 4: choosing how far a sentence is said confirms what it rests on."""
+        assert re.search(
+            r"the answer to the subject cites it only once the analyst chose how far"
+            r" the sentence that cites it is said",
+            _drafts(),
+        )
+        offer = unwrap(_offer())
+        assert "Never choose for the analyst" in offer
+        assert re.search(
+            r"Every sentence that rests on it takes no choice and is not written, and"
+            r" no answer of this round cites it",
+            offer,
+        )
 
-    def test_the_offer_never_says_cite_event_or_node_below(self) -> None:
-        # Every Japanese run of the offer is text the analyst reads.
+    def test_what_is_asked_never_says_cite_event_or_node_below(self) -> None:
+        # Every Japanese run of the questions is text the analyst reads.
         shown = " ".join(re.findall(r"[぀-ヿ一-鿿「」、。（）]+", _offer()))
-        assert "この文で、答えを書いてよいですか。" in shown
+        assert "顧客にどこまで言い切るかです。" in shown
         for inner in ("引用", "出来事", "下の論点"):
             assert inner not in shown
 
@@ -248,38 +249,3 @@ class TestThePresentationReadsWhatChangedFromTheTree:
     def test_the_reference_lists_the_changes_command(self) -> None:
         reference = reflection_section("## tree_io / tree_check Reference")
         assert table_row(reference, "`tree_io changes --theme T`")[1]
-
-
-class TestEvidenceAndSentencesAreDecidedInOneQuestion:
-    """Epic 37, US-2 AC 1 and AC 4: one question, two stops, only confirmed results."""
-
-    def test_the_view_the_results_the_overstated_and_the_draft_are_parts_of_one_question(
-        self,
-    ) -> None:
-        parts = re.findall(r"^\d\. \*\*([^*]+)\*\*", _offer(), re.MULTILINE)
-        for part in ("The view", "Recommended", "Overstated", "The draft"):
-            assert part in parts
-        assert parts.count("The question") == 1
-        assert parts[-1] == "The question"
-
-    def test_taking_the_recommendation_stops_the_analyst_twice(self) -> None:
-        assert re.search(
-            r"(?i)an analyst who takes the recommendation as it stands is stopped twice"
-            r" before the answers are written, for the view and for this question, when"
-            r" the view passes the check",
-            unwrap(_offer()),
-        )
-
-    def test_a_statement_on_a_result_the_analyst_took_out_leaves_the_draft(
-        self,
-    ) -> None:
-        offer = unwrap(_offer())
-        assert re.search(
-            r"(?i)a statement that rests on a result the analyst took out leaves the"
-            r" draft",
-            offer,
-        )
-        assert re.search(
-            r"(?i)never cite a result from below that the analyst did not confirm",
-            offer,
-        )
