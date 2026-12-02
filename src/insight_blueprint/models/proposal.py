@@ -119,6 +119,22 @@ class RoundProposal(BaseModel):
     left_out: dict[str, str] = Field(default_factory=dict)
     # The designs whose result is better reviewed before it is used (ADR-0078 16).
     review_advised: list[str] = Field(default_factory=list)
+    # What the analyst chose for each sentence, in order, once the round is
+    # confirmed; None in it is a sentence not written, as it rests on an
+    # analysis whose result is not used yet. None before the confirmation.
+    chosen: list[StrengthChoice | None] | None = None
+
+    @model_validator(mode="after")
+    def _one_choice_for_each_sentence(self) -> Self:
+        if self.chosen is not None and len(self.chosen) != len(self.sentences):
+            raise ValueError(
+                f"chosen: one entry for each of the {len(self.sentences)} sentences"
+            )
+        return self
+
+    def confirmed_since(self, decision_round: int) -> bool:
+        """Whether this proposal answers a decision of *decision_round* and is confirmed."""
+        return self.chosen is not None and self.round >= decision_round
 
     def design_ids(self) -> list[str]:
         """Every design the proposal cites: those of its sentences first."""

@@ -8,13 +8,22 @@ writes the answers) start from these functions.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from insight_blueprint.models.analysis_stage import AnalysisStage
 from insight_blueprint.models.common import THEME_ID_PATTERN
+from insight_blueprint.models.design import DesignStatus
 from insight_blueprint.models.proposal import RoundProposal, StrengthChoice
-from insight_blueprint.models.tree import AnswerStatement, QuestionTree
-from skills._shared.design_io import DEFAULT_BASE_DIR, read_yaml
+from insight_blueprint.models.tree import (
+    Answer,
+    AnswerDraft,
+    AnswerStatement,
+    QuestionNode,
+    QuestionTree,
+    design_id_of,
+)
+from skills._shared.design_io import DEFAULT_BASE_DIR, read_yaml, stage_reading
 
 
 def proposal_path(theme_id: str, base_dir: Path) -> Path:
@@ -85,7 +94,9 @@ def _with_sentences(
     proposal: RoundProposal,
     written: Sequence[Sequence[AnswerStatement]],
 ) -> list[AnswerStatement]:
-    current = tree.root().current_answer()
+    # The answer the proposal was written on, so the same choices give the
+    # same draft once that round is written (US-4 AC 5).
+    current = _answer_as_of(tree.root(), proposal.round)
     rewritten = {
         sentence.replaces: statements
         for sentence, statements in zip(proposal.sentences, written, strict=True)
@@ -98,3 +109,113 @@ def _with_sentences(
         if sentence.replaces is None:
             draft += statements
     return draft
+
+
+def _answer_as_of(node: QuestionNode, round_: int) -> Answer | None:
+    """The answer *node* held once round *round_* was written."""
+    held = [a for a in node.answers if a.round <= round_]
+    return held[-1] if held else None
+
+
+def chosen_of(
+    proposal: RoundProposal,
+    choices: Mapping[str, str],
+    set_aside: Sequence[str],
+) -> list[StrengthChoice | None]:
+    """The choice of each sentence, in order, from a reply to the screen.
+
+    *choices* names a sentence by its number on the screen, from 1. A sentence
+    that rests on an analysis in *set_aside* is not written, so it takes no
+    choice; every other sentence needs one (ADR-0078 15, ADR-0080 1).
+    """
+    cited = proposal.design_ids()
+    for design_id in set_aside:
+        if design_id not in cited:
+            raise ValueError(
+                f"set_aside: no statement of the proposal cites {design_id}"
+            )
+    count = len(proposal.sentences)
+    for key in choices:
+        if not key.isdigit() or not 1 <= int(key) <= count:
+            raise ValueError(f"choices: sentence {key} is not one of the {count}")
+    chosen: list[StrengthChoice | None] = []
+    for number, sentence in enumerate(proposal.sentences, start=1):
+        rests_on = [d for d in sentence.design_ids() if d in set_aside]
+        said = choices.get(str(number))
+        if rests_on:
+            if said is not None:
+                raise ValueError(
+                    f"choices: sentence {number} rests on {', '.join(rests_on)}, "
+                    "whose result is not used yet, so it takes no choice"
+                )
+            chosen.append(None)
+            continue
+        if said is None:
+            raise ValueError(f"choices: sentence {number} has no choice")
+        choice = StrengthChoice(said)
+        if sentence.variant(choice) is None:
+            raise ValueError(f"choices: sentence {number} holds no {choice.value}")
+        chosen.append(choice)
+    return chosen
+
+
+def confirmed_answers(
+    tree: QuestionTree,
+    proposal: RoundProposal,
+    chosen: Sequence[StrengthChoice | None],
+    set_aside: Sequence[str],
+    view: AnswerStatement | None,
+) -> list[AnswerDraft]:
+    """The answers the confirmation writes, as ``tree_io answer`` takes them.
+
+    No statement cites an analysis in *set_aside* (ADR-0080 1): an answer below
+    left with none is not written, and the node keeps the one it has. The view
+    goes last in the answer to the subject, in the analyst's words.
+    """
+
+    def kept(statements: Sequence[AnswerStatement]) -> list[AnswerStatement]:
+        return [
+            s for s in statements
+            if not any(design_id_of(c) in set_aside for c in s.cites)
+        ]  # fmt: skip
+
+    answers = [
+        AnswerDraft(node_id=draft.node_id, statements=statements)
+        for draft in proposal.answers
+        if (statements := kept(draft.statements))
+    ]
+    subject = subject_draft(tree, proposal, chosen)
+    if view is not None:
+        subject.append(view)
+    if subject:
+        answers.append(AnswerDraft(node_id=tree.root().id, statements=subject))
+    return answers
+
+
+def require_set_aside(set_aside: list[str], base_dir: Path) -> None:
+    """Raise unless each analysis set aside holds its mark and its reason."""
+    for design_id in set_aside:
+        stage = stage_reading(design_id, base_dir).stage
+        if stage is not AnalysisStage.not_used_yet:
+            raise ValueError(
+                f"{design_id} is {stage.value}: write why its result is not used "
+                "yet with design_io not-used-yet first"
+            )
+
+
+def require_no_review(answers: list[dict], base_dir: Path) -> None:
+    """Raise when an answer rests on an analysis a review holds (ADR-0078 16)."""
+    cited = dict.fromkeys(
+        design_id_of(cite)
+        for entry in answers
+        for statement in entry["statements"]
+        for cite in statement["cites"]
+    )
+    for design_id in cited:
+        status = stage_reading(design_id, base_dir).status
+        if status in (DesignStatus.in_review, DesignStatus.revision_requested):
+            raise ValueError(
+                f"{design_id} is {status.value}: an answer rests on it, so its "
+                "review is approved, or its revision done, before the round is "
+                "confirmed"
+            )

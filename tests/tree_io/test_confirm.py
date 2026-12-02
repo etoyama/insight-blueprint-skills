@@ -1,0 +1,279 @@
+"""Tests of ``tree_io confirm`` (Epic 38 US-4 AC 3, AC 4, AC 5): the one write of a round.
+
+The reply to the strength screen names a choice for each sentence of the
+proposal, the analyses whose result is not used yet, and the analyst's view.
+Confirming writes the answers the choices give, and records the choices in
+the proposal. Until then only the proposal and the page change.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from skills._shared import design_io, tree_io
+from skills._shared.tree_proposal import load_proposal
+from tests import _strength_tree as gym
+from tests.tree_io._support import _run_cli
+
+CHOICES = {"1": "suggested", "2": "stated", "3": "undetermined"}
+
+
+@pytest.fixture
+def proposed(tmp_path: Path) -> Path:
+    base = tmp_path / ".insight"
+    gym.build_with_proposal(base)
+    return base
+
+
+def _confirm(base: Path, **over: object) -> dict:
+    payload: dict = {"round": 2, "choices": CHOICES} | over
+    return tree_io.confirm(gym.THEME, base_dir=base, **payload)
+
+
+def _subject(base: Path) -> list[dict]:
+    root = tree_io.load_tree_model(gym.THEME, base).root()
+    answer = root.current_answer()
+    assert answer is not None
+    return [s.model_dump(mode="json", exclude_none=True) for s in answer.statements]
+
+
+def _texts(base: Path, node_id: str = gym.ROOT) -> list[str]:
+    answer = tree_io.load_tree_model(gym.THEME, base).node(node_id).current_answer()
+    return [s.text for s in answer.statements] if answer else []
+
+
+def _set_aside(base: Path, design_id: str = "GYM-H02") -> None:
+    design_io.not_used_yet(design_id, "声をかけた店が少ない", base)
+
+
+class TestConfirmingWritesTheChosenAnswers:
+    def test_the_subject_takes_the_statements_of_each_choice(
+        self, proposed: Path
+    ) -> None:
+        result = _confirm(proposed)
+
+        assert result["round"] == 2
+        assert _texts(proposed) == [
+            "入会から間もない月の退会が、それ以降の月より多い",
+            "季節による偏りは、まだ数えていない",
+            gym.KEPT,
+            "入会直後に声をかけた会員は、翌月も利用が続いていた",
+            "料金プランで退会に差があるかは、まだ言えない",
+        ]
+
+    def test_a_sentence_keeps_the_strength_chosen_for_it(self, proposed: Path) -> None:
+        _confirm(proposed)
+
+        strengths = {s["text"]: s.get("strength") for s in _subject(proposed)}
+        assert (
+            strengths["入会から間もない月の退会が、それ以降の月より多い"] == "suggested"
+        )
+        assert (
+            strengths["入会直後に声をかけた会員は、翌月も利用が続いていた"] == "stated"
+        )
+
+    def test_the_answers_below_are_written_in_the_same_round(
+        self, proposed: Path
+    ) -> None:
+        _confirm(proposed)
+
+        tree = tree_io.load_tree_model(gym.THEME, proposed)
+        assert tree.node("GYM-Q05").current_answer().round == 2
+
+    def test_the_proposal_keeps_what_was_chosen(self, proposed: Path) -> None:
+        _confirm(proposed)
+
+        proposal = load_proposal(gym.THEME, proposed)
+        assert proposal is not None
+        assert [c.value if c else None for c in proposal.chosen or []] == [
+            "suggested",
+            "stated",
+            "undetermined",
+        ]
+
+    def test_the_view_is_written_as_the_analyst_wrote_it(self, proposed: Path) -> None:
+        view = {
+            "kind": "claim",
+            "text": "退会は入会直後の数か月で決まると見る",
+            "cites": ["GYM-H01-E03"],
+            "analyst_view": True,
+        }
+        _confirm(proposed, view=view)
+
+        assert _subject(proposed)[-1] == view
+
+
+class TestNothingIsWrittenUntilTheReplyFits:
+    def test_a_reply_to_another_round_is_refused_with_the_rounds_it_compared(
+        self, proposed: Path
+    ) -> None:
+        with pytest.raises(ValueError, match=r"round 3.*round 2.*again"):
+            _confirm(proposed, round=3)
+        assert tree_io.load_tree_model(gym.THEME, proposed).current_round() == 1
+
+    def test_a_sentence_without_a_choice_cannot_be_confirmed(
+        self, proposed: Path
+    ) -> None:
+        with pytest.raises(ValueError, match="sentence 2 has no choice"):
+            _confirm(proposed, choices={"1": "suggested", "3": "undetermined"})
+        assert load_proposal(gym.THEME, proposed).chosen is None
+
+    def test_a_choice_the_sentence_does_not_hold_is_refused(
+        self, proposed: Path
+    ) -> None:
+        with pytest.raises(ValueError, match="sentence 3 holds no stated"):
+            _confirm(proposed, choices=CHOICES | {"3": "stated"})
+
+    def test_a_sentence_the_proposal_does_not_hold_is_refused(
+        self, proposed: Path
+    ) -> None:
+        with pytest.raises(ValueError, match="sentence 4"):
+            _confirm(proposed, choices=CHOICES | {"4": "stated"})
+
+    def test_an_analysis_under_review_holds_the_round(self, proposed: Path) -> None:
+        design_io.transition_status("GYM-H02", "in_review", base_dir=proposed)
+
+        with pytest.raises(ValueError, match="GYM-H02 is in_review"):
+            _confirm(proposed)
+        assert tree_io.load_tree_model(gym.THEME, proposed).current_round() == 1
+
+    def test_the_check_without_a_write_writes_nothing(self, proposed: Path) -> None:
+        result = _confirm(proposed, dry_run=True)
+
+        assert result["statement_changes"]
+        assert tree_io.load_tree_model(gym.THEME, proposed).current_round() == 1
+        assert load_proposal(gym.THEME, proposed).chosen is None
+
+
+class TestAnAnalysisNotUsedYet:
+    def test_its_sentences_are_not_written_and_no_answer_cites_it(
+        self, proposed: Path
+    ) -> None:
+        _set_aside(proposed)
+        _confirm(
+            proposed,
+            choices={"1": "suggested", "3": "undetermined"},
+            set_aside=["GYM-H02"],
+        )
+
+        tree = tree_io.load_tree_model(gym.THEME, proposed)
+        cited = {
+            cite
+            for node in tree.nodes
+            if (answer := node.current_answer()) and answer.round == 2
+            for s in answer.statements
+            for cite in s.cites
+        }
+        assert not [c for c in cited if c.startswith("GYM-H02-")]
+        assert "入会直後に声をかけた会員は、翌月も利用が続いていた" not in _texts(
+            proposed
+        )
+
+    def test_the_proposal_keeps_none_for_the_sentence_not_written(
+        self, proposed: Path
+    ) -> None:
+        _set_aside(proposed)
+        _confirm(
+            proposed,
+            choices={"1": "suggested", "3": "undetermined"},
+            set_aside=["GYM-H02"],
+        )
+
+        chosen = load_proposal(gym.THEME, proposed).chosen
+        assert chosen is not None and chosen[1] is None
+
+    def test_one_without_its_mark_is_refused(self, proposed: Path) -> None:
+        with pytest.raises(ValueError, match="GYM-H02.*design_io not-used-yet"):
+            _confirm(
+                proposed,
+                choices={"1": "suggested", "3": "undetermined"},
+                set_aside=["GYM-H02"],
+            )
+
+    def test_a_choice_for_a_sentence_resting_on_it_is_refused(
+        self, proposed: Path
+    ) -> None:
+        _set_aside(proposed)
+        with pytest.raises(ValueError, match="sentence 2 rests on GYM-H02"):
+            _confirm(proposed, set_aside=["GYM-H02"])
+
+    def test_one_the_proposal_does_not_cite_is_refused(self, proposed: Path) -> None:
+        with pytest.raises(ValueError, match="GYM-H09"):
+            _confirm(proposed, set_aside=["GYM-H09"])
+
+
+class TestTheSameReplyAgain:
+    def test_it_adds_no_round(self, proposed: Path) -> None:
+        _confirm(proposed)
+        again = _confirm(proposed)
+
+        assert again["written"] == []
+        assert tree_io.load_tree_model(gym.THEME, proposed).current_round() == 2
+
+    def test_it_records_the_choices_left_unrecorded_by_a_stop(
+        self, proposed: Path
+    ) -> None:
+        _confirm(proposed)
+        proposal = load_proposal(gym.THEME, proposed)
+        assert proposal is not None
+        tree_io.atomic_write_yaml(
+            tree_io.proposal_path(gym.THEME, proposed),
+            proposal.model_dump(mode="json", exclude={"chosen"}),
+        )
+
+        _confirm(proposed)
+
+        assert load_proposal(gym.THEME, proposed).chosen is not None
+        assert tree_io.load_tree_model(gym.THEME, proposed).current_round() == 2
+
+    def test_another_reply_after_the_confirmation_is_refused(
+        self, proposed: Path
+    ) -> None:
+        _confirm(proposed)
+
+        with pytest.raises(ValueError, match="confirmed"):
+            _confirm(proposed, choices=CHOICES | {"1": "undetermined"})
+
+
+class TestTheCommand:
+    def test_it_takes_the_reply_on_stdin(self, proposed: Path) -> None:
+        done = _run_cli(
+            proposed,
+            "confirm",
+            "--theme",
+            gym.THEME,
+            payload={"round": 2, "choices": CHOICES},
+        )
+
+        assert done.returncode == 0, done.stderr
+        assert json.loads(done.stdout)["round"] == 2
+
+    def test_dry_run_goes_with_confirm(self, proposed: Path) -> None:
+        done = _run_cli(
+            proposed,
+            "confirm",
+            "--theme",
+            gym.THEME,
+            "--dry-run",
+            payload={"round": 2, "choices": CHOICES},
+        )
+
+        assert done.returncode == 0, done.stderr
+        assert tree_io.load_tree_model(gym.THEME, proposed).current_round() == 1
+
+    def test_a_reply_to_another_round_exits_1_and_says_why(
+        self, proposed: Path
+    ) -> None:
+        done = _run_cli(
+            proposed,
+            "confirm",
+            "--theme",
+            gym.THEME,
+            payload={"round": 3, "choices": CHOICES},
+        )
+
+        assert done.returncode == 1
+        assert "round 3" in done.stderr

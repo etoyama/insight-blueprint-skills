@@ -52,6 +52,7 @@ from insight_blueprint.models.proposal import (
 from insight_blueprint.models.tree import (
     Answer,
     AnswerDraft,
+    AnswerStatement,
     NextCandidate,
     QuestionNode,
     QuestionTree,
@@ -78,7 +79,12 @@ from skills._shared.tree_check import (
     reported,
 )
 from skills._shared.tree_proposal import (
+    chosen_of,
+    confirmed_answers,
+    load_proposal,
     proposal_path,
+    require_no_review,
+    require_set_aside,
     subject_draft,
     subject_draft_of_every_variant,
 )
@@ -697,6 +703,85 @@ def propose(
         }
 
 
+def confirm(
+    theme_id: str,
+    *,
+    round: int,  # noqa: A002 - the word of the reply's first line
+    choices: dict[str, str],
+    set_aside: list[str] | None = None,
+    view: dict | None = None,
+    dry_run: bool = False,
+    base_dir: Path = DEFAULT_BASE_DIR,
+) -> RoundCheck | DraftCheck:
+    """Write the answers the analyst chose on the strength screen (ADR-0078, US-4).
+
+    *round* is the round the reply names, the one the proposal would write;
+    *choices* gives the choice of each sentence by its number from 1;
+    *set_aside* names the analyses whose result is not used yet, each marked
+    with ``design_io not-used-yet`` first; *view* is the analyst's view as a
+    statement. The answers are checked and written as ``answer`` writes them,
+    and the proposal then keeps the choices. With *dry_run* nothing is
+    written and the result is the one ``answer --dry-run`` gives.
+
+    The same reply again writes no other round: the draft is built on the
+    answer the proposal was written on, so the answers are unchanged, and the
+    choices are recorded if a stop left them out (US-4 AC 5).
+    """
+    set_aside = set_aside or []
+    with write_lock(base_dir):
+        tree = load_tree_model(theme_id, base_dir)
+        proposal = load_proposal(theme_id, base_dir)
+        if proposal is None:
+            raise ValueError(f"no proposal of {theme_id} to confirm: write one first")
+        if round != proposal.round + 1:
+            raise ValueError(
+                f"the reply answers round {round}, and the proposal on file writes "
+                f"round {proposal.round + 1}: show the screen again and take the "
+                "reply to it"
+            )
+        chosen = chosen_of(proposal, choices, set_aside)
+        if proposal.chosen is not None and proposal.chosen != chosen:
+            raise ValueError(
+                f"the proposal of round {round} is confirmed with other choices: "
+                "it is not written again"
+            )
+        if tree.current_round() not in (proposal.round, round):
+            raise ValueError(
+                f"the tree holds round {tree.current_round()}, past the proposal: "
+                "write the proposal again"
+            )
+        require_set_aside(set_aside, base_dir)
+        answers = [
+            _dump(draft)
+            for draft in confirmed_answers(
+                tree,
+                proposal,
+                chosen,
+                set_aside,
+                None if view is None else AnswerStatement.model_validate(view),
+            )
+        ]
+        require_no_review(answers, base_dir)
+        if dry_run:
+            return check_draft(theme_id, answers=answers, base_dir=base_dir)
+        if tree.current_round() == round:
+            check, _ = _checked_round(theme_id, answers, base_dir)
+            if check["written"]:
+                raise ValueError(
+                    f"round {round} is written with other answers than this reply"
+                )
+        else:
+            check, written = _checked_round(theme_id, answers, base_dir)
+            if written is None:
+                return check
+            if check["written"]:
+                _save(written, theme_id, base_dir)
+                check["round"] += 1
+        confirmed = proposal.model_copy(update={"chosen": chosen})
+        atomic_write_yaml(proposal_path(theme_id, base_dir), _dump(confirmed))
+        return check
+
+
 def _require_it_fits(
     tree: QuestionTree, proposal: RoundProposal, base_dir: Path
 ) -> None:
@@ -925,6 +1010,10 @@ _COMMANDS: dict[str, tuple[_Handler, bool]] = {
         True,
     ),
     "propose": (lambda a, base, p: propose(a.theme, base_dir=base, **p), True),
+    "confirm": (
+        lambda a, base, p: confirm(a.theme, dry_run=a.dry_run, base_dir=base, **p),
+        True,
+    ),
     "get": (_get, False),
     "position": (_position, False),
     "handover": (lambda a, base, p: handover(a.theme, base_dir=base), False),
@@ -939,6 +1028,7 @@ _COMMANDS: dict[str, tuple[_Handler, bool]] = {
 _NOTHING_WRITTEN: dict[str, Callable[[dict], bool]] = {
     "answer": lambda result: bool(result["violations"]),
     "propose": lambda result: bool(result["violations"]),
+    "confirm": lambda result: bool(result["violations"]),
     "decide": lambda result: "violations" in result,
     "report": lambda result: not result["written"],
 }
@@ -960,9 +1050,10 @@ def _main(argv: list[str] | None = None) -> int:
     try:
         if args.with_answers and args.command != "changes":
             raise ValueError("--with-answers goes with changes only")
-        if args.dry_run and args.command != "answer":
+        if args.dry_run and args.command not in ("answer", "confirm"):
             raise ValueError(
-                "--dry-run goes with answer only: no other command checks without writing"
+                "--dry-run goes with answer and confirm only: no other command "
+                "checks without writing"
             )
         payload = read_payload() if takes_payload else {}
         if args.command not in ("create", "render") and args.theme is None:

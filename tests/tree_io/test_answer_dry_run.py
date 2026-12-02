@@ -329,7 +329,7 @@ class TestCli:
         assert (done.returncode, done.stdout) == (1, "")
         assert "LIB-Q09" in done.stderr
 
-    def test_dry_run_goes_with_answer_only(self, world: Path) -> None:
+    def test_dry_run_goes_with_answer_and_confirm_only(self, world: Path) -> None:
         done = _run_cli(
             world,
             "decide",
@@ -340,7 +340,7 @@ class TestCli:
         )
 
         assert (done.returncode, done.stdout) == (1, "")
-        assert "--dry-run goes with answer only" in done.stderr
+        assert "--dry-run goes with answer and confirm only" in done.stderr
         assert "decisions" not in tree_io.load_tree("LIB", base_dir=world)
 
     def test_the_payload_cannot_ask_for_a_dry_run(self, world: Path) -> None:

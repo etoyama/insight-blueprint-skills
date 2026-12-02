@@ -29,18 +29,20 @@ from insight_blueprint.models.analysis_stage import (
     AnalysisStage,
 )
 from insight_blueprint.models.common import THEME_ID_PATTERN
-from insight_blueprint.models.design import DesignStatus
+from insight_blueprint.models.design import AnalysisDesign, DesignStatus
 from insight_blueprint.models.proposal import RoundProposal
 from insight_blueprint.models.tree import (
     Answer,
     Progress,
     QuestionNode,
     QuestionTree,
+    TreeDecision,
     TreeDecisionKind,
     design_id_of,
 )
 from insight_blueprint.validate import validate_tree_schema
 from skills._shared._atomic import atomic_write_text
+from skills._shared.design_check import check_reading
 from skills._shared.design_io import (
     DEFAULT_BASE_DIR,
     designs_of_theme,
@@ -273,6 +275,48 @@ def _made_after(design_id: str, design: dict, decision_time: datetime | None) ->
         ) from None
 
 
+def _before_the_screen(
+    theme_id: str,
+    decision: TreeDecision,
+    unfinished: list[str],
+    undesigned: list[str],
+    made_since: list[str],
+    designs: Mapping[str, dict],
+    stages: Mapping[str, AnalysisStage],
+    base_dir: Path,
+) -> tuple[list[str], bool]:
+    """The analyses asked one by one before the strength screen, and whether it is shown now.
+
+    The screen is shown once every analysis the decision names has run, and
+    either one waits for its reflection or the proposal of this decision is
+    not confirmed yet; a round whose analyses were all stopped has no result
+    to write, and shows none (ADR-0078 9, 10). It waits while one is asked first.
+    """
+    waiting = [d for d in unfinished if stages[d] is AnalysisStage.awaiting_reflection]
+    ask_first = [d for d in waiting if _asked_first(d, designs[d], base_dir)]
+    if ask_first or undesigned or len(waiting) < len(unfinished):
+        return ask_first, False
+    if waiting:
+        return [], True
+    if all(stages[d] is AnalysisStage.stopped for d in made_since):
+        return [], False
+    proposal = load_proposal(theme_id, base_dir)
+    confirmed = proposal is not None and proposal.confirmed_since(decision.round)
+    return [], not confirmed
+
+
+def _asked_first(design_id: str, design: dict, base_dir: Path) -> bool:
+    """Whether the ending of *design_id* is asked before the screen (ADR-0078 9).
+
+    A design that judges a hypothesis ends on a verdict, and a difference the
+    check of the computation found is the analyst's to answer.
+    """
+    if AnalysisDesign.model_validate(design).form().judges:
+        return True
+    check = check_reading(design_id, base_dir).check
+    return check is not None and bool(check.differences())
+
+
 def position(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
     """Where the walk of the theme stands, derived from the last decision. Writes nothing.
 
@@ -326,6 +370,10 @@ def position(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
     # A node handed over is not dropped for want of a design: the walk waits for
     # one on it. A close names where the walk stopped, so it waits for none.
     undesigned = [] if closed else [n.id for n in named if not later(n.design_ids)]
+    ask_first, screen = _before_the_screen(
+        theme_id, decision, unfinished, undesigned, later(linked), designs, stages,
+        base_dir,
+    )  # fmt: skip
     if unfinished:
         state, design_ids = WalkState.in_progress, unfinished
     elif undesigned:
@@ -343,6 +391,8 @@ def position(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
         "design_ids": design_ids,
         "undesigned_node_ids": undesigned,
         "closed_with_node_ids": tree.closed_with(decision),
+        "ask_first": ask_first,
+        "screen": screen,
         "nodes": [
             {"node_id": node.id, "designs": _with_stages(node.design_ids, stages)}
             for node in named

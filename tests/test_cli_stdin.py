@@ -92,6 +92,7 @@ WITH_PAYLOAD = [
     (tree_io, "add-node"),
     (tree_io, "answer"),
     (tree_io, "candidate"),
+    (tree_io, "confirm"),
     (tree_io, "create"),
     (tree_io, "decide"),
     (tree_io, "hear"),
