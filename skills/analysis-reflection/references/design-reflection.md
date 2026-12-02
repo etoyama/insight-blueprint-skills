@@ -337,7 +337,7 @@ When the analyst ends the design:
    - "新しいデータソース自体を登録するなら /catalog-register"
    - "派生の分析設計を立てるなら /analysis-design"
 
-   Note: 結論そのもの（finding）はここ（journal/reflection）に残す。/knowledge-extract は
+   Note: その分析でわかったこと（finding）はここ（journal/reflection）に残す。/knowledge-extract は
    データソースに紐づく再利用可能な知見だけを抽出する。
 
 ### Step 5: Derive a Design (when the hypothesis changes)
