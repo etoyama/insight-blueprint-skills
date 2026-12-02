@@ -54,6 +54,7 @@ Story issue とユーザーストーリーの対応。Story issue は対応す�
 
 この Epic で追加・変更した語。定義の正本は
 [docs/UBIQUITOUS_LANGUAGE.md](../../docs/UBIQUITOUS_LANGUAGE.md) で、ここには語の名前だけを置く。
+分析者に見せる言葉も用語集に足す。DesignDoc は見せる言葉の表を持たず、足した行の名前だけを書く（ADR-0083）。
 
 - 追加: <用語>
 - 変更: <用語>（ADR-NNNN）
