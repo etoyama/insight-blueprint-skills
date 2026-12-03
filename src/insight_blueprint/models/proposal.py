@@ -10,9 +10,15 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterable
 from enum import StrEnum
-from typing import Self
+from typing import Annotated, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from insight_blueprint.models.tree import (
     AnswerDraft,
@@ -21,6 +27,9 @@ from insight_blueprint.models.tree import (
     Strength,
     design_id_of,
 )
+
+# A line the screen shows: one of only spaces would leave an empty line there.
+Shown = Annotated[str, StringConstraints(pattern=r"\S")]
 
 
 class StrengthChoice(StrEnum):
@@ -48,7 +57,7 @@ class StrengthVariant(BaseModel):
     statements: list[AnswerStatement] = Field(min_length=1)
     # How the statements are said to the customer. It cites what they cite, so
     # it holds no number of a record they leave out (ADR-0081 2).
-    spoken: str = Field(min_length=1)
+    spoken: Shown
 
     def cites(self) -> list[str]:
         """Every event the statements cite, once each: what ``spoken`` rests on."""
@@ -115,11 +124,11 @@ class ExpectedQuestion(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    question: str = Field(min_length=1)
+    question: Shown
     # The number of the one sentence it bears on, from 1.
     bears_on: int = Field(ge=1)
     # The answer for each choice that sentence holds, made before one is chosen.
-    answers: dict[StrengthChoice, str]
+    answers: dict[StrengthChoice, Shown]
     cites: list[str] = Field(min_length=1)
 
 
@@ -128,8 +137,8 @@ class NotYet(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    text: str = Field(min_length=1)
-    how_to_find_out: str = Field(min_length=1)
+    text: Shown
+    how_to_find_out: Shown
     cites: list[str] = Field(min_length=1)
     # The numbers of the sentences it bears on, from 1.
     bears_on: list[int] = Field(min_length=1)
@@ -162,7 +171,7 @@ class RoundProposal(BaseModel):
     chosen: list[StrengthChoice | None] | None = None
     # How each statement of the subject no sentence rewrites is said to the
     # customer, by its text (ADR-0081 9).
-    spoken_kept: dict[str, str] = Field(default_factory=dict)
+    spoken_kept: dict[str, Shown] = Field(default_factory=dict)
     expected_questions: list[ExpectedQuestion] = Field(
         default_factory=list, max_length=5
     )
@@ -182,11 +191,11 @@ class RoundProposal(BaseModel):
                     "answers: one for each choice sentence "
                     f"{question.bears_on} holds, and no other"
                 )
-            if not all(question.answers.values()):
-                raise ValueError("answers: an answer is not empty")
         for item in self.not_yet:
-            for number in item.bears_on:
+            for number, count in Counter(item.bears_on).items():
                 self._sentence(number)
+                if count > 1:
+                    raise ValueError(f"bears_on: sentence {number} is given twice")
         return self
 
     def _sentence(self, number: int) -> ProposedSentence:

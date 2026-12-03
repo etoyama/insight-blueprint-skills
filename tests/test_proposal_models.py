@@ -361,3 +361,50 @@ class TestWhatTheCustomerMayAsk:
                     spoken_kept={"前の文": "前の文です。"},
                 )
             )
+
+
+class TestNothingShownIsBlank:
+    """What the page shows is never only spaces: it would leave an empty line."""
+
+    def _proposal(self, **over: object) -> dict:
+        return {
+            "theme_id": "LIB",
+            "round": 1,
+            "decisions": 2,
+            "sentences": [_sentence()],
+        } | over
+
+    def test_a_variant_spoken_with_only_spaces_is_refused(self) -> None:
+        with pytest.raises(ValidationError, match="spoken"):
+            StrengthVariant.model_validate(_variants()[0] | {"spoken": " \n"})
+
+    @pytest.mark.parametrize("field", ["question", "text", "how_to_find_out"])
+    def test_an_item_with_only_spaces_is_refused(self, field: str) -> None:
+        model, item = (
+            (ExpectedQuestion, _question())
+            if field == "question"
+            else (NotYet, _not_yet())
+        )
+
+        with pytest.raises(ValidationError, match=field):
+            model.model_validate(item | {field: "　 "})
+
+    def test_an_answer_with_only_spaces_is_refused(self) -> None:
+        answers = _question()["answers"] | {"stated": " "}
+
+        with pytest.raises(ValidationError, match="answers"):
+            ExpectedQuestion.model_validate(_question(answers=answers))
+
+    def test_a_kept_statement_spoken_with_only_spaces_is_refused(self) -> None:
+        with pytest.raises(ValidationError, match="spoken_kept"):
+            RoundProposal.model_validate(
+                self._proposal(spoken_kept={"期限切れは減った": " "})
+            )
+
+    def test_what_cannot_be_said_yet_names_a_sentence_once(self) -> None:
+        with pytest.raises(
+            ValidationError, match="bears_on: sentence 1 is given twice"
+        ):
+            RoundProposal.model_validate(
+                self._proposal(not_yet=[_not_yet(bears_on=[1, 1])])
+            )

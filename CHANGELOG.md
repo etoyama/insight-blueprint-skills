@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **What to say to the customer, beside what goes on record.** A proposal now holds how each choice of a
+  sentence is spoken (`spoken`), how each statement the round keeps is spoken (`spoken_kept`), up to five
+  expected questions answered for each choice of the sentence they bear on, and what the results cannot say
+  yet, each with how to find out. `tree_io propose` checks every such line as a statement that cites its
+  records and names the field of a line that fails. The page and the chat show the spoken words right under
+  the statements, then the answer to the subject as it is spoken, then the expected questions. Choosing 言える
+  for a sentence an item bears on shows a warning on the proposal line; it never stops the confirmation. A
+  statement that cites a result against the hypothesis of its design says so again (ADR-0076) (Epic 38 US-6).
 - **Choosing the strength in the chat, for an analyst who cannot open the page.** `tree_io chat --theme T`
   says the sentences of the strength screen from the same values the page shows, and the shape of the reply;
   `--with-reply` says the proposal from the records once the analyst has chosen, and gives the reply as
