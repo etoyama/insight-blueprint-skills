@@ -21,8 +21,8 @@ from skills._shared.strength_screen import (
 )
 from skills._shared.strength_words import (
     ASK_STRENGTH,
+    BELOW_CHANGE_WORDS,
     BELOW_NOTE,
-    CHANGE_WORDS,
     CHOICES_MEAN,
     CONFIRMED_HEAD,
     GATHER_BUTTON,
@@ -340,9 +340,7 @@ def _results(analysis: AnalysisShown) -> list[Html | None]:
             "p",
             el("a", note_link(analysis), href=f"#{note_anchor(analysis.design_id)}"),
         ),
-        el("p", verdict_line(analysis))
-        if analysis.verdict and analysis.has_verdict
-        else None,
+        el("p", verdict_line(analysis)) if analysis.verdict_shown else None,
         _review(analysis) if analysis.review_advised else None,
     ]
 
@@ -368,11 +366,8 @@ def _changed(screen: StrengthScreen, changes: tuple[ChangedBelow, ...]) -> Html:
         join(
             statement_item(
                 change.statement,
-                # Never on a statement that goes: the note is of what is written.
-                ""
-                if change.change in ("removed", "before")
-                else against_note(screen, change.statement, subject=False),
-                f"（{CHANGE_WORDS[change.change]}）",
+                change.note,
+                f"（{BELOW_CHANGE_WORDS[change.change]}）",
                 *(
                     el("div", left_out_line(why), class_="meta")
                     for why in change.left_out
@@ -417,7 +412,7 @@ def _sentence(screen: StrengthScreen, sentence: SentenceShown, *, upload: bool) 
                 el(
                     "ul",
                     join(
-                        statement_item(s, against_note(screen, s, subject=True))
+                        statement_item(s, against_note(screen.against, s, subject=True))
                         for s in statements
                     ),
                 ),

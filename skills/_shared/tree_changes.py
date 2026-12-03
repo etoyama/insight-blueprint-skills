@@ -49,6 +49,20 @@ class ChangeKind(StrEnum):
     unchanged = "unchanged"
 
 
+class BelowChange(StrEnum):
+    """What a draft does to one statement of the current answer of a question below."""
+
+    first = "first"  # a statement of the first answer to the question
+    added = "added"
+    removed = "removed"
+    before = "before"  # a statement reworded, as it read
+    after = "after"  # the same statement, as the draft rewords it
+
+    def written(self) -> bool:
+        """Whether the statement is in the answer the draft writes."""
+        return self not in (BelowChange.removed, BelowChange.before)
+
+
 class EvidenceChange(BaseModel):
     """One cited event, with the statements that cited it before and cite it now."""
 

@@ -20,8 +20,8 @@ from skills._shared.strength_read import strength_screen_of
 from skills._shared.strength_screen import StrengthScreen
 from skills._shared.strength_words import (
     ASK_STRENGTH,
+    BELOW_CHANGE_WORDS,
     BELOW_NOTE,
-    CHANGE_WORDS,
     CHOICES_MEAN,
     LAID_OUT,
     NEED_STRENGTH,
@@ -111,7 +111,7 @@ def _said_on_both(screen: StrengthScreen) -> list[str]:
             if analysis.other_metrics:
                 said.append(other_metrics_line(analysis))
             said += [figure_line(f) for f in analysis.figures]
-            if analysis.verdict and analysis.has_verdict:
+            if analysis.verdict_shown:
                 said.append(verdict_line(analysis))
             if analysis.review_advised:
                 said += [REVIEW_WHY, REVIEW_WHAT]
@@ -121,7 +121,7 @@ def _said_on_both(screen: StrengthScreen) -> list[str]:
                 said += [below_summary(source), BELOW_NOTE]
             for change in source.changes:
                 said.append(statement_line(change.statement))
-                said.append(f"（{CHANGE_WORDS[change.change]}）")
+                said.append(f"（{BELOW_CHANGE_WORDS[change.change]}）")
                 said += [left_out_line(why) for why in change.left_out]
     if screen.below_only:
         said.append(below_only_summary(screen))
@@ -399,7 +399,7 @@ class TestWhatIsSaidToTheCustomer:
     ) -> None:
         screen = _screen(base)
         open_one = screen.sentences[2].variants[StrengthChoice.undetermined][0]
-        note = against_note(screen, open_one, subject=True)
+        note = against_note(screen.against, open_one, subject=True)
 
         assert note == "（分析設計の検証仮説には逆らう結果）"
         assert f"{statement_line(open_one)}{note}" in _lines(base, _ALL)

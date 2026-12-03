@@ -24,8 +24,8 @@ from skills._shared.strength_screen import (
 )
 from skills._shared.strength_words import (
     ASK_STRENGTH,
+    BELOW_CHANGE_WORDS,
     BELOW_NOTE,
-    CHANGE_WORDS,
     CHOICES_MEAN,
     CONFIRMED_HEAD,
     JOINED_HEAD,
@@ -209,11 +209,7 @@ def _results(analysis: AnalysisShown) -> list[str]:
         *(result_line(analysis, result) for result in analysis.results),
         *([other_metrics_line(analysis)] if analysis.other_metrics else []),
         *(figure_line(figure) for figure in analysis.figures),
-        *(
-            [verdict_line(analysis)]
-            if analysis.verdict and analysis.has_verdict
-            else []
-        ),
+        *([verdict_line(analysis)] if analysis.verdict_shown else []),
         *([REVIEW_WHY, REVIEW_WHAT] if analysis.review_advised else []),
     ]
 
@@ -223,14 +219,8 @@ def _changed(screen: StrengthScreen, changes: tuple[ChangedBelow, ...]) -> list[
         line
         for change in changes
         for line in (
-            f"{_INDENT}{statement_line(change.statement)}"
-            # Never on a statement that goes: the note is of what is written.
-            + (
-                ""
-                if change.change in ("removed", "before")
-                else against_note(screen, change.statement, subject=False)
-            )
-            + f"（{CHANGE_WORDS[change.change]}）",
+            f"{_INDENT}{statement_line(change.statement)}{change.note}"
+            f"（{BELOW_CHANGE_WORDS[change.change]}）",
             *(f"{_INDENT * 2}{left_out_line(why)}" for why in change.left_out),
         )
     ]
@@ -354,7 +344,7 @@ def said_after(
             proposed_line(sentence, chosen),
             WRITTEN_HEAD,
             *(
-                f"{_INDENT}{statement_line(s)}{against_note(screen, s, subject=True)}"
+                f"{_INDENT}{statement_line(s)}{against_note(screen.against, s, subject=True)}"
                 for s in sentence.variants[chosen]
             ),
             # What is said to the customer comes right after what goes on record.

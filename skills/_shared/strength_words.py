@@ -17,6 +17,7 @@ from insight_blueprint.models.tree import (
     StatementKind,
     TreeDecisionKind,
 )
+from skills._shared.tree_changes import BelowChange
 from skills._shared.tree_words import (
     CHOICE_WORDS,
     DECISION_LABELS,
@@ -146,12 +147,12 @@ JOINED_HEAD = f"{SUBJECT}への答えを、ひと続きで話すなら"
 WEAKENED_HEAD = "前の回より弱まった文"
 REMOVED_HEAD = "答えから外した文"
 # What a statement of an answer below does to that answer.
-CHANGE_WORDS = {
-    "first": "初めての答えに書く文",
-    "added": "足す文",
-    "removed": "外す文",
-    "before": "書き換える前の文",
-    "after": "書き換えた後の文",
+BELOW_CHANGE_WORDS = {
+    BelowChange.first: "初めての答えに書く文",
+    BelowChange.added: "足す文",
+    BelowChange.removed: "外す文",
+    BelowChange.before: "書き換える前の文",
+    BelowChange.after: "書き換えた後の文",
 }
 
 
@@ -291,9 +292,12 @@ def proposed_line(sentence: SentenceShown, chosen: StrengthChoice) -> str:
 
 
 def against_note(
-    screen: StrengthScreen, statement: AnswerStatement, *, subject: bool
+    against: frozenset[str], statement: AnswerStatement, *, subject: bool
 ) -> str:
-    """What is said after a statement that cites a result against its hypothesis.
+    """What is said after a statement that cites a result in *against*.
+
+    *against* holds the cited events that go against the hypothesis of their
+    design (``StrengthScreen.against``).
 
     Empty for a caution, where such a result belongs, and for a statement that
     cites none (ADR-0076 3, 4). A statement that leaves the matter open does
@@ -301,7 +305,7 @@ def against_note(
     """
     if statement.kind is StatementKind.weakening:
         return ""
-    if screen.against.isdisjoint(statement.cites):
+    if against.isdisjoint(statement.cites):
         return ""
     if statement.kind is StatementKind.undetermined:
         return f"（{AGAINST_THE_HYPOTHESIS}）"

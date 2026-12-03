@@ -31,8 +31,8 @@ from insight_blueprint.models.tree import (
     design_id_of,
 )
 from skills._shared.design_note import DesignNote, verdict_word
-from skills._shared.strength_words import ASKED, NOT_LOOKED_INTO
-from skills._shared.tree_changes import Weakened, statement_change
+from skills._shared.strength_words import ASKED, NOT_LOOKED_INTO, against_note
+from skills._shared.tree_changes import BelowChange, Weakened, statement_change
 from skills._shared.tree_check import CitedEvent
 from skills._shared.tree_proposal import kept_statements, left_out_below
 from skills._shared.tree_words import (
@@ -69,13 +69,20 @@ class AnalysisShown:
     # number, where the design came first. None for a design not awaiting reflection.
     set_aside_at: int | None
 
+    @property
+    def verdict_shown(self) -> bool:
+        """Whether the verdict is said next to the sentence: there is one to say."""
+        return bool(self.verdict) and self.has_verdict
+
 
 @dataclass(frozen=True)
 class ChangedBelow:
     """One statement of an answer below, and what the draft does with it."""
 
-    change: str  # a key of CHANGE_WORDS
+    change: BelowChange
     statement: AnswerStatement
+    # What is said after the statement (``against_note``); empty for one that goes.
+    note: str = ""
     left_out: tuple[
         str, ...
     ] = ()  # why each result it cites is left out of the subject
@@ -228,9 +235,14 @@ def screen_of(
             set_aside_at=first_at.get(design_id),
         )
 
+    against = frozenset(
+        event_id
+        for event_id, event in events.items()
+        if event.direction == "contradicts"
+    )
     drafts = {draft.node_id: draft for draft in proposal.answers}
     changes = {
-        node_id: _changes(tree, draft, proposal.left_out)
+        node_id: _changes(tree, draft, proposal.left_out, against)
         for node_id, draft in drafts.items()
     }
 
@@ -300,11 +312,7 @@ def screen_of(
         next_options=next_options_of(tree),
         questions=tuple(proposal.expected_questions),
         not_yet=tuple(proposal.not_yet),
-        against=frozenset(
-            event_id
-            for event_id, event in events.items()
-            if event.direction == "contradicts"
-        ),
+        against=against,
     )
 
 
@@ -428,7 +436,7 @@ def _designs_written(changes: Iterable[ChangedBelow]) -> list[str]:
         dict.fromkeys(
             design_id_of(cite)
             for change in changes
-            if change.change not in ("removed", "before")
+            if change.change.written()
             for cite in change.statement.cites
         )
     )
@@ -471,7 +479,10 @@ def _said_at_most(sentence: ProposedSentence) -> str:
 
 
 def _changes(
-    tree: QuestionTree, draft: AnswerDraft, left_out: Mapping[str, str]
+    tree: QuestionTree,
+    draft: AnswerDraft,
+    left_out: Mapping[str, str],
+    against: frozenset[str],
 ) -> tuple[ChangedBelow, ...]:
     """What *draft* changes in the current answer of its node, statement by statement."""
     node = tree.node(draft.node_id).model_copy(deep=True)
@@ -484,27 +495,31 @@ def _changes(
     )
     change = statement_change(node)
 
-    def written(kind: str, statement: AnswerStatement) -> ChangedBelow:
+    def written(kind: BelowChange, statement: AnswerStatement) -> ChangedBelow:
         # Said once, where the answer cites the result: no list repeats it.
         reasons = dict.fromkeys(
             left_out[cite] for cite in statement.cites if cite in left_out
         )
-        return ChangedBelow(kind, statement, tuple(reasons))
+        note = against_note(against, statement, subject=False)
+        return ChangedBelow(kind, statement, note, tuple(reasons))
 
     return (
         *(
-            written("first" if change.first_answer else "added", statement)
+            written(
+                BelowChange.first if change.first_answer else BelowChange.added,
+                statement,
+            )
             for statement in change.added
         ),
         *(
             part
             for pair in change.reworded
             for part in (
-                ChangedBelow("before", pair.before),
-                written("after", pair.after),
+                ChangedBelow(BelowChange.before, pair.before),
+                written(BelowChange.after, pair.after),
             )
         ),
-        *(ChangedBelow("removed", statement) for statement in change.removed),
+        *(ChangedBelow(BelowChange.removed, s) for s in change.removed),
     )
 
 
