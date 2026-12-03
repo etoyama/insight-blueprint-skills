@@ -464,7 +464,7 @@ sequenceDiagram
         D->>U: 【KEEP】/analysis-reflection {design_id} で結論（検証の分析と、計算の点検に食い違いがある分析だけ。検証は判定で終える。検証仮説を直すときは派生の分析設計を作る。ほかの探索は終え方を聞かず、確定の後に `explored` で終える）+ terminal 遷移
         Note over D,FS: /analysis-reflection {theme_id}（テーマを横断した振り返り。tree_io position の screen が true のとき）
         D->>IO: tree_io propose（この回の案。検査を通るまで書かない）→ render（強さを選ぶ節）
-        D->>U: 【KEEP】論点ツリーの HTML のパスを示し、主題への答えの文ごとに、どこまで言い切るかを選んでもらう（まとめた文を受ける）
+        D->>U: 【KEEP】論点ツリーの HTML のパスを示し、主題への答えの文ごとに、どこまで言い切るかを選んでもらう（まとめた文を受ける。ページを開けないときは tree_io chat の文をそのまま出し、強さを言った後に tree_io chat --with-reply で案を出す。図は番号を言われた1枚だけを会話に出す）
         D->>IO: design_io not-used-yet（まだ使わない分析）→ tree_io confirm（検査を通るまで書かない）→ design_io transition（この回の探索を explored に）
         D->>IO: tree_check → candidates / candidate → render
         D->>U: 【KEEP】論点ツリーの HTML のパスを示し、論点ツリーの決定（深める・親に戻る・区切る、次の論点、理由）か主題そのものを見直すかと、聞いてきた答えを聞く

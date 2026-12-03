@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Choosing the strength in the chat, for an analyst who cannot open the page.** `tree_io chat --theme T`
+  says the sentences of the strength screen from the same values the page shows, and the shape of the reply;
+  `--with-reply` says the proposal from the records once the analyst has chosen, and gives the reply as
+  `tree_io confirm` takes it. A figure is sent only when the analyst names its number, after its path and
+  where it goes are said (Epic 38 US-5).
 - **The proposal of a round, and the section of the tree page where the analyst chooses how far to say
   each sentence.** `tree_io propose` writes `.insight/themes/{theme}_proposal.yaml`: the sentences of the
   answer to the subject that change, each with what it would write for 言える, 示唆まで and まだ言えない. Every

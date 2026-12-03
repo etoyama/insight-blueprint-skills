@@ -30,7 +30,7 @@ from insight_blueprint.models.analysis_stage import (
 )
 from insight_blueprint.models.common import THEME_ID_PATTERN
 from insight_blueprint.models.design import AnalysisDesign, DesignStatus
-from insight_blueprint.models.proposal import RoundProposal
+from insight_blueprint.models.proposal import RoundProposal, StrengthChoice
 from insight_blueprint.models.tree import (
     Answer,
     Progress,
@@ -54,7 +54,12 @@ from skills._shared.design_io import (
 from skills._shared.design_note import DesignNote, note_anchor, render_note
 from skills._shared.design_note_read import load_design_note, render_design_note
 from skills._shared.handover import HandoverDesign, differing_rows, to_hand_over
-from skills._shared.strength_screen import screen_of
+from skills._shared.strength_chat import figures_of, said_after, said_before
+from skills._shared.strength_screen import (
+    StrengthScreen,
+    before_sending,
+    screen_of,
+)
 from skills._shared.theme_report import (
     ReportDesign,
     ReportNode,
@@ -554,6 +559,96 @@ def render(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, str]:
     for design_id in design_notes:
         (Path(base_dir) / "notes" / f"{design_id}.html").unlink(missing_ok=True)
     return {"path": str(path)}
+
+
+def strength_screen_of(
+    theme_id: str, base_dir: Path = DEFAULT_BASE_DIR
+) -> StrengthScreen | None:
+    """The strength screen of the round, as the tree page shows it; None without one."""
+    tree = load_tree_model(theme_id, base_dir)
+    proposal = load_proposal(theme_id, base_dir)
+    if proposal is None:
+        return None
+    design_notes = _design_notes(theme_id, base_dir)
+    _require_linked_designs_exist(tree, design_notes)
+    events, _ = cited_events(tuple(_proposal_cites(proposal)), base_dir)
+    return screen_of(
+        tree,
+        proposal,
+        design_notes,
+        events,
+        designs_without_verdict(proposal.design_ids(), base_dir),
+    )
+
+
+def chat(
+    theme_id: str,
+    *,
+    reply: dict[str, Any] | None = None,
+    base_dir: Path = DEFAULT_BASE_DIR,
+) -> dict[str, Any]:
+    """What the chat says of the strength screen: the page's sentences, as lines (US-5).
+
+    Without *reply*, ``text`` is what the page lays out and the shape of the
+    reply, and ``figures`` names the file of each figure and the line said
+    before it is sent. With *reply*, the analyst's choices (``round``,
+    ``choices`` by sentence number, ``set_aside`` as design id to reason),
+    ``text`` is the proposal from the records and what each choice writes, or
+    what the reply still lacks. Once it lacks nothing, ``not_used_yet`` holds
+    the payload of ``design_io not-used-yet`` for each analysis set aside and
+    ``confirm`` the reply as ``tree_io confirm`` takes it; both are None until
+    then. Writes nothing.
+    """
+    screen = strength_screen_of(theme_id, base_dir)
+    if screen is None:
+        raise ValueError(
+            f"no proposal of {theme_id} for this round: write one with propose"
+        )
+    if reply is None:
+        notebooks = (Path(base_dir) / "notebooks").resolve()
+        figures = []
+        for shown in figures_of(screen):
+            path = str(notebooks / shown.figure.file)
+            figures.append(
+                {
+                    "design_id": shown.design_id,
+                    "number": shown.figure.number,
+                    "path": path,
+                    "before_sending": before_sending(
+                        shown.design_id, shown.figure, path
+                    ),
+                }
+            )
+        return {"text": said_before(screen), "figures": figures}
+    if reply.get("round") != screen.round:
+        raise ValueError(
+            f"the reply answers round {reply.get('round')}, and the screen asks "
+            f"round {screen.round}: take the reply to this screen"
+        )
+    choices = {
+        int(number): StrengthChoice(choice)
+        for number, choice in (reply.get("choices") or {}).items()
+    }
+    set_aside = {str(d): str(why) for d, why in (reply.get("set_aside") or {}).items()}
+    said = said_after(screen, choices, set_aside)
+    # The one place the reply of the chat becomes what the confirmation takes:
+    # the marks with their reasons, and the reply as ``tree_io confirm`` reads it.
+    return {
+        "text": said.text,
+        "not_used_yet": [
+            {"id": design_id, "content": " ".join(why.split())}
+            for design_id, why in set_aside.items()
+        ]
+        if said.complete
+        else None,
+        "confirm": {
+            "round": screen.round,
+            "choices": {str(n): c.value for n, c in sorted(choices.items())},
+            "set_aside": list(set_aside),
+        }
+        if said.complete
+        else None,
+    }
 
 
 def _proposal_cites(proposal: RoundProposal | None) -> Iterator[str]:

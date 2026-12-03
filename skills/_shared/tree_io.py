@@ -19,6 +19,9 @@ Usage from a skill (CLI):
     echo '{"round": 2, "choices": {"1": "stated"}}' | python -m skills._shared.tree_io \\
         confirm --theme LIB   # the answers chosen on the screen; --dry-run writes nothing
     python -m skills._shared.tree_io render --design LIB-H01   # the analysis note
+    python -m skills._shared.tree_io chat --theme LIB   # the strength screen as chat text
+    echo '{"round": 2, "choices": {"1": "stated"}}' | python -m skills._shared.tree_io \\
+        chat --theme LIB --with-reply   # the proposal, once the analyst has chosen
     python -m skills._shared.tree_io changes --theme LIB   # what each answer changed
     echo '{"answers": [...]}' | python -m skills._shared.tree_io changes --theme LIB \\
         --with-answers   # the same, as if those answers were written
@@ -95,6 +98,7 @@ from skills._shared.tree_read import (
     ReportStop,
     WalkState,
     changes_of,
+    chat,
     handover,
     load_tree,
     load_tree_model,
@@ -967,6 +971,16 @@ def _changes(args: argparse.Namespace, base: Path, payload: dict) -> dict[str, A
     return changes(args.theme, answers=given["answers"], base_dir=base)
 
 
+def _chat(args: argparse.Namespace, base: Path, payload: dict) -> dict[str, Any]:
+    if not args.with_reply:
+        return chat(args.theme, base_dir=base)
+    # Stdin is read only on request, as for changes --with-answers.
+    given = read_payload()
+    if not isinstance(given, dict):
+        raise ValueError('--with-reply needs {"round": N, "choices": {...}} on stdin')
+    return chat(args.theme, reply=given, base_dir=base)
+
+
 def _render(args: argparse.Namespace, base: Path, payload: dict) -> dict[str, Any]:
     if (args.theme is None) == (args.design is None):
         raise ValueError("render takes exactly one of --theme and --design")
@@ -1027,6 +1041,7 @@ _COMMANDS: dict[str, tuple[_Handler, bool]] = {
     "progress": (lambda a, base, p: progress(a.theme, base_dir=base), False),
     "changes": (_changes, False),
     "render": (_render, False),
+    "chat": (_chat, False),
     "report": (_report, False),
 }
 
@@ -1049,6 +1064,7 @@ def _main(argv: list[str] | None = None) -> int:
     parser.add_argument("--node", default=None)
     parser.add_argument("--design", default=None)
     parser.add_argument("--with-answers", action="store_true")
+    parser.add_argument("--with-reply", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     base = resolve_base_dir(Path(args.base_dir))
@@ -1057,6 +1073,8 @@ def _main(argv: list[str] | None = None) -> int:
     try:
         if args.with_answers and args.command != "changes":
             raise ValueError("--with-answers goes with changes only")
+        if args.with_reply and args.command != "chat":
+            raise ValueError("--with-reply goes with chat only")
         if args.dry_run and args.command not in ("answer", "confirm"):
             raise ValueError(
                 "--dry-run goes with answer and confirm only: no other command "

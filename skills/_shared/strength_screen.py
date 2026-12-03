@@ -29,7 +29,14 @@ from insight_blueprint.models.tree import (
 from skills._shared.design_note import DesignNote, verdict_word
 from skills._shared.tree_changes import statement_change
 from skills._shared.tree_check import CitedEvent
-from skills._shared.tree_words import CHOICE_WORDS, KIND_WORDS, SUBJECT, reflection
+from skills._shared.tree_words import (
+    CHOICE_WORDS,
+    KIND_WORDS,
+    SUBJECT,
+    reflection,
+    strength_mark,
+    view_mark,
+)
 
 HEADING = f"今回の分析結果で、{SUBJECT}への答えをどう更新するか"
 HEADING_BELOW_ONLY = "今回の分析結果で、論点への答えをどう更新するか"
@@ -107,6 +114,7 @@ CHANGE_WORDS = {
 @dataclass(frozen=True)
 class FigureShown:
     number: int
+    file: str  # a bare file name under notebooks/
     title: str
     axes: str
     how_to_read: str
@@ -418,7 +426,7 @@ def _analysis(
         results=results,
         other_metrics=len(measured) - len(results),
         figures=tuple(
-            FigureShown(number, f.title, f.axes, f.how_to_read)
+            FigureShown(number, f.file, f.title, f.axes, f.how_to_read)
             for number, f in enumerate(note.figures, start=1)
         ),
         verdict=verdict_word(design.status) if form.judges else None,
@@ -479,7 +487,7 @@ def result_line(analysis: AnalysisShown, result: str) -> str:
 def other_metrics_line(analysis: AnalysisShown) -> str:
     return (
         f"分析 {analysis.design_id} のほかの指標 {analysis.other_metrics} 個は、"
-        "下の分析ノートで見る。"
+        "分析ノートで見る。"
     )
 
 
@@ -564,3 +572,77 @@ def gathered_head(screen: StrengthScreen) -> str:
         f"{screen.theme_id} の{SUBJECT}への答えを更新する案"
         f"（{reflection(screen.round)}）への返事"
     )
+
+
+def statement_line(statement: AnswerStatement) -> str:
+    """A statement as the page lists it: its kind, the analyst's mark, the text, its strength."""
+    kind = KIND_WORDS[statement.kind][0]
+    return f"{kind}{view_mark(statement)} {statement.text}{strength_mark(statement)}"
+
+
+# The words only the chat says: the page takes the same choices by its buttons
+# and its gathered text, which the chat cannot hold.
+REPLY_HEAD = "返事は、次の形で書いてください。選んだ言葉だけを残します。"
+REPLY_SET_ASIDE = (
+    f"分析の結果に気になる点があり、{SET_ASIDE}ときは、次の行を足してください。"
+    "その結果をもとにする文の行は要りません。"
+)
+REPLY_REVIEW = (
+    "先にレビューを受けるときは、次の1行だけを返事に書いてください。"
+    "答えは更新しません。"
+)
+REPLY_VIEW = f"{VIEW_LABEL}を書くときは、次の行を足してください。"
+ONCE_REPLIED = (
+    "返事を受けたら、選んだ文ごとに、分析の記録から見たエージェントの案と、"
+    "答えに書く文を出します。答えはまだ書きません。"
+)
+ONCE_REPLIED_BELOW_ONLY = (
+    "返事を受けたら、そのとおりに論点への答えを書きます。"
+    "返事を受けるまでは、答えも分析の記録も変わりません。"
+)
+CHOSE = "選んだ言い方"
+TO_WRITE = (
+    f"このとおりに{SUBJECT}への答えを書いてよければ、そう返事をください。"
+    "選び直すときは、その文の行を書き直してください。"
+)
+
+
+def reply_choice_line(sentence: SentenceShown) -> str:
+    """The line of the reply for *sentence*, offering what the page lets be pressed."""
+    offered = " | ".join(
+        CHOICE_WORDS[choice] for choice in StrengthChoice if sentence.can_choose(choice)
+    )
+    return f"{sentence.number} {GATHERED_SENTENCE}: {offered}"
+
+
+def reply_set_aside_line(design_id: str) -> str:
+    return f"{design_id} {GATHERED_SET_ASIDE}: {SET_ASIDE_WHY}"
+
+
+def reply_review_line(design_id: str) -> str:
+    return f"{design_id} {GATHERED_REVIEW}"
+
+
+def reply_view_line() -> str:
+    return f"{GATHERED_VIEW}: {VIEW_LABEL}"
+
+
+def figure_ask(analysis: AnalysisShown, figure: FigureShown) -> str:
+    """How to ask for a figure, by the first one the chat lists."""
+    return (
+        "図を見たいときは、分析と図の番号を書いてください"
+        f"（例: 分析 {analysis.design_id} の図 {figure.number}）。"
+        "その1枚だけを、この会話に送ります。"
+    )
+
+
+def before_sending(design_id: str, figure: FigureShown, path: str) -> str:
+    """What is said before a figure is sent: which file, and who sees it."""
+    return (
+        f"分析 {design_id} の図 {figure.number}「{figure.title}」を、この会話に送ります。"
+        f"ファイル: {path}。この会話を見られる人には、この図が見えます。"
+    )
+
+
+def chose_line(chosen: StrengthChoice) -> str:
+    return f"{CHOSE}: {CHOICE_WORDS[chosen]}"

@@ -319,9 +319,7 @@ class TestTheResultsASentenceRestsOn:
     def test_a_metric_the_design_says_nothing_of_is_counted(self, base: Path) -> None:
         (first, second, _) = _sentences(_section(base))
 
-        assert (
-            "分析 GYM-H01 のほかの指標 1 個は、下の分析ノートで見る。" in first.text()
-        )
+        assert "分析 GYM-H01 のほかの指標 1 個は、分析ノートで見る。" in first.text()
         assert "ほかの指標" not in second.text()
 
     def test_a_figure_reads_by_its_title_axes_and_how_to_read_it(
