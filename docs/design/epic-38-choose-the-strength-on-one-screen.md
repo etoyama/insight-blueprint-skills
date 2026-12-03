@@ -215,13 +215,13 @@ Decision `a-still-undecided-sentence-is-raised-when-the-question-it-names-is-ana
 分析者として、聞き返さずに答えるために、この Epic が書き換える問いのどれでも、何を決めるかを先に読みたい
 （[ADR-0082](../adr/0082-existing-questions-take-the-shape-in-the-epic-that-rewrites-them.md)）。
 
-- [ ] AC 1: 一覧に挙げたファイル（`skills/analysis-reflection/` の全部、`skills/analysis-auto/references/handover.md`、
+- [x] AC 1: 一覧に挙げたファイル（`skills/analysis-reflection/` の全部、`skills/analysis-auto/references/handover.md`、
   `skills/analysis-auto/SKILL.md` のゲートの表）の、分析者に答えを求める問いは何を決めるか、並べたものは何か、答えると何が起きるかを先に言う。
-- [ ] AC 2: 構造テストは一覧を1か所に持ち、一覧に無い skill のファイルの数を出す。
-- [ ] AC 3: `skills/analysis-auto/SKILL.md` のゲートの表は、止まって聞く所を US-4 の AC 1 のとおりに言う。
-- [ ] AC 4: 書いた後の出力の理由の並べ方、決定がまだ無いとき、分析設計の題の取り方、見立ての欄に書かれた次の打ち手の扱いについて、
+- [x] AC 2: 構造テストは一覧を1か所に持ち、一覧に無い skill のファイルの数を出す。
+- [x] AC 3: `skills/analysis-auto/SKILL.md` のゲートの表は、止まって聞く所を US-4 の AC 1 のとおりに言う。
+- [x] AC 4: 書いた後の出力の理由の並べ方、決定がまだ無いとき、分析設計の題の取り方、見立ての欄に書かれた次の打ち手の扱いについて、
   手順は1つの読み方を持つ（#336 の 4・6・8・9）。
-- [ ] AC 5: 画面とチャットで分析者に見せる文は、その文だけを読んで意味が通る。本書の語（この回、文、強さ、案、記録）を説明なしに使わない。
+- [x] AC 5: 画面とチャットで分析者に見せる文は、その文だけを読んで意味が通る。本書の語（この回、文、強さ、案、記録）を説明なしに使わない。
   画面は、3つの選び方がそれぞれ何を意味するかを言う。説明なしに使わない語（この回、強さ、記録に残る文、記録からの案、根拠の記録）が見せる文に出ないことは、US-11 の構造テストが見る。
 
 ### US-10: 対話エージェントが、要る段の手順だけを読む
@@ -390,6 +390,7 @@ Skill layer（`/analysis-reflection`、`/analysis-auto` の巡回、`/tree-uploa
   - レポートに、主題の文の強さの印を出すこと（ADR-0079 の 9）。
 - Epic 範囲外:
   - ほかの skill の問いを ADR-0077 の形に揃えること（#342 の残り。次の Epic。ADR-0082）。
+  - `skills/analysis-auto/SKILL.md` の、driver 自身の問い（Step 2 の最初の確認、premortem・notebook・catalog で止まる所）を揃えること（#342 の残り。揃えるのはゲートの表と Step 3 の 8 だけ。Decision `the-driver-shapes-only-its-gate-table`）。
   - レポートで、名指しされた論点の進捗を添えること（#348 のレポートの側。次の Epic）。
   - #338、#335、#345、#346、#347（画面と重ならない）。
   - 数字の無い言い過ぎと、記録に無い原因・効果・比べ方を、機械で止めること（ADR-0025 の Negative のまま。下の Decisions の穴）。
@@ -659,7 +660,9 @@ Story の実装に合わせて詳細化する。初版ではArchitecture の図�
 | `skills/_shared/tree_io.py::confirm`（`decided`） | 案を書いた後に決定が書かれたかを返し、同じ返事のやり直しで決定を2回書かせない | 決定を書かない → `tree_io decide` |
 | `skills/_shared/tree_read.py::render`（`--upload`）、`tree_render_strength.py::strength_section(upload=True)` | 送るページを別のファイル（`{theme}_tree_upload.html`）に書き、話す言葉・想定問答・警告・まだ言えないこと・確定の後の節を持たせない | 送らない → `/tree-upload` |
 | `tests/skills/_shown.py::shown_texts`、`shown_in_markdown`、`shown_in_python` | ファイルから、分析者に見せる文だけを取り出す | どの語を拒むかを持たない → `not_shown_words` が用語集から読む |
-| `tests/skills/_shown.py::SHOWN_FILES` | 見せる文を見るファイルの一覧を1か所に持つ（ADR-0082 の一覧と同じ所） | ファイルを足すのは、そのファイルを書き直す Story |
+| `tests/skills/_shown.py::SHOWN_FILES` | 見せる文と問いの形を見るファイルの一覧を1か所に持つ（ADR-0082 の一覧と同じ所）。要素は「ファイル」か「ファイル#節の見出し」 | ファイルを足すのは、そのファイルを書き直す Story |
+| `tests/skills/_shown.py::questions_in`、`missing_lead`、`shown_inline` | 雛形のうち問いの文を持つものを問いと見て、位置づけ（1文目の何を決めるか、答えると何が起きるか）の欠けを返す。地の文の「」と "" を返す | どの問いが要るかを持たない → 手順。問いの文の中身を照らさない |
+| `tests/skills/_shown.py::unshaped_skill_files`、`tests/conftest.py::pytest_terminal_summary` | 一覧に丸ごとは無い skill のファイルを数え、テストの終わりに1行で出す | 数で落とさない |
 
 ## Sequence Diagram
 
@@ -1068,99 +1071,6 @@ Story 38.4 で見つけ、塞がなかった穴。決まりを足さずに塞げ
 - 形の合わない引用（分析設計の id として読めないもの）は、違反ではなく例外になる（`tree_io answer` と同じ）。
 - 案を書いた後に記録へ足した結果には、主題の答えのもとにしなかった理由が付かない（数えるのは `propose` のときだけ）。
 
-### Decision: the-screen-replaces-the-questions-before-writing-and-the-overstated-question-stays
-
-- What: 見立ての問いと、書く前の問い（勧める結果、勧めなかった結果、前に見せた結果、下書き、直した所）は、強さを選ぶ画面に置き換える（ADR-0078 の 1・4・5）。
-  言い過ぎに見える前の文の問い（残す・弱める・落とす）だけは、今の問いのまま、案を書く前に残す（38.8 が画面に上げるまで）。主題の文には「落とす」を出さない。
-  38.6 までの間、ページを開けないホストでは、まとめた文と同じ形でチャットに書いてもらう。
-- Why: 38.4 が確定を作ると、古い問いと画面の2か所で同じことを聞くことになる。言い過ぎに見える文の扱いは 38.8、書いた後の出力は 38.9 の範囲である。
-- Criteria: ADR-0078 で決まっていることに合うこと。後の Story の範囲を先取りしないこと（PM が答えた、2026-12-03）。
-- Affected modules: `theme-ask.md`、`theme-draft.md`、`theme-reflection.md`、`tests/skills/` の構造テスト。
-- Alternatives considered: 古い問いを残して確定だけを足す（ADR-0078 の 1 に合わない）。
-- Consequences: 画面に無い注記と並びは、38.8・38.9 が足すまで書く前には出ない（下の穴）。構造テストは、画面に置き換わった問いの 53 件を消し、残る規則の 12 件を新しい節に付け替え、確定と巡回の 27 件を足した。
-
-### Decision: the-confirmation-is-one-command-of-tree-io
-
-- What: 確定で答えを書くのは `tree_io confirm --theme T` の1つの命令である。stdin に返事の回（`round`）、文ごとの強さ（`choices`）、まだ使わない分析（`set_aside`）、見立て（`view`）を渡す。
-  案と選んだ強さから主題の答えを組み、まだ使わない分析を引く文を主題と論点の答えから外し、`answer` と同じ検査に通して書き、選んだ強さを案（`chosen`）に残す。
-  返事の `round` が、案が書く回（案の `round` + 1）と違えば、比べた2つの回を言って拒む（まとめた文の1行目の回と照らす。38.5 の申し送り）。
-  `--dry-run` は何も書かない。まだ使わないの印も、まだ求めない（見立ての確かめは、何も書く前にする）。
-  まだ使わないの印（`design_io not-used-yet`）と、探索を終える遷移（`design_io transition --target explored`）は別の命令のままで、手順が 印 → `confirm` → 遷移 の順に呼ぶ。
-- Why: 初版の Sequence Diagram は「`answer` に渡す」と「案に選んだ強さを足す」を別の段にしていた。対話エージェントが主題の文を組むと、強さごとの文の選び分けと、
-  まだ使わない分析を引く文の除外を、命令の出力に無い条件で手でやることになる。案を検査した道（`subject_draft`）で組めば、画面で読んだ文と書く文が同じになる。
-- Criteria: 文がコードの出力に無い条件で出し分けないこと（共通ブリーフ）。同じ返事で回を増やさずにやり直せること（US-4 の AC 5）。返事の回を案と照らせること（PM の条件）。決め手は1つ目。
-- Affected modules: `skills/_shared/tree_io.py::confirm`、`skills/_shared/tree_proposal.py`、`src/insight_blueprint/models/proposal.py`、`theme-write.md`。
-- Alternatives considered: `tree_io answer` に組んだ答えを渡し、別の命令で `chosen` を足す（組むのが手になる）。印と遷移も `confirm` に入れる（`tree_io` が分析設計と journal を書くことになる。
-  38.3 は印を「1つの命令で、付け直せる」と決めている）。
-- Consequences: 答え（論点ツリー）と `chosen`（案）は2つのファイルで、間で止まると答えだけが書けている。同じ返事でやり直すと、答えは変わらず `chosen` だけが入る。
-  別の選び方の返事は拒む。確定済みの案に別の選び方を渡しても拒む。`tree_io answer` は残る。
-
-### Decision: the-position-says-when-the-screen-is-shown
-
-- What: `tree_io position` は、決定があるとき、`ask_first` と `screen` を足して返す。状態（`state`）の値と意味は変えない。
-  `screen` は、最新の決定が指す分析が全部走り終わり、振り返り待ちの分析があるか、この決定の回の案がまだ確定していないときに true になる（ADR-0078 の 10 と同じ条件）。
-  全部の分析を止めた回は false のままである。`ask_first` は、振り返り待ちの分析のうち、仮説を判定する分析設計（検証の分析）と、計算の点検の記録に食い違いがある分析である（ADR-0078 の 9）。
-  `ask_first` が空でない間は、`screen` は false である。
-- Why: ADR-0078 の 10 は、出すかどうかを「巡回の現在地が値で返す」と決めている。`concluded` の意味を変えると、全部止めた回・検証だけの回・まだ使わないだけの回で、
-  今ある状態の読み手を全部読み直すことになる。
-- Criteria: ADR-0078 の 9・10 の文と食い違わないこと（PM の条件）。今ある状態の読み手を変えないこと。決め手は後者。
-- ADR-0078 の 10 と照らした結果（どれも `tests/tree_io/test_screen.py` にテストがある）:
-  「まだ使わないにした分析に後から結果が足された場面」は、その分析が振り返り待ちに戻るので true。
-  「検証の分析だけの回」は、検証を先に1つずつ終えた後、案がまだ確定していないので true。
-  「全部をまだ使わないにした回」は、確定が `chosen` を書くので false。「全部の分析を止めた回」は false。
-  「答えが結果を引用したかでは見分けない」は、引用を読まず、分析の段階と案の `chosen` だけで決めている。
-- Affected modules: `skills/_shared/tree_read.py`、`skills/analysis-auto/SKILL.md`（Step 1、Step 3 の 7・8）、`skills/analysis-auto/references/handover.md`（return、endings）、`theme-reflection.md`（Step T1）。
-- Alternatives considered: `concluded` を「画面を出す」に読み替える。状態を1つ足す（`WalkState` の読み手が全部変わる）。
-- Consequences: 決定より前に作った分析が載る論点は `undesigned_node_ids` に残るが、その分析が走り終われば画面は出る（合成の論点ツリーの通しで、出ないまま進めなくなるのを見つけて直した）。
-  決定が指す論点に分析がまだ1つも無い間は、画面は出ない。計算の点検がまだ済んでいない探索は `ask_first` に入らないので、手順が点検を先に回す。
-
-### Decision: a-round-that-changes-no-sentence-of-the-subject-still-ends
-
-PM と子が決めた（2026-12-03。人間の指示で、ボードの人間の番までは PM と子が決める）。
-
-- What: 主題の文が変わらない回を2つに分ける。
-  (1) 論点の答えだけが変わる回は、案の `sentences` を0個で書く。画面は強さの選び方を出さず、論点の答えに書く文（開いた状態）と「今回はまだ答えに使わない」と見立ての欄だけを出す。
-  見出しは「今回の分析結果で、論点への答えをどう更新するか」、チャットの問いと確定の説明も「論点への答えを書きます」と言う。まとめた文は1行目と、まだ使わない・見立ての行だけで、`confirm` の `choices` は `{}`。
-  主題の答えは変わらないので書かれず（`unchanged`）、論点の答えだけが1つの回として書かれる。見立てがあれば主題の答えに1文足す。文も論点の答えの案も無い案は、型が拒む。
-  (2) 何も変わらない回（`statement_changes` が空）は、画面を出さず、案も答えも印も書かない。振り返り待ちの探索を `explored` で終え、
-  チャットに「今回の結果では、主題の答えも論点の答えも変わらない。結果は分析ノートで見られる。」と分析ノートの入口を出して、Step T5 へ進む。
-- Why: どちらの回も画面と確定を通れず、振り返り待ちの探索が残って `screen` が true のままになっていた（レビューが再現した）。
-- Criteria: 探索が振り返り待ちのまま残らないこと（US-4 AC 1）。分析者が確かめていない答えを書かないこと（US-4 AC 3）。選ぶものが無い所で選ばせないこと（PM）。決め手は1つ目と3つ目。
-- Affected modules: `src/insight_blueprint/models/proposal.py`（`sentences` は 0..*）、`skills/_shared/strength_screen.py`（`heading`、`lead`、`once_pasted`）、`skills/_shared/tree_render_strength.py`、`theme-ask.md`。
-  Domain Model の図は `RoundProposal "1" *-- "0..*" ProposedSentence` に改めた（`docs/ARCHITECTURE.md` も）。
-- Alternatives considered: 何も変わらない回にも画面を出す（選ぶものも確かめる文も無い）。論点の答えだけの回を、画面を通さずに `tree_io answer` で書く（分析者が確かめる所が無くなり、AC 3 に反する）。
-- Consequences: 何も変わらない回は案を確定しないので、次の決定まで `screen` は true のままである。振り返りに入り直すと、終える探索が無いまま同じ1行を言って Step T5 へ進む。
-  論点の答えだけの画面でも、まとめた文の1行目は「主題への答えを更新する案」のままである（案の呼び名。`confirm` は回だけを読む）。たたんだ論点の答えは、この画面では開いて出す（読むものがそれだけなので）。
-
-### Decision: a-proposal-says-which-decision-it-answers
-
-PM と子が決めた（2026-12-03）。
-
-- What: この回の案は、書いたときに論点ツリーが持っていた決定の数（`decisions`）を持つ。`tree_io propose` が書き、巡回の現在地は「今の決定の数と同じで、`chosen` がある」ときだけ、案を確定済みと読む。
-- Why: 確定済みかを案の `round` で見ていた。何も書かない確定（全部まだ使わない）は回を進めないので、次の決定の後も前の案が確定済みに見え、画面が出なかった（レビューが再現した）。
-  ADR-0078 の 10 は「案はどの決定の回のものかを持つ」と決めている。
-- Criteria: ADR-0078 の 10 の文と合うこと。決定に id を足さないこと（論点ツリーのファイルの形を変えない）。決め手は後者。
-- Affected modules: `src/insight_blueprint/models/proposal.py`（`decisions`、`confirmed_for`）、`skills/_shared/tree_io.py::propose`、`skills/_shared/tree_read.py::_before_the_screen`。Domain Model の図の `RoundProposal` に `decisions` を足した。
-- Alternatives considered: 決定の `created_at` を持つ（古い決定には無いことがある）。決定に id を足す（論点ツリーの型と hook が変わる）。
-- Consequences: 決定は追記だけなので、数で1つに決まる。`decisions` の無い古い案のファイルは読めない（案は回ごとに書き直すもので、配布前の形。書き直せば読める）。
-
-### Decision: the-holes-the-confirmation-does-not-close
-
-Story 38.4 で見つけ、塞がなかった穴。決まりを足さずに塞げないものを、ここに残す。
-
-- 検証仮説に逆らう結果を「これまでわかっていること」で引く文の注記（ADR-0076）は、書く前の問いにあった。画面には無いので、書く前には出ない。
-  38.7 が画面に戻す（PM が決め、38.7 のブリーフに書く）。
-- 検査に通らず下書きから除いた文と、記録と合わなくなって外れる文の注記は、書く前には出ない（書いた後の Step T5 が言う）。
-- 主題の文の「落とす」と、検査に通らず除いた主題の文は、案で表せない（案は足す文と書き換える文だけを持つ。38.8 の「外す」まで）。
-  前の回の見立てを新しい見立てで置き換えることも、同じ理由でできない。
-- 記録からの案（`proposed_strength`）をどう付けるかの決まりは、手順に書いていない（38.7 が話す言葉と一緒に書く）。
-- 確定の3つの命令の途中で止まり、別の会話で再開すると、返事が手元に無い。答えまで書けていれば、巡回の現在地は振り返り待ちの探索を見て `screen` を true にし、
-  下書きは何も変えないので、探索を終える所へ進めない。同じ会話の中でのやり直しだけを手順に書いた。
-- 何も書かない確定（全部まだ使わない）の後に、回が進まないまま次の決定があると、案の `round` だけでは前の決定の案と見分けられない。
-- 同じ回の中で案を書き直すと、前のページでまとめた文の番号が別の文に当たる（38.5 からの穴。`confirm` は回だけを照らす）。
-- 書いた後の検査（Step T4）で前の回の答えを書き直すと、もう一度画面を通るので、回が1つ増える（今までも `answer` をもう一度呼んで1つ増えていた）。
-- まだ使わないの印は、やり直すたびに journal に出来事が1つ増える（38.3 の決定のとおり。後の理由を読む）。
-
 ### Decision: the-chat-says-the-page-from-the-same-screen
 
 - What: チャットの文は `tree_io chat` が、ページと同じ `StrengthScreen` と `strength_screen.py` の文の関数から組む。ページのボタンは返事の行（まとめた文と同じ形）になる。
@@ -1344,6 +1254,101 @@ Story 38.4 で見つけ、塞がなかった穴。決まりを足さずに塞げ
 - 次の決定のまとめた行は、ページの script（data 属性の言葉）とチャットの `next_line` が別に組む。言葉は同じ定数だが、形は2か所で持つ。
 - 確定の前に `render --upload` すると、送るページに選ぶ画面（位置づけの文、選び方のボタン、次の決定の select）がそのまま入る。話す言葉そのものは入らないので AC 4 には反しない（PM が幅 375 の確かめで見つけた）。
 
+### Decision: a-question-to-the-analyst-is-found-by-its-template
+
+- What: 一覧のファイルで分析者に答えを求める問いは、必ず雛形（日本語の囲み）で書く。構造テスト（`tests/skills/test_question_shape_structure.py`）は、
+  問いの文（「か」「ください」「？」で終わる文）を持つ雛形を問いと見て、1文目が何を決めるか（「…を決めます。」「…を確かめます。」「…を選びます。」）、
+  どこかの文が答えると何が起きるか（「…と、…ます。」の形）を言うことを見る。地の文の「」に問いを書くと落ちる。
+  今までエージェントが組んでいた問い（引数が無いとき、全部止めた回、見立てを先に聞く所、決定の読み上げ、T7、任せる前の確認、任せた後の確認、戻った分析の終え方）は、
+  組んでいた文を雛形に書き出した。問いの数は変えない。
+- Why: US-9 の AC 1。ADR-0077 の 3（構造テストが位置づけを見る）。
+- Criteria: 後の Epic が一覧にファイルを足すだけで同じテストが効くこと（ADR-0082 の 3）。問い・段・選択肢を足さないこと（共通ブリーフ）。
+  PM と子が決めた（人間の指示で、ボードの人間の番まで任された。2026-12-03）。
+- Affected modules: `tests/skills/_shown.py`（`shown_blocks`、`shown_inline`、`questions_in`、`missing_lead`）、一覧のファイル。
+- Alternatives considered: テストが問いの一覧（ファイル、見出し、位置づけの文）を持つ（問いを足すたびに一覧を直すので、ADR-0082 の 3 に合わない）。
+- Consequences: 雛形を置かず、英語の指示だけで聞く問いは見つけられない（穴）。テストは、問いの雛形の数が減っていないことを、ファイルごとの下限で見る。
+
+### Decision: one-lead-for-each-reply
+
+- What: 位置づけは、分析者が1回で答える単位ごとに1つ置く。分析設計の振り返りの3つの問いは1つずつ聞くので、雛形ごとに置き、2つ目と3つ目は並べたものを省く。
+  戻った分析の終え方（3つを1回で聞く）と、T7 の聞いてきた答えと次の決定（2つを1回で聞く）は、1つの位置づけの下に並べる。
+  終え方は分析設計の振り返りの言葉を写さないので、handover は何を決めるかと答えると何が起きるかだけを書き、並べたものは分析設計ごとの見出しで済ます。
+- Why: US-9 の AC 1。ADR-0077 の 2（並べたものが無い問いでは省く）。
+- Criteria: 文を増やしすぎないこと。PM と子が決めた（人間の指示で、ボードの人間の番まで任された。2026-12-03）。
+- Affected modules: `design-reflection.md`、`handover.md`、`theme-decide.md`
+- Alternatives considered: 問いごとに3つの部品を毎回置く（1つずつ聞く3つの問いで同じ説明が3回出る）。
+- Consequences: design-reflection.md は 400 行の上限に届いた（US-10）。雛形の前後の空行を詰め、検証と探索の終え方の問いを1つの雛形にした。
+
+### Decision: the-list-of-shaped-files-is-shown-files
+
+- What: ADR-0082 の一覧は `SHOWN_FILES` 1つにする。要素は、ファイルか「ファイル#節の見出し」で、`analysis-auto/SKILL.md` は Gate policy の節だけを持つ。
+  一覧に無い skill のファイル（`skills/*/SKILL.md` と `skills/*/references/*.md`。節だけを載せたファイルも数える）の数は、`tests/conftest.py` の
+  `pytest_terminal_summary` が1行で出す。「見せる文が5つ以上ある」のテストは、ファイルごとから一覧全体の合計に変えた。
+- Why: US-9 の AC 2。見せる文の少ないファイル（computation-check、theme-write、Gate policy の節）も一覧に入るため。
+- Criteria: 一覧が1か所であること。守りのテストを緩めても、読み取りが壊れたら落ちること: md と py の読み取りをそれぞれ空を返すように壊し、
+  合計のテストが落ちるのを確かめた（Red）。PM と子が決めた（人間の指示で、ボードの人間の番まで任された。2026-12-03）。
+- Affected modules: `tests/skills/_shown.py`（`SHOWN_FILES`、`source_of`、`unshaped_skill_files`）、`tests/conftest.py`、`tests/skills/test_shown_words_structure.py`
+- Alternatives considered: 数をテストの定数に持って合わなければ落とす（ファイルを足すたびに定数を直す手間が増え、「出す」より「固定する」になる）。
+- Consequences: 数は出すだけで、増えても落ちない。
+
+### Decision: a-view-is-not-sorted-by-what-it-says
+
+- What: 見立ての欄は、次の打ち手に読める文でも見立てとして書く。エージェントは中身で振り分けない。次の決定は「次に調べる論点」の行からだけ取る（#336 の 4）。
+- Why: US-9 の AC 4。ADR-0068 の 3（言い換えない）。
+- Criteria: 場合分けと問いを足さないこと。見立ては書く前に1回確かめるので、分析者はそこで言い直せる。
+  PM と子が決めた（人間の指示で、ボードの人間の番まで任された。2026-12-03）。
+- Affected modules: `theme-ask.md`（The view）
+- Alternatives considered: 次の打ち手に読める見立てを、書く前に見立てか次の決定の理由かを聞く（問いが1つ増え、中身の判定をエージェントに持たせる）。
+- Consequences: 次の打ち手を書いた見立てが、そのまま主題の答えの1文になりうる（分析者が書く前の確かめで直さない限り）。
+
+### Decision: the-results-of-a-reason-keep-the-order-of-evidence
+
+- What: 書いた後の出力（画面を出さない回の雛形）の `{reason}` は、`answer_changes` の `evidence` の並びのまま、全部を「、」でつなぐ。まとめない・並べ替えない・数えない（#336 の 6）。
+- Why: US-9 の AC 4。確定した回の出力は 38.9 で `tree_io chat` が組むので、この雛形を使うのは確定しない回だけである。
+- Criteria: 並べ方の決まりを足さないこと。PM と子が決めた（人間の指示で、ボードの人間の番まで任された。2026-12-03）。
+- Affected modules: `theme-present.md`
+- Alternatives considered: 種類ごとにまとめる（並べ替えの決まりが増える）。
+- Consequences: 結果が多い回は理由が長くなる。
+
+### Decision: a-tree-without-a-decision-is-told-at-step-t1
+
+- What: 「最初に調べる論点がまだ決まっていない。/analysis-framing {theme_id} で決めよう」は、T7 から T1 の 5（`state` が `no_decision`）に移す（#336 の 8）。
+  決定の無い木は T1 で抜けるので、T7 のその箇条には届かず、エージェントが決定を空けた回に当てていた。文は増やさない（移すだけ）。
+  決定を空けた回は、38.9 の「The analyst may leave the decision open」と US-8 の AC 5 のままである。
+- Why: US-9 の AC 4。
+- Criteria: 手順が1つの読み方を持つこと。PM と子が決めた（人間の指示で、ボードの人間の番まで任された。2026-12-03）。
+- Affected modules: `theme-reflection.md`、`theme-decide.md`
+- Alternatives considered: T7 の箇条を残し、決定を空けた回には当てないと書き足す（届かない文が残る）。
+- Consequences: #336 の 9（T3 の `{title}`）は、38.4 の後の T3 に `{title}` が無いので、構造テストで無いことだけを見る。
+
+### Decision: the-driver-shapes-only-its-gate-table
+
+- What: `analysis-auto/SKILL.md` で揃えるのは、Gate policy の表と、表の theme reflection の行が指す Step 3 の 8 だけにする。
+  theme reflection の行は、止まる所を US-4 の AC 1 のとおりに言う: 画面への1回の返事（主題への答えをどこまで言い切るかの選択と次の決定）、記録を引く理由の決定と見立てを書く前の読み上げ、
+  待たない聞いてきた答え、決定が拒まれたときだけの T7 の聞き直し（返事が空けた決定は空けたまま）、全部の分析を止めた回の T1 と T7。driver 自身の問い（Step 2 の最初の確認、premortem・notebook・catalog で止まる所）は #342 の残りに回す。
+- Why: US-9 の AC 3。ADR-0082 の 2（「ゲートの表」）。
+- Criteria: 一覧の範囲を表から本文に広げないこと。PM と子が決めた（人間の指示で、ボードの人間の番まで任された。2026-12-03）。
+- Affected modules: `skills/analysis-auto/SKILL.md`
+- Alternatives considered: 表に名前のある問いを全部、本文まで揃える（Step 2・3 の4か所に雛形と位置づけを足す）。
+- Consequences: theme reflection の行は、委ねた skill の段を名指すだけの行（`OWNED_GATES`）でなくなった。行の言葉は T3 の手順と2か所で持つ。
+
+### Decision: the-holes-the-question-shape-does-not-close
+
+- What: 38.10 が塞がない穴を書いておく。
+  - 雛形を置かず、英語の指示（「ask …」）だけで聞く問いは、構造テストが見つけない。一覧のファイルでは、雛形の数の下限で減らないことだけを見る。
+  - 「答えると何が起きるか」は文の形（「…と、…ます。」）で見るので、形だけ合って中身の無い文も通る。
+  - 続けて同じ問いを聞き直す所（足りない選び方、違反のある決定）は、元の問いの続きとして雛形を持たない。
+  - 英語の指示だけで聞く所が、一覧のファイルに残る。どれも元の問いの続きか聞き直しである（handover のコメントの確かめと止める理由、design-reflection のデータに触れる前の確かめと向きの無い結果の項目、
+    theme-ask の足りない選び方、theme-decide の違反の表）。
+  - 表のセルの中の日本語は見せる文として読まない。`SHOWN_FILES` の Gate policy の節、computation-check、theme-write は読み取りが0件で、「使わない」語の検査は効かない。
+  - `_DOES` は「…なら、…ます。」の形なら何でも通し、`_DECIDES` は語尾の形だけを見る。中身はレビューで読む。
+  - 古いテストのうち、問いの文や Gate policy の行の文を写していたものは、仕様の変更として直した（`test_auto_walk_structure.py` の `OWNED_GATES` から theme reflection を外したほか7本）。
+- Why: 共通ブリーフ（穴は決まりを足して塞がず、書いておく）。
+- Criteria: PM と子が決めた（人間の指示で、ボードの人間の番まで任された。2026-12-03）。
+- Affected modules: —
+- Alternatives considered: —
+- Consequences: 後の Epic が一覧にファイルを足すとき、英語の指示だけの問いが残っていないかを人が読む。
+
 ### Cross-epic decisions (links to ADR)
 
 - [ADR-0078: テーマの振り返りは、文ごとに強さを選ぶ1つの画面で聞く](../adr/0078-the-theme-reflection-asks-the-strength-of-each-sentence-on-one-screen.md):
@@ -1372,7 +1377,7 @@ Story 38.4 で見つけ、塞がなかった穴。決まりを足さずに塞げ
 | 38.7 話す言葉、想定問答、まだ言えないこと、警告 | ✓ | ✓ | —（対話エージェントに手順を読ませては通していない。ページを押すテストは CI に入れない。合成の論点ツリー（GYM）で `tree_io propose` → `render` → `chat` を通し、ページを headless の Chromium（幅 375）で押して、警告、話す言葉、主題への答え方、想定問答の答えの出し分けを確かめた） |
 | 38.8 前の回の文と、見直す文の判定 | ✓ | ✓ | —（対話エージェントに手順を読ませては通していない。ページを押すテストは CI に入れない。合成の論点ツリー（GYM。見直す文が2つある変種）で `tree_io changes` → `propose` → `render` → `chat` → `confirm` を通し、ページを headless の Chromium（幅 375）で押して、外すと主題への答え方から行が消えること、上げた文を選ばずにまとめられること、レビューを先に受ける間は印が押せないことを確かめた） |
 | 38.9 確定の後の出力、アップロード、次の決定 | ✓ | ✓ | —（対話エージェントに手順を読ませては通していない。ページを押すテストは CI に入れない。合成の論点ツリー（GYM）で、手順に書いた `confirm` → `decide` → `join` → `render`・`render --upload` → `chat` をその順に通し、構造テストが手順の命令を実際に走らせる） |
-| 38.10 問いの形を揃える | ☐ | ☐ | ☐ |
+| 38.10 問いの形を揃える | ✓ | —（文書だけで、つながる部品が無い） | —（命令の出力は変わらない。問いの雛形を一覧のファイルに書き出し、構造テストが位置づけと、地の文に問いが無いことを見る） |
 | 38.11 用語ごとに、分析者に見せる言葉を決める | ✓ | —（文書だけで、つながる部品が無い） | —（分析者に出す文は変わらない） |
 | 38.12 見せる言い回しの表、書き方の決まり、構造テスト | ✓ | ✓ | —（分析者に出す文は変わらない。一覧のファイルに「この回の強さを決めます」を足すとテストが落ちることを確かめた） |
 
@@ -1490,3 +1495,7 @@ Story 38.4 で見つけ、塞がなかった穴。決まりを足さずに塞げ
 - 2026-12-03 — Story 38.9: バグ・セキュリティのレビュー1本（出力に無い条件、同じ値を出す所を所ごとに）。直した4件: 空白だけのつないだ話し方が読めない案を書いた、下の論点だけの回で主題の答えに今の回の番号が付いた、次の決定の理由がチャットの行と `decision` で食い違った、`decide` が拒んだ決定を Step T7 が聞き直さなかった。
   穴に書いた3件（`join` の1回は通った文だけ、確定の後に返事を取り直せない、まとめた行の形が2か所）。エスケープと script の抜けは無かった。
 - 2026-12-03 — Story 38.9: PM が幅 375 で4枚を確かめた。選ぶ前のページで次の決定の select がはみ出した（scrollWidth 381）ので、幅を箱に収めた。4枚とも 375 に収まることを確かめた。
+- 2026-12-03 — Story 38.10: 計画外の判断7件を PM に DA で送り、7件とも推奨のとおりに決まった（`349-38.10-da-1.md`）。
+  見せる文を5つ以上持つかのテストを一覧全体の合計に緩める前に、md と py の読み取りをそれぞれ空にすると落ちることを確かめた。
+- 2026-12-03 — Story 38.10: 一覧のファイルの問いを、21 の雛形に書き出して、どれも何を決めるかを先に言う形に揃えた。38.4 の6つの Decision が2回ずつ載っていたので、2回目を消した
+  （`the-holes-the-confirmation-does-not-close` だけ2つの中身が違った。dc113f9 で書き直した1回目を残し、書き直す前の2回目を消した）。

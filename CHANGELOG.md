@@ -95,6 +95,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Every question of the reflection says first what it decides.** Each question `/analysis-reflection`
+  and the hand-over of `/analysis-auto` ask the analyst is now a template that says what is decided,
+  what is laid out and what answering does before it asks (ADR-0077, ADR-0082). The gate table of
+  `/analysis-auto` says where the theme reflection stops: one reply on the screen for the strengths and
+  the next decision, and a read-back only before writing a decision whose reason cites a record, or the
+  analyst's view. A tree with no decision yet is sent to `/analysis-framing` at the start of the theme
+  reflection. The test run ends with the number of skill files whose questions are not shaped yet.
 - **The theme reflection asks on one screen, and an exploration of the walk is no longer asked how it
   ends.** The question for the analyst's view and the question before writing gave way to the screen of
   the tree page: the reflection writes the proposal, shows the page, and takes the text the page gathers.
