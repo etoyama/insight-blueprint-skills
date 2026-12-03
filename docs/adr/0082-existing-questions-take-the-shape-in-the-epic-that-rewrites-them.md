@@ -56,12 +56,12 @@ Accepted
 
 B を採る（人間の判断、2026-12-01）。決め手は W3 である。ADR-0077 の Decision 4 を、次のように決め直す。
 
-1. 今ある問いはその問いを書き換える Epic で、ADR-0077 の形に揃える。1つの Epic で全部は揃えない。
+1. 今ある問いは、その問いを書き換える Epic で ADR-0077 の形に揃える。1つの Epic で全部は揃えない。
 2. Epic 38 が揃えるのは、`skills/analysis-reflection/` の全部、`skills/analysis-auto/references/handover.md`、
    `skills/analysis-auto/SKILL.md` のゲートの表である。
 3. 構造テストは揃えたファイルの一覧を1か所に持つ。一覧に無い skill のファイルの数を出す。後の Epic は一覧に足す。
 4. 問いを新しく足すか直すときは、どの skill でも、ADR-0077 の形で書く（ADR-0077 の 4 の後半は保つ）。
-5. ほかの skill の問いは[#342](https://github.com/etoyama/insight-blueprint-skills/issues/342) に残す。
+5. ほかの skill の問いは [#342](https://github.com/etoyama/insight-blueprint-skills/issues/342) に残す。
 
 ## Consequences
 
@@ -72,7 +72,7 @@ B を採る（人間の判断、2026-12-01）。決め手は W3 である。ADR-
 
 ### Negative
 
-- ほかの skill の問いはADR-0077 と食い違ったまま残る。書き換える Epic が来ない skill では、残り続ける。
+- ほかの skill の問いは ADR-0077 と食い違ったまま残る。書き換える Epic が来ない skill では、残り続ける。
 - 一覧は手で足す。足し忘れると、揃えたファイルが守られない。
 
 ## Alternatives considered
