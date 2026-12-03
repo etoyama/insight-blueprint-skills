@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The analyst runs `/analysis-notebook` to compute again.** When the analyst chooses to have a result
+  computed as the design says, the design reflection now asks them to run `/analysis-notebook {design_id}`
+  and then `/analysis-reflection {design_id}` again, instead of telling Claude to run it: every skill
+  refuses to be run by Claude. Under `/analysis-auto`, the driver still carries both. A structural test
+  checks that no procedure outside `/analysis-auto` tells Claude to run a skill (#371).
+
 ## [0.25.0] - 2026-12-04
 
 ### Added

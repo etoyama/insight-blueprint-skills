@@ -465,7 +465,8 @@ class TestADifferenceIsAskedAboutBeforeTheEndings:
             differences,
         )
         assert re.search(
-            r"come back to Step 2[^.]*checks? the new verdict[^.]*before",
+            r"the analyst runs `/analysis-reflection \{design_id\}` again[^.]*"
+            r"Step 2 checks? the new verdict[^.]*before",
             differences,
         )
 

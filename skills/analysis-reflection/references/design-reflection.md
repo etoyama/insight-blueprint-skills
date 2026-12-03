@@ -186,12 +186,12 @@ first question, above its heading, so that the analyst knows them before answeri
   question takes 「このまま読む」.
 - 「このまま読む」 → go on with the three questions; the record of the check stays, and the
   design note goes on showing the differences.
-- 「分析設計どおりに計算し直させる」 → run `/analysis-notebook {design_id}` in this session, with
-  the differences as what to put right: the notebook is changed to compute as the design
-  says, run, and its verdict recorded again, and no premortem runs again, since the
-  extraction does not change. Then come back to Step 2 of this skill, which checks the new verdict before it shows
-  読むもの again, and ask the three questions after that. Differences that remain
-  are shown and asked about in the same way.
+- 「分析設計どおりに計算し直させる」 → ask the analyst to run `/analysis-notebook {design_id}`, with the
+  differences as what to put right (the skill refuses to be run by Claude; under `/analysis-auto`,
+  the driver follows that skill's file instead): the notebook is changed to compute as the design says,
+  run, and its verdict recorded again, and no premortem runs again, since the extraction does not change.
+  Then the analyst runs `/analysis-reflection {design_id}` again (the driver comes back to it): Step 2 checks
+  the new verdict before 読むもの, the three questions follow, and differences that remain are asked alike.
 - A design that a review of its result holds (`in_review` or `revision_requested`) takes
   no new result, so it cannot be computed again until the review returns it to
   `analyzing`: say so, and offer 「このまま読む」 alone.
