@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import design_io, tree_io
+from skills._shared import design_io, proposal_io, tree_io
 from skills._shared.strength_words import (
     ASK_STRENGTH,
     BELOW_NOTE,
@@ -279,7 +279,7 @@ class TestOnlyTheSubjectIsShownInFull:
         again = payload["sentences"][1]
         for variant in again["variants"]:
             variant["statements"][0]["cites"].append("GYM-H01-E03")
-        assert tree_io.propose(gym.THEME, base_dir=base, **payload)["written"]
+        assert proposal_io.propose(gym.THEME, base_dir=base, **payload)["written"]
 
         _, second, _ = _sentences(_section(base))
 
@@ -513,7 +513,7 @@ class TestASentenceOnAConfirmationWithoutAVerdict:
         base = tmp_path / ".insight"
         gym.build(base, verdict_of_h03="rejected")
         payload = gym.proposal(h03_has_verdict=True)
-        assert tree_io.propose(gym.THEME, base_dir=base, **payload)["written"]
+        assert proposal_io.propose(gym.THEME, base_dir=base, **payload)["written"]
 
         *_, third = _sentences(_section(base))
 
@@ -527,7 +527,7 @@ class TestASentenceOnAConfirmationWithoutAVerdict:
         base = tmp_path / ".insight"
         gym.build(base, verdict_of_h03="rejected")
         payload = gym.proposal(h03_has_verdict=True)
-        assert tree_io.propose(gym.THEME, base_dir=base, **payload)["written"]
+        assert proposal_io.propose(gym.THEME, base_dir=base, **payload)["written"]
         # No command takes a verdict back: the file is edited by hand.
         design = base / "designs" / "GYM-H03_hypothesis.yaml"
         design.write_text(
@@ -554,7 +554,7 @@ class TestWhichQuestionsASentenceComesFrom:
         second = payload["sentences"][1]
         for variant in second["variants"]:
             variant["statements"][0]["cites"].append("GYM-H01-E03")
-        assert tree_io.propose(gym.THEME, base_dir=base, **payload)["written"]
+        assert proposal_io.propose(gym.THEME, base_dir=base, **payload)["written"]
         return base
 
     def test_a_sentence_on_two_analyses_names_both_questions(
@@ -593,7 +593,7 @@ class TestWhichQuestionsASentenceComesFrom:
             }
         )
         tree_io.link_design(gym.THEME, "GYM-Q03", "GYM-H04", base_dir=base)
-        assert tree_io.propose(gym.THEME, base_dir=base, **payload)["written"]
+        assert proposal_io.propose(gym.THEME, base_dir=base, **payload)["written"]
 
         section = _section(base)
         _, second, _ = _sentences(section)
@@ -644,7 +644,7 @@ class TestTheScreenReadsTheProposal:
         gym.build(base)
         payload = gym.proposal()
         payload["sentences"][0]["reason"] = "<script>x()</script>"
-        assert tree_io.propose(gym.THEME, base_dir=base, **payload)["written"]
+        assert proposal_io.propose(gym.THEME, base_dir=base, **payload)["written"]
 
         html = _html(base)
 
@@ -744,7 +744,7 @@ class TestARoundThatChangesOnlyTheAnswersBelow:
     def below_only(self, tmp_path: Path) -> Element:
         insight = tmp_path / ".insight"
         gym.build(insight)
-        tree_io.propose(gym.THEME, base_dir=insight, **gym.proposal_below_only())
+        proposal_io.propose(gym.THEME, base_dir=insight, **gym.proposal_below_only())
         return _section(insight)
 
     def test_it_offers_no_choice_of_strength(self, below_only: Element) -> None:

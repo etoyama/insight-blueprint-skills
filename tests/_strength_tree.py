@@ -28,7 +28,7 @@ import sys
 import zlib
 from pathlib import Path
 
-from skills._shared import design_io, tree_io
+from skills._shared import design_io, proposal_io, tree_io
 
 THEME = "GYM"
 ROOT = "GYM-Q01"
@@ -489,13 +489,13 @@ def proposal_below_only() -> dict:
 
 def build_with_proposal(base_dir: Path) -> None:
     build(base_dir)
-    written = tree_io.propose(THEME, base_dir=base_dir, **proposal())
+    written = proposal_io.propose(THEME, base_dir=base_dir, **proposal())
     assert written["written"], written
 
 
 def build_with_raised(base_dir: Path) -> None:
     build(base_dir, verdict_of_h03="rejected", raised=True)
-    written = tree_io.propose(THEME, base_dir=base_dir, **proposal_raised())
+    written = proposal_io.propose(THEME, base_dir=base_dir, **proposal_raised())
     assert written["written"], written
 
 

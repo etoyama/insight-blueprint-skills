@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import tree_io
+from skills._shared import proposal_io, tree_io
 from skills._shared.strength_words import (
     CONFIRMED_HEAD,
     JOINED_HEAD,
@@ -102,8 +102,8 @@ class TestItHoldsNothingSaidToTheCustomer:
     def test_nothing_kept_once_the_round_is_confirmed_is_in_it(
         self, proposed: Path
     ) -> None:
-        tree_io.confirm(gym.THEME, round=2, choices=CHOICES, base_dir=proposed)
-        tree_io.join(gym.THEME, text=JOINED, base_dir=proposed)
+        proposal_io.confirm(gym.THEME, round=2, choices=CHOICES, base_dir=proposed)
+        proposal_io.join(gym.THEME, text=JOINED, base_dir=proposed)
 
         page = _upload(proposed)
 

@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from insight_blueprint.models.proposal import StrengthChoice
-from skills._shared import tree_io
+from skills._shared import proposal_io, tree_io
 from skills._shared.strength_words import (
     NOT_YET_HEAD,
     QUESTION_SET_ASIDE,
@@ -45,7 +45,7 @@ def judged(tmp_path: Path) -> Path:
     """The confirmation is rejected, so sentence 3 can be stated."""
     insight = tmp_path / ".insight"
     gym.build(insight, verdict_of_h03="rejected")
-    written = tree_io.propose(
+    written = proposal_io.propose(
         gym.THEME, base_dir=insight, **gym.proposal(h03_has_verdict=True)
     )
     assert written["written"], written
@@ -168,7 +168,7 @@ class TestTheWarningOfStating:
         payload["expected_questions"] = [
             q for q in payload["expected_questions"] if q["bears_on"] != 1
         ]
-        assert tree_io.propose(gym.THEME, base_dir=insight, **payload)["written"]
+        assert proposal_io.propose(gym.THEME, base_dir=insight, **payload)["written"]
 
         line = _after(_section(insight), 1, "stated")
 
@@ -291,7 +291,9 @@ class TestHowTheAnswerToTheSubjectIsSpoken:
             ],
             base_dir=insight,
         )
-        assert tree_io.propose(gym.THEME, base_dir=insight, **gym.proposal())["written"]
+        assert proposal_io.propose(gym.THEME, base_dir=insight, **gym.proposal())[
+            "written"
+        ]
 
         block = by_id(_section(insight), "strength-spoken-answer")
 
@@ -344,7 +346,7 @@ class TestTheExpectedQuestions:
         insight = tmp_path / ".insight"
         gym.build(insight)
         payload = gym.proposal() | {"expected_questions": [], "not_yet": []}
-        assert tree_io.propose(gym.THEME, base_dir=insight, **payload)["written"]
+        assert proposal_io.propose(gym.THEME, base_dir=insight, **payload)["written"]
 
         ids = [e.attrs.get("id") for e in _section(insight).children]
 
@@ -381,7 +383,7 @@ class TestAResultAgainstTheHypothesis:
         gym.build(insight)
         payload = gym.proposal()
         payload["answers"][2]["statements"][0]["kind"] = "weakening"
-        assert tree_io.propose(gym.THEME, base_dir=insight, **payload)["written"]
+        assert proposal_io.propose(gym.THEME, base_dir=insight, **payload)["written"]
 
         (below,) = _with(_sentence(_section(insight), 3), "data-below", "GYM-Q04")
 
@@ -396,7 +398,7 @@ class TestARoundThatChangesOnlyTheAnswersBelow:
         insight = tmp_path / ".insight"
         gym.build(insight)
         payload = gym.proposal_below_only()
-        assert tree_io.propose(gym.THEME, base_dir=insight, **payload)["written"]
+        assert proposal_io.propose(gym.THEME, base_dir=insight, **payload)["written"]
 
         section = _section(insight)
         ids = [e.attrs.get("id") for e in section.children]
@@ -426,7 +428,9 @@ class TestTheNoteStandsOnWhatIsWritten:
             ],
             base_dir=insight,
         )
-        assert tree_io.propose(gym.THEME, base_dir=insight, **gym.proposal())["written"]
+        assert proposal_io.propose(gym.THEME, base_dir=insight, **gym.proposal())[
+            "written"
+        ]
 
         (below,) = _with(_sentence(_section(insight), 3), "data-below", "GYM-Q04")
         items = [squash(e.text()) for e in below.walk() if e.tag == "li"]

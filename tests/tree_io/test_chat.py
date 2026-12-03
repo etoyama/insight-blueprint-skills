@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from insight_blueprint.models.proposal import StrengthChoice
-from skills._shared import design_io, tree_io
+from skills._shared import design_io, proposal_io, tree_io
 from skills._shared.strength_screen import StrengthScreen
 from skills._shared.strength_words import (
     ASK_STRENGTH,
@@ -168,7 +168,7 @@ class TestTheChatSaysWhatThePageSays:
     ) -> None:
         insight = tmp_path / ".insight"
         gym.build(insight)
-        tree_io.propose(gym.THEME, base_dir=insight, **gym.proposal_below_only())
+        proposal_io.propose(gym.THEME, base_dir=insight, **gym.proposal_below_only())
         screen = strength_screen_of(gym.THEME, insight)
         assert screen is not None
         text = _chat(insight)["text"]
@@ -409,7 +409,7 @@ class TestWhatIsSaidToTheCustomer:
     def test_a_round_of_answers_below_says_nothing_spoken(self, tmp_path: Path) -> None:
         insight = tmp_path / ".insight"
         gym.build(insight)
-        tree_io.propose(gym.THEME, base_dir=insight, **gym.proposal_below_only())
+        proposal_io.propose(gym.THEME, base_dir=insight, **gym.proposal_below_only())
 
         before = _chat(insight)["text"]
         after = _chat(insight, {"round": 2})["text"]
@@ -491,7 +491,7 @@ class TestTheReplyIsReadAsThePageReplyIs:
         for mark in said["not_used_yet"]:
             design_io.not_used_yet(mark["id"], mark["content"], base_dir=base)
 
-        written = tree_io.confirm(gym.THEME, base_dir=base, **said["confirm"])
+        written = proposal_io.confirm(gym.THEME, base_dir=base, **said["confirm"])
 
         assert written["written"], written
 
@@ -539,7 +539,7 @@ class TestTheReplyIsCheckedAsThePageGathersIt:
         )
 
         assert said["confirm"]["choices"] == {"1": "stated", "3": "suggested"}
-        assert tree_io.confirm(
+        assert proposal_io.confirm(
             gym.THEME, dry_run=True, base_dir=base, **said["confirm"]
         )
 
@@ -600,7 +600,7 @@ class TestTheReplyIsCheckedAsThePageGathersIt:
     ) -> None:
         insight = tmp_path / ".insight"
         gym.build(insight)
-        tree_io.propose(gym.THEME, base_dir=insight, **gym.proposal_below_only())
+        proposal_io.propose(gym.THEME, base_dir=insight, **gym.proposal_below_only())
 
         said = _chat(insight, {"round": 2})
 

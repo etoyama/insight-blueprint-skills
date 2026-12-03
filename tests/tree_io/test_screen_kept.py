@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import design_io, tree_io
+from skills._shared import design_io, proposal_io, tree_io
 from skills._shared.strength_screen import StrengthScreen
 from skills._shared.strength_words import (
     KEPT_MARK,
@@ -124,7 +124,7 @@ class TestTheStatementsTheRoundDoesNotChange:
     def test_a_round_of_answers_below_folds_them_too(self, tmp_path: Path) -> None:
         insight = tmp_path / ".insight"
         gym.build(insight)
-        tree_io.propose(gym.THEME, base_dir=insight, **gym.proposal_below_only())
+        proposal_io.propose(gym.THEME, base_dir=insight, **gym.proposal_below_only())
 
         assert [s.text for s in _screen(insight).kept] == [gym.EARLY, gym.KEPT]
         assert kept_summary(_screen(insight)) in _page(insight)
@@ -144,7 +144,7 @@ def _screen_without_kept(tmp_path: Path) -> StrengthScreen:
         | {"replaces": gym.KEPT, "raised_for": {"kind": "says_more", "why": "同じ"}}
     )
     del payload["spoken_kept"]
-    written = tree_io.propose(gym.THEME, base_dir=insight, **payload)
+    written = proposal_io.propose(gym.THEME, base_dir=insight, **payload)
     assert written["written"], written
     return _screen(insight)
 
@@ -154,13 +154,13 @@ class TestResultsShownInAnEarlierRound:
         # Round 2 left GYM-H04-E01 out of the subject; round 3 shows it again.
         insight = tmp_path / ".insight"
         gym.build_with_proposal(insight)
-        tree_io.confirm(gym.THEME, round=2, choices=CHOICES, base_dir=insight)
+        proposal_io.confirm(gym.THEME, round=2, choices=CHOICES, base_dir=insight)
         design_io.append_journal_event(
             "GYM-H04",
             {"type": "evidence", "content": "休会の後に戻る会員がいた"},
             insight,
         )
-        written = tree_io.propose(
+        written = proposal_io.propose(
             gym.THEME,
             base_dir=insight,
             sentences=[],
@@ -261,7 +261,7 @@ class TestASentenceRaisedForAnotherLook:
     def test_what_the_chat_gives_confirms(self, raised: Path) -> None:
         said = _chat(raised, {"round": 2, "choices": {"1": "suggested", "2": "stated"}})
 
-        done = tree_io.confirm(gym.THEME, base_dir=raised, **said["confirm"])
+        done = proposal_io.confirm(gym.THEME, base_dir=raised, **said["confirm"])
 
         assert done["round"] == 2
 
@@ -274,7 +274,7 @@ class TestTakingAStatementOutInTheChat:
 
         assert said["confirm"]["removed"] == [gym.KEPT]
         assert removed_line(gym.KEPT) in said["text"]
-        tree_io.confirm(gym.THEME, base_dir=base, **said["confirm"])
+        proposal_io.confirm(gym.THEME, base_dir=base, **said["confirm"])
         root = tree_io.load_tree_model(gym.THEME, base).root().current_answer()
         assert root is not None
         assert gym.KEPT not in [s.text for s in root.statements]
@@ -296,7 +296,7 @@ class TestTakingAStatementOutInTheChat:
     def test_removing_every_statement_is_said_as_missing(self, tmp_path: Path) -> None:
         insight = tmp_path / ".insight"
         gym.build(insight)
-        tree_io.propose(gym.THEME, base_dir=insight, **gym.proposal_below_only())
+        proposal_io.propose(gym.THEME, base_dir=insight, **gym.proposal_below_only())
 
         said = _chat(
             insight, {"round": 2, "choices": {}, "removed": [gym.EARLY, gym.KEPT]}
@@ -308,7 +308,7 @@ class TestTakingAStatementOutInTheChat:
     def test_a_view_written_with_it_leaves_a_statement(self, tmp_path: Path) -> None:
         insight = tmp_path / ".insight"
         gym.build(insight)
-        tree_io.propose(gym.THEME, base_dir=insight, **gym.proposal_below_only())
+        proposal_io.propose(gym.THEME, base_dir=insight, **gym.proposal_below_only())
         view = {
             "kind": "claim",
             "text": "休会の制度は試す価値があると見ている",

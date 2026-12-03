@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from insight_blueprint.models.proposal import StrengthChoice
-from skills._shared import design_io, tree_io
+from skills._shared import design_io, proposal_io, tree_io
 from skills._shared.tree_proposal import load_proposal, proposal_path, subject_draft
 from tests.tree_io._support import _finish, _run_cli
 
@@ -65,7 +65,7 @@ def _below(node_id: str = "LIB-Q02", cite: str = E1) -> dict:
 
 def _propose(base: Path, **payload: object) -> dict:
     payload.setdefault("sentences", [_sentence()])
-    return tree_io.propose("LIB", base_dir=base, **payload)
+    return proposal_io.propose("LIB", base_dir=base, **payload)
 
 
 def _files(base: Path) -> dict[str, bytes]:

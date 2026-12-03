@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from insight_blueprint.models.proposal import RoundProposal
-from skills._shared import tree_io
+from skills._shared import proposal_io
 from skills._shared.tree_proposal import load_proposal
 from tests import _strength_tree as gym
 from tests.tree_io._support import _run_cli
@@ -31,7 +31,7 @@ TOO_MUCH = "声をかければ、退会は 87% 減ります。"
 def confirmed(tmp_path: Path) -> Path:
     base = tmp_path / ".insight"
     gym.build_with_proposal(base)
-    tree_io.confirm(gym.THEME, round=2, choices=CHOICES, base_dir=base)
+    proposal_io.confirm(gym.THEME, round=2, choices=CHOICES, base_dir=base)
     return base
 
 
@@ -45,7 +45,7 @@ class TestTheConnectedAnswerIsKeptOnlyWhenItPasses:
     def test_a_sentence_that_passes_is_kept_in_the_proposal(
         self, confirmed: Path
     ) -> None:
-        result = tree_io.join(gym.THEME, text=JOINED, base_dir=confirmed)
+        result = proposal_io.join(gym.THEME, text=JOINED, base_dir=confirmed)
 
         assert result == {"written": True, "violations": []}
         assert _joined(confirmed) == JOINED
@@ -53,7 +53,7 @@ class TestTheConnectedAnswerIsKeptOnlyWhenItPasses:
     def test_a_number_no_record_of_the_answer_holds_keeps_nothing(
         self, confirmed: Path
     ) -> None:
-        result = tree_io.join(gym.THEME, text=TOO_MUCH, base_dir=confirmed)
+        result = proposal_io.join(gym.THEME, text=TOO_MUCH, base_dir=confirmed)
 
         assert result["written"] is False
         assert [v["where"] for v in result["violations"]] == ["joined"]
@@ -74,7 +74,7 @@ class TestItIsWrittenOnceAfterTheConfirmation:
         gym.build_with_proposal(base)
 
         with pytest.raises(ValueError, match="confirmed"):
-            tree_io.join(gym.THEME, text=JOINED, base_dir=base)
+            proposal_io.join(gym.THEME, text=JOINED, base_dir=base)
 
     def test_a_round_that_changed_no_sentence_of_the_subject_takes_none(
         self, tmp_path: Path
@@ -82,25 +82,25 @@ class TestItIsWrittenOnceAfterTheConfirmation:
         """Nothing of the subject was said in it, so nothing is said in one go."""
         base = tmp_path / ".insight"
         gym.build(base)
-        tree_io.propose(gym.THEME, base_dir=base, **gym.proposal_below_only())
-        tree_io.confirm(gym.THEME, round=2, choices={}, base_dir=base)
+        proposal_io.propose(gym.THEME, base_dir=base, **gym.proposal_below_only())
+        proposal_io.confirm(gym.THEME, round=2, choices={}, base_dir=base)
 
         with pytest.raises(ValueError, match="no sentence of the subject"):
-            tree_io.join(gym.THEME, text=JOINED, base_dir=base)
+            proposal_io.join(gym.THEME, text=JOINED, base_dir=base)
 
     def test_the_same_sentence_again_changes_nothing(self, confirmed: Path) -> None:
-        tree_io.join(gym.THEME, text=JOINED, base_dir=confirmed)
+        proposal_io.join(gym.THEME, text=JOINED, base_dir=confirmed)
 
-        assert tree_io.join(gym.THEME, text=JOINED, base_dir=confirmed)["written"]
+        assert proposal_io.join(gym.THEME, text=JOINED, base_dir=confirmed)["written"]
         assert _joined(confirmed) == JOINED
 
     def test_another_sentence_after_one_is_kept_is_refused(
         self, confirmed: Path
     ) -> None:
-        tree_io.join(gym.THEME, text=JOINED, base_dir=confirmed)
+        proposal_io.join(gym.THEME, text=JOINED, base_dir=confirmed)
 
         with pytest.raises(ValueError, match="once"):
-            tree_io.join(gym.THEME, text="別の言い方です。", base_dir=confirmed)
+            proposal_io.join(gym.THEME, text="別の言い方です。", base_dir=confirmed)
         assert _joined(confirmed) == JOINED
 
 
@@ -122,6 +122,6 @@ class TestASentenceWithNothingInItIsRefused:
     ) -> None:
         """Review of 38.9: a copy without validation wrote a proposal no load could read."""
         with pytest.raises(ValueError):
-            tree_io.join(gym.THEME, text="   ", base_dir=confirmed)
+            proposal_io.join(gym.THEME, text="   ", base_dir=confirmed)
 
         assert _joined(confirmed) is None

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import design_io, tree_io
+from skills._shared import design_io, proposal_io, tree_io
 from skills._shared.tree_read import strength_screen_of
 from tests import _strength_tree as gym
 
@@ -27,12 +27,12 @@ def started(tmp_path: Path) -> Path:
     tree_io.decide(
         gym.THEME, kind="start", node_id="GYM-Q02", reason="最初に", base_dir=base
     )
-    assert tree_io.propose(gym.THEME, base_dir=base, **gym.proposal())["written"]
+    assert proposal_io.propose(gym.THEME, base_dir=base, **gym.proposal())["written"]
     return base
 
 
 def _confirm(base: Path) -> dict:
-    return tree_io.confirm(gym.THEME, round=2, choices=CHOICES, base_dir=base)
+    return proposal_io.confirm(gym.THEME, round=2, choices=CHOICES, base_dir=base)
 
 
 class TestTheConfirmationSaysWhetherTheDecisionIsWritten:
@@ -60,7 +60,7 @@ class TestTheConfirmationSaysWhetherTheDecisionIsWritten:
         self, started: Path
     ) -> None:
         """The start was written before the proposal: it is not this round's."""
-        result = tree_io.confirm(
+        result = proposal_io.confirm(
             gym.THEME, round=2, choices=CHOICES, dry_run=True, base_dir=started
         )
 
@@ -75,11 +75,11 @@ class TestADecisionAfterAConfirmationThatWroteNothing:
     def decided(self, tmp_path: Path) -> Path:
         base = tmp_path / ".insight"
         gym.build(base)
-        assert tree_io.propose(gym.THEME, base_dir=base, **gym.proposal_below_only())[
-            "written"
-        ]
+        assert proposal_io.propose(
+            gym.THEME, base_dir=base, **gym.proposal_below_only()
+        )["written"]
         design_io.not_used_yet("GYM-H04", "休会の記録が少ない", base)
-        done = tree_io.confirm(
+        done = proposal_io.confirm(
             gym.THEME, round=2, choices={}, set_aside=["GYM-H04"], base_dir=base
         )
         assert done["written"] == []

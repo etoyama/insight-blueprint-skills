@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from insight_blueprint.models.tree import TreeDecisionKind
-from skills._shared import tree_io
+from skills._shared import proposal_io, tree_io
 from skills._shared.strength_screen import StrengthScreen
 from skills._shared.strength_words import (
     GATHERED_NEXT,
@@ -38,7 +38,7 @@ def started(tmp_path: Path) -> Path:
     tree_io.decide(
         gym.THEME, kind="start", node_id="GYM-Q02", reason="最初に", base_dir=base
     )
-    assert tree_io.propose(gym.THEME, base_dir=base, **gym.proposal())["written"]
+    assert proposal_io.propose(gym.THEME, base_dir=base, **gym.proposal())["written"]
     return base
 
 

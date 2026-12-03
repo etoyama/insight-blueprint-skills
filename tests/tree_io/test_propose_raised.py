@@ -14,7 +14,7 @@ import pytest
 from pydantic import ValidationError
 
 from insight_blueprint.models.proposal import ProposedSentence
-from skills._shared import design_io, tree_io
+from skills._shared import design_io, proposal_io, tree_io
 from tests.tree_io._support import _finish
 from tests.tree_io.test_propose import E1, _sentence
 
@@ -58,7 +58,7 @@ def answered(world: Path) -> Path:
 
 def _propose(base: Path, *sentences: dict) -> dict:
     rewritten = {s.get("replaces") for s in sentences}
-    return tree_io.propose(
+    return proposal_io.propose(
         "LIB",
         sentences=list(sentences),
         spoken_kept={

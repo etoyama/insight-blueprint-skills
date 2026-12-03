@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import tree_io
+from skills._shared import proposal_io, tree_io
 from skills._shared.tree_proposal import load_proposal
 from tests import _strength_tree as gym
 from tests.tree_io.test_confirm import CHOICES, _confirm, _texts
@@ -114,7 +114,7 @@ class TestAStatementTakenOutOfTheAnswer:
         # An answer holds a statement or more, and is never withdrawn.
         base = tmp_path / ".insight"
         gym.build(base)
-        tree_io.propose(gym.THEME, base_dir=base, **gym.proposal_below_only())
+        proposal_io.propose(gym.THEME, base_dir=base, **gym.proposal_below_only())
 
         with pytest.raises(ValueError, match="no statement"):
             _confirm(base, choices={}, removed=[gym.EARLY, gym.KEPT])
@@ -124,7 +124,7 @@ class TestAStatementTakenOutOfTheAnswer:
     ) -> None:
         base = tmp_path / ".insight"
         gym.build(base)
-        tree_io.propose(gym.THEME, base_dir=base, **gym.proposal_below_only())
+        proposal_io.propose(gym.THEME, base_dir=base, **gym.proposal_below_only())
         view = {
             "kind": "claim",
             "text": "休会の制度は試す価値があると見ている",
@@ -141,7 +141,7 @@ class TestAStatementTakenOutOfTheAnswer:
     ) -> None:
         base = tmp_path / ".insight"
         gym.build(base)
-        tree_io.propose(gym.THEME, base_dir=base, **gym.proposal_below_only())
+        proposal_io.propose(gym.THEME, base_dir=base, **gym.proposal_below_only())
 
         _confirm(base, choices={}, removed=[gym.KEPT])
 

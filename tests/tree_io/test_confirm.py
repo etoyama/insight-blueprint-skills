@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import design_io, tree_io
-from skills._shared.tree_proposal import load_proposal
+from skills._shared import design_io, proposal_io, tree_io
+from skills._shared.tree_proposal import load_proposal, proposal_path
 from tests import _strength_tree as gym
 from tests.tree_io._support import _run_cli
 
@@ -30,7 +30,7 @@ def proposed(tmp_path: Path) -> Path:
 
 def _confirm(base: Path, **over: object) -> dict:
     payload: dict = {"round": 2, "choices": CHOICES} | over
-    return tree_io.confirm(gym.THEME, base_dir=base, **payload)
+    return proposal_io.confirm(gym.THEME, base_dir=base, **payload)
 
 
 def _subject(base: Path) -> list[dict]:
@@ -272,7 +272,7 @@ class TestTheSameReplyAgain:
         proposal = load_proposal(gym.THEME, proposed)
         assert proposal is not None
         tree_io.atomic_write_yaml(
-            tree_io.proposal_path(gym.THEME, proposed),
+            proposal_path(gym.THEME, proposed),
             proposal.model_dump(mode="json", exclude={"chosen"}),
         )
 
@@ -289,7 +289,7 @@ class TestTheSameReplyAgain:
         proposal = load_proposal(gym.THEME, proposed)
         assert proposal is not None
         tree_io.atomic_write_yaml(
-            tree_io.proposal_path(gym.THEME, proposed),
+            proposal_path(gym.THEME, proposed),
             proposal.model_dump(mode="json", exclude={"chosen"}),
         )
         view = {"kind": "claim", "text": "退会は 987 人と見る", "cites": ["GYM-H01-E01"], "analyst_view": True}  # fmt: skip
@@ -316,7 +316,9 @@ class TestARoundThatChangesOnlyTheAnswersBelow:
     def below_only(self, tmp_path: Path) -> Path:
         base = tmp_path / ".insight"
         gym.build(base)
-        written = tree_io.propose(gym.THEME, base_dir=base, **gym.proposal_below_only())
+        written = proposal_io.propose(
+            gym.THEME, base_dir=base, **gym.proposal_below_only()
+        )
         assert written["written"], written
         return base
 

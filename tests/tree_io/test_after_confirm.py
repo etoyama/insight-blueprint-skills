@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import tree_io
+from skills._shared import proposal_io, tree_io
 from skills._shared.strength_words import (
     CONFIRMED_HEAD,
     JOINED_HEAD,
@@ -42,7 +42,7 @@ SPOKEN = [
 
 def _confirmed(base: Path, choices: dict[str, str] = CHOICES) -> Path:
     gym.build_with_proposal(base)
-    tree_io.confirm(gym.THEME, round=2, choices=choices, base_dir=base)
+    proposal_io.confirm(gym.THEME, round=2, choices=choices, base_dir=base)
     tree_io.render(gym.THEME, base_dir=base)
     return base
 
@@ -101,7 +101,7 @@ class TestThePageKeepsWhatIsSaidOnceConfirmed:
     ) -> None:
         assert JOINED_HEAD not in squash(_section(confirmed).text())
 
-        tree_io.join(gym.THEME, text=JOINED, base_dir=confirmed)
+        proposal_io.join(gym.THEME, text=JOINED, base_dir=confirmed)
         page = squash(_section(confirmed).text())
 
         assert JOINED_HEAD in page
@@ -150,7 +150,7 @@ class TestTheChatSaysTheSubjectInFullAndTheRestByCounts:
     def test_the_connected_answer_is_the_one_the_page_says(
         self, confirmed: Path
     ) -> None:
-        tree_io.join(gym.THEME, text=JOINED, base_dir=confirmed)
+        proposal_io.join(gym.THEME, text=JOINED, base_dir=confirmed)
 
         text = _text(confirmed)
 
@@ -182,7 +182,7 @@ class TestStatementsSaidLessStronglyAreSaidInFull:
     ) -> None:
         base = tmp_path / ".insight"
         gym.build_with_proposal(base)
-        tree_io.confirm(
+        proposal_io.confirm(
             gym.THEME, round=2, choices=CHOICES, removed=[gym.KEPT], base_dir=base
         )
         text = _text(base)
@@ -197,8 +197,8 @@ class TestTheSubjectAnswerNamesItsOwnRound:
         """Review of 38.9: the subject kept its answer, so it is not this round's."""
         base = tmp_path / ".insight"
         gym.build(base)
-        tree_io.propose(gym.THEME, base_dir=base, **gym.proposal_below_only())
-        tree_io.confirm(gym.THEME, round=2, choices={}, base_dir=base)
+        proposal_io.propose(gym.THEME, base_dir=base, **gym.proposal_below_only())
+        proposal_io.confirm(gym.THEME, round=2, choices={}, base_dir=base)
 
         text = tree_io.chat(gym.THEME, base_dir=base)["text"]
 
