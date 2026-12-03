@@ -5,7 +5,7 @@
 本書がこの Epic の要求と背景の正本（[FLOW-0001](../adr/flow/0001-designdoc-owns-requirements.md)）。
 Epic issue（[#349](https://github.com/etoyama/insight-blueprint-skills/issues/349)）には要約と本書へのリンクだけを置く。
 
-- 骨組み: 主題を論点に切り、論点ごとに探索や検証の分析を回し、論点に答えを出していく。主題の答えは論点の答えを合わせると主題についてどこまで言えるかである。
+- 骨組み: 主題を論点に切り、論点ごとに探索や検証の分析を回し、論点に答えを出していく。
   - 論点の答えは、その論点を調べて何がわかったかを書く。主題の答えは論点の答えを合わせて、主題についてどこまで言えるかを書く。
   - 強さを選ぶのは主題の文だけである。主題が「まだ言えない」でも、論点の答えは測ったことを書いてよい。食い違いではない。
     言える範囲は論点の答えの「注意すべきこと」と「まだ決められないこと」が持つ。
@@ -33,7 +33,7 @@ Epic issue（[#349](https://github.com/etoyama/insight-blueprint-skills/issues/3
   - 答えの文（`AnswerStatement`）は強さを持たない。分析者がどこまで言うと決めたかは、文の言い回しにしか残らない。
   - テーマの振り返りは、最新の決定が指す分析が全部終わってから始まる（`WalkState.concluded`）。終える前に画面を出す順が無い。
   - 論点ツリーの HTML は記録から作る。対話エージェントが書く案（強さごとの文、話す言葉、想定問答）を置く所が無い。
-  - 答えを書く前の問いは変わる文をどの論点のものも並べる（[ADR-0074](../adr/0074-the-draft-is-shown-in-the-one-question-before-writing.md) の 3）。
+  - 答えを書く前の問いは、どの論点の変わる文も並べる（[ADR-0074](../adr/0074-the-draft-is-shown-in-the-one-question-before-writing.md) の 3）。
     見立ては別の問いで聞く（[ADR-0068](../adr/0068-an-answer-statement-may-be-the-analysts-view.md) の 4）。
 
 ### 起票の経緯
@@ -52,7 +52,7 @@ Epic issue（[#349](https://github.com/etoyama/insight-blueprint-skills/issues/3
   （[ADR-0055](../adr/0055-the-root-question-is-shown-as-the-subject.md)）。選ぶのは、この回に変わる文だけ。
 
 初版の判断は6つあり、1つずつ Decision Analysis の形式で聞いた（2026-12-01〜12-02）。判断1は人間がこのセッションで答えた。
-判断2〜5はPM のセッションで人間が答え、PM が伝えた。判断6は本書の Decisions に推奨を書き、初版の承認で確かめる。
+判断2〜5は PM のセッションで人間が答え、PM が伝えた。判断6は本書の Decisions に推奨を書き、初版の承認で確かめる。
 
 ### 前提にした事実
 
@@ -89,7 +89,7 @@ Epic issue（[#349](https://github.com/etoyama/insight-blueprint-skills/issues/3
 
 - 検証の道（検証の分析を引く文の上限、判定を並べること）。実データは探索だけなので、合成の記録で確かめる。
 - 「言い過ぎに見える」と対話エージェントが読む文が、回ごとにどれだけ揺れるか。実データで使う段で数える。
-- 強さの付け方の揃い方は小さいモデルと本番の手順では試していない。
+- 強さの付け方が揃うかは、小さいモデルと本番の手順では試していない。
 
 ## User Stories
 
@@ -137,7 +137,7 @@ AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
 - [x] AC 1: 「まだ使わない」は分析ごとに持つ。理由はその分析の journal に印つきで残る。印は専用の命令だけが書く。
 - [x] AC 2: 分析の段階は、まだ使わないの印が最後の結果より後にあるとき「まだ使わない」になる。印より後に結果が足されると、振り返り待ちに戻る。
   まだ使わない分析には結果を足せる。
-- [x] AC 3: 巡回の現在地はまだ使わない分析を終わっていない分析に数えない。論点の進捗はまだ使わない分析を終わった分析に数えない。
+- [x] AC 3: 巡回の現在地は、まだ使わない分析を終わっていない分析に数えない。論点の進捗は、まだ使わない分析を終わった分析に数えない。
 - [ ] AC 4: 論点ツリーの HTML、分析ノート、巡回の現在地、後の回の画面は、この段階を同じ規則から読み、理由を添えて出す。
 
 ### US-4: 分析者が、結果が戻ってから確定まで、探索の分析では止まらない
@@ -184,7 +184,7 @@ AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
 
 ### US-7: 分析者が、前の回の文を、聞かれ続けずに減らせる
 
-分析者として、主題の答えが読めなくならないように、前の回の文をたたんだまま外せ、見直す文だけを選ぶ所で読みたい
+分析者として、主題の答えが読めなくならないように、前の回の文をたたんだまま外し、見直す文だけを選ぶ所で読みたい
 （[ADR-0078](../adr/0078-the-theme-reflection-asks-the-strength-of-each-sentence-on-one-screen.md)、
 Decision `a-still-undecided-sentence-is-raised-when-the-question-it-names-is-analysed`）。
 
@@ -207,7 +207,7 @@ Decision `a-still-undecided-sentence-is-raised-when-the-question-it-names-is-ana
 - [ ] AC 3: 確定の後も、ページは選んだ強さの話す言葉、想定問答、「まだ言えないこと」を出す。次の回の案で置き換わる。
   確定の後には、主題の問いに直接答える、つないだ話し方を1つ足す。確定した後の主題の答えの文の全部（変えない文を含む）をもとに書き、引用を持つ文として下書きの検査を通ったものだけを出す。
   通らなければ、文ごとの話す言葉を並べた形のまま出す。チャットの書いた後の出力にも同じ文を出す。
-- [ ] AC 4: アップロードするページは話す言葉、想定問答、想定問答を名指しする警告を持たない。送るページはコードが作る。
+- [ ] AC 4: アップロードするページは、話す言葉、想定問答、想定問答を名指しする警告を持たない。送るページはコードが作る。
 - [ ] AC 5: 次の決定は強さと同じ返事で受け、答えを書いた後に書く。選ばなければ、決定は書かない。
 
 ### US-9: 分析者が、問いを読む前に、何を決めるのかが分かる
@@ -247,7 +247,7 @@ Decision `a-still-undecided-sentence-is-raised-when-the-question-it-names-is-ana
 
 ### 分析者に見せる言葉
 
-言い方の正本は、用語集の [Words shown to the analyst](../UBIQUITOUS_LANGUAGE.md#words-shown-to-the-analyst)（38.12 が移した）。本書は足した行の名前だけを持つ。
+言い方の正本は用語集の [Words shown to the analyst](../UBIQUITOUS_LANGUAGE.md#words-shown-to-the-analyst)（38.12 が移した）。本書は足した行の名前だけを持つ。
 人間が実物の画面を読む段（[FLOW-0019](../adr/flow/0019-human-reads-real-screen-after-first-display-story.md)）で確かめる。
 
 - 強さ（用語の表）
@@ -395,7 +395,7 @@ Skill layer（`/analysis-reflection`、`/analysis-auto` の巡回、`/tree-uploa
   - #338、#335、#345、#346、#347（画面と重ならない）。
   - 数字の無い言い過ぎと、記録に無い原因・効果・比べ方を、機械で止めること（ADR-0025 の Negative のまま。下の Decisions の穴）。
   - 話す言葉と想定問答の履歴を持つこと（次の回の案で置き換える。答えの文の履歴は論点ツリーに残る）。
-  - 強さの付け方を、モデルの間で揃える仕組み（決まりを手順に書くまで。揃い方は実データで使う段で見る）。
+  - 強さの付け方を、モデルの間で揃える仕組み（決まりを手順に書くまで。揃うかは実データで使う段で見る）。
 - 触らない所:
   - 計算の点検（`design_io check`、`computation-check.md`）の規則と問い（理由: 畳まないと人間が決めた）。
   - 引用と数の検査の規則（`tree_check.py` の今ある規則。理由: 畳まないと人間が決めた。足すのは検証の上限の規則だけである）。
@@ -816,6 +816,7 @@ sequenceDiagram
   （内側の語が画面に出ても、38.12 のテストが落ちないので採らない）。
 - Consequences: 内側の語がそのまま出ている所（verdict、cell、terminal status、journal など）も、今の言い方として列に残る。直すかは、人間が一覧を読むときに決める。
   例外: リスクレベルだけは、今の `/premortem` の表（`HARD_BLOCK` などの値を出す）でなく、人間が選んだ言い方を列に書いた。`/premortem` は、その表を書き換える Epic で直す。
+
 ### Decision: a-claim-that-becomes-undetermined-is-weakened-whatever-its-mark
 
 - What: 文の変化の `weakened` は、「これまでわかっていること」が「まだ決められないこと」になった文を、前の印に関わらず数える。
@@ -834,7 +835,7 @@ sequenceDiagram
   答えの変化（`EvidenceChange`）は、強さだけが変わった文を今ある「言っていることが変わった」（`reworded`）に入れる。種類も見出しも足さず、
   その説明文に「どこまで言い切るか（言える・示唆まで）」を足す。上の論点の答えが変わった回（`reworded_in`）も同じ規則で付く。
 - Why: レポートだけに出すと、同じ文がページでは言い切りの文と同じに見える（Decision `the-report-shows-the-strength-mark` と同じ理由）。
-  違反の言葉は、種類を足したときに無いとページが作れない。
+  違反の種類を足したときに、その言葉が無いとページが作れない。
 - Criteria: 同じ値を出す所が、同じ関数から読むこと（ADR-0072）。ADR-0079 の 4（「強さだけが変わった回」という表示は作らない）。
 - Affected modules: `skills/_shared/tree_render_parts.py`、`skills/_shared/tree_words.py`、`skills/_shared/tree_read.py`（返す文から印の無い `strength` を省く）。
 - Alternatives considered: ページは 38.5 に任せる（38.5 までの間、ページとレポートで同じ文の見え方が違う）。
@@ -886,6 +887,7 @@ sequenceDiagram
 - Affected modules: `skills/analysis-auto/SKILL.md`、`tests/skills/test_auto_walk_structure.py`・`test_handover_round_structure.py`。
 - Alternatives considered: 行を足して「入らない」と書く（テストは空でない入口を求めるので、うその入口を書くことになる）。
 - Consequences: まだ使わない分析を後の回でどう出すかは、強さを選ぶ画面（38.4、38.5）が `StageReading` から読んで決める。
+
 ### Decision: the-choice-of-a-strength-is-its-own-enumeration
 
 - What: 画面で選ぶ3つ（言える、示唆まで、まだ言えない）を `StrengthChoice` の列挙に持つ。文に残る印の `Strength`（2つ）とは別の型にする。
@@ -992,7 +994,7 @@ Story 38.5 のレビューで見つけ、塞がなかった穴。決まりを足
 - What: 確定で答えを書くのは `tree_io confirm --theme T` の1つの命令である。stdin に返事の回（`round`）、文ごとの強さ（`choices`）、まだ使わない分析（`set_aside`）、見立て（`view`）を渡す。
   案と選んだ強さから主題の答えを組み、まだ使わない分析を引く文を主題と論点の答えから外し、`answer` と同じ検査に通して書き、選んだ強さを案（`chosen`）に残す。
   返事の `round` が、案が書く回（案の `round` + 1）と違えば、比べた2つの回を言って拒む（まとめた文の1行目の回と照らす。38.5 の申し送り）。
-  `--dry-run` は何も書かない。まだ使わないの印も、まだ求めない（見立ての確かめは、何も書く前にする）。
+  `--dry-run` は何も書かない。まだ使わないの印も、まだ求めない（見立てを確かめるのは、何も書く前である）。
   まだ使わないの印（`design_io not-used-yet`）と、探索を終える遷移（`design_io transition --target explored`）は別の命令のままで、手順が 印 → `confirm` → 遷移 の順に呼ぶ。
 - Why: 初版の Sequence Diagram は「`answer` に渡す」と「案に選んだ強さを足す」を別の段にしていた。対話エージェントが主題の文を組むと、強さごとの文の選び分けと、
   まだ使わない分析を引く文の除外を、命令の出力に無い条件で手でやることになる。案を検査した道（`subject_draft`）で組めば、画面で読んだ文と書く文が同じになる。
@@ -1084,7 +1086,7 @@ Story 38.4 で見つけ、塞がなかった穴。決まりを足さずに塞げ
 - Alternatives considered: 案を1回目の出力に入れ、手順が選んだ強さで出し分ける（出力に無い条件で出し分ける形になる）。返事を `confirm` と同じ形（id の list）で受ける（理由の不足を言えない）。
   変換を手順に書く（ページの道とチャットの道で2つに分かれる）。
 - Consequences: 位置の言葉を確かめた結果、ほかに直す所は無かった。`lead` の「下に3つ」「下の、論点の答えに書く文」はチャットでも後に並ぶので正しい。
-  `GATHERED_DONE`、`note_link`、`set_aside_above` の「上の」「下の」はページにだけ出る。チャットで返事の後の確かめが1往復増える（ページは押した直後に案を出す）。
+  `GATHERED_DONE`、`note_link`、`set_aside_above` の「上の」「下の」はページにだけ出る。チャットでは返事の後に確かめる往復が1回増える（ページは押した直後に案を出す）。
 
 ### Decision: the-spoken-words-borrow-the-cites-of-the-statements-beside-them
 
@@ -1252,7 +1254,7 @@ Story 38.4 で見つけ、塞がなかった穴。決まりを足さずに塞げ
 - つないだ話し方を「1回だけ」書くのは、通った文にだけ効く。exit 3 の後に別の文を `join` すると書ける。書き直さないのは手順の決まり（`theme-write.md` の 5）だけである。
 - スマホのチャットだけの分析者は、確定の後に想定問答と「まだ言えないこと」を読み返せない（ページだけが出す）。
 - 次の決定のまとめた行は、ページの script（data 属性の言葉）とチャットの `next_line` が別に組む。言葉は同じ定数だが、形は2か所で持つ。
-- 確定の前に `render --upload` すると、送るページに選ぶ画面（位置づけの文、選び方のボタン、次の決定の select）がそのまま入る。話す言葉そのものは入らないので AC 4 には反しない（PM が幅 375 の確かめで見つけた）。
+- 確定の前に `render --upload` すると、送るページに選ぶ画面（位置づけの文、選び方のボタン、次の決定の select）がそのまま入る。話す言葉そのものは入らないので AC 4 には反しない（PM が幅 375 で確かめたときに見つけた）。
 
 ### Decision: a-question-to-the-analyst-is-found-by-its-template
 
@@ -1299,7 +1301,7 @@ Story 38.4 で見つけ、塞がなかった穴。決まりを足さずに塞げ
   PM と子が決めた（人間の指示で、ボードの人間の番まで任された。2026-12-03）。
 - Affected modules: `theme-ask.md`（The view）
 - Alternatives considered: 次の打ち手に読める見立てを、書く前に見立てか次の決定の理由かを聞く（問いが1つ増え、中身の判定をエージェントに持たせる）。
-- Consequences: 次の打ち手を書いた見立てが、そのまま主題の答えの1文になりうる（分析者が書く前の確かめで直さない限り）。
+- Consequences: 次の打ち手を書いた見立てが、そのまま主題の答えの1文になりうる（分析者が書く前に確かめるときに直さない限り）。
 
 ### Decision: the-results-of-a-reason-keep-the-order-of-evidence
 
