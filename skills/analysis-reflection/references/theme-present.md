@@ -5,6 +5,22 @@ once the answers are written and checked (Step T4).
 
 ### Step T5: Present the current answers
 
+**A round confirmed on the screen.** When `tree_io confirm` wrote the answers of this round
+(in this run, or in a run before a stop that Step T1 found confirmed), run
+`tree_io chat --theme {theme_id}` after the render of Step T4. Show `text` as it is: never reword, shorten or reorder it (US-8 AC 1, AC 2). It holds the
+answer to the subject in full, how to say it as the analyst chose, one line for each
+question below whose answer changed with where the page holds it, and every statement
+said less surely than before or taken out of an answer, also below the subject. Never
+compare the answers yourself and never lay out the answers below the subject: the page
+holds them. A confirmation writes every statement of the reply or none, so no statement is
+removed when writing: a statement left out of a draft was said before writing, with the
+question ([theme-ask.md](theme-ask.md)). Then add, from the layout below, only Stale
+answers and the three headings of results the answers leave out, then the `path` and the
+line of `/tree-upload`. When `tree_io chat` exits 1, show the layout below instead.
+
+Every other round (one that wrote no answer, or one that wrote none through the screen) is
+shown as the layout below:
+
 ```
 ── Theme Reflection: {theme_id}（{round}回目の振り返り{。主題を{n}回見直した}）──
 主題: {root question}

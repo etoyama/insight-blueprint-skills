@@ -76,7 +76,8 @@ Both are on PATH via the plugin. JSON on stdout.
 | `tree_io answer --theme T` (stdin JSON) | Check and append the answers of one reflection round |
 | `tree_io answer --theme T --dry-run` (stdin JSON) | Check the same answers and report what they change in `statement_changes`; writes nothing |
 | `tree_io propose --theme T` (stdin JSON) | Check and write the proposal of the round, which the page shows as the screen of Step T3; writes nothing else |
-| `tree_io confirm --theme T` (stdin JSON) | Write the answers the analyst chose on the screen, as one reflection round, and record the choices in the proposal; `--dry-run` checks and writes nothing |
+| `tree_io confirm --theme T` (stdin JSON) | Write the answers the analyst chose on the screen, as one reflection round, and record the choices in the proposal; `decided` says whether a decision is written since the proposal; `--dry-run` checks and writes nothing |
+| `tree_io join --theme T` (stdin JSON) | Keep the connected answer to the subject in the confirmed proposal, once, after checking it; exit 3 keeps nothing |
 | `tree_check --theme T` | Check the current answers after writing (read-only) |
 | `tree_io changes --theme T` | What each answer changed, and the results the answers above leave out (read-only) |
 | `tree_io changes --theme T --with-answers` (stdin JSON) | The same for the answers about to be written, with whether each left-out result was shown before (read-only, Step T3) |
@@ -85,6 +86,7 @@ Both are on PATH via the plugin. JSON on stdout.
 | `tree_io hear --theme T --node N` (stdin JSON) | Keep the answer a person gave, with who and when |
 | `tree_io decide --theme T` (stdin JSON) | Append the analyst's decision (`deepen`, `return`, `close`), after checking its `cites` |
 | `tree_io render --theme T` | Rebuild the HTML of the tree from the canonical file |
+| `tree_io render --theme T --upload` | Write the page `/tree-upload` sends, without what is said to the customer |
 | `tree_io render --design D` | Rebuild the page that holds the design note of D, and say where the note is |
 
 ## Chaining

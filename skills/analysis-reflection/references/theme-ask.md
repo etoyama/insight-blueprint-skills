@@ -108,7 +108,10 @@ tree_io render --theme {theme_id}
 ```
 
 3. Show the `path` that `render` printed on a line of its own, in a form the host opens
-   (a code block `open {path}`, with the full path), and ask once:
+   (a code block `open {path}`, with the full path). A statement Step T2 removed from a
+   draft is listed first, as Removed statements of Step T5
+   ([theme-present.md](theme-present.md)) lays it out: the answers written after the reply
+   never say it. Show the path and ask once:
 
 ```
 今回の分析結果で、主題への答えをどう更新するかを決めます。決めるのは、主題への答えの文ごとに、顧客や読者にどこまで言い切るかです。
@@ -148,7 +151,9 @@ one, as the statement *The view* below makes of it:
 {"round": 2, "choices": {"1": "stated", "3": "undetermined"}, "set_aside": {"GYM-H02": "声をかけた店が少ない"}, "removed": ["利用の頻度が低い会員ほど退会していた"]}
 ```
 
-and show what it says, again as it is:
+A line of the next decision goes into `decision` (*Before writing: the reply* below):
+`{"kind": "return", "node_id": "GYM-Q03", "reason": "声かけを先に確かめる"}`. Then show
+what the reply says, again as it is:
 
 ```bash
 tree_io chat --theme {theme_id} --with-reply < {file}
@@ -159,8 +164,9 @@ below. When the analyst changes a line, the command runs again with the new repl
 the reply lacks something, `confirm` is null: wait for the missing line. Once `confirm`
 is not null and the analyst says the answer may be written, the reply goes on as a reply
 pasted from the page: *Before writing: the reply* reads it, *Send the answers* passes
-each entry of `not_used_yet` to `design_io not-used-yet` and `confirm` to
-`tree_io confirm`, as the output gives them. Never build them yourself from the reply.
+each entry of `not_used_yet` to `design_io not-used-yet`, `confirm` to `tree_io confirm`
+and `decision`, when it is not null, to `tree_io decide`, as the output gives them. Never
+build them yourself from the reply.
 
 Wait for the reply. Until the reply, never run `tree_io answer`, `tree_io confirm`,
 `design_io not-used-yet` or `design_io transition`: the analyst has confirmed nothing yet.
@@ -176,6 +182,7 @@ GYM の主題への答えを更新する案（2回目の振り返り）への返
 GYM-H02 の結果は今回はまだ答えに使わない: 声をかけた店が少ない
 答えから外す文: 「利用の頻度が低い会員ほど退会していた」
 見立て: 退会は入会直後の数か月で決まると見る
+次に調べる論点: 親に戻る GYM-Q03（理由: 声かけを先に確かめる）
 ```
 
 - The first line names the round the proposal would write. Pass that number as `round`:
@@ -192,6 +199,12 @@ GYM-H02 の結果は今回はまだ答えに使わない: 声をかけた店が�
 - A sentence raised for another look that has no line is left unchosen: it takes no
   entry in `choices`, and the statement it would rewrite stays as it is (ADR-0078 15).
 - `見立て: {text}` is the analyst's view of the subject, optional.
+- `次に調べる論点: {深める | 親に戻る | 区切る} {node_id}（理由: {reason}）` is the next
+  decision, taken with the strengths (US-8 AC 5): `deepen`, `return` or `close` of Step T7
+  ([theme-decide.md](theme-decide.md)), on the node it names, with the reason in the
+  analyst's words. The page offers only the nodes that kind may take. It is written after
+  the answers (*Send the answers*). `次に調べる論点: まだ決めない`, or no such line, leaves
+  the next decision open: no decision is written, and the tree keeps its last one.
 - A reply to a screen with no sentence of the subject holds no `N の文` line, and
   `choices` is `{}`. It may still set an analysis aside and hold a view.
 
@@ -253,6 +266,15 @@ Ask once, before anything is written:
   rest on no result cannot be written: say so and ask which result it rests on.
 - A view of an earlier round stays beside the new one, unless the reply takes it out
   with a `答えから外す文` line.
+
+**The next decision.** Only when the reply holds one. Decisions are append-only: one that
+is written cannot be changed or removed. When its reason rests on a result of an analysis
+or on an answer a person gave, find the journal events that record it as Step T7 of
+[theme-decide.md](theme-decide.md) says, add them to `decision` as its `cites`, and read
+the decision back once before anything is written, with the question of the view when
+the reply holds one: the kind, the node and the reason in one line, and under it each
+cited event as Step T7 reads it back. A reason that rests on no journal event (a
+deadline, a priority) is sent without `cites`, and nothing is asked.
 
 Once every sentence has its choice or is set aside, and the view is confirmed, go on to
 *Send the answers* ([theme-write.md](theme-write.md)).

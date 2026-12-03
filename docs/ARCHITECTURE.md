@@ -192,7 +192,8 @@ insight-blueprint-skills/          ← リポジトリルート（＝ plugin 配
 │   └── {id}_revision.yaml          # /analysis-revision の修正追跡
 ├── themes/
 │   ├── {theme_id}_tree.yaml        # 論点ツリーの正本。tree_io が書く（pre-write hook が検証）
-│   └── {theme_id}_tree.html        # 論点ツリーの表示。下にテーマの分析設計ごとの分析ノートを並べた1ファイル。tree_io render が作る生成物
+│   ├── {theme_id}_tree.html        # 論点ツリーの表示。下にテーマの分析設計ごとの分析ノートを並べた1ファイル。tree_io render が作る生成物
+│   └── {theme_id}_tree_upload.html # /tree-upload が送るページ。話す言葉・想定問答・まだ言えないことを持たない。tree_io render --upload が作る生成物
 ├── notes/
 │   └── {design_id}.html            # 論点ツリーの無いテーマの分析ノート（単独のページ）。tree_io render --design が作る生成物
 ├── catalog/
@@ -464,10 +465,10 @@ sequenceDiagram
         D->>U: 【KEEP】/analysis-reflection {design_id} で結論（検証の分析と、計算の点検に食い違いがある分析だけ。検証は判定で終える。検証仮説を直すときは派生の分析設計を作る。ほかの探索は終え方を聞かず、確定の後に `explored` で終える）+ terminal 遷移
         Note over D,FS: /analysis-reflection {theme_id}（テーマを横断した振り返り。tree_io position の screen が true のとき）
         D->>IO: tree_io propose（この回の案。検査を通るまで書かない）→ render（強さを選ぶ節）
-        D->>U: 【KEEP】論点ツリーの HTML のパスを示し、主題への答えの文ごとに、どこまで言い切るかを選んでもらう（まとめた文を受ける。ページを開けないときは tree_io chat の文をそのまま出し、強さを言った後に tree_io chat --with-reply で案を出す。図は番号を言われた1枚だけを会話に出す）
-        D->>IO: design_io not-used-yet（まだ使わない分析）→ tree_io confirm（検査を通るまで書かない）→ design_io transition（この回の探索を explored に）
-        D->>IO: tree_check → candidates / candidate → render
-        D->>U: 【KEEP】論点ツリーの HTML のパスを示し、論点ツリーの決定（深める・親に戻る・区切る、次の論点、理由）か主題そのものを見直すかと、聞いてきた答えを聞く
+        D->>U: 【KEEP】論点ツリーの HTML のパスを示し、主題への答えの文ごとに、どこまで言い切るかと、次に調べる論点を選んでもらう（まとめた文を受ける。ページを開けないときは tree_io chat の文をそのまま出し、強さを言った後に tree_io chat --with-reply で案を出す。図は番号を言われた1枚だけを会話に出す）
+        D->>IO: design_io not-used-yet（まだ使わない分析）→ tree_io confirm（検査を通るまで書かない）→ design_io transition（この回の探索を explored に）→ tree_io decide（返事が次に調べる論点を決めたとき）→ tree_io join（つないだ答え。検査を通ったときだけ持つ）
+        D->>IO: tree_check → candidates / candidate → render → tree_io chat（書いた後に言うこと）
+        D->>U: 【KEEP】論点ツリーの HTML のパスを示し、論点ツリーの決定（深める・親に戻る・区切る、次の論点、理由）か主題そのものを見直すかと、聞いてきた答えを聞く（画面で答えた回は決定を聞き直さず、聞いてきた答えを1行で促す）
         D->>IO: tree_io hear / decide / render
         D->>IO: tree_io position（次の巡回の現在地）
 

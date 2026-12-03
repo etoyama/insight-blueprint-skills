@@ -15,7 +15,7 @@ argument-hint: "[theme_id]"
 
 # /tree-upload — Upload the Question Tree to an Artifact
 
-Sends the HTML view of a theme's question tree (`.insight/themes/{theme_id}_tree.html`) to the
+Sends the HTML view of a theme's question tree (`.insight/themes/{theme_id}_tree_upload.html`) to the
 host's Artifact, so the analyst can hand the tree over by URL in a status meeting or a review.
 The file holds the analysis note of every design of the theme under the tree, so whoever opens
 the Artifact can jump from a node to the note of its design and back
@@ -50,8 +50,11 @@ The skill never updates an existing Artifact and never shares one.
    send nothing: the path built from it must stay inside `.insight/themes/`.
 2. If `.insight/themes/{theme_id}_tree.yaml` does not exist, stop:
    "このテーマには論点ツリーがない。/analysis-framing {theme_id} で作ろう" → exit.
-3. Run `tree_io render --theme {theme_id}`. It writes the HTML from the canonical
-   tree and prints its `path`; that path is the only file this skill sends. If it exits
+3. Run `tree_io render --theme {theme_id} --upload`. It writes the HTML to send from the
+   canonical tree (`.insight/themes/{theme_id}_tree_upload.html`) and prints its `path`;
+   that path is the only file this skill sends. The page holds no line said to the customer,
+   no question the customer may ask and no warning: code leaves them out (ADR-0081 7), so
+   take nothing out yourself. The page on this machine (`{theme_id}_tree.html`) keeps them. If it exits
    non-zero (for example, a linked design is gone, or a note cannot be built), show stderr,
    send nothing, and exit.
 

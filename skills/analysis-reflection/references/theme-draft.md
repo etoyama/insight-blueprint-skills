@@ -183,8 +183,8 @@ said again for a new 主題) has no entry there.
 
 Never edit a journal to make an answer pass, and never add a number to a journal that the
 analysis did not produce. When a statement you wrote still violates after one rewrite,
-remove the statement from the draft and keep a note of its text and the violation for
-Step T5. When every statement of a node is
+remove the statement from the draft and keep a note of its text and the violation, to
+say with the question before writing ([theme-ask.md](theme-ask.md), step 3). When every statement of a node is
 removed or leaves the draft, send no answer for that node in this round.
 
 A statement with `analyst_view` that violates is never rewritten and never removed by you

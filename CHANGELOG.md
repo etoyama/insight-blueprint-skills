@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **What was decided, after writing; the next decision in the same reply; a page to upload without what is
+  said.** Once a round is confirmed, the page keeps the way to say the confirmed answer, with the expected
+  questions and what cannot be said yet, until the next proposal, and `tree_io chat` says the answer to the
+  subject in full, the count of changed statements of each question below, and every statement said less
+  than before or taken out. The agent may add one connected answer with `tree_io join`, kept only when it
+  passes the check of the subject's statements. The strength screen takes the next decision (深める,
+  親に戻る, 区切る, or まだ決めない) with its reason; it is written after the answers, and `tree_io confirm`
+  says `decided` so that a rerun writes it once. `tree_io render --upload` writes the page `/tree-upload`
+  sends, with no spoken line, expected question or warning (Epic 38 US-8).
 - **The statements of before, folded, and looked at again only for a reason.** The strength screen folds
   the statements of the subject the round does not change, with their count, and each can be taken out of
   the answer (`答えから外す`); nothing leaves the answer unless the analyst says so. A statement the subject

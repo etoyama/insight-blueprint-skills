@@ -7,7 +7,7 @@ because they are read only once the analyst has replied to
 #### Send the answers
 
 The confirmation is the one write of the round, done only on the reply the analyst gave
-([the reply](theme-ask.md)). It takes three commands, in this order:
+([the reply](theme-ask.md)). It takes up to five commands, in this order:
 
 1. For each analysis the reply sets aside, write the mark and the reason, in the
    analyst's words:
@@ -41,11 +41,42 @@ design_io transition --id GYM-H01 --target explored
 
    Record no `conclude` event and ask nothing: the analyst chose on the screen, and the
    ending of a confirmation was asked before it.
+4. Write the next decision, only when the reply holds one: the `decision` that
+   `tree_io chat --with-reply` gave, with the `cites` read back in
+   [the reply](theme-ask.md). It is written after the answers, so that its round is the
+   round just written.
 
-When any of the three stops halfway, run the three again from the first, with the same
-reply: a mark is written again and the later one is read, the same answers are
-unchanged, the choices are recorded if they were not, and a design already ended is no
-longer listed. It adds no round.
+```bash
+echo '{"kind": "return", "node_id": "GYM-Q03", "reason": "声かけを先に確かめる"}' | tree_io decide --theme GYM
+```
+
+   When `decided` is `true` in the output of `tree_io confirm`, skip this command: a
+   decision is written since the proposal, by a run before a stop. When `tree_io decide`
+   exits 3 or 1, do as Step T7 ([theme-decide.md](theme-decide.md)) says: the answers
+   stay written.
+5. Write the connected answer, only when the screen had a sentence of the subject
+   (`sentences` of the proposal is not `[]`): one sentence or two that answer the subject
+   straight, from every statement of the answer just written, in the words of the spoken
+   lines of the choices made. It holds no number, cause or comparison those statements do
+   not hold, the same rule as a spoken line of the proposal
+   ([the question](theme-ask.md), step 1).
+
+```bash
+echo '{"text": "退会を減らす施策を先に試すかは、まだ決めきれません。"}' | tree_io join --theme GYM
+```
+
+   - Exit code 0: it is kept, and the page and the chat say it above the answer arranged
+     sentence by sentence.
+   - Exit code 3: `violations` is not empty and the command keeps nothing; never write
+     another, and the page and the chat say the arranged answer alone (ADR-0081 10).
+   - Exit code 1: the reason is on stderr. When it says a connected answer is written
+     once, the kept one stands: go on.
+
+When any of them stops halfway, run them again from the first, with the same reply: a
+mark is written again and the later one is read, the same answers are unchanged, the
+choices are recorded if they were not, a design already ended is no longer listed,
+`decided` says whether the decision is written, and the same connected answer changes
+nothing. It adds no round.
 
 Never write `.insight/themes/{theme_id}_tree.yaml` or the proposal with the Write or
 Edit tool: the hook rejects a rewritten answer, and only `tree_io confirm` checks the

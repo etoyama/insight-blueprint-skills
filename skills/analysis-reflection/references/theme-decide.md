@@ -54,7 +54,19 @@ Leave out a line whose note is empty.
 
 ### Step T7: Record what the analyst heard and decided (KEEP gate)
 
-This is a KEEP gate. Ask the analyst two things and wait for their answer.
+**A round confirmed on the screen.** The reply to the screen took the decision, or left
+it open with `次に調べる論点: まだ決めない`, and *Send the answers*
+([theme-write.md](theme-write.md)) wrote it: never ask it again (US-8 AC 5). Ask only for
+what was heard, in one line, and do not wait for it:
+
+```
+人に聞いた答えがあれば、このチャットに書いてください。
+```
+
+When the analyst writes one, record it as **1. What they heard** below says. Then render
+and suggest what to do next, as the end of this step says.
+
+Every other round: this is a KEEP gate. Ask the analyst two things and wait for their answer.
 
 **1. What they heard.** Ask whether they bring an answer to any `ask`, from this round or
 an earlier one. For each answer, take the answer in the analyst's words, who answered, and

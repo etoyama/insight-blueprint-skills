@@ -173,7 +173,7 @@ class TestTheConfirmationWritesInOneOrder:
 
     def test_the_same_reply_goes_through_again_after_a_stop(self) -> None:
         confirm = _part(CONFIRM)
-        assert "run the three again from the first, with the same reply" in confirm
+        assert "run them again from the first, with the same reply" in confirm
         assert "adds no round" in confirm
 
     def test_the_tree_is_never_written_by_hand(self) -> None:
@@ -187,6 +187,10 @@ class TestTheShownCommandsRun:
     def proposed(self, tmp_path: Path) -> Path:
         base = tmp_path / ".insight"
         gym.build_with_proposal(base)
+        # The next decision of the reply leaves the question the last decision named.
+        tree_io.decide(
+            gym.THEME, kind="start", node_id="GYM-Q02", reason="最初に", base_dir=base
+        )
         return base
 
     def test_the_confirmation_as_shown_writes_the_round_and_ends_the_explorations(
@@ -198,16 +202,23 @@ class TestTheShownCommandsRun:
         assert (
             design_io._main([*mark["args"].split(), "--base-dir", str(proposed)]) == 0
         )
-        (write,) = PIPED.finditer(_after_the_marks(confirm))
+        write, decide, join = PIPED.finditer(_after_the_marks(confirm))
         monkeypatch.setattr("sys.stdin", io.StringIO(write["payload"]))
         assert tree_io._main([*write["args"].split(), "--base-dir", str(proposed)]) == 0
         end = re.search(r"^[ \t]*design_io (transition [^\n]+)$", confirm, re.M)
         assert end
         assert design_io._main([*end[1].split(), "--base-dir", str(proposed)]) == 0
+        # The decision and the connected answer come after the answers (US-8 AC 3, 5).
+        for shown in (decide, join):
+            monkeypatch.setattr("sys.stdin", io.StringIO(shown["payload"]))
+            args = [*shown["args"].split(), "--base-dir", str(proposed)]
+            assert tree_io._main(args) == 0
 
         tree = tree_io.load_tree_model(gym.THEME, proposed)
         assert tree.current_round() == 2
         assert load_proposal(gym.THEME, proposed).chosen is not None
+        assert load_proposal(gym.THEME, proposed).joined is not None
+        assert tree.decisions[-1].kind.value == "return"
         assert design_io.stage_reading("GYM-H01", proposed).stage.value == "finished"
         assert (
             design_io.stage_reading("GYM-H02", proposed).stage.value == "not_used_yet"
