@@ -80,6 +80,7 @@ from skills._shared.strength_words import (
     left_out_line,
     next_option_line,
     next_option_value,
+    not_used_line,
     not_yet_line,
     note_link,
     once_pasted,
@@ -331,6 +332,9 @@ def _review(analysis: AnalysisShown) -> Html:
 
 def _results(analysis: AnalysisShown) -> list[Html | None]:
     return [
+        el("p", not_used_line(analysis))
+        if analysis.not_used_reason is not None
+        else None,
         *(el("p", result_line(analysis, result)) for result in analysis.results),
         el("p", other_metrics_line(analysis), class_="meta")
         if analysis.other_metrics

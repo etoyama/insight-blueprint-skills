@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
+from insight_blueprint.models.analysis_stage import AnalysisStage
 from insight_blueprint.models.proposal import ExpectedQuestion, NotYet, StrengthChoice
 from insight_blueprint.models.tree import (
     AnswerStatement,
@@ -24,6 +25,7 @@ from skills._shared.tree_words import (
     KIND_WORDS,
     NEXT_QUESTION_HEADING,
     NOT_USED_REASON,
+    STAGE_WORDS,
     SUBJECT,
     reflection,
     statement_text,
@@ -255,6 +257,15 @@ def capped_line(analysis: AnalysisShown) -> str:
         f"この文は「{stated}」を選べません。もとになった分析 {analysis.design_id} は"
         "仮説を検証する分析で、まだ支持とも棄却とも判定していないからです"
         + (f"（いまの判定: {analysis.verdict}）。" if analysis.verdict else "。")
+    )
+
+
+def not_used_line(analysis: AnalysisShown) -> str:
+    """An analysis the analyst set aside before, with the reason as written."""
+    word = STAGE_WORDS[AnalysisStage.not_used_yet][0]
+    return (
+        f"分析 {analysis.design_id} の結果は、前に「{word}」を選んでいます。"
+        f"{NOT_USED_REASON}: {analysis.not_used_reason}"
     )
 
 

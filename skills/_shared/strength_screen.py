@@ -68,6 +68,9 @@ class AnalysisShown:
     # Where the analyst sets the result aside: here, or at the sentence of this
     # number, where the design came first. None for a design not awaiting reflection.
     set_aside_at: int | None
+    # Why the analyst set this result aside before, as the stage reads it
+    # (StageReading); None unless the analysis is not used yet (ADR-0080 8).
+    not_used_reason: str | None
 
     @property
     def verdict_shown(self) -> bool:
@@ -542,7 +545,7 @@ def _analysis(
     records = tuple(_content(events, cite) for cite in cites)
     if note is None:
         return AnalysisShown(
-            design_id, "", records, (), 0, (), None, True, review_advised, None
+            design_id, "", records, (), 0, (), None, True, review_advised, None, None
         )
     design = note.design
     compared = {m.target: m.comparison for m in design.metrics if m.comparison}
@@ -570,6 +573,7 @@ def _analysis(
         has_verdict=has_verdict,
         review_advised=review_advised,
         set_aside_at=set_aside_at,
+        not_used_reason=note.not_used_reason,
     )
 
 

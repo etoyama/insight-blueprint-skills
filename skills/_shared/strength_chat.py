@@ -81,6 +81,7 @@ from skills._shared.strength_words import (
     left_out_line,
     next_line,
     next_option_line,
+    not_used_line,
     not_yet_line,
     other_metrics_line,
     proposed_line,
@@ -206,6 +207,7 @@ def _sentence(screen: StrengthScreen, sentence: SentenceShown) -> list[str]:
 
 def _results(analysis: AnalysisShown) -> list[str]:
     return [
+        *([not_used_line(analysis)] if analysis.not_used_reason is not None else []),
         *(result_line(analysis, result) for result in analysis.results),
         *([other_metrics_line(analysis)] if analysis.other_metrics else []),
         *(figure_line(figure) for figure in analysis.figures),
