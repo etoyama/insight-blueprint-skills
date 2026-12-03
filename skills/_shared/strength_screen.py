@@ -30,7 +30,7 @@ from insight_blueprint.models.tree import (
     design_id_of,
 )
 from skills._shared.design_note import DesignNote, verdict_word
-from skills._shared.tree_changes import statement_change
+from skills._shared.tree_changes import Weakened, statement_change
 from skills._shared.tree_check import CitedEvent
 from skills._shared.tree_proposal import kept_statements, left_out_below
 from skills._shared.tree_words import (
@@ -127,6 +127,11 @@ NEED_ONE = "外すと答えの文が1つも残らない"
 # Said of a sentence raised for another look: it needs no choice (ADR-0078 15).
 RAISED_KEPT = "選ばなければ、いまの答えの文がそのまま残ります。"
 UNDO_NOTE = "押した選び方をもう一度押すと、選んでいない状態に戻ります。"
+# Said once the round is confirmed (US-8 AC 1-3).
+CONFIRMED_HEAD = f"確定した{SUBJECT}への答えの話し方"
+JOINED_HEAD = f"{SUBJECT}への答えを、ひと続きで話すなら"
+WEAKENED_HEAD = "前の回より弱まった文"
+REMOVED_HEAD = "答えから外した文"
 # What a statement of an answer below does to that answer.
 CHANGE_WORDS = {
     "first": "初めての答えに書く文",
@@ -348,7 +353,7 @@ def screen_of(
             source,
             analysis,
             _warnings(proposal, number),
-            _raised(sentence, analysed),
+            _raised(tree, sentence, analysed),
         )
         for number, (sentence, source) in enumerate(
             zip(proposal.sentences, sourced, strict=True), start=1
@@ -414,7 +419,9 @@ def _warnings(proposal: RoundProposal, number: int) -> tuple[str, ...]:
 
 
 def _raised(
-    sentence: ProposedSentence, analysed: Mapping[str, tuple[str, ...]]
+    tree: QuestionTree,
+    sentence: ProposedSentence,
+    analysed: Mapping[str, tuple[str, ...]],
 ) -> str | None:
     """Why *sentence* offers a statement of before again; None when it is not raised."""
     raised = sentence.raised_for
@@ -427,10 +434,13 @@ def _raised(
             f"強く言っているように見えます。理由: {(raised.why or '').rstrip('。')}。"
         )
     undetermined = KIND_WORDS[StatementKind.undetermined][0].removesuffix("こと")
-    nodes = "、".join(analysed.get(sentence.replaces or "", ()))
+    # Each question by its text too: an id alone means nothing to the reader.
+    nodes = "と".join(
+        f"論点 {node_id}「{tree.node(node_id).question}」"
+        for node_id in analysed.get(sentence.replaces or "", ())
+    )
     return (
-        f"いまの答えのこの文が「{undetermined}」とした点は、"
-        f"論点 {nodes} で調べ終えました。"
+        f"いまの答えのこの文が「{undetermined}」とした点は、{nodes}で調べ終えました。"
     )
 
 
@@ -601,6 +611,118 @@ def _analysis(
     )
 
 
+@dataclass(frozen=True)
+class ChangedCount:
+    """An answer below written in the confirmed round, said by how many statements changed."""
+
+    node_id: str
+    question: str
+    count: int
+
+
+@dataclass(frozen=True)
+class SaidLess:
+    """A claim the confirmed round says less strongly, with the answer it is in."""
+
+    node_id: str  # the root for a statement of the subject
+    weakened: Weakened
+
+
+@dataclass(frozen=True)
+class ConfirmedScreen:
+    """What is said once a round is confirmed, until the next proposal replaces it."""
+
+    theme_id: str
+    round: int  # the round the confirmation wrote
+    root_id: str
+    subject: str
+    answer: tuple[AnswerStatement, ...]  # the answer to the subject, as written
+    # How the answer is said, in the order of its statements: the spoken line
+    # of the strength chosen for each sentence, and of each kept statement.
+    spoken: tuple[str, ...]
+    joined: str | None
+    # Each expected question whose sentence was chosen, with the answer of that choice.
+    questions: tuple[tuple[str, str], ...]
+    not_yet: tuple[NotYet, ...]
+    below: tuple[ChangedCount, ...]
+    said_less: tuple[SaidLess, ...]
+
+
+def confirmed_of(
+    tree: QuestionTree, proposal: RoundProposal | None
+) -> ConfirmedScreen | None:
+    """What the confirmed *proposal* says; None unless its confirmation wrote the last round.
+
+    The confirmation that writes nothing (every analysis set aside) leaves the
+    round where it was, and the screen of choosing stays (US-4).
+    """
+    if (
+        proposal is None
+        or proposal.chosen is None
+        or tree.current_round() != proposal.round + 1
+    ):
+        return None
+    root = tree.root()
+    current = root.current_answer()
+    answer = tuple(current.statements) if current else ()
+    chosen = proposal.chosen
+    # The variant each sentence wrote; None for one not written.
+    variants = [
+        None if choice is None else sentence.variant(choice)
+        for sentence, choice in zip(proposal.sentences, chosen, strict=True)
+    ]
+    spoken: list[str] = []
+    said: set[int] = set()
+    for statement in answer if proposal.sentences else ():
+        found = next(
+            (
+                (n, variant)
+                for n, variant in enumerate(variants)
+                if variant is not None and statement in variant.statements
+            ),
+            None,
+        )
+        if found is None:
+            # A view, a statement left as it was: said as it was written.
+            spoken.append(proposal.spoken_kept.get(statement.text, statement.text))
+        elif found[0] not in said:
+            # A sentence is said once, however many statements it wrote.
+            said.add(found[0])
+            spoken.append(found[1].spoken)
+    questions = tuple(
+        (question.question, question.answers[choice])
+        for question in proposal.expected_questions
+        if (choice := chosen[question.bears_on - 1]) is not None
+    )
+    this_round = [
+        node
+        for node in tree.nodes
+        if (last := node.current_answer()) is not None
+        and last.round == tree.current_round()
+    ]
+    below = []
+    said_less = []
+    for node in this_round:
+        change = statement_change(node)
+        said_less += [SaidLess(node.id, w) for w in change.weakened]
+        count = len(change.added) + len(change.removed) + len(change.reworded)
+        if node is not root and count:
+            below.append(ChangedCount(node.id, node.question, count))
+    return ConfirmedScreen(
+        theme_id=tree.theme_id,
+        round=tree.current_round(),
+        root_id=root.id,
+        subject=root.question,
+        answer=answer,
+        spoken=tuple(spoken),
+        joined=proposal.joined,
+        questions=questions,
+        not_yet=tuple(proposal.not_yet),
+        below=tuple(below),
+        said_less=tuple(said_less),
+    )
+
+
 def heading(screen: StrengthScreen) -> str:
     return HEADING if screen.sentences else HEADING_BELOW_ONLY
 
@@ -767,10 +889,10 @@ def how_to_find_out_line(item: NotYet) -> str:
     return f"何を調べれば言えるようになるか: {item.how_to_find_out}"
 
 
-def spoken_answer_lead(screen: StrengthScreen, *, on_page: bool) -> str:
+def spoken_answer_lead(subject: str, *, on_page: bool) -> str:
     """What the spoken answer is made of. The page also says how its lines fill in."""
     return (
-        f"{SUBJECT}「{screen.subject}」について、これまでの結果を合わせると、"
+        f"{SUBJECT}「{subject}」について、これまでの結果を合わせると、"
         f"次のように話せます。{SPOKEN_ANSWER_FILLS if on_page else ''}"
         "新しいことは足していません。"
     )
@@ -899,3 +1021,30 @@ def before_sending(design_id: str, figure: FigureShown, path: str) -> str:
 
 def chose_line(chosen: StrengthChoice) -> str:
     return f"{CHOSE}: {CHOICE_WORDS[chosen]}"
+
+
+def confirmed_lead(confirmed: ConfirmedScreen) -> str:
+    """What the section kept after the confirmation is, and how long it stays."""
+    return (
+        f"{reflection(confirmed.round)}で確定した、{SUBJECT}「{confirmed.subject}」への答えを、"
+        "顧客や読者に話すときの言い方です。次の振り返りで案を書くと、置き換わります。"
+    )
+
+
+def subject_answer_line(confirmed: ConfirmedScreen) -> str:
+    return f"{SUBJECT}「{confirmed.subject}」への答え（{reflection(confirmed.round)}）"
+
+
+def changed_count_line(changed: ChangedCount) -> str:
+    """An answer below by how many statements the round changed, and where to read it."""
+    return (
+        f"論点 {changed.node_id}「{changed.question}」の答え: 変わった文 {changed.count}つ。"
+        f"論点ツリーのページの {changed.node_id} で読めます。"
+    )
+
+
+def said_less_answer(confirmed: ConfirmedScreen, said: SaidLess) -> str:
+    """Which answer a statement said less strongly is in."""
+    if said.node_id == confirmed.root_id:
+        return f"{SUBJECT}の答え"
+    return f"論点 {said.node_id} の答え"

@@ -97,6 +97,7 @@ WITH_PAYLOAD = [
     (tree_io, "create"),
     (tree_io, "decide"),
     (tree_io, "hear"),
+    (tree_io, "join"),
     (tree_io, "propose"),
     (tree_io, "revise-root"),
 ]

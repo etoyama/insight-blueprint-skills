@@ -25,11 +25,13 @@ Usage from a skill (CLI):
     python -m skills._shared.tree_io changes --theme LIB   # what each answer changed
     echo '{"answers": [...]}' | python -m skills._shared.tree_io changes --theme LIB \\
         --with-answers   # the same, as if those answers were written
+    echo '{"text": "..."}' | python -m skills._shared.tree_io join --theme LIB \\
+        # the answer to the subject said in one go, once the round is confirmed
     python -m skills._shared.tree_io report --theme LIB   # .insight/reports/LIB.md
 
 Exit 0: done. Exit 1: error (message on stderr). Exit 3 (answer, propose, confirm,
-decide and report only): nothing was written, and why is in the JSON on stdout: the
-check found violations (answer, propose, confirm, decide), or no report can be
+join, decide and report only): nothing was written, and why is in the JSON on stdout: the
+check found violations (answer, propose, confirm, join, decide), or no report can be
 trusted (report, its ``reasons``).
 ``answer --dry-run`` never writes: it exits 3 when the check found violations and
 0 when it found none.
@@ -545,6 +547,12 @@ class DraftCheck(RoundCheck):
     statement_changes: list[dict[str, Any]] | None
 
 
+class ConfirmCheck(RoundCheck):
+    """What ``confirm`` gives back: the result of ``answer``, and whether the decision is written."""
+
+    decided: bool
+
+
 def check_draft(
     theme_id: str, *, answers: list[dict], base_dir: Path = DEFAULT_BASE_DIR
 ) -> DraftCheck:
@@ -739,7 +747,7 @@ def confirm(
     view: dict | None = None,
     dry_run: bool = False,
     base_dir: Path = DEFAULT_BASE_DIR,
-) -> RoundCheck | DraftCheck:
+) -> ConfirmCheck | DraftCheck:
     """Write the answers the analyst chose on the strength screen (ADR-0078, US-4).
 
     *round* is the round the reply names, the one the proposal would write;
@@ -750,6 +758,9 @@ def confirm(
     takes out of the answer; *view* is the analyst's view as a statement. The answers are checked and written as ``answer`` writes them,
     and the proposal then keeps the choices. With *dry_run* nothing is
     written and the result is the one ``answer --dry-run`` gives.
+
+    ``decided`` says whether a decision was written since the proposal: the
+    decision of the reply is written after the answers, once (US-8 AC 5).
 
     The same reply again writes no other round: the draft is built on the
     answer the proposal was written on, so the answers are unchanged, and the
@@ -795,6 +806,9 @@ def confirm(
         require_no_review(answers, base_dir)
         if dry_run:
             return check_draft(theme_id, answers=answers, base_dir=base_dir)
+        # Whether the decision of this reply is written: the steps run again
+        # with the same reply after a stop, and it is never written twice.
+        decided = len(tree.decisions) > proposal.decisions
         if tree.current_round() == round:
             check, _ = _checked_round(theme_id, answers, base_dir)
             if check["written"]:
@@ -804,13 +818,75 @@ def confirm(
         else:
             check, written = _checked_round(theme_id, answers, base_dir)
             if written is None:
-                return check
+                return ConfirmCheck(**check, decided=decided)
             if check["written"]:
                 _save(written, theme_id, base_dir)
                 check["round"] += 1
         confirmed = proposal.model_copy(update={"chosen": chosen})
         atomic_write_yaml(proposal_path(theme_id, base_dir), _dump(confirmed))
-        return check
+        return ConfirmCheck(**check, decided=decided)
+
+
+def join(
+    theme_id: str, *, text: str, base_dir: Path = DEFAULT_BASE_DIR
+) -> dict[str, Any]:
+    """Keep *text*, the answer to the subject said in one go, if it passes the check.
+
+    Only a proposal whose confirmation wrote its round takes one (ADR-0081 10).
+    It rests on every statement of the answer to the subject as confirmed, so it
+    is checked as a statement of the subject that cites what they cite. With a
+    violation nothing is kept and the result holds the ``violations``. It is
+    written once: the same text again changes nothing, and another is refused.
+    """
+    with write_lock(base_dir):
+        tree = load_tree_model(theme_id, base_dir)
+        proposal = load_proposal(theme_id, base_dir)
+        if (
+            proposal is None
+            or proposal.chosen is None
+            or tree.current_round() != proposal.round + 1
+        ):
+            raise ValueError(
+                f"no round of {theme_id} confirmed from its proposal: the "
+                "connected answer is written once the round is confirmed"
+            )
+        if not proposal.sentences:
+            raise ValueError(
+                f"the round changed no sentence of the subject of {theme_id}: "
+                "there is nothing of it to say in one go"
+            )
+        if proposal.joined is not None:
+            if proposal.joined != text:
+                raise ValueError(
+                    "the connected answer of this round is written once, and it is "
+                    "written already"
+                )
+            return {"written": True, "violations": []}
+        answer = tree.root().current_answer()
+        if answer is None:
+            raise ValueError(f"{tree.root().id} has no answer to say in one go")
+        cites = list(dict.fromkeys(c for s in answer.statements for c in s.cites))
+        draft = {
+            "node_id": tree.root().id,
+            "statements": [{"kind": "claim", "text": text, "cites": cites}],
+        }
+        check, _ = _checked_round(theme_id, [draft], base_dir)
+        if check["violations"]:
+            return {
+                "written": False,
+                "violations": [
+                    {
+                        k: v
+                        for k, v in violation.items()
+                        if k not in ("round", "statement")
+                    }
+                    | {"where": "joined"}
+                    for violation in check["violations"]
+                ],
+            }
+        joined = proposal.model_copy(update={"joined": text})
+        atomic_write_yaml(proposal_path(theme_id, base_dir), _dump(joined))
+        return {"written": True, "violations": []}
 
 
 def _require_it_fits(
@@ -1147,6 +1223,7 @@ _COMMANDS: dict[str, tuple[_Handler, bool]] = {
         lambda a, base, p: confirm(a.theme, dry_run=a.dry_run, base_dir=base, **p),
         True,
     ),
+    "join": (lambda a, base, p: join(a.theme, base_dir=base, **p), True),
     "get": (_get, False),
     "position": (_position, False),
     "handover": (lambda a, base, p: handover(a.theme, base_dir=base), False),
@@ -1163,6 +1240,7 @@ _NOTHING_WRITTEN: dict[str, Callable[[dict], bool]] = {
     "answer": lambda result: bool(result["violations"]),
     "propose": lambda result: bool(result["violations"]),
     "confirm": lambda result: bool(result["violations"]),
+    "join": lambda result: not result["written"],
     "decide": lambda result: "violations" in result,
     "report": lambda result: not result["written"],
 }

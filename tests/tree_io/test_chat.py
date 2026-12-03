@@ -312,7 +312,7 @@ class TestWhatIsSaidToTheCustomer:
         head = lines.index(SPOKEN_ANSWER_HEAD)
 
         assert lines[head + 1 : head + 6] == [
-            spoken_answer_lead(screen, on_page=False),
+            spoken_answer_lead(screen.subject, on_page=False),
             screen.sentences[0].spoken[StrengthChoice.stated],
             gym.KEPT_SPOKEN,
             screen.sentences[1].spoken[StrengthChoice.suggested],

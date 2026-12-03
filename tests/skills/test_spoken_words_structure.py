@@ -32,7 +32,8 @@ def _fields() -> dict[str, str]:
 
 class TestTheFileHoldsWhatIsSaid:
     def test_the_table_names_every_field_the_command_takes(self) -> None:
-        written_by_the_command = {"theme_id", "round", "decisions", "chosen"}
+        # ``joined`` is written by ``tree_io join`` once the round is confirmed.
+        written_by_the_command = {"theme_id", "round", "decisions", "chosen", "joined"}
         taken = set(RoundProposal.model_fields) - written_by_the_command
 
         assert taken <= set(_fields())

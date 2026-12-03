@@ -211,6 +211,9 @@ class RoundProposal(BaseModel):
         default_factory=list, max_length=5
     )
     not_yet: list[NotYet] = Field(default_factory=list)
+    # The answer to the subject said in one go, written once the round is
+    # confirmed and only when it passed the check (ADR-0081 10).
+    joined: Shown | None = None
 
     @model_validator(mode="after")
     def _items_bear_on_its_sentences(self) -> Self:
@@ -245,6 +248,8 @@ class RoundProposal(BaseModel):
                 "sentences: a proposal with no sentence and no answer below "
                 "changes no answer"
             )
+        if self.joined is not None and self.chosen is None:
+            raise ValueError("joined: written only once the round is confirmed")
         if self.chosen is not None and len(self.chosen) != len(self.sentences):
             raise ValueError(
                 f"chosen: one entry for each of the {len(self.sentences)} sentences"

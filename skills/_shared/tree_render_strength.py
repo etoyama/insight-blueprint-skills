@@ -16,6 +16,7 @@ from skills._shared.strength_screen import (
     BELOW_NOTE,
     CHANGE_WORDS,
     CHOICES_MEAN,
+    CONFIRMED_HEAD,
     GATHER_BUTTON,
     GATHERED_DONE,
     GATHERED_DONE_REVIEW,
@@ -24,6 +25,7 @@ from skills._shared.strength_screen import (
     GATHERED_SENTENCE,
     GATHERED_SET_ASIDE,
     GATHERED_VIEW,
+    JOINED_HEAD,
     KEPT_MARK,
     KEPT_NOTE,
     LAID_OUT,
@@ -49,6 +51,7 @@ from skills._shared.strength_screen import (
     AnalysisShown,
     BelowOnly,
     ChangedBelow,
+    ConfirmedScreen,
     SentenceShown,
     StrengthScreen,
     against_note,
@@ -57,6 +60,7 @@ from skills._shared.strength_screen import (
     below_summary,
     capped_line,
     change_line,
+    confirmed_lead,
     figure_line,
     gathered_head,
     heading,
@@ -553,7 +557,7 @@ def _spoken_answer(screen: StrengthScreen) -> Html | None:
     return el(
         "div",
         el("h3", SPOKEN_ANSWER_HEAD),
-        el("p", spoken_answer_lead(screen, on_page=True), class_="meta"),
+        el("p", spoken_answer_lead(screen.subject, on_page=True), class_="meta"),
         el(
             "div",
             *(
@@ -684,4 +688,67 @@ def strength_section(screen: StrengthScreen | None) -> Html | None:
         ),
         class_="strength now",
         id="strength",
+    )
+
+
+def confirmed_section(confirmed: ConfirmedScreen | None) -> Html | None:
+    """What stays on the page once the round is confirmed: how the answer is said.
+
+    Nothing here is pressed, and none of it goes into the page that is
+    uploaded: each part is said to the customer, or asked by them (ADR-0081 3, 7).
+    """
+    if confirmed is None or not confirmed.spoken:
+        return None
+    return el(
+        "section",
+        el("h2", CONFIRMED_HEAD),
+        el("p", confirmed_lead(confirmed)),
+        el(
+            "div",
+            el("h3", JOINED_HEAD),
+            el("p", confirmed.joined),
+            class_="item",
+        )
+        if confirmed.joined
+        else None,
+        el(
+            "div",
+            el("h3", SPOKEN_ANSWER_HEAD),
+            el(
+                "p", spoken_answer_lead(confirmed.subject, on_page=False), class_="meta"
+            ),
+            el("div", *(el("p", line) for line in confirmed.spoken), class_="box"),
+            class_="item",
+        ),
+        el(
+            "div",
+            el("h3", NOT_YET_HEAD),
+            el(
+                "ul",
+                join(
+                    el(
+                        "li",
+                        item.text,
+                        el("div", how_to_find_out_line(item), class_="meta"),
+                    )
+                    for item in confirmed.not_yet
+                ),
+            ),
+            class_="item",
+        )
+        if confirmed.not_yet
+        else None,
+        el(
+            "div",
+            el("h3", QUESTIONS_HEAD),
+            *(
+                el("details", el("summary", question), el("p", answer))
+                for question, answer in confirmed.questions
+            ),
+            class_="item",
+        )
+        if confirmed.questions
+        else None,
+        class_="strength",
+        id="strength-confirmed",
     )

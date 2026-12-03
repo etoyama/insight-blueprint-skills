@@ -57,12 +57,14 @@ from skills._shared.handover import HandoverDesign, differing_rows, to_hand_over
 from skills._shared.strength_chat import (
     figures_of,
     said_after,
+    said_after_writing,
     said_before,
     said_for_review,
 )
 from skills._shared.strength_screen import (
     StrengthScreen,
     before_sending,
+    confirmed_of,
     screen_of,
 )
 from skills._shared.theme_report import (
@@ -593,6 +595,7 @@ def render(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, str]:
             else frozenset(),
             _analysed_by_text(tree, base_dir) if proposal else {},
         ),
+        confirmed=confirmed_of(tree, proposal),
     )
     path = tree_path(theme_id, base_dir).with_suffix(".html")
     atomic_write_text(path, html)
@@ -654,6 +657,12 @@ def chat(
     ``confirm`` stays None. Writes nothing.
     """
     screen = strength_screen_of(theme_id, base_dir)
+    if screen is None and reply is None:
+        confirmed = confirmed_of(
+            load_tree_model(theme_id, base_dir), load_proposal(theme_id, base_dir)
+        )
+        if confirmed is not None:
+            return {"text": said_after_writing(confirmed), "figures": []}
     if screen is None:
         raise ValueError(
             f"no proposal of {theme_id} for this round: write one with propose"

@@ -206,7 +206,7 @@ class TestASentenceRaisedForAnotherLook:
 
         assert sentence.raised == (
             "いまの答えのこの文が「まだ決められない」とした点は、"
-            "論点 GYM-Q04 で調べ終えました。"
+            "論点 GYM-Q04「料金プランは退会に効くか」で調べ終えました。"
         )
 
     def test_one_that_seems_to_say_more_gives_the_reason_of_the_proposal(

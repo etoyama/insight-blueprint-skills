@@ -18,6 +18,8 @@ from skills._shared.strength_screen import (
     BELOW_NOTE,
     CHANGE_WORDS,
     CHOICES_MEAN,
+    CONFIRMED_HEAD,
+    JOINED_HEAD,
     KEPT_NOTE,
     LAID_OUT,
     NEED_ONE,
@@ -30,6 +32,7 @@ from skills._shared.strength_screen import (
     QUESTION_SET_ASIDE,
     QUESTIONS_HEAD,
     RAISED_KEPT,
+    REMOVED_HEAD,
     REPLY_HEAD,
     REPLY_REMOVED,
     REPLY_REVIEW,
@@ -44,9 +47,11 @@ from skills._shared.strength_screen import (
     TO_WRITE_BELOW_ONLY,
     VIEW_LABEL,
     VIEW_NOTE,
+    WEAKENED_HEAD,
     WRITTEN_HEAD,
     AnalysisShown,
     ChangedBelow,
+    ConfirmedScreen,
     FigureShown,
     SentenceShown,
     StrengthScreen,
@@ -56,6 +61,7 @@ from skills._shared.strength_screen import (
     below_summary,
     capped_line,
     change_line,
+    changed_count_line,
     chose_line,
     figure_ask,
     figure_line,
@@ -77,12 +83,14 @@ from skills._shared.strength_screen import (
     reply_set_aside_line,
     reply_view_line,
     result_line,
+    said_less_answer,
     set_aside_note,
     shown_before_line,
     source_line,
     spoken_answer_lead,
     spoken_unpicked,
     statement_line,
+    subject_answer_line,
     verdict_line,
 )
 
@@ -378,7 +386,7 @@ def _spoken(
         for sentence in screen.sentences
         if sentence.raised and sentence.number not in chosen
     }
-    lines = ["", SPOKEN_ANSWER_HEAD, spoken_answer_lead(screen, on_page=False)]
+    lines = ["", SPOKEN_ANSWER_HEAD, spoken_answer_lead(screen.subject, on_page=False)]
     for part in screen.spoken_answer:
         if part.sentence is None:
             if part.kept is None or screen.kept[part.kept].text not in removed:
@@ -412,3 +420,48 @@ def said_for_review(screen: StrengthScreen, review: list[str]) -> str:
                 f"review: {design_id} is not offered a review on this screen"
             )
     return "\n".join([*(reply_review_line(d) for d in review), REVIEW_HELD])
+
+
+def said_after_writing(confirmed: ConfirmedScreen) -> str:
+    """What the chat says once the round is written (US-8 AC 1-3).
+
+    The answer to the subject in full, then how it is said, as the page says
+    it. An answer below is said by how many statements changed; a statement
+    said less strongly, below or above, is said in full.
+    """
+    lines = [
+        subject_answer_line(confirmed),
+        *(f"{_INDENT}{statement_line(s)}" for s in confirmed.answer),
+    ]
+    if confirmed.spoken:
+        lines += ["", CONFIRMED_HEAD]
+        if confirmed.joined:
+            lines += ["", JOINED_HEAD, f"{_INDENT}{confirmed.joined}"]
+        lines += [
+            "",
+            SPOKEN_ANSWER_HEAD,
+            spoken_answer_lead(confirmed.subject, on_page=False),
+            *(f"{_INDENT}{line}" for line in confirmed.spoken),
+        ]
+    if confirmed.below:
+        lines += ["", *(changed_count_line(changed) for changed in confirmed.below)]
+    weakened = [s for s in confirmed.said_less if s.weakened.after is not None]
+    if weakened:
+        lines += ["", WEAKENED_HEAD]
+        for said in weakened:
+            after = said.weakened.after
+            assert after is not None
+            lines += [
+                f"{_INDENT}{said_less_answer(confirmed, said)}: "
+                f"{statement_line(said.weakened.before)}",
+                f"{_INDENT * 2}→ {statement_line(after)}",
+            ]
+    removed = [s for s in confirmed.said_less if s.weakened.after is None]
+    if removed:
+        lines += ["", REMOVED_HEAD]
+        lines += [
+            f"{_INDENT}{said_less_answer(confirmed, said)}: "
+            f"{statement_line(said.weakened.before)}"
+            for said in removed
+        ]
+    return "\n".join(lines)

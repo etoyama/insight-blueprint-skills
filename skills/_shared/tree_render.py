@@ -40,7 +40,7 @@ from skills._shared.design_note import (
 )
 from skills._shared.design_note_reviews import AFTER_ANALYSIS
 from skills._shared.handover import HandoverDesign
-from skills._shared.strength_screen import StrengthScreen
+from skills._shared.strength_screen import ConfirmedScreen, StrengthScreen
 from skills._shared.tree_check import CitedEvent, Violation
 from skills._shared.tree_render_derived import (
     changes_section,
@@ -79,6 +79,7 @@ from skills._shared.tree_render_stage import (
 from skills._shared.tree_render_strength import (
     STRENGTH_CSS,
     STRENGTH_SCRIPT,
+    confirmed_section,
     strength_section,
 )
 from skills._shared.tree_words import (
@@ -185,6 +186,7 @@ def render_tree_html(
     shared: frozenset[str],
     handover: Sequence[HandoverDesign],
     strength: StrengthScreen | None = None,
+    confirmed: ConfirmedScreen | None = None,
 ) -> str:
     """The page. *design_notes* maps a design id to the markup ``render_note`` returned.
 
@@ -192,7 +194,8 @@ def render_tree_html(
     shows neither text. *handover* holds the designs the check before a
     hand-over lays out, in order (``handover.to_hand_over``; ADR-0063).
     *strength* is the proposal of the round as ``strength_screen.screen_of``
-    reads it; None when there is nothing to choose (ADR-0081).
+    reads it; None when there is nothing to choose (ADR-0081). *confirmed* is
+    what ``strength_screen.confirmed_of`` reads once the round is confirmed.
     """
     context = Context.of(tree, designs, events, violations, design_notes, shared)
     check = handover_section(context, handover)
@@ -213,6 +216,7 @@ def render_tree_html(
             asks_section(context),
             check,
             choosing,
+            confirmed_section(confirmed),
             _subject_answer(context),
             _next_question(context),
             legend(),
