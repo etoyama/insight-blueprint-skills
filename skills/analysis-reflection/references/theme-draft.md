@@ -69,11 +69,15 @@ rewording the reader cannot tell from a change buries the change that matters.
   words is not a reason to change a statement. A `contradicts` event cited outside a
   `weakening` is no such break: never change the `kind` or the `text` of a kept statement
   for it (ADR-0076).
-- A claim of the current answer that no new result bears on and that seems to say more
-  than the events it cites is sent as the current answer has it, and asked about in Step
-  T3: the analyst decides whether to keep, weaken or drop it (ADR-0069). Never weaken or
-  drop it on your own. A claim a new result bears on is rewritten for that result as above,
-  and is not asked about.
+- A claim of the subject's current answer that no new result bears on and that seems to
+  say more than the events it cites is sent as the current answer has it, and a sentence
+  of the proposal rewrites it with `raised_for` of kind `says_more`, so the analyst
+  chooses on the screen how far it is said, or leaves it (ADR-0078 7). Never weaken or
+  drop it on your own. A claim that holds a `strength` was chosen by the analyst, and a
+  claim with `analyst_view` is theirs: neither is raised. A claim of an answer below the
+  subject that seems to say more stays as it is: nothing asks about it, and you never
+  weaken it. A claim a new result bears on is rewritten for that result as above, and is
+  not raised.
 - When the 主題の版 has gone up since a node's answer (`root_revision` is lower than the
   current one), rewrite that answer for the new 主題 where its question asks something new,
   and say so in Step T5. A statement the new 主題 does not change still keeps its words.
@@ -105,6 +109,14 @@ command splits it the way `tree_io changes` and the page split it after writing.
 `statements` in its output are drafts that are not checked yet: never show them to the
 analyst, who reads the checked drafts on the page of
 *Before writing: the question* ([theme-ask.md](theme-ask.md)).
+
+`analysed_since` holds each `undetermined` statement of the subject's current answer
+whose question is analysed now: a question event it cites names another node, or is the
+origin of one, and that node is analysed (`node_ids`). A sentence of the proposal
+rewrites each of them, with `"raised_for": {"kind": "analysed_since"}` when no new
+result of this round bears on it, and `tree_io propose` refuses a proposal that leaves
+one as it is. Never decide yourself which `undetermined` statement is looked at again:
+the list is the command's.
 
 Each entry falls in one of three groups:
 

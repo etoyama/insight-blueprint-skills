@@ -46,10 +46,6 @@ MOVED = [
                 "theme-draft.md",
                 "#### Before writing: results no answer above rests on",
             ),
-            (
-                "theme-ask.md",
-                "#### Before writing: statements that seem to say more",
-            ),
             ("theme-ask.md", "#### Before writing: the question"),
             ("theme-ask.md", "#### Before writing: the reply"),
             ("theme-write.md", "#### Send the answers"),

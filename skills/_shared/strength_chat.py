@@ -9,7 +9,7 @@ the lines of the reply, and the proposal from the records is said only by
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
 from insight_blueprint.models.proposal import StrengthChoice
@@ -18,7 +18,9 @@ from skills._shared.strength_screen import (
     BELOW_NOTE,
     CHANGE_WORDS,
     CHOICES_MEAN,
+    KEPT_NOTE,
     LAID_OUT,
+    NEED_ONE,
     NEED_STRENGTH,
     NEED_WHY,
     NOT_YET_HEAD,
@@ -27,7 +29,9 @@ from skills._shared.strength_screen import (
     ONCE_REPLIED_BELOW_ONLY,
     QUESTION_SET_ASIDE,
     QUESTIONS_HEAD,
+    RAISED_KEPT,
     REPLY_HEAD,
+    REPLY_REMOVED,
     REPLY_REVIEW,
     REPLY_SET_ASIDE,
     REPLY_VIEW,
@@ -58,19 +62,23 @@ from skills._shared.strength_screen import (
     gathered_head,
     heading,
     how_to_find_out_line,
+    kept_summary,
     lead,
     left_out_line,
     not_yet_line,
     other_metrics_line,
     proposed_line,
     question_unpicked,
+    raised_line,
     records_summary,
+    removed_line,
     reply_choice_line,
     reply_review_line,
     reply_set_aside_line,
     reply_view_line,
     result_line,
     set_aside_note,
+    shown_before_line,
     source_line,
     spoken_answer_lead,
     spoken_unpicked,
@@ -120,6 +128,15 @@ def said_before(screen: StrengthScreen) -> str:
         lines += ["", below_only_summary(screen), BELOW_NOTE]
         for below in screen.below_only:
             lines += [below_only_line(below), *_changed(screen, below.changes)]
+    if screen.kept:
+        lines += [
+            "",
+            kept_summary(screen),
+            KEPT_NOTE,
+            *(f"{_INDENT}{statement_line(s)}" for s in screen.kept),
+        ]
+    if screen.shown_before:
+        lines += ["", shown_before_line(screen)]
     if screen.not_yet:
         lines += ["", NOT_YET_HEAD]
         for item in screen.not_yet:
@@ -141,6 +158,7 @@ def _sentence(screen: StrengthScreen, sentence: SentenceShown) -> list[str]:
         source_line(sentence),
         f"{sentence.number}. {sentence.text}",
         change_line(sentence),
+        *([raised_line(sentence)] if sentence.raised else []),
     ]
     for analysis in sentence.analyses:
         lines += [
@@ -202,6 +220,8 @@ def _reply_shape(screen: StrengthScreen) -> list[str]:
     aside = set_aside_ids(screen)
     if aside:
         lines += ["", REPLY_SET_ASIDE, *(reply_set_aside_line(d) for d in aside)]
+    if screen.kept:
+        lines += ["", REPLY_REMOVED, removed_line(screen.kept[0].text)]
     lines += ["", REPLY_VIEW, reply_view_line()]
     reviewed = review_ids(screen)
     if reviewed:
@@ -244,12 +264,17 @@ def said_after(
     screen: StrengthScreen,
     choices: Mapping[int, StrengthChoice],
     set_aside: Mapping[str, str],
+    removed: Sequence[str] = (),
+    *,
+    with_view: bool = False,
 ) -> SaidAfter:
     """What the chat says once the analyst has chosen: the proposal and what each choice writes.
 
     *choices* gives the choice of each sentence by its number; *set_aside*
     gives, by design id, why its result is not used yet. A choice for a
-    sentence set aside is dropped, as the page drops it. What is missing is
+    sentence set aside is dropped, as the page drops it. *removed* names, by
+    its text, each kept statement taken out of the answer; *with_view* says the
+    reply holds the analyst's view, a statement that stays. What is missing is
     said with the words the page says it with.
     """
     numbers = {sentence.number for sentence in screen.sentences}
@@ -262,19 +287,33 @@ def said_after(
     for design_id in set_aside:
         if design_id not in offered:
             raise ValueError(f"set_aside: {design_id} is not offered on this screen")
+    kept_texts = [statement.text for statement in screen.kept]
+    for text in removed:
+        if text not in kept_texts:
+            raise ValueError(
+                f"removed: {text!r} is not one of the statements this round "
+                "does not change"
+            )
     lines: list[str] = []
     missing: list[str] = []
     kept: dict[int, StrengthChoice] = {}
+    stays = with_view or len(set(removed)) < len(kept_texts)
     for sentence in screen.sentences:
         rests = {a.design_id for a in sentence.analyses}
         lines += ["", f"{sentence.number}. {sentence.text}"]
+        # A rewritten statement stays or is rewritten: either way one is left.
+        stays = stays or sentence.replaces is not None
         if rests.intersection(set_aside):
             lines.append(set_aside_note(sentence))
             continue
         chosen = choices.get(sentence.number)
         if chosen is None:
-            missing.append(f"{sentence.number} {NEED_STRENGTH}")
+            if sentence.raised:
+                lines.append(RAISED_KEPT)
+            else:
+                missing.append(f"{sentence.number} {NEED_STRENGTH}")
             continue
+        stays = True
         if not sentence.can_choose(chosen):
             raise ValueError(
                 f"choices: sentence {sentence.number} cannot be {chosen.value}"
@@ -297,7 +336,11 @@ def said_after(
         for design_id in offered
         if design_id in set_aside and not " ".join(set_aside[design_id].split())
     ]
-    lines += _spoken(screen, kept, set_aside)
+    if removed:
+        lines += ["", *(removed_line(text) for text in dict.fromkeys(removed))]
+        if not stays:
+            missing.append(NEED_ONE)
+    lines += _spoken(screen, kept, set_aside, removed)
     tail = (
         ["、".join(missing)]
         if missing
@@ -312,12 +355,15 @@ def _spoken(
     screen: StrengthScreen,
     chosen: Mapping[int, StrengthChoice],
     set_aside: Mapping[str, str],
+    removed: Sequence[str],
 ) -> list[str]:
     """The answer to the subject as it is spoken, then the expected questions.
 
     A sentence not chosen yet only marks its place; one that rests on an
     analysis set aside is not written, so it has none (US-6 AC 5), and the
-    statement it would have rewritten stays, said as it was written.
+    statement it would have rewritten stays, said as it was written. So does
+    the statement of a sentence raised for another look and left unchosen. A
+    kept statement taken out of the answer has no line.
     """
     if not screen.spoken_answer:
         return []
@@ -327,14 +373,20 @@ def _spoken(
         for sentence in screen.sentences
         if {a.design_id for a in sentence.analyses}.intersection(set_aside)
     }
+    unwritten = left_out | {
+        sentence.number
+        for sentence in screen.sentences
+        if sentence.raised and sentence.number not in chosen
+    }
     lines = ["", SPOKEN_ANSWER_HEAD, spoken_answer_lead(screen, on_page=False)]
     for part in screen.spoken_answer:
         if part.sentence is None:
-            lines.append(f"{_INDENT}{part.text}")
+            if part.kept is None or screen.kept[part.kept].text not in removed:
+                lines.append(f"{_INDENT}{part.text}")
         elif part.sentence in chosen:
             spoken = by_number[part.sentence].spoken[chosen[part.sentence]]
             lines.append(f"{_INDENT}{spoken}")
-        elif part.sentence not in left_out:
+        elif part.sentence not in unwritten:
             lines.append(f"{_INDENT}{spoken_unpicked(part.sentence)}")
         elif part.text:
             lines.append(f"{_INDENT}{part.text}")

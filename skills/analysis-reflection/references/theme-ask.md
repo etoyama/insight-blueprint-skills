@@ -3,65 +3,8 @@
 The parts of Step T3 of [the theme reflection](theme-reflection.md) that stop for the
 analyst, kept here because they are read only once the statements of every node are
 drafted and checked (Step T2 and *Before writing: results no answer above rests on*).
-The three parts follow each other. After the last, go back to the theme reflection for
+The two parts follow each other. After the last, go back to the theme reflection for
 what comes next.
-
-#### Before writing: statements that seem to say more
-
-Asked only when the list below is not empty: every claim of a node's current answer that
-seems to say more than the events it cites and that Step T2 keeps as it is. Ask once for
-all of them, before the proposal is written. Without such a claim, ask nothing here.
-Until the analyst chooses, the draft keeps each of them as it is.
-
-```
-前の答えの文のうち、根拠より強く言っているように見える文をどう扱うかを決めます。
-文ごとに、その文と、根拠にした分析結果が言っていることを並べます。
-選んだとおりに、主題への答えを更新する案に入れます。
-
-根拠より強く言っているように見える、前の答えの文（{N}件）
-主題「{question}」
-  文1. 「{text}」 ← 根拠は{what its cited events say}
-     残す・弱めるから選べます（書かなければ残します）。
-  文2. 「{text}」（あなたの見立て） ← 根拠は{what its cited events say}
-     残す・弱めるから選べます（書かなければ残します）。弱めるときは、文をあなたの言葉で書いてください。
-論点「{question}」
-  文3. 「{text}」 ← 根拠は{what its cited events say}
-     残す・弱める・落とすから選べます（書かなければ残します）。
-```
-
-- Only a claim of the current answer is listed, never a statement this round's draft
-  adds. A claim the analyst kept in an earlier round is listed again while it still
-  seems to say more: the record keeps no choice.
-- A claim with `analyst_view` that seems to say more is listed here with
-  （あなたの見立て）, and its line asks for the analyst's words.
-- Say what the cited events say in a few words of their content (「冬の3か月の集計1つ」),
-  never by their ids. When two or more statements are listed, mark them 文1, 文2, …
-  through the whole question; a single one takes no mark.
-
-For each statement, the reply decides (ADR-0069):
-
-- 残す: the statement is sent character for character, as Step T2 says.
-- 落とす: the statement is left out of the draft. When it is the last statement of the
-  node, the answer cannot be written without it (an answer takes one statement or more,
-  and is never withdrawn): say so in the same question and ask whether to keep or weaken
-  it. That last statement is never listed as dropped. A statement of the subject is not offered 落とす: the proposal rewrites and adds
-  sentences of the subject, and takes none out.
-- 弱める: the statement takes the analyst's words, exactly, when they give them, with
-  `"analyst_view": true`: the words are theirs (ADR-0068). When they do not, rewrite only
-  that statement to say no more than its cited events, under the rules of Step T2, with
-  the same `kind` and the same `cites`.
-- A listed statement the reply says nothing of is kept: never weaken or drop it on your own.
-- Never write a weakened sentence for a statement with `analyst_view` (ADR-0068). When
-  the analyst chooses 弱める for a view without saying how it reads, ask for the words:
-  it is the same question going on.
-
-Change the drafts as the reply says and check them again as **The draft** of
-[theme-draft.md](theme-draft.md) says. A statement weakened or dropped here is checked
-with the draft and goes into the proposal, a statement of the subject as a sentence that
-rewrites it, so the page shows it before the answers are written. Step T5 names the same
-choice in `{reason}`, as 「前の答えの文を、あなたが選んだとおり弱めた」 or
-「前の答えの文を、あなたが選んだとおり落とした」, and is never the first place the analyst
-reads the sentence (ADR-0074).
 
 #### Before writing: the question
 
@@ -111,9 +54,10 @@ tree_io propose --theme {theme_id} < {file}
    | Field | What it takes |
    |---|---|
    | `answers` | The checked draft of every node but the subject, as `tree_io answer` takes them |
-   | `sentences` | One entry for each statement of the subject's draft that `statement_changes` lists under `added` or `reworded`. `replaces` is the `text` of the statement it rewrites (the `before` of the pair), and is left out for an added one. When the subject's draft changes no statement and an answer below does, `sentences` is `[]`: the page asks for no choice of strength, and lays out the answers below with their analyses to set aside |
+   | `sentences` | One entry for each statement of the subject's draft that `statement_changes` lists under `added` or `reworded`, and one for each statement of the current answer raised for another look (`raised_for` below). `replaces` is the `text` of the statement it rewrites (the `before` of the pair, or the raised statement), and is left out for an added one. When the subject's draft changes no statement and an answer below does, `sentences` is `[]`: the page asks for no choice of strength, and lays out the answers below with their analyses to set aside |
    | `variants` of a sentence | What each choice would write, as statements with their `cites`: `stated` writes the claim with `"strength": "stated"`; `suggested` writes it with `"strength": "suggested"`, and with it the statement of the draft that limits it or leaves it open, when there is one; `undetermined` writes no claim and one `undetermined` statement that says what cannot be said yet |
    | `proposed_strength`, `reason` | The choice the cited results support, and why, in one sentence of the words of those results. The analyst reads both only after choosing |
+   | `raised_for` of a sentence | Only on a sentence that rewrites a statement no new result of this round bears on, and says why that statement is offered again. `{"kind": "analysed_since"}` for a statement `analysed_since` of `tree_io changes` lists: the page names the question that was analysed. `{"kind": "says_more", "why": …}` for a claim of the subject that seems to say more than its records (Step T2), with `why` it seems so in one sentence: the analyst reads it after 理由:, so write it to be understood from that sentence alone. The analyst may leave such a sentence unchosen, and the statement then stays as it is. The command refuses `says_more` on a claim that holds a `strength`, on the analyst's view and on a statement that is no claim |
    | `spoken` of a variant | How the statements of that variant are said to the customer, in one or two sentences. Every variant holds its `spoken`, so the line is ready whichever choice the analyst makes. It rests on the records those statements cite |
    | `spoken_kept` | For each statement of the subject's current answer that no sentence rewrites, by its `text`: how it is said to the customer. Every such statement has its entry, and the command refuses a missing or an extra one. The analyst's view takes no entry: it is said as the analyst wrote it (ADR-0068) |
    | `expected_questions` | Five at most: questions the customer may ask that are hard to answer from the results. Each holds the `question`, the one sentence it `bears_on` (its number, from 1), the records it `cites`, and `answers`: one answer for each choice that sentence holds, keyed `stated`, `suggested`, `undetermined`. A question on two sentences is written as two |
@@ -136,6 +80,11 @@ tree_io propose --theme {theme_id} < {file}
    sentence an item bears on, and say items that cite the same record once. A warning
    stops no choice: the analyst may still state the sentence.
 
+   The statements of the subject no sentence rewrites are folded on the page with their
+   count, each with a box to take it out of the answer, and the chat lists them. Write
+   nothing for them but `spoken_kept`. A result left out of the subject in an earlier
+   round too is only counted there: never list it again.
+
    A statement that cites a `contradicts` event outside a `weakening` is followed on the
    page and in the chat by （分析設計の検証仮説には逆らう結果。主題の答えは支える）, or, in an
    answer below, by （分析設計の検証仮説には逆らう結果。この論点の答えは支える）, so that the
@@ -149,7 +98,8 @@ tree_io propose --theme {theme_id} < {file}
      that holds it.
    - Exit code 1: the reason is on stderr and names what the proposal lacks (a choice a
      sentence must hold, one it may not hold because a cited confirmation has no
-     verdict, a result without its reason in `left_out`). Fix the file and run it again.
+     verdict, a result without its reason in `left_out`, a statement of
+     `analysed_since` no sentence rewrites, a `raised_for` the tree does not bear out). Fix the file and run it again.
    - Never write `.insight/themes/{theme_id}_proposal.yaml` yourself.
 2. Rebuild the page, so that it holds the screen:
 
@@ -190,11 +140,12 @@ it is named: never send a figure the analyst did not name. A host that cannot se
 file says nothing more: the text alone holds what each figure shows.
 
 The analyst replies in the shape the text ends with. Read it into the reply: the
-reason of each analysis set aside as they wrote it, the ids of a review asked for first,
-and the view, when the reply holds one, as the statement *The view* below makes of it:
+reason of each analysis set aside as they wrote it, the texts of the statements taken out
+of the answer, the ids of a review asked for first, and the view, when the reply holds
+one, as the statement *The view* below makes of it:
 
 ```json
-{"round": 2, "choices": {"1": "stated", "3": "undetermined"}, "set_aside": {"GYM-H02": "声をかけた店が少ない"}}
+{"round": 2, "choices": {"1": "stated", "3": "undetermined"}, "set_aside": {"GYM-H02": "声をかけた店が少ない"}, "removed": ["利用の頻度が低い会員ほど退会していた"]}
 ```
 
 and show what it says, again as it is:
@@ -223,6 +174,7 @@ GYM の主題への答えを更新する案（2回目の振り返り）への返
 1 の文: 言える
 3 の文: まだ言えない
 GYM-H02 の結果は今回はまだ答えに使わない: 声をかけた店が少ない
+答えから外す文: 「利用の頻度が低い会員ほど退会していた」
 見立て: 退会は入会直後の数か月で決まると見る
 ```
 
@@ -233,12 +185,19 @@ GYM-H02 の結果は今回はまだ答えに使わない: 声をかけた店が�
 - `{design_id} の結果は今回はまだ答えに使わない: {reason}` sets that analysis aside, with
   the reason in the analyst's words. Every sentence that rests on it takes no choice and
   is not written, and no answer of this round cites it (ADR-0080).
+- `答えから外す文: 「{text}」` takes a statement of the current answer that no sentence
+  rewrites out of the answer. Pass it in `removed`, by its text, exactly as the line
+  holds it. Never take a statement out of the answer yourself: without its line, every
+  statement of before stays (ADR-0078 6).
+- A sentence raised for another look that has no line is left unchosen: it takes no
+  entry in `choices`, and the statement it would rewrite stays as it is (ADR-0078 15).
 - `見立て: {text}` is the analyst's view of the subject, optional.
 - A reply to a screen with no sentence of the subject holds no `N の文` line, and
   `choices` is `{}`. It may still set an analysis aside and hold a view.
 
-Never choose for the analyst. When a sentence that rests on no analysis set aside has no
-line, or an analysis set aside has no reason, ask for the missing choice and wait: it is
+Never choose for the analyst. When a sentence that is not raised and rests on no
+analysis set aside has no line, or an analysis set aside has no reason, ask for the
+missing choice and wait: it is
 the same question going on, and nothing is written meanwhile. When the analyst corrects
 the wording of a sentence instead of choosing, change the drafts, check them, run
 `tree_io propose` and `tree_io render` again, say which sentences changed, and ask for
@@ -292,8 +251,8 @@ Ask once, before anything is written:
 - When the analyst says the view again or changes the results it rests on, the
   statement takes the new words exactly and the confirmed results, and is checked again. A view that would
   rest on no result cannot be written: say so and ask which result it rests on.
-- A view of an earlier round stays beside the new one: the confirmation adds
-  statements of the subject and rewrites them, and takes none out.
+- A view of an earlier round stays beside the new one, unless the reply takes it out
+  with a `答えから外す文` line.
 
 Once every sentence has its choice or is set aside, and the view is confirmed, go on to
 *Send the answers* ([theme-write.md](theme-write.md)).

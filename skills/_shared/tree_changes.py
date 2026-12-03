@@ -12,10 +12,15 @@ the same from here, so no value says why something changed.
 
 ``statement_change`` tells the same two answers apart statement by statement
 (Epic 37, ADR-0075): what a draft keeps, adds, removes and rewords.
+
+``analysed_since`` is the one value here that needs more than the tree: the
+caller gives it the content of the question events and the nodes analysed.
 """
 
 from __future__ import annotations
 
+import re
+from collections.abc import Collection, Mapping
 from enum import StrEnum
 from itertools import pairwise
 from typing import Literal
@@ -29,6 +34,7 @@ from insight_blueprint.models.tree import (
     QuestionTree,
     StatementKind,
     Strength,
+    design_id_of,
 )
 
 
@@ -500,4 +506,65 @@ def _cited_above(
         round=answer.round,
         statements=citing[event_id],
         reworded_in=reworded_in,
+    )
+
+
+class AnalysedSince(BaseModel):
+    """A statement the subject left undetermined, and the questions analysed since.
+
+    ``node_ids`` are the analysed nodes a question event the statement cites
+    names, or began as, in the order of the tree.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    statement: AnswerStatement
+    node_ids: tuple[str, ...]
+
+
+def analysed_since(
+    tree: QuestionTree, questions: Mapping[str, str], analysed: Collection[str]
+) -> tuple[AnalysedSince, ...]:
+    """The undetermined statements of the subject whose question is analysed now (US-7 AC 3).
+
+    *questions* holds the content of each question event by its id, and
+    *analysed* the ids of the nodes whose analysis is done. A statement that
+    already cites a result of a node it names was written with that result in
+    view, so it is not raised for that node again.
+    """
+    root = tree.root()
+    current = root.current_answer()
+    if current is None:
+        return ()
+    others = [node for node in tree.nodes if node.id != root.id]
+    found = []
+    for statement in current.statements:
+        if statement.kind is not StatementKind.undetermined:
+            continue
+        asked = [questions[cite] for cite in statement.cites if cite in questions]
+        # A question is not a result: citing one says nothing was in view yet.
+        cited_designs = {
+            design_id_of(cite) for cite in statement.cites if cite not in questions
+        }
+        node_ids = tuple(
+            node.id
+            for node in others
+            if node.id in analysed
+            and cited_designs.isdisjoint(node.design_ids)
+            and (
+                node.origin_event_id in statement.cites
+                and node.origin_event_id in questions
+                or any(_names(content, node.id) for content in asked)
+            )
+        )
+        if node_ids:
+            found.append(AnalysedSince(statement=statement, node_ids=node_ids))
+    return tuple(found)
+
+
+def _names(content: str, node_id: str) -> bool:
+    """Whether *content* holds *node_id* as a whole id, not as the start of a longer one."""
+    return (
+        re.search(rf"(?<![A-Za-z0-9]){re.escape(node_id)}(?![0-9])", content)
+        is not None
     )

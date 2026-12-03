@@ -17,6 +17,7 @@ from insight_blueprint.models.proposal import (
     ExpectedQuestion,
     NotYet,
     ProposedSentence,
+    RaisedKind,
     RoundProposal,
     StrengthChoice,
 )
@@ -31,6 +32,7 @@ from insight_blueprint.models.tree import (
 from skills._shared.design_note import DesignNote, verdict_word
 from skills._shared.tree_changes import statement_change
 from skills._shared.tree_check import CitedEvent
+from skills._shared.tree_proposal import kept_statements, left_out_below
 from skills._shared.tree_words import (
     CHOICE_WORDS,
     KIND_WORDS,
@@ -116,6 +118,14 @@ REVIEW_NOTE = (
 )
 GATHERED_REVIEW = "の結果は、答えを更新する前にレビューを受ける"
 GATHERED_DONE_REVIEW = f"{GATHERED_DONE}レビューが始まり、答えは更新しません。"
+KEPT_NOTE = "今回の分析結果が関わらない文です。"
+# Said on the page only: there a statement is taken out by its box.
+KEPT_MARK = "答えから外したい文があれば、印を付けてください。"
+REMOVE = "答えから外す"
+GATHERED_REMOVED = "答えから外す文"
+NEED_ONE = "外すと答えの文が1つも残らない"
+# Said of a sentence raised for another look: it needs no choice (ADR-0078 15).
+RAISED_KEPT = "選ばなければ、いまの答えの文がそのまま残ります。"
 UNDO_NOTE = "押した選び方をもう一度押すと、選んでいない状態に戻ります。"
 # What a statement of an answer below does to that answer.
 CHANGE_WORDS = {
@@ -195,6 +205,9 @@ class SentenceShown:
     # What stating the sentence may run against, each already worded: the items
     # that bear on it, those that cite the same record said once (US-6 AC 4).
     warnings: tuple[str, ...]
+    # Why a statement no new result bears on is offered again, already worded.
+    # None for every other sentence, which is confirmed only with a choice.
+    raised: str | None = None
 
     def can_choose(self, choice: StrengthChoice) -> bool:
         """Whether *choice* can be pressed: it has a variant, and stating needs every verdict."""
@@ -226,6 +239,9 @@ class SpokenPart:
     # written. None where a sentence adds one.
     text: str | None
     sentence: int | None  # the number of the sentence whose spoken line goes here
+    # The place of the kept statement this line says, in ``StrengthScreen.kept``:
+    # the line goes when the analyst takes that statement out.
+    kept: int | None = None
 
 
 @dataclass(frozen=True)
@@ -242,6 +258,12 @@ class StrengthScreen:
     not_yet: tuple[NotYet, ...]
     # The cited events that go against the hypothesis of their design.
     against: frozenset[str]
+    # The statements of the subject no sentence rewrites, in the order of the
+    # answer: they stay unless the analyst takes one out (US-7 AC 1, AC 2).
+    kept: tuple[AnswerStatement, ...] = ()
+    # How many results below were left out of the subject in an earlier round
+    # too: only counted here (ADR-0078 4).
+    shown_before: int = 0
 
 
 def screen_of(
@@ -250,12 +272,15 @@ def screen_of(
     notes: Mapping[str, DesignNote],
     events: Mapping[str, CitedEvent],
     without_verdict: frozenset[str],
+    analysed: Mapping[str, tuple[str, ...]],
 ) -> StrengthScreen | None:
     """The screen of *proposal*, or None when there is nothing to choose.
 
     A proposal written on an earlier round answers a decision the tree has
     moved past, so it shows nothing. *without_verdict* is what
     ``tree_check.designs_without_verdict`` gives for the designs of the proposal.
+    *analysed* gives, by the text of a statement the subject left undetermined,
+    the nodes that analysed its question since (``tree_changes.analysed_since``).
     """
     if proposal is None or proposal.round != tree.current_round():
         return None
@@ -317,7 +342,14 @@ def screen_of(
         for number, sentence in enumerate(proposal.sentences, start=1)
     ]
     sentences = tuple(
-        _sentence(number, sentence, source, analysis, _warnings(proposal, number))
+        _sentence(
+            number,
+            sentence,
+            source,
+            analysis,
+            _warnings(proposal, number),
+            _raised(sentence, analysed),
+        )
         for number, (sentence, source) in enumerate(
             zip(proposal.sentences, sourced, strict=True), start=1
         )
@@ -334,13 +366,16 @@ def screen_of(
         for node_id in drafts
         if node_id not in named
     )
+    kept = tuple(kept_statements(tree, proposal))
     return StrengthScreen(
         theme_id=tree.theme_id,
         round=proposal.round + 1,
         subject=tree.root().question,
         sentences=sentences,
         below_only=below_only,
-        spoken_answer=_spoken_answer(tree, proposal),
+        spoken_answer=_spoken_answer(tree, proposal, kept),
+        kept=kept,
+        shown_before=sum(row.shown_before for row in left_out_below(tree, proposal)),
         questions=tuple(proposal.expected_questions),
         not_yet=tuple(proposal.not_yet),
         against=frozenset(
@@ -378,8 +413,29 @@ def _warnings(proposal: RoundProposal, number: int) -> tuple[str, ...]:
     return tuple(warnings)
 
 
+def _raised(
+    sentence: ProposedSentence, analysed: Mapping[str, tuple[str, ...]]
+) -> str | None:
+    """Why *sentence* offers a statement of before again; None when it is not raised."""
+    raised = sentence.raised_for
+    if raised is None:
+        return None
+    if raised.kind is RaisedKind.says_more:
+        return (
+            "いまの答えのこの文は、もとになった分析の記録より"
+            # The reason closes its sentence, however the proposal ended it.
+            f"強く言っているように見えます。理由: {(raised.why or '').rstrip('。')}。"
+        )
+    undetermined = KIND_WORDS[StatementKind.undetermined][0].removesuffix("こと")
+    nodes = "、".join(analysed.get(sentence.replaces or "", ()))
+    return (
+        f"いまの答えのこの文が「{undetermined}」とした点は、"
+        f"論点 {nodes} で調べ終えました。"
+    )
+
+
 def _spoken_answer(
-    tree: QuestionTree, proposal: RoundProposal
+    tree: QuestionTree, proposal: RoundProposal, kept: tuple[AnswerStatement, ...]
 ) -> tuple[SpokenPart, ...]:
     """Where each line of the spoken answer goes, as ``subject_draft`` orders the statements."""
     if not proposal.sentences:
@@ -394,7 +450,11 @@ def _spoken_answer(
         SpokenPart(statement.text, number_of[statement.text])
         if statement.text in number_of
         # The view of the analyst has no entry: it is said as it was written.
-        else SpokenPart(proposal.spoken_kept.get(statement.text, statement.text), None)
+        else SpokenPart(
+            proposal.spoken_kept.get(statement.text, statement.text),
+            None,
+            kept.index(statement),
+        )
         for statement in (current.statements if current else ())
     ]
     parts += [
@@ -423,6 +483,7 @@ def _sentence(
     sources: tuple[SourceShown, ...],
     analysis: Callable[[str, list[str]], AnalysisShown],
     warnings: tuple[str, ...],
+    raised: str | None,
 ) -> SentenceShown:
     cited: dict[str, list[str]] = {}
     for variant in sentence.variants:
@@ -442,6 +503,7 @@ def _sentence(
         proposed=sentence.proposed_strength,
         reason=sentence.reason,
         warnings=warnings,
+        raised=raised,
     )
 
 
@@ -574,6 +636,27 @@ def change_line(sentence: SentenceShown) -> str:
     if sentence.replaces is None:
         return "答えに新しく足す文の案"
     return f"いまの答えの文「{sentence.replaces}」を、この文に書き換える案"
+
+
+def raised_line(sentence: SentenceShown) -> str:
+    """Why the sentence is offered again, and that it may be left unchosen."""
+    return f"{sentence.raised}{RAISED_KEPT}"
+
+
+def kept_summary(screen: StrengthScreen) -> str:
+    return f"いまの答えのうち、今回は変えない文 {len(screen.kept)}つ"
+
+
+def removed_line(text: str) -> str:
+    """The line of the reply that takes the kept statement *text* out of the answer."""
+    return f"{GATHERED_REMOVED}: 「{text}」"
+
+
+def shown_before_line(screen: StrengthScreen) -> str:
+    return (
+        "前の回までの振り返りで確かめたうえで、"
+        f"{SUBJECT}の答えのもとにしなかった分析結果が {screen.shown_before} 件あります。"
+    )
 
 
 def records_summary(analysis: AnalysisShown) -> str:
@@ -748,6 +831,10 @@ REPLY_SET_ASIDE = (
 REPLY_REVIEW = (
     "先にレビューを受けるときは、次の1行だけを返事に書いてください。"
     "答えは更新しません。"
+)
+REPLY_REMOVED = (
+    "答えから外す文があれば、文ごとに次の形の行を足してください"
+    "（例は、今回は変えない文の1つ目）。"
 )
 REPLY_VIEW = f"{VIEW_LABEL}を書くときは、次の行を足してください。"
 ONCE_REPLIED = (

@@ -822,6 +822,17 @@ classDiagram
         replaces
         proposed_strength
         reason
+        raised_for
+    }
+    class RaisedFor {
+        <<Value Object>>
+        kind
+        why
+    }
+    class RaisedKind {
+        <<enumeration>>
+        analysed_since
+        says_more
     }
     class StrengthVariant {
         <<Value Object>>
@@ -942,6 +953,8 @@ classDiagram
     RoundProposal "1" *-- "0..*" ProposedSentence
     ProposedSentence "1" *-- "1..3" StrengthVariant
     ProposedSentence --> StrengthChoice : proposed_strength
+    ProposedSentence --> RaisedFor : 0..1
+    RaisedFor --> RaisedKind
     StrengthVariant --> StrengthChoice
     StrengthVariant "1" *-- "1..*" AnswerStatement : 書くことになる文
     RoundProposal "1" *-- "0..5" ExpectedQuestion

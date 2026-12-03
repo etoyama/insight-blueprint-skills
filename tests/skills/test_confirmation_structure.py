@@ -32,7 +32,6 @@ from tests.skills._skill_text import skill_section
 SCREEN = "#### Before writing: the question"
 REPLY = "#### Before writing: the reply"
 CONFIRM = "#### Send the answers"
-OVERSTATED = "#### Before writing: statements that seem to say more"
 
 
 def _after_the_marks(confirm: str) -> str:
@@ -231,20 +230,6 @@ class TestTheShownCommandsRun:
             assert line in reply
 
 
-class TestTheStatementsThatSeemToSayMoreAreStillAsked:
-    """Scope: the question about an earlier claim stays until Story 38.8 replaces it."""
-
-    def test_the_question_is_asked_before_the_proposal(self) -> None:
-        order = reflection_section("### Step T3: ")
-        assert order.index(OVERSTATED) < order.index(SCREEN)
-
-    def test_the_three_ways_are_offered_and_nothing_is_weakened_unasked(self) -> None:
-        part = reflection_section(OVERSTATED)
-        assert "残す・弱める・落とすから選べます（書かなければ残します）。" in part
-        assert "A statement of the subject is not offered 落とす" in unwrap(part)
-        assert "never weaken or drop it on your own" in unwrap(part)
-
-
 class TestARoundThatChangesNoSentenceOfTheSubject:
     """A round with nothing to choose still ends, and one with answers below is confirmed."""
 
@@ -316,7 +301,6 @@ class TestTheWordsShownAreRead:
         headings = re.findall(r"^#### (.+)$", order, re.M)
         assert headings == [
             "Before writing: results no answer above rests on",
-            "Before writing: statements that seem to say more",
             "Before writing: the question",
             "Before writing: the reply",
             "Send the answers",

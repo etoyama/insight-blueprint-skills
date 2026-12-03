@@ -99,11 +99,15 @@ def _other(kind: str, text: str, *cites: str) -> dict:
     return {"kind": kind, "text": text, "cites": list(cites)}
 
 
-def build(base_dir: Path, *, verdict_of_h03: str | None = None) -> None:
+def build(
+    base_dir: Path, *, verdict_of_h03: str | None = None, raised: bool = False
+) -> None:
     """The tree after round 1, each analysis run, and the results found since.
 
     *verdict_of_h03* ends the confirmation with that status; without it the
-    confirmation stays ``inconclusive``.
+    confirmation stays ``inconclusive``. With *raised*, round 1 also wrote the
+    two statements ``proposal_raised`` offers for another look: ``OVERSAID``,
+    and ``OPEN``, which cites a question that names GYM-Q04.
     """
     tree_io.create_tree(
         theme_id=THEME,
@@ -152,6 +156,29 @@ def build(base_dir: Path, *, verdict_of_h03: str | None = None) -> None:
         design_io.transition_status(design_id, "analyzing", base_dir=base_dir)
     for design_id, contents in _BEFORE_ROUND_1.items():
         _record(base_dir, design_id, contents)
+    more: list[dict] = []
+    if raised:
+        # Its own design, so the ids of the other events stay as they are.
+        asked = design_io.create_design(
+            theme_id=THEME,
+            title="料金プランの下調べ",
+            base_dir=base_dir,
+            analysis_intent="exploratory",
+            exploration_question="料金プランは退会に効くか",
+            exploration_background="料金プランはまだ数えていない",
+        )
+        assert asked["id"] == ASKED_IN, asked["id"]
+        tree_io.link_design(THEME, "GYM-Q02", ASKED_IN, base_dir=base_dir)
+        design_io.transition_status(ASKED_IN, "analyzing", base_dir=base_dir)
+        design_io.append_journal_event(
+            ASKED_IN,
+            {"type": "question", "content": "料金プランの影響は GYM-Q04 で調べる"},
+            base_dir,
+        )
+        more = [
+            _claim(OVERSAID, "GYM-H01-E02"),
+            _other("undetermined", OPEN, f"{ASKED_IN}-E01"),
+        ]
     done = tree_io.answer(
         THEME,
         answers=[
@@ -161,6 +188,7 @@ def build(base_dir: Path, *, verdict_of_h03: str | None = None) -> None:
                 "statements": [
                     _claim(EARLY, "GYM-H01-E01"),
                     _claim(KEPT, "GYM-H01-E02"),
+                    *more,
                 ],
             },
         ],
@@ -235,6 +263,10 @@ def _variants(
     ]  # fmt: skip
 
 
+ASKED_IN = "GYM-H05"
+OVERSAID = "週に1回より少ない会員は、すぐに退会する"
+OVERSAID_WHY = "記録は退会が多かったことまでで、すぐに退会するとは言っていない"
+OPEN = "料金プランが退会に効くかは、まだ決められない"
 KEPT_SPOKEN = "利用の頻度が低い会員ほど、退会していました。"
 SEASON = "季節による偏りを、まだ数えていない"
 MANAGER = "声かけの効果か、店長の違いか"
@@ -411,6 +443,39 @@ def proposal(*, h03_has_verdict: bool = False) -> dict:
     }  # fmt: skip
 
 
+def proposal_raised() -> dict:
+    """The payload of ``tree_io propose`` on ``build(raised=True, verdict_of_h03=...)``.
+
+    Sentence 3 rewrites ``OPEN``, whose question is analysed since; sentence 4
+    rewrites ``OVERSAID``, which seems to say more than its record.
+    """
+    payload = proposal(h03_has_verdict=True)
+    payload["sentences"][2] |= {
+        "replaces": OPEN,
+        "raised_for": {"kind": "analysed_since"},
+    }
+    payload["sentences"].append(
+        {
+            "replaces": OVERSAID,
+            "raised_for": {"kind": "says_more", "why": OVERSAID_WHY},
+            "variants": _variants(
+                "週に1回より少ない会員は、退会が多い",
+                ["GYM-H01-E02"],
+                None,
+                "週に1回より少ない会員の退会が多いかは、まだ言えない",
+                (
+                    "週に1回より少ない会員は、退会が多いです。",
+                    "週に1回より少ない会員は、退会が多そうです。",
+                    "週に1回より少ない会員の退会が多いかは、まだ言えません。",
+                ),
+            ),
+            "proposed_strength": "suggested",
+            "reason": "1つの集計だけで、ほかの店では確かめていない。",
+        }
+    )
+    return payload
+
+
 def proposal_below_only() -> dict:
     """The payload of ``tree_io propose`` for a round that changes no sentence of the subject."""
     return {
@@ -425,6 +490,12 @@ def proposal_below_only() -> dict:
 def build_with_proposal(base_dir: Path) -> None:
     build(base_dir)
     written = tree_io.propose(THEME, base_dir=base_dir, **proposal())
+    assert written["written"], written
+
+
+def build_with_raised(base_dir: Path) -> None:
+    build(base_dir, verdict_of_h03="rejected", raised=True)
+    written = tree_io.propose(THEME, base_dir=base_dir, **proposal_raised())
     assert written["written"], written
 
 

@@ -66,16 +66,12 @@ Read [theme-draft.md](theme-draft.md) when you reach this step, and follow its S
 
 ### Step T3: Write the answers through tree_io
 
-Its five parts come in this order. After each part, come back here for the next one.
+Its four parts come in this order. After each part, come back here for the next one.
 Nothing but the proposal and the page is written before the last one.
 
 #### Before writing: results no answer above rests on
 
 Read [theme-draft.md](theme-draft.md) when you reach this part, and follow this part there.
-
-#### Before writing: statements that seem to say more
-
-Read [theme-ask.md](theme-ask.md) when you reach this part, and follow this part there.
 
 #### Before writing: the question
 

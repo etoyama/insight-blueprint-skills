@@ -28,8 +28,9 @@ echo '{"round": 2, "choices": {"1": "suggested", "3": "undetermined"}, "set_asid
 ```
 
    `round` is the round in the first line of the reply; `choices` holds the choice of
-   each sentence by its number; `set_aside` names the analyses of item 1; `view` is the
-   statement the analyst confirmed, when the reply held a view.
+   each sentence by its number; `set_aside` names the analyses of item 1; `removed` holds
+   the text of each statement the reply takes out of the answer; `view` is the statement
+   the analyst confirmed, when the reply held a view.
 3. End every exploration of the round whose result waits: each design of `design_ids` in
    `tree_io position` whose `stage` is `awaiting_reflection`, whether or not an answer
    cites it (ADR-0078 9). An analysis not used yet stays as it is.

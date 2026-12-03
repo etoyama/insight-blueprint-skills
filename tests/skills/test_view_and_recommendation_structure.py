@@ -309,8 +309,9 @@ class TestTheEdgesTheReviewFound:
         self,
     ) -> None:
         assert re.search(
-            r"(?i)a view of an earlier round stays beside the new one: the confirmation"
-            r" adds statements of the subject and rewrites them, and takes none out",
+            # Story 38.8: the analyst may take it out on the screen, and nobody else.
+            r"(?i)a view of an earlier round stays beside the new one, unless the reply"
+            r" takes it out",
             unwrap(_view()),
         )
 

@@ -52,6 +52,7 @@ from insight_blueprint.models.common import now_jst
 from insight_blueprint.models.journal import HEARING, QUESTION
 from insight_blueprint.models.proposal import (
     ProposedSentence,
+    RaisedKind,
     RoundProposal,
     StrengthChoice,
 )
@@ -63,6 +64,7 @@ from insight_blueprint.models.tree import (
     QuestionNode,
     QuestionTree,
     RootRevision,
+    StatementKind,
     TreeDecision,
     TreeDecisionKind,
     design_id_of,
@@ -77,7 +79,6 @@ from skills._shared.design_io import (
     resolve_base_dir,
     stage_reading,
 )
-from skills._shared.tree_changes import uncited_below
 from skills._shared.tree_check import (
     check_last_decision,
     check_tree,
@@ -87,6 +88,7 @@ from skills._shared.tree_check import (
 from skills._shared.tree_proposal import (
     chosen_of,
     confirmed_answers,
+    left_out_below,
     load_proposal,
     proposal_path,
     require_no_review,
@@ -94,11 +96,12 @@ from skills._shared.tree_proposal import (
     reworded_kept,
     spoken_lines,
     subject_draft,
-    subject_draft_of_every_variant,
 )
 from skills._shared.tree_read import (
     ReportStop,
     WalkState,
+    analysed_since_as_json,
+    analysed_since_of,
     changes_of,
     chat,
     handover,
@@ -732,6 +735,7 @@ def confirm(
     round: int,  # noqa: A002 - the word of the reply's first line
     choices: dict[str, str],
     set_aside: list[str] | None = None,
+    removed: list[str] | None = None,
     view: dict | None = None,
     dry_run: bool = False,
     base_dir: Path = DEFAULT_BASE_DIR,
@@ -741,8 +745,9 @@ def confirm(
     *round* is the round the reply names, the one the proposal would write;
     *choices* gives the choice of each sentence by its number from 1;
     *set_aside* names the analyses whose result is not used yet, each marked
-    with ``design_io not-used-yet`` before the write; *view* is the analyst's view as a
-    statement. The answers are checked and written as ``answer`` writes them,
+    with ``design_io not-used-yet`` before the write; *removed* names, by its
+    text, each statement of the subject no sentence rewrites that the analyst
+    takes out of the answer; *view* is the analyst's view as a statement. The answers are checked and written as ``answer`` writes them,
     and the proposal then keeps the choices. With *dry_run* nothing is
     written and the result is the one ``answer --dry-run`` gives.
 
@@ -784,6 +789,7 @@ def confirm(
                 chosen,
                 set_aside,
                 None if view is None else AnswerStatement.model_validate(view),
+                removed or [],
             )
         ]
         require_no_review(answers, base_dir)
@@ -828,6 +834,7 @@ def _require_it_fits(
             )
     for number, sentence in enumerate(proposal.sentences, start=1):
         _require_every_choice(number, sentence, base_dir)
+    _require_raised_as_the_tree_says(tree, proposal, base_dir)
     if proposal.sentences:
         reworded = [s.text for s in reworded_kept(tree, proposal)]
         for text in reworded:
@@ -863,6 +870,61 @@ def _require_it_fits(
             )
 
 
+def _require_raised_as_the_tree_says(
+    tree: QuestionTree, proposal: RoundProposal, base_dir: Path
+) -> None:
+    """Raise unless the sentences raised for another look are the ones that may be.
+
+    Which statement waits on a question analysed since is the command's to say,
+    so the proposal rewrites each of them and names no other (US-7 AC 3). A
+    statement that seems to say more is a reading, and only a claim nobody
+    chose a strength for, and not the analyst's own, is read that way (AC 4).
+    """
+    root = tree.root()
+    current = root.current_answer()
+    statements = {s.text: s for s in current.statements} if current else {}
+    analysed = {
+        found.statement.text: found.node_ids
+        for found in analysed_since_of(tree, base_dir)
+    }
+    rewritten = {s.replaces for s in proposal.sentences}
+    for text, node_ids in analysed.items():
+        if text not in rewritten:
+            raise ValueError(
+                f"sentences: {text!r} was left undetermined and {', '.join(node_ids)} "
+                "is analysed since, so a sentence rewrites it (raised_for "
+                "analysed_since, or a rewrite for a new result)"
+            )
+    for number, sentence in enumerate(proposal.sentences, start=1):
+        raised = sentence.raised_for
+        # The model gives a raised sentence a statement to rewrite.
+        if raised is None or sentence.replaces is None:
+            continue
+        if raised.kind is RaisedKind.analysed_since:
+            if sentence.replaces not in analysed:
+                raise ValueError(
+                    f"raised_for: sentence {number} is analysed_since, and changes "
+                    f"names no analysed question for {sentence.replaces!r}"
+                )
+            continue
+        replaced = statements[sentence.replaces]
+        if replaced.kind is not StatementKind.claim:
+            raise ValueError(
+                f"raised_for: sentence {number} is says_more, and only a claim "
+                "says more than its records"
+            )
+        if replaced.strength is not None:
+            raise ValueError(
+                f"raised_for: sentence {number} is says_more, and the analyst "
+                "chose the strength of the statement it rewrites"
+            )
+        if replaced.analyst_view:
+            raise ValueError(
+                f"raised_for: sentence {number} is says_more, and the statement "
+                "it rewrites is the view of the analyst, which is never reworded"
+            )
+
+
 def _require_every_choice(
     number: int, sentence: ProposedSentence, base_dir: Path
 ) -> None:
@@ -889,21 +951,9 @@ def _require_every_choice(
 
 def _new_results_left_out(tree: QuestionTree, proposal: RoundProposal) -> list[str]:
     """The results new to the list below the subject that no variant cites."""
-    candidate = tree.model_copy(deep=True)
-    root = candidate.root()
-    _append_round(
-        candidate,
-        [
-            *proposal.answers,
-            AnswerDraft(
-                node_id=root.id,
-                statements=subject_draft_of_every_variant(tree, proposal),
-            ),
-        ],
-    )
     return [
         row.event_id
-        for row in uncited_below(candidate).get(root.id, ())
+        for row in left_out_below(tree, proposal)
         if not row.shown_before and row.last_cited_round is None
     ]
 
@@ -967,10 +1017,17 @@ def changes(
     With *answers*, the entries ``answer`` takes, the values are those of the
     tree as that call would leave it: what a skill shows before it writes
     (ADR-0069). The answers are not checked against the journal here.
+
+    ``analysed_since`` holds each statement the answer to the subject on file
+    leaves undetermined whose question is analysed now, with the nodes that
+    analysed it: the proposal of the round rewrites each of them (US-7 AC 3).
     """
-    if answers is None:
-        return changes_of(load_tree_model(theme_id, base_dir))
-    return changes_of(_candidate(theme_id, answers, base_dir).tree)
+    on_file = load_tree_model(theme_id, base_dir)
+    shown = on_file if answers is None else _candidate(theme_id, answers, base_dir).tree
+    # Of the answer on file, with drafts too: a draft is not what was left open.
+    return changes_of(shown) | {
+        "analysed_since": analysed_since_as_json(on_file, base_dir)
+    }
 
 
 def _required(args: argparse.Namespace, name: str) -> str:

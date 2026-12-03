@@ -30,14 +30,13 @@ def reflection_section(heading: str) -> str:
 
 BEFORE_WRITING = (
     "#### Before writing: results no answer above rests on",
-    "#### Before writing: statements that seem to say more",
     "#### Before writing: the question",
     "#### Before writing: the reply",
 )
 
 
 def before_writing() -> str:
-    """Step T3 up to the writing: the checked draft, the questions and the reply.
+    """Step T3 up to the writing: the checked draft, the question and the reply.
 
     The draft lives in ``theme-draft.md`` and what is asked in ``theme-ask.md``.
     """

@@ -25,6 +25,7 @@ from insight_blueprint.models.tree import (
     design_id_of,
 )
 from skills._shared.design_io import DEFAULT_BASE_DIR, read_yaml, stage_reading
+from skills._shared.tree_changes import UncitedBelow, uncited_below
 
 
 def proposal_path(theme_id: str, base_dir: Path) -> Path:
@@ -47,6 +48,7 @@ def subject_draft(
     tree: QuestionTree,
     proposal: RoundProposal,
     choices: Sequence[StrengthChoice | None],
+    removed: Sequence[str] = (),
 ) -> list[AnswerStatement]:
     """The statements of the subject once each sentence is written as chosen.
 
@@ -55,7 +57,17 @@ def subject_draft(
     takes the place of the statement it rewrites, or goes to the end. The check
     before the screen and the confirmation after it both build the draft here,
     so what was checked is what is written.
+
+    *removed* names, by its text, each statement no sentence rewrites that the
+    analyst takes out of the answer (US-7 AC 2). Nothing else leaves it.
     """
+    kept = [s.text for s in kept_statements(tree, proposal)]
+    for text in removed:
+        if text not in kept:
+            raise ValueError(
+                f"removed: {text!r} is not a statement of the answer to "
+                f"{tree.root().id} that no sentence rewrites"
+            )
     if len(choices) != len(proposal.sentences):
         raise ValueError(
             f"choices: one choice for each of the {len(proposal.sentences)} "
@@ -72,7 +84,13 @@ def subject_draft(
         if variant is None:
             raise ValueError(f"choices: sentence {number} holds no {choice.value}")
         written.append(variant.statements)
-    return _with_sentences(tree, proposal, written)
+    draft = _with_sentences(tree, proposal, written)
+    # A removed text names a kept statement, and what a sentence writes is not one.
+    return [
+        s
+        for s in draft
+        if s.text not in removed or any(s in statements for statements in written)
+    ]
 
 
 def subject_draft_of_every_variant(
@@ -110,6 +128,41 @@ def _with_sentences(
         if sentence.replaces is None:
             draft += statements
     return draft
+
+
+def left_out_below(
+    tree: QuestionTree, proposal: RoundProposal
+) -> tuple[UncitedBelow, ...]:
+    """The results cited below the subject that no variant of any sentence cites.
+
+    Read on the tree as the proposal would leave it, with every variant in the
+    subject, so a result is left out only when no choice would cite it. Those
+    not ``shown_before`` are new and need their reason; the others are counted.
+    """
+    candidate = tree.model_copy(deep=True)
+    next_round = tree.current_round() + 1
+    revision = tree.current_revision().revision
+    drafts = [
+        *proposal.answers,
+        AnswerDraft(
+            node_id=tree.root().id,
+            statements=subject_draft_of_every_variant(tree, proposal),
+        ),
+    ]
+    for draft in drafts:
+        node = candidate.node(draft.node_id)
+        last = node.current_answer()
+        # As ``answer`` writes: the same statements for the same subject add no round.
+        same = last is not None and last.statements == draft.statements
+        if last is None or not same or last.root_revision != revision:
+            node.answers.append(
+                Answer(
+                    round=next_round,
+                    root_revision=revision,
+                    statements=draft.statements,
+                )
+            )
+    return uncited_below(candidate).get(tree.root().id, ())
 
 
 def kept_statements(
@@ -189,7 +242,9 @@ def chosen_of(
 
     *choices* names a sentence by its number on the screen, from 1. A sentence
     that rests on an analysis in *set_aside* is not written, so it takes no
-    choice; every other sentence needs one (ADR-0078 15, ADR-0080 1).
+    choice. A sentence raised for another look may be left without one, and
+    the statement it would rewrite then stays; every other sentence needs one
+    (ADR-0078 15, ADR-0080 1).
     """
     cited = proposal.design_ids()
     for design_id in set_aside:
@@ -218,7 +273,10 @@ def chosen_of(
             chosen.append(None)
             continue
         if said is None:
-            raise ValueError(f"choices: sentence {number} has no choice")
+            if sentence.raised_for is None:
+                raise ValueError(f"choices: sentence {number} has no choice")
+            chosen.append(None)
+            continue
         choice = StrengthChoice(said)
         if sentence.variant(choice) is None:
             raise ValueError(f"choices: sentence {number} holds no {choice.value}")
@@ -232,8 +290,11 @@ def confirmed_answers(
     chosen: Sequence[StrengthChoice | None],
     set_aside: Sequence[str],
     view: AnswerStatement | None,
+    removed: Sequence[str] = (),
 ) -> list[AnswerDraft]:
     """The answers the confirmation writes, as ``tree_io answer`` takes them.
+
+    *removed* names the statements of the subject the analyst takes out.
 
     No statement cites an analysis in *set_aside* (ADR-0080 1): an answer below
     left with none is not written, and the node keeps the one it has. The view
@@ -251,7 +312,7 @@ def confirmed_answers(
         for draft in proposal.answers
         if (statements := kept(draft.statements))
     ]
-    subject = subject_draft(tree, proposal, chosen)
+    subject = subject_draft(tree, proposal, chosen, removed)
     if view is not None:
         # The view is the analyst's, and still no answer cites a result set aside.
         for design_id in dict.fromkeys(design_id_of(c) for c in view.cites):
@@ -260,6 +321,11 @@ def confirmed_answers(
                     f"view: it cites {design_id}, whose result is not used yet"
                 )
         subject.append(view)
+    if removed and not subject:
+        # An answer holds a statement or more, and is never withdrawn.
+        raise ValueError(
+            f"removed: the answer to {tree.root().id} is left with no statement"
+        )
     if subject:
         answers.append(AnswerDraft(node_id=tree.root().id, statements=subject))
     return answers

@@ -456,6 +456,7 @@ class TestChanges:
             ],
             "cited_above": {},
             "uncited_below": {},
+            "analysed_since": [],
         }
 
     def test_a_tree_without_a_second_answer_has_no_change(self, world: Path) -> None:
@@ -463,6 +464,7 @@ class TestChanges:
             "answer_changes": [],
             "cited_above": {},
             "uncited_below": {},
+            "analysed_since": [],
         }
 
     def test_changes_lists_the_cites_above_and_below_by_node(self, world: Path) -> None:

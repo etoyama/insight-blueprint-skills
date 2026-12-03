@@ -188,13 +188,13 @@ AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
 （[ADR-0078](../adr/0078-the-theme-reflection-asks-the-strength-of-each-sentence-on-one-screen.md)、
 Decision `a-still-undecided-sentence-is-raised-when-the-question-it-names-is-analysed`）。
 
-- [ ] AC 1: 変えない前の文はたたんで数を出す。分析者が選ばない限り、前の文は変わらず、外れない。
-- [ ] AC 2: たたんだ中の文ごとに「外す」を選べる。
-- [ ] AC 3: 前の回の「まだ決められないこと」が引用する問いの記録が、ほかの論点を名指しするか、ほかの論点の発見元であり、
+- [x] AC 1: 変えない前の文はたたんで数を出す。分析者が選ばない限り、前の文は変わらず、外れない。
+- [x] AC 2: たたんだ中の文ごとに「外す」を選べる。
+- [x] AC 3: 前の回の「まだ決められないこと」が引用する問いの記録が、ほかの論点を名指しするか、ほかの論点の発見元であり、
   その論点が分析済みなら、その文はこの回に変わる文として出る。判定は命令の出力が返す。
-- [ ] AC 4: 言い過ぎに見える前の文は上げた理由を添えて、この回に変わる文として出る。強さの印のある文はこの理由では上げない。
+- [x] AC 4: 言い過ぎに見える前の文は上げた理由を添えて、この回に変わる文として出る。強さの印のある文はこの理由では上げない。
   「残す・弱める・落とす」を聞く別の問いは無い。
-- [ ] AC 5: 新しい結果が関わる前の文は、変える案として出る。主題の文はそこで強さを選ぶ。分析者が確定する前に、前の文は書き直されない。
+- [x] AC 5: 新しい結果が関わる前の文は、変える案として出る。主題の文はそこで強さを選ぶ。分析者が確定する前に、前の文は書き直されない。
 
 ### US-8: 分析者が、確定した後に、決めた言葉を読み返せる
 
@@ -304,6 +304,12 @@ Decision `a-still-undecided-sentence-is-raised-when-the-question-it-names-is-ana
 - まとめる前に足りないもの（38.5）
 - 説明の無い指標の数（38.5）
 - たたんだ論点の答えの、文の前の語（38.5）
+- 変えない前の文（開いた後の文と、文ごとの印。38.8）
+- 変えない前の文を外す行（まとめた文と、チャットの返事。38.8）
+- 外すと答えの文が無くなるとき（38.8）
+- 前の回に見せて、主題の答えのもとにしなかった結果の件数（38.8）
+- 後で調べた「まだ決められないこと」を上げた理由、言い過ぎに見える前の文を上げた理由（38.8 が言い回しを直した）
+- 上げた前の文に、理由の後ろで添える文（38.8）
 
 ## Stories
 
@@ -357,7 +363,7 @@ Story が使う既存の helper（作り直さない。足りなければ同じ�
 コード上の名前は初版の案で、Story が変えたら PR 説明に書く。
 
 - 追加: 強さ（`strength`）、強さの選び方（`StrengthChoice`）、この回の案（`RoundProposal`）、強さを選ぶ画面（`StrengthScreen`）、記録からの案（`proposed_strength`）、話す言葉（`spoken`）、主題への答え方（`spoken_answer`）、
-  想定問答（`expected_questions`）、まだ言えないこと（`not_yet`）、見直す文（`revisit`）
+  想定問答（`expected_questions`）、まだ言えないこと（`not_yet`）、見直す文（`raised_for`。初版の案は `revisit`。38.8 が変えた）
 - 変更（用語集の形）: 用語の表に「分析者に見せる言葉」の列を足す（ADR-0083）
 - 変更: 分析の段階（「まだ使わない」`not_used_yet` を足す。ADR-0080）、巡回の現在地（強さを選ぶ画面を出すかどうかを返す。ADR-0078）、
   現時点の答え（文は強さの印を持てる。ADR-0079）、文の変化（強さの変化と、弱まったかを返す。ADR-0079）、
@@ -495,6 +501,16 @@ classDiagram
         +reason
         +raised_for
     }
+    class RaisedFor {
+        <<Value Object>>
+        +kind
+        +why
+    }
+    class RaisedKind {
+        <<enumeration>>
+        analysed_since
+        says_more
+    }
     class StrengthVariant {
         <<Value Object>>
         +choice
@@ -539,6 +555,8 @@ classDiagram
     RoundProposal "1" *-- "0..*" ProposedSentence
     ProposedSentence "1" *-- "1..3" StrengthVariant
     ProposedSentence --> StrengthChoice : proposed_strength
+    ProposedSentence --> RaisedFor : 0..1
+    RaisedFor --> RaisedKind
     StrengthVariant --> StrengthChoice
     StrengthVariant --> AnswerStatement : 書くことになる文
     RoundProposal "1" *-- "0..5" ExpectedQuestion
@@ -555,7 +573,8 @@ classDiagram
 | `QuestionTree` | 集約ルート | `stated` の文が引用する検証の分析は、状態が `supported` か `rejected` である（ツリーの検査） |
 | `RoundProposal` | 集約ルート | テーマに1つ（`.insight/themes/{theme}_proposal.yaml`）。`round` は書いたときの最新の回で、画面はそれが今の回のときだけ出る。入る文は、選べる強さのどれを選んでも下書きの検査を通る。次の回の案で置き換わる。`left_out` は、案の文が引かなかった今回の結果と理由で、鍵は命令が数えた集合と一致する。`review_advised` は、レビューを勧める分析設計の id（案が引用する分析だけ）。`chosen` は確定のときにだけ入る（38.4 が足した。文ごとの選んだ強さで、まだ使わない分析に基づく文は空）。`decisions` は書いたときに論点ツリーが持っていた決定の数で、その最後の決定に答える案である（38.4 が足した）。主題の変わる文は0個でもよいが、文も論点の答えの案も無い案は書けない（38.4 が 1..* から改めた）。`spoken_kept` は、変えない文の本文から話す言葉への対応で、鍵は、今の主題の答えのうち案が書き換えない文（あなたの見立ての文を除く）の集合と一致する（38.7 が足した）。主題の変わる文が無い案は、`spoken_kept`・想定問答・「まだ言えないこと」を持てない |
 | `AnswerDraft` | 値オブジェクト | 論点の答えの案。`tree_io answer` の下書きと同じ形。主題の答えは入らない（主題の文は `ProposedSentence` から組む） |
-| `ProposedSentence` | エンティティ | 強さごとの文（`StrengthVariant`）を1〜3つ持つ。選び方は重ならない。検証の上限で選べない「言える」は持たず、それ以外の選び方は全部持つ。`replaces` は書き換える今の答えの文の本文で、無ければ足す文。もとになる分析設計と論点は保存せず、文の引用から導く（分析設計は event id から、論点はその分析設計を結んだ論点から）。`raised_for` は 38.8 が足す |
+| `ProposedSentence` | エンティティ | 強さごとの文（`StrengthVariant`）を1〜3つ持つ。選び方は重ならない。検証の上限で選べない「言える」は持たず、それ以外の選び方は全部持つ。`replaces` は書き換える今の答えの文の本文で、無ければ足す文。もとになる分析設計と論点は保存せず、文の引用から導く（分析設計は event id から、論点はその分析設計を結んだ論点から）。`raised_for` は見直す文として上げた理由で、`replaces` のある文だけが持てる。持つ文は、選ばなければいまの文が残る（38.8） |
+| `RaisedFor` | 値オブジェクト | `kind` が `says_more` なら理由（`why`）を必ず持ち、`analysed_since` なら持たない（理由の文はコードが判定から組む）。`analysed_since` は、`replaces` がコードの判定（`tree_io changes` の `analysed_since`）に在る文でなければ `tree_io propose` が拒み、判定が上げた文を書き換える文が案に無くても拒む。`says_more` は、`replaces` が強さの印の無い `claim` でなければ拒む（あなたの見立ての文も拒む） |
 | `StrengthVariant` | 値オブジェクト | `stated`・`suggested` の文は、その印の `claim` を1つ以上持つ。`undetermined` の文は `claim` を持たず、「まだ決められないこと」の文を1つ以上持つ。`spoken` は空でない文字列1つで、引用を自分では持たない。検査では、その選び方の文の引用を合わせて借りる（38.7） |
 | `StrengthChoice` | 列挙 | 画面で選べる3つ（`stated`・`suggested`・`undetermined`）。文に残る印（`Strength`）は前の2つだけで、`undetermined` は印にならない |
 | `ExpectedQuestion` | 値オブジェクト | 案に5つまで。関わる文（`bears_on`）は1つ。答えは、その文が持つ選び方ごとに1つずつで、過不足があれば拒む。引用は問いに1つ（1つ以上）で、どの答えも同じ引用で検査する |
@@ -589,7 +608,7 @@ Story の実装に合わせて詳細化する。初版ではArchitecture の図�
 |---|---|---|
 | `skills/analysis-reflection/references/theme-reflection.md` | 読む段（Step T1）。後の段の節を読む順番を、見出しとリンクで持つ | 後の段の手順を持たない → 下の5つの参照ファイル |
 | `skills/analysis-reflection/references/theme-draft.md` | 案を作る段。Step T2 と、Step T3 のうち結果の並びと下書きの検査 | 案を書かず、何も聞かない（検査に通らない見立ての直しだけは、ここで聞く） → `theme-ask.md` |
-| `skills/analysis-reflection/references/theme-ask.md` | 聞く段。Step T3 のうち、言い過ぎに見える前の文の問い（38.8 まで）、案を書いてページを出す所（`tree_io propose` → `render`）、まとめた文の読み方、レビューを先に受ける返事、見立ての確かめ（`tree_io confirm --dry-run`） | 何も書かない（案とページだけ）。検査に通らない文の直し方を持たない → `theme-draft.md` の A violation。確定 → `theme-write.md` |
+| `skills/analysis-reflection/references/theme-ask.md` | 聞く段。Step T3 のうち、案を書いてページを出す所（`tree_io propose` → `render`）、まとめた文の読み方、レビューを先に受ける返事、見立ての確かめ（`tree_io confirm --dry-run`） | 何も書かない（案とページだけ）。検査に通らない文の直し方を持たない → `theme-draft.md` の A violation。確定 → `theme-write.md` |
 | `skills/analysis-reflection/references/theme-write.md` | 書く段。Step T3 のうち確定（まだ使わないの印 → `tree_io confirm` → この回の探索を `explored` に、の順。同じ返事でやり直す）と、Step T4（書いた後の検査） | 主題の文を自分で組まない → `tree_io confirm`。答えを見せない → `theme-present.md` |
 | `skills/analysis-reflection/references/theme-present.md` | 書いた後の段。Step T5 | 次の候補と決定を聞かない → `theme-decide.md` |
 | `skills/analysis-reflection/references/theme-decide.md` | 次の決定の段。Step T6 と Step T7 | 主題そのものの見直しを書かない → `/analysis-framing` の 4c |
@@ -625,6 +644,10 @@ Story の実装に合わせて詳細化する。初版ではArchitecture の図�
 | `skills/_shared/tree_read.py::render` | 案を読み、案が引く記録を引用の集合に足し、`screen_of` の結果をページに渡す | 案の回が今の回かを決めない → `screen_of` |
 | `skills/_shared/strength_chat.py`（`said_before`、`said_after`、`figures_of`） | 画面と同じ `StrengthScreen` から、チャットの行を並べる。ページのボタンは返事の行になる。記録からの案は `said_after`（強さを言った後）だけが出す。話す言葉、主題への答え方、想定問答の答えも選んだ強さで決まるので `said_after` が出し、「まだ言えないこと」は選ぶ前の `said_before` が出す。不足はページと同じ言い方で言う | 文を作らない → `strength_screen`。何も書かない |
 | `skills/_shared/tree_read.py::chat`（`tree_io chat`、`--with-reply`）、`strength_screen_of` | 画面と同じ値を読み、チャットの文と図のファイル（パスと送る前の1行）を返す。返事を受けたら案の文と、足りないものが無いときだけ `confirm`（`tree_io confirm` の入力）と `not_used_yet`（`design_io not-used-yet` の入力）を返す。返事から確定の入力への変換はここだけ | 確定しない → `tree_io confirm`。図を送らない → ホストの道具（手順が出力のパスを渡す） |
+| `skills/_shared/tree_changes.py::analysed_since`、`skills/_shared/tree_read.py::analysed_since_of` | 主題のいまの答えの「まだ決められないこと」のうち、引用する問いの記録が名指しするか発見元になった論点が分析済みの文を、論点の id と一緒に返す。名指しは論点ツリーに在る id との完全な一致だけ。その論点に結んだ分析の記録を既に引く文は返さない。`tree_read` の側が、問いの記録の本文と論点の進捗を読んで渡す | 言い過ぎに見える文を読まない → 対話エージェント（`theme-draft.md`）。論点の答えの文を見ない |
+| `skills/_shared/tree_io.py::_require_raised_as_the_tree_says` | 案の `raised_for` をコードの判定と照らす（判定に無い `analysed_since`、判定が上げたのに案に無い文、印のある文や `claim` でない文への `says_more` を拒む） | 言い過ぎの理由（`why`）の中身を検査しない（穴） |
+| `skills/_shared/tree_proposal.py::subject_draft`（`removed`）、`confirmed_answers`、`left_out_below` | 外す文を、案が書き換えない今の答えの文の本文と照らし、下書きから抜く。外すと主題の文が無くなるなら拒む。案を当てた後に主題が引かない結果を数える | 外した文を案に残さない（弱まった文は `StatementChange.weakened` が返す） |
+| `skills/_shared/strength_screen.py::kept_summary`、`removed_line`、`raised_line`、`shown_before_line` | 変えない前の文の数、外す行、上げた理由、前の回に見せた結果の件数の文を1か所で組む。ページとチャットは同じ関数を使う | 上げるかどうかを決めない → `analysed_since` と案の `raised_for` |
 | `tests/skills/_shown.py::shown_texts`、`shown_in_markdown`、`shown_in_python` | ファイルから、分析者に見せる文だけを取り出す | どの語を拒むかを持たない → `not_shown_words` が用語集から読む |
 | `tests/skills/_shown.py::SHOWN_FILES` | 見せる文を見るファイルの一覧を1か所に持つ（ADR-0082 の一覧と同じ所） | ファイルを足すのは、そのファイルを書き直す Story |
 
@@ -1190,6 +1213,50 @@ Story 38.4 で見つけ、塞がなかった穴。決まりを足さずに塞げ
 - Alternatives considered: 対話エージェントが案に印を書く（書き忘れる）。
 - Consequences: 構造テストは、手順の文に加えて、画面とチャットの出力を見る。話す言葉には注記を付けない（記録に残る文のすぐ隣に並ぶ）。
 
+### Decision: a-sentence-raised-for-a-reason-stays-unless-chosen
+
+- What: 見直す文は、案の文の欄 `raised_for`（`{kind: analysed_since | says_more, why}`）で表す。`tree_io propose` がコードの判定と照らす。
+  `raised_for` のある文は、選ばなければいまの文が残り、まとめる前に足りないものに数えない（ADR-0078 の 15）。新しい結果も関わる文は `raised_for` を付けず、選ぶまで確定できない。
+  調べ終えた文の判定は、主題のいまの答えの「まだ決められないこと」だけを見る。名指しは論点ツリーに在る論点の id との完全な一致で、自分の論点は除く。
+  名指し先の論点に結んだ分析の記録を既に引く文は上げない。
+  言い過ぎに見える文は、強さの印の無い `claim` だけを上げ、あなたの見立ての文は上げない。論点の答えの文は上げず、対話エージェントは勝手に弱めない。
+- Why: US-7 の AC 3〜5。上げた文と、新しい結果で変える文をコードが見分けられないと、選ばなくてよい文が決まらない。
+  「論点が分析済み」は一度真になると変わらないので、除く条件が無いと、選んだ後も毎回上がる。
+- Criteria: 分析者が選ばない限り前の文が変わらないこと（AC 1）、上げるかどうかがコードの出力で決まること（ADR-0072）、同じ文を毎回聞かれないこと（US-7 の題）、決まりを増やさないこと（人間の条件）。
+  決め手は ADR-0078 の 15 を欄1つで見分けられること。除く条件は、PM が実データの写しで数え、当たる文が 2 件のまま変わらないことを確かめた。
+  PM と子が決めた（人間の指示で、ボードの人間の番まで任された。2026-12-03）。
+- Affected modules: `proposal.py`、`tree_changes.py`、`tree_read.py`、`tree_io.py`、`tree_proposal.py`、`strength_screen.py`、`theme-draft.md`、`theme-ask.md`。
+- Alternatives considered: 欄を持たず、コードが画面で導く（言い過ぎの文と、選ばなくてよい文が決まらない）。どの論点の文も返す（論点の文は強さを選ばないので出す所が無い）。
+  論点の文もたたんだ中で外せるようにする（ADR-0078 に無く、欄と入力が増える）。
+- Consequences: `the-screen-replaces-the-questions-before-writing-and-the-overstated-question-stays` が残した問いは消えた。Step T5 の、書いた後に理由を言う文（用語集の「言い過ぎに見える文を弱めた・落とした後に言う理由」）は、
+  手順のどこからも参照されなくなった（38.9 が扱う）。穴は `the-holes-the-statements-of-before-do-not-close`。
+
+### Decision: a-kept-statement-is-taken-out-by-its-text
+
+- What: 変えない前の文は、文の本文で名指しして外す。確定の入力は `removed: [本文]`、まとめた文とチャットの返事は「答えから外す文: 「…」」を1文1行。
+  外せるのは、案が書き換えない今の答えの文だけ（あなたの見立ての文を含む）。外した文は案に残さない。`spoken_kept` の鍵は変えない。
+  外すと主題の文が1つも残らないなら、確定が拒み、画面とチャットは足りないものとして言う。主題の変わる文が無い回にも、たたんだ中は出す。レビューを先に受ける間は押せない。
+  前の回に見せて主題の答えのもとにしなかった結果は、件数の1行だけを、たたんだ文の下に出す（0 件なら出さない。ADR-0078 の 4）。
+- Why: US-7 の AC 1・2。主題の文は、`replaces` も `spoken_kept` も本文で指している。番号で指すと、文の番号と2系統になり、案を書き直すと別の文に当たる。
+- Criteria: 既にある形に合わせること、案を書き直したときに拒めること。PM と子が決めた（人間の指示で、ボードの人間の番まで任された。2026-12-03）。
+- Affected modules: `tree_proposal.py`、`tree_io.py::confirm`、`tree_read.py::chat`、`strength_screen.py`、`strength_chat.py`、`tree_render_strength.py`、`theme-ask.md`、`theme-write.md`。
+- Alternatives considered: たたんだ中の番号で指す。外した文を案に残す（確定は案を書いた回の答えの上に組むので、同じ返事のやり直しは残さなくても安全）。
+- Consequences: チャットでは、分析者が一覧から文を写して返す。合わない本文は、足りないものとして言う。外した文は、弱まった文（`after` が無い）として `tree_io changes` が返す。
+
+### Decision: the-holes-the-statements-of-before-do-not-close
+
+38.8 が塞がない穴。PM と子が決めた（人間の指示で、ボードの人間の番まで任された。2026-12-03）。
+
+- 選ばずに残した見直す文は、次の回もまた上がる（調べ終えた文は、強さを選んで名指し先の結果を引くまで。言い過ぎに見える文は、対話エージェントがまた上げれば）。
+- 見直す文と書き換える文は、その回は外せない（選ばなければ残る。外すなら、案から除いてもらってから）。
+- 論点の答えの、言い過ぎに見える文と「まだ決められないこと」は、聞く所が無い（#312 は論点の答えでは残る。ADR-0078 の Negative）。分析者がチャットで直しを言えば、案を書き直す。
+- 言い過ぎの理由（`why`）は検査に通さない（引用を持たない文）。
+- 問いの記録が論点の id を書かずに別の論点の話をしていると、調べ終えた文に上がらない（Decision `a-still-undecided-sentence-is-raised-…` の Consequences のまま）。
+- 上げる判定は、ページとチャットを組むたびに読み直す。案を書いた後に論点の進捗が変わると（名指し先の論点に新しい分析設計を結ぶなど）、上げた理由の行が論点の id を持たなくなり、確定はそのまま書ける。
+  逆に、案を書いた後に分析済みになった論点の文は、次に案を書くまで上がらない。
+- 新しい結果も関わる文に `analysed_since` を付けた案は拒めない（付けると、選ばなくても確定できる）。付けないのは手順の決まり（`theme-draft.md`）。
+- 主題の答えに同じ本文の文が2つあると、外すとき両方が外れる（ページは印を付けた行だけを消す）。本文に改行や「」を含む文は、まとめた行から読み戻せず、確定が拒む。
+
 ### Cross-epic decisions (links to ADR)
 
 - [ADR-0078: テーマの振り返りは、文ごとに強さを選ぶ1つの画面で聞く](../adr/0078-the-theme-reflection-asks-the-strength-of-each-sentence-on-one-screen.md):
@@ -1216,7 +1283,7 @@ Story 38.4 で見つけ、塞がなかった穴。決まりを足さずに塞げ
 | 38.5 この回の案と、強さを選ぶ画面 | ✓ | ✓ | —（ページを押すテストは CI に入れない。合成の論点ツリーのページを headless の Chromium（幅 375）で押し、選んだ内容が1つの文にまとまる所まで確かめた） |
 | 38.6 チャットで選ぶ道と、図 | ✓ | ✓ | —（対話エージェントに手順を読ませては通していない。合成の論点ツリー（GYM）で、`tree_io chat` → 強さを言う返事で `--with-reply` → 番号で図1枚のパスと送る前の1行 → 出力の `confirm` を `tree_io confirm` に、の順に命令を通した） |
 | 38.7 話す言葉、想定問答、まだ言えないこと、警告 | ✓ | ✓ | —（対話エージェントに手順を読ませては通していない。ページを押すテストは CI に入れない。合成の論点ツリー（GYM）で `tree_io propose` → `render` → `chat` を通し、ページを headless の Chromium（幅 375）で押して、警告、話す言葉、主題への答え方、想定問答の答えの出し分けを確かめた） |
-| 38.8 前の回の文と、見直す文の判定 | ☐ | ☐ | ☐ |
+| 38.8 前の回の文と、見直す文の判定 | ✓ | ✓ | —（対話エージェントに手順を読ませては通していない。ページを押すテストは CI に入れない。合成の論点ツリー（GYM。見直す文が2つある変種）で `tree_io changes` → `propose` → `render` → `chat` → `confirm` を通し、ページを headless の Chromium（幅 375）で押して、外すと主題への答え方から行が消えること、上げた文を選ばずにまとめられること、レビューを先に受ける間は印が押せないことを確かめた） |
 | 38.9 確定の後の出力、アップロード、次の決定 | ☐ | ☐ | ☐ |
 | 38.10 問いの形を揃える | ☐ | ☐ | ☐ |
 | 38.11 用語ごとに、分析者に見せる言葉を決める | ✓ | —（文書だけで、つながる部品が無い） | —（分析者に出す文は変わらない） |
@@ -1315,3 +1382,15 @@ Story 38.4 で見つけ、塞がなかった穴。決まりを足さずに塞げ
 - 2026-12-03 — 人間が実物の画面と言い回しの一覧を読んだ: 指摘 1 件（今直した 1 件）。分析者に見せる「顧客」を「顧客や読者」にした（人間の言葉: 「顧客や読者にしましょう。研究も射程に入っているので。」）。
   強さを選ぶ画面、ページの言葉の説明、チャットの問い、用語集を同じ規則で置き換え、言い回しは変えていない。「読」を分析ノートを読むことにだけ使う守りのテストは、名詞の「読者」を数えないようにした（PM と子が決めた（人間の指示で、ボードの人間の番まで任された））。
   Background とユーザーストーリーの文、ADR の「顧客」は変えていない。
+- 2026-12-03 — 同じ段で人間が言ったこと（38.7 の実物。直したのは上の1件で、7a9767e）: 「言える」の警告が2つ並ぶ行と、まだ使わない文が書き換えるはずだった文をそのまま出す所は、このままでよい。
+- 2026-12-03 — Story 38.8: 実装の前に、計画外の判断6つを PM に Decision Analysis の形で送り、PM が全部を推奨のとおりに決めた（PM と子が決めた。人間の指示で、ボードの人間の番まで任された）。
+  Decisions の `a-sentence-raised-for-a-reason-stays-unless-chosen`、`a-kept-statement-is-taken-out-by-its-text`、`the-holes-the-statements-of-before-do-not-close`。
+  Domain Model の図に `RaisedFor` と `RaisedKind` を足した（`ProposedSentence.raised_for` の形。PM が承認した）。
+  用語集の「後で調べた「まだ決められないこと」を上げた理由」は、「この文が」を「いまの答えのこの文が」に直した（書き換えた後の文と読めるため）。
+- 2026-12-03 — Story 38.8 completed: 強さを選ぶ画面とチャットが、変えない前の文をたたんで数を出し、文ごとに「答えから外す」を選べる。`tree_io confirm` とチャットの返事が `removed` を受ける。
+  `tree_io changes` が、後で調べ終えた「まだ決められないこと」を `analysed_since` で返し、案が落とすと `tree_io propose` が拒む。言い過ぎに見える文は理由を添えて案の文に上げ、どちらも選ばなければそのまま残る。
+  「残す・弱める・落とす」の問いと、その構造テストを消した。前の回に見せて主題の答えのもとにしなかった結果は件数だけ出す。US-7 の AC 1〜5。確定の後の出力（38.9）は作っていない。
+  A' の確定を止める条件（レビュー中の分析を引く案）は 38.4 で済んでいた（`require_no_review`）。この後に、人間が実物の画面と言い回しの一覧を読む段がある（FLOW-0019）。
+- 2026-12-03 — Story 38.8: バグ・セキュリティのレビュー1本（出力に無い条件、同じ値を出す所を所ごとに）。直した2件: 引用した問いの記録を、名指し先の論点の結果と数えて上げなかった（結果の引用だけを数える）。
+  選んでいない見直す文の主題への答え方が、ページは「選ぶと、ここに入ります」、チャットはいまの文で食い違っていた（ページも、選ぶまでいまの文を出す）。
+  穴に書いた3件（案を書いた後に進捗が変わったときの理由の行、新しい結果も関わる文に付けた `analysed_since`、同じ本文の文と改行を含む文）。エスケープの抜けは無かった。

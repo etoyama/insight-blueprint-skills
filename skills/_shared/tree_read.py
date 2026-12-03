@@ -72,6 +72,8 @@ from skills._shared.theme_report import (
     render_report,
 )
 from skills._shared.tree_changes import (
+    AnalysedSince,
+    analysed_since,
     answer_changes,
     cited_above,
     statement_change,
@@ -205,6 +207,40 @@ def changes_of(tree: QuestionTree) -> dict[str, Any]:
         "cited_above": _by_node(cited_above(tree)),
         "uncited_below": _by_node(uncited_below(tree)),
     }
+
+
+def analysed_since_of(tree: QuestionTree, base_dir: Path) -> tuple[AnalysedSince, ...]:
+    """The undetermined statements of the subject whose question is analysed now.
+
+    Read with the journals and the stages of the designs, so the same answer
+    comes back raised once the analysis it waited for is done (US-7 AC 3).
+    """
+    current = tree.root().current_answer()
+    if current is None:
+        return ()
+    events, _ = cited_events(
+        (cite for statement in current.statements for cite in statement.cites),
+        base_dir,
+    )
+    _, stages = _designs_and_stages(
+        (d for node in tree.nodes for d in node.design_ids), base_dir
+    )
+    analysed = {
+        node_id
+        for node_id, word in tree.progress(stages).items()
+        if word is Progress.analyzed
+    }
+    questions = {
+        event_id: event.content
+        for event_id, event in events.items()
+        if event.type == "question"
+    }
+    return analysed_since(tree, questions, analysed)
+
+
+def analysed_since_as_json(tree: QuestionTree, base_dir: Path) -> list[dict[str, Any]]:
+    """``analysed_since_of`` as ``tree_io changes`` prints it."""
+    return [_as_json(found) for found in analysed_since_of(tree, base_dir)]
 
 
 def statement_changes_of(
@@ -555,6 +591,7 @@ def render(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, str]:
             designs_without_verdict(proposal.design_ids(), base_dir)
             if proposal
             else frozenset(),
+            _analysed_by_text(tree, base_dir) if proposal else {},
         ),
     )
     path = tree_path(theme_id, base_dir).with_suffix(".html")
@@ -583,7 +620,16 @@ def strength_screen_of(
         design_notes,
         events,
         designs_without_verdict(proposal.design_ids(), base_dir),
+        _analysed_by_text(tree, base_dir),
     )
+
+
+def _analysed_by_text(tree: QuestionTree, base_dir: Path) -> dict[str, tuple[str, ...]]:
+    """``analysed_since_of`` by the text of each statement, as the screen names them."""
+    return {
+        found.statement.text: found.node_ids
+        for found in analysed_since_of(tree, base_dir)
+    }
 
 
 def chat(
@@ -597,7 +643,8 @@ def chat(
     Without *reply*, ``text`` is what the page lays out and the shape of the
     reply, and ``figures`` names the file of each figure and the line said
     before it is sent. With *reply*, the analyst's choices (``round``,
-    ``choices`` by sentence number, ``set_aside`` as design id to reason),
+    ``choices`` by sentence number, ``set_aside`` as design id to reason,
+    ``removed`` as the texts of the kept statements taken out),
     ``text`` is the proposal from the records and what each choice writes, or
     what the reply still lacks. Once it lacks nothing, ``not_used_yet`` holds
     the payload of ``design_io not-used-yet`` for each analysis set aside and
@@ -649,7 +696,8 @@ def chat(
     view = reply.get("view")
     if view is not None and not isinstance(view, dict):
         raise ValueError("view: the statement of the analyst's view, as an object")
-    said = said_after(screen, choices, set_aside)
+    removed = _texts(reply, "removed")
+    said = said_after(screen, choices, set_aside, removed, with_view=view is not None)
     if said.choices is None:
         return {"text": said.text, "review": [], "not_used_yet": None, "confirm": None}
     # The one place the reply of the chat becomes what the confirmation takes:
@@ -659,6 +707,8 @@ def chat(
         "choices": {str(n): c.value for n, c in sorted(said.choices.items())},
         "set_aside": list(set_aside),
     }
+    if removed:
+        confirm["removed"] = removed
     if view is not None:
         confirm["view"] = view
     return {
@@ -683,9 +733,17 @@ def _strings(reply: Mapping[str, Any], name: str) -> dict[str, str]:
 
 
 def _listed(reply: Mapping[str, Any], name: str) -> list[str]:
+    return _strings_listed(reply, name, "design ids")
+
+
+def _texts(reply: Mapping[str, Any], name: str) -> list[str]:
+    return _strings_listed(reply, name, "the texts of statements")
+
+
+def _strings_listed(reply: Mapping[str, Any], name: str, what: str) -> list[str]:
     given = reply.get(name) or []
     if not isinstance(given, list) or not all(isinstance(v, str) for v in given):
-        raise ValueError(f"{name}: a list of design ids")
+        raise ValueError(f"{name}: a list of {what}")
     return list(dict.fromkeys(given))
 
 

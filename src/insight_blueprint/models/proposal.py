@@ -84,6 +84,34 @@ class StrengthVariant(BaseModel):
         return self
 
 
+class RaisedKind(StrEnum):
+    """Why a statement no new result bears on is offered for another look (ADR-0078 7)."""
+
+    # The question it left open is analysed now: ``tree_io changes`` says which.
+    analysed_since = "analysed_since"
+    # It seems to say more than its records: a reading, so it is given its why.
+    says_more = "says_more"
+
+
+class RaisedFor(BaseModel):
+    """Why a sentence rewrites a statement the round's results do not bear on."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: RaisedKind
+    why: Shown | None = None
+
+    @model_validator(mode="after")
+    def _why_is_given_for_a_reading(self) -> Self:
+        if self.kind is RaisedKind.says_more and self.why is None:
+            raise ValueError("why: says_more needs why the statement seems to say more")
+        if self.kind is RaisedKind.analysed_since and self.why is not None:
+            raise ValueError(
+                "why: analysed_since takes none, the command names the question"
+            )
+        return self
+
+
 class ProposedSentence(BaseModel):
     """One sentence of the subject that changes in the round, choice by choice."""
 
@@ -95,6 +123,9 @@ class ProposedSentence(BaseModel):
     # What the records support, shown only once the analyst has chosen (ADR-0078 2).
     proposed_strength: StrengthChoice
     reason: str = Field(min_length=1)
+    # Set on a sentence the analyst may leave unchosen: the statement it
+    # rewrites then stays as it is (ADR-0078 15).
+    raised_for: RaisedFor | None = None
 
     @model_validator(mode="after")
     def _check_variants(self) -> Self:
@@ -104,6 +135,10 @@ class ProposedSentence(BaseModel):
         if self.variant(self.proposed_strength) is None:
             raise ValueError(
                 f"proposed_strength: no variant writes {self.proposed_strength.value}"
+            )
+        if self.raised_for is not None and self.replaces is None:
+            raise ValueError(
+                "raised_for: only a sentence that rewrites a statement is raised"
             )
         return self
 

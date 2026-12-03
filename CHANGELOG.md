@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The statements of before, folded, and looked at again only for a reason.** The strength screen folds
+  the statements of the subject the round does not change, with their count, and each can be taken out of
+  the answer (`答えから外す`); nothing leaves the answer unless the analyst says so. A statement the subject
+  left undetermined is offered again once the question it names is analysed (`tree_io changes` lists them
+  under `analysed_since`, and `tree_io propose` refuses a proposal that leaves one out), and a claim that
+  seems to say more than its records is offered with the reason. Both may be left unchosen, and then stay as
+  they are. The question that asked whether to keep, weaken or drop such a claim is gone. `tree_io confirm`
+  and the reply of `tree_io chat` take `removed` (Epic 38 US-7).
 - **What to say to the customer, beside what goes on record.** A proposal now holds how each choice of a
   sentence is spoken (`spoken`), how each statement the round keeps is spoken (`spoken_kept`), up to five
   expected questions answered for each choice of the sentence they bear on, and what the results cannot say

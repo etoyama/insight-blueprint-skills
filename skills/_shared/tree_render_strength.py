@@ -24,13 +24,17 @@ from skills._shared.strength_screen import (
     GATHERED_SENTENCE,
     GATHERED_SET_ASIDE,
     GATHERED_VIEW,
+    KEPT_MARK,
+    KEPT_NOTE,
     LAID_OUT,
+    NEED_ONE,
     NEED_STRENGTH,
     NEED_WHY,
     NOT_YET_HEAD,
     ONCE_CHOSEN,
     QUESTION_SET_ASIDE,
     QUESTIONS_HEAD,
+    REMOVE,
     REVIEW_FIRST,
     REVIEW_NOTE,
     REVIEW_WHAT,
@@ -57,6 +61,7 @@ from skills._shared.strength_screen import (
     gathered_head,
     heading,
     how_to_find_out_line,
+    kept_summary,
     lead,
     left_out_line,
     not_yet_line,
@@ -65,11 +70,14 @@ from skills._shared.strength_screen import (
     other_metrics_line,
     proposed_line,
     question_unpicked,
+    raised_line,
     records_summary,
+    removed_line,
     result_line,
     set_aside_above,
     set_aside_button,
     set_aside_note,
+    shown_before_line,
     source_line,
     spoken_answer_lead,
     spoken_unpicked,
@@ -103,6 +111,7 @@ STRENGTH_SCRIPT = """(function () {
   var message = document.getElementById("strength-message");
   var items = [].slice.call(root.querySelectorAll("[data-sentence]"));
   var boxes = [].slice.call(root.querySelectorAll("[data-aside-box]"));
+  var kept = [].slice.call(root.querySelectorAll("input[data-remove]"));
   var chosen = {}, reviews = {};
   function reviewed() {
     return Object.keys(reviews).filter(function (d) { return reviews[d]; });
@@ -128,6 +137,11 @@ STRENGTH_SCRIPT = """(function () {
     root.querySelectorAll("button[data-set-aside]").forEach(function (b) {
       b.disabled = held;
     });
+    kept.forEach(function (k) {
+      k.disabled = held;
+      root.querySelectorAll('[data-kept-line="' + k.dataset.kept + '"]').forEach(
+        function (p) { p.hidden = !held && k.checked; });
+    });
     items.forEach(function (item) {
       var off = held || setAside(item);
       var pick = off ? null : chosen[item.dataset.sentence];
@@ -147,15 +161,21 @@ STRENGTH_SCRIPT = """(function () {
       root.querySelectorAll('[data-for="' + n + '"]').forEach(function (p) {
         p.hidden = off || p.dataset.when !== pick;
       });
+      // A sentence raised for another look stays as it is until a strength is chosen.
+      var stays = !pick && item.hasAttribute("data-optional");
       root.querySelectorAll('[data-unpicked="' + n + '"]').forEach(function (p) {
-        p.hidden = off || !!pick;
+        p.hidden = off || !!pick || (stays && !!p.closest("#strength-spoken-answer"));
       });
       root.querySelectorAll('[data-aside-for="' + n + '"]').forEach(function (p) {
-        p.hidden = held || !setAside(item);
+        var kept = stays && !!p.closest("#strength-spoken-answer");
+        p.hidden = held || !(setAside(item) || kept);
       });
     });
     out.hidden = true;
   }
+  root.addEventListener("change", function (event) {
+    if (event.target.matches("input[data-remove]")) { show(); }
+  });
   root.addEventListener("click", function (event) {
     var b = event.target.closest("button");
     if (!b) { return; }
@@ -185,7 +205,12 @@ STRENGTH_SCRIPT = """(function () {
     items.forEach(function (item) {
       var n = item.dataset.sentence;
       if (setAside(item)) { return; }
-      if (!chosen[n]) { missing.push(n + " " + words.needStrength); return; }
+      if (!chosen[n]) {
+        if (!item.hasAttribute("data-optional")) {
+          missing.push(n + " " + words.needStrength);
+        }
+        return;
+      }
       var pressed = item.querySelector('button[data-choice="' + chosen[n] + '"]');
       lines.push(n + " " + words.ofSentence + ": " + pressed.textContent);
     });
@@ -195,8 +220,16 @@ STRENGTH_SCRIPT = """(function () {
       if (!why) { missing.push(b.dataset.asideBox + " " + words.needWhy); }
       lines.push(b.dataset.asideBox + " " + words.setAside + ": " + why);
     });
+    var removed = kept.filter(function (k) { return k.checked; });
+    removed.forEach(function (k) { lines.push(k.dataset.remove); });
     var view = oneLine(document.getElementById("strength-view").value);
     if (view) { lines.push(words.view + ": " + view); }
+    // An answer holds a statement or more: a rewritten one stays or is rewritten.
+    var stays = view || removed.length < kept.length || items.some(function (item) {
+      return item.hasAttribute("data-rewrites") ||
+        (chosen[item.dataset.sentence] && !setAside(item));
+    });
+    if (removed.length && !stays) { missing.push(words.needOne); }
     if (missing.length) {
       message.textContent = missing.join(words.joiner);
       out.hidden = true;
@@ -392,6 +425,7 @@ def _sentence(screen: StrengthScreen, sentence: SentenceShown) -> Html:
         el("p", source_line(sentence), class_="meta"),
         el("p", el("strong", f"{sentence.number}. {sentence.text}")),
         el("p", change_line(sentence), class_="meta"),
+        el("p", raised_line(sentence), class_="meta") if sentence.raised else None,
         *(_analysis(a, sentence.number) for a in sentence.analyses),
         *(el("p", capped_line(a), class_="meta") for a in sentence.capped_by()),
         el("p", ASK_STRENGTH, class_="meta"),
@@ -409,6 +443,9 @@ def _sentence(screen: StrengthScreen, sentence: SentenceShown) -> Html:
         class_="item",
         data_sentence=str(sentence.number),
         data_designs=" ".join(a.design_id for a in sentence.analyses),
+        # Left unchosen, the statement it would rewrite stays.
+        data_optional="" if sentence.raised else None,
+        data_rewrites=None if sentence.replaces is None else "",
     )
 
 
@@ -436,7 +473,46 @@ def _folded(screen: StrengthScreen) -> Html | None:
         if screen.below_only
         else None
     )
-    return el("div", below_only, class_="item") if below_only else None
+    kept = (
+        el(
+            "details",
+            el("summary", kept_summary(screen)),
+            el("p", f"{KEPT_NOTE}{KEPT_MARK}", class_="meta"),
+            el(
+                "ul",
+                join(
+                    statement_item(
+                        statement,
+                        el(
+                            "div",
+                            el(
+                                "label",
+                                el(
+                                    "input",
+                                    type="checkbox",
+                                    data_remove=removed_line(statement.text),
+                                    data_kept=str(at),
+                                ),
+                                f" {REMOVE}",
+                            ),
+                        ),
+                    )
+                    for at, statement in enumerate(screen.kept)
+                ),
+            ),
+            id="strength-kept",
+        )
+        if screen.kept
+        else None
+    )
+    shown_before = (
+        el("p", shown_before_line(screen), class_="meta")
+        if screen.shown_before
+        else None
+    )
+    if not (below_only or kept or shown_before):
+        return None
+    return el("div", below_only, kept, shown_before, class_="item")
 
 
 def _not_yet(screen: StrengthScreen) -> Html | None:
@@ -484,7 +560,15 @@ def _spoken_answer(screen: StrengthScreen) -> Html | None:
                 line
                 for part in screen.spoken_answer
                 for line in (
-                    [el("p", part.text)]
+                    [
+                        el(
+                            "p",
+                            part.text,
+                            data_kept_line=None
+                            if part.kept is None
+                            else str(part.kept),
+                        )
+                    ]
                     if part.sentence is None
                     else [
                         *_waiting(part.sentence, dict(spoken[part.sentence])),
@@ -590,6 +674,7 @@ def strength_section(screen: StrengthScreen | None) -> Html | None:
                 data_view=GATHERED_VIEW,
                 data_need_strength=NEED_STRENGTH,
                 data_need_why=NEED_WHY,
+                data_need_one=NEED_ONE,
                 data_joiner="、",
                 data_done=GATHERED_DONE,
                 data_review=GATHERED_REVIEW,
