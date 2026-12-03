@@ -74,7 +74,7 @@ tree_io propose --theme {theme_id} < {file}
    | `expected_questions` | Five at most: questions the customer may ask that are hard to answer from the results. Each holds the `question`, the one sentence it `bears_on` (its number, from 1), the records it `cites`, and `answers`: one answer for each choice that sentence holds, keyed `stated`, `suggested`, `undetermined`. A question on two sentences is written as two |
    | `not_yet` | What the results of this round cannot say yet. Each item holds its `text`, the sentences it `bears_on` (their numbers), the records it `cites`, and `how_to_find_out`: what would have to be looked into for it to be said. The command refuses an item without it |
    | `left_out` | For each result new to this round that an answer below cites and no sentence does, by its event id: why it is not behind the answer to the subject, as **What you recommend** of [theme-draft.md](theme-draft.md) gave it |
-   | `review_advised` | The ids of the explorations whose only check of the numbers adds up figures within the data, against no total from outside it (the guide to a review of the result in the design reflection, Step 4) |
+   | `review_advised` | The ids of the explorations whose only check of the numbers adds up figures within the data, against no total from outside it (the guide to a review of the result in the design reflection, Step 4), and that are not finished yet: a finished analysis is not reviewed, and the command refuses it |
 
    What is spoken says what the statements beside it say, in the words a customer
    hears: never add a cause, an effect or a comparison those statements do not state.

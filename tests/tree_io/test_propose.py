@@ -483,6 +483,16 @@ class TestWhatASentenceNames:
         with pytest.raises(ValueError, match="LIB-H02"):
             _propose(world, review_advised=["LIB-H02"])
 
+    def test_a_review_is_not_advised_for_a_finished_analysis(self, world: Path) -> None:
+        # A finished analysis cannot be reviewed (/analysis-review Step 2), so
+        # the screen would offer a review the analyst cannot take (real data).
+        _finish(world, "LIB-H01")
+
+        every = _sentence("stated", "suggested", "undetermined")
+
+        with pytest.raises(ValueError, match="LIB-H01 is finished"):
+            _propose(world, sentences=[every], review_advised=["LIB-H01"])
+
     def test_a_review_advised_for_a_cited_design_goes_in(self, world: Path) -> None:
         _propose(world, review_advised=["LIB-H01"])
 

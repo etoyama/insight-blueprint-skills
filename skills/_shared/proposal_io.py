@@ -12,6 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from insight_blueprint.models.design import TERMINAL_STATUSES, DesignStatus
 from insight_blueprint.models.proposal import (
     ProposedSentence,
     RaisedKind,
@@ -20,7 +21,7 @@ from insight_blueprint.models.proposal import (
 )
 from insight_blueprint.models.tree import AnswerStatement, QuestionTree, StatementKind
 from skills._shared._atomic import atomic_write_yaml, write_lock
-from skills._shared.design_io import DEFAULT_BASE_DIR
+from skills._shared.design_io import DEFAULT_BASE_DIR, load_design
 from skills._shared.tree_check import designs_without_verdict
 from skills._shared.tree_io import (
     DraftCheck,
@@ -308,6 +309,13 @@ def _require_it_fits(
         if design_id not in cited:
             raise ValueError(
                 f"review_advised: no statement of the proposal cites {design_id}"
+            )
+        saved = load_design(design_id, base_dir)
+        if saved and DesignStatus(saved["status"]) in TERMINAL_STATUSES:
+            # /analysis-review refuses a finished analysis (ADR-0078 16).
+            raise ValueError(
+                f"review_advised: {design_id} is finished, and a finished "
+                "analysis is not reviewed"
             )
     new = _new_results_left_out(tree, proposal)
     for event_id in new:

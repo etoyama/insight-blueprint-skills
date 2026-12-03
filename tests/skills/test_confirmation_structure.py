@@ -144,6 +144,11 @@ class TestNothingChangesUntilTheAnalystConfirms:
         assert "/analysis-review {design_id}" in reply
         assert "run `tree_io propose` again" in reply
 
+    def test_a_review_is_advised_only_for_an_analysis_not_finished(self) -> None:
+        # /analysis-review refuses a finished analysis (found on real data).
+        screen = _part(SCREEN)
+        assert "not finished yet: a finished analysis is not reviewed" in screen
+
     def test_the_analyst_runs_the_review_and_comes_back(self) -> None:
         # Every skill is disable-model-invocation: the Skill tool refuses a
         # review, so the reply sends the analyst to run it (found on real data).
