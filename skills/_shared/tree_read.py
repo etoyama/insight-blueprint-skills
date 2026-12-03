@@ -62,6 +62,7 @@ from skills._shared.strength_chat import (
     said_for_review,
 )
 from skills._shared.strength_screen import (
+    NextOption,
     StrengthScreen,
     before_sending,
     confirmed_of,
@@ -534,8 +535,14 @@ def _require_linked_designs_exist(tree: QuestionTree, designs: Iterable[str]) ->
                 raise ValueError(f"design '{design_id}' not found")
 
 
-def render(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, str]:
+def render(
+    theme_id: str, base_dir: Path = DEFAULT_BASE_DIR, *, upload: bool = False
+) -> dict[str, str]:
     """Write ``{theme_id}_tree.html`` from the canonical tree and return its path.
+
+    With *upload*, write ``{theme_id}_tree_upload.html`` instead: the page
+    ``/tree-upload`` sends, with nothing said to the customer or asked by them
+    (ADR-0081 7). The page of this machine is left as it is.
 
     The HTML is generated, never edited: the same tree, designs and journals give
     the same bytes. A linked design that no longer exists is an error (as in
@@ -596,8 +603,14 @@ def render(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, str]:
             _analysed_by_text(tree, base_dir) if proposal else {},
         ),
         confirmed=confirmed_of(tree, proposal),
+        upload=upload,
     )
-    path = tree_path(theme_id, base_dir).with_suffix(".html")
+    page = tree_path(theme_id, base_dir)
+    path = (
+        page.with_name(f"{page.stem}_upload.html")
+        if upload
+        else page.with_suffix(".html")
+    )
     atomic_write_text(path, html)
     # A standalone page left from before the theme had a tree would be a
     # second, older reading surface. Removed only once the tree page is written.
@@ -654,7 +667,12 @@ def chat(
     ``confirm`` the reply as ``tree_io confirm`` takes it (with ``view``, when
     the reply holds one); both are None until then. A reply with ``review``
     chooses nothing: ``review`` names the analyses to review first, and
-    ``confirm`` stays None. Writes nothing.
+    ``confirm`` stays None. ``decision`` holds what ``tree_io decide`` takes
+    when the reply names the next decision with its reason, and None
+    otherwise (US-8 AC 5). Writes nothing.
+
+    Once the round is confirmed, ``text`` without *reply* is what the chat says
+    after writing (US-8 AC 1-3), and ``figures`` is empty.
     """
     screen = strength_screen_of(theme_id, base_dir)
     if screen is None and reply is None:
@@ -695,6 +713,7 @@ def chat(
             "review": review,
             "not_used_yet": None,
             "confirm": None,
+            "decision": None,
         }
     choices: dict[int, StrengthChoice] = {}
     for number, choice in _strings(reply, "choices").items():
@@ -706,9 +725,23 @@ def chat(
     if view is not None and not isinstance(view, dict):
         raise ValueError("view: the statement of the analyst's view, as an object")
     removed = _texts(reply, "removed")
-    said = said_after(screen, choices, set_aside, removed, with_view=view is not None)
+    decision = _decision(screen, reply)
+    said = said_after(
+        screen,
+        choices,
+        set_aside,
+        removed,
+        with_view=view is not None,
+        decision=decision,
+    )
     if said.choices is None:
-        return {"text": said.text, "review": [], "not_used_yet": None, "confirm": None}
+        return {
+            "text": said.text,
+            "review": [],
+            "not_used_yet": None,
+            "confirm": None,
+            "decision": None,
+        }
     # The one place the reply of the chat becomes what the confirmation takes:
     # the marks with their reasons, and the reply as ``tree_io confirm`` reads it.
     confirm = {
@@ -728,7 +761,34 @@ def chat(
             for design_id, why in set_aside.items()
         ],
         "confirm": confirm,
+        # What ``tree_io decide`` takes once the answers are written (US-8 AC 5).
+        "decision": None
+        if decision is None
+        else {
+            "kind": decision[0].kind.value,
+            "node_id": decision[0].node_id,
+            "reason": " ".join(decision[1].split()),
+        },
     }
+
+
+def _decision(
+    screen: StrengthScreen, reply: Mapping[str, Any]
+) -> tuple[NextOption, str] | None:
+    """The option of the screen the reply names for the next decision, with its reason."""
+    given = reply.get("decision")
+    if given is None:
+        return None
+    if not isinstance(given, dict) or not all(
+        isinstance(given.get(k), str) for k in ("kind", "node_id", "reason")
+    ):
+        raise ValueError("decision: an object of kind, node_id and reason")
+    for option in screen.next_options:
+        if (option.kind.value, option.node_id) == (given["kind"], given["node_id"]):
+            return option, given["reason"]
+    raise ValueError(
+        f"decision: {given['kind']} {given['node_id']} is not offered on this screen"
+    )
 
 
 def _strings(reply: Mapping[str, Any], name: str) -> dict[str, str]:

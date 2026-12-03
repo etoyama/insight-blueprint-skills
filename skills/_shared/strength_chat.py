@@ -22,9 +22,13 @@ from skills._shared.strength_screen import (
     JOINED_HEAD,
     KEPT_NOTE,
     LAID_OUT,
+    NEED_NEXT_WHY,
     NEED_ONE,
     NEED_STRENGTH,
     NEED_WHY,
+    NEXT_LABEL,
+    NEXT_NOTE,
+    NEXT_WHY_LABEL,
     NOT_YET_HEAD,
     ONCE_CHOSEN,
     ONCE_REPLIED,
@@ -34,6 +38,7 @@ from skills._shared.strength_screen import (
     RAISED_KEPT,
     REMOVED_HEAD,
     REPLY_HEAD,
+    REPLY_NEXT,
     REPLY_REMOVED,
     REPLY_REVIEW,
     REPLY_SET_ASIDE,
@@ -53,6 +58,7 @@ from skills._shared.strength_screen import (
     ChangedBelow,
     ConfirmedScreen,
     FigureShown,
+    NextOption,
     SentenceShown,
     StrengthScreen,
     against_note,
@@ -71,6 +77,8 @@ from skills._shared.strength_screen import (
     kept_summary,
     lead,
     left_out_line,
+    next_line,
+    next_option_line,
     not_yet_line,
     other_metrics_line,
     proposed_line,
@@ -153,7 +161,15 @@ def said_before(screen: StrengthScreen) -> str:
     if figures:
         first = figures[0]
         lines += ["", figure_ask(_shown(screen, first.design_id), first.figure)]
-    lines += ["", VIEW_LABEL, VIEW_NOTE, "", *_reply_shape(screen)]
+    lines += ["", VIEW_LABEL, VIEW_NOTE]
+    if screen.next_options:
+        lines += [
+            "",
+            NEXT_LABEL,
+            NEXT_NOTE,
+            *(f"{_INDENT}{next_option_line(o)}" for o in screen.next_options),
+        ]
+    lines += ["", *_reply_shape(screen)]
     return "\n".join(lines)
 
 
@@ -231,6 +247,8 @@ def _reply_shape(screen: StrengthScreen) -> list[str]:
     if screen.kept:
         lines += ["", REPLY_REMOVED, removed_line(screen.kept[0].text)]
     lines += ["", REPLY_VIEW, reply_view_line()]
+    if screen.next_options:
+        lines += ["", REPLY_NEXT, next_line(screen.next_options[0], NEXT_WHY_LABEL)]
     reviewed = review_ids(screen)
     if reviewed:
         lines += ["", REPLY_REVIEW, *(reply_review_line(d) for d in reviewed)]
@@ -275,6 +293,7 @@ def said_after(
     removed: Sequence[str] = (),
     *,
     with_view: bool = False,
+    decision: tuple[NextOption, str] | None = None,
 ) -> SaidAfter:
     """What the chat says once the analyst has chosen: the proposal and what each choice writes.
 
@@ -282,8 +301,9 @@ def said_after(
     gives, by design id, why its result is not used yet. A choice for a
     sentence set aside is dropped, as the page drops it. *removed* names, by
     its text, each kept statement taken out of the answer; *with_view* says the
-    reply holds the analyst's view, a statement that stays. What is missing is
-    said with the words the page says it with.
+    reply holds the analyst's view, a statement that stays. *decision* is the
+    option the reply names for the next decision, with its reason. What is
+    missing is said with the words the page says it with.
     """
     numbers = {sentence.number for sentence in screen.sentences}
     for number in choices:
@@ -348,6 +368,10 @@ def said_after(
         lines += ["", *(removed_line(text) for text in dict.fromkeys(removed))]
         if not stays:
             missing.append(NEED_ONE)
+    if screen.next_options:
+        lines += ["", next_line(*decision) if decision else next_line(None)]
+        if decision and not " ".join(decision[1].split()):
+            missing.append(NEED_NEXT_WHY)
     lines += _spoken(screen, kept, set_aside, removed)
     tail = (
         ["、".join(missing)]

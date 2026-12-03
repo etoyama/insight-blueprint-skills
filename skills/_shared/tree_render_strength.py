@@ -21,6 +21,7 @@ from skills._shared.strength_screen import (
     GATHERED_DONE,
     GATHERED_DONE_REVIEW,
     GATHERED_LABEL,
+    GATHERED_NEXT,
     GATHERED_REVIEW,
     GATHERED_SENTENCE,
     GATHERED_SET_ASIDE,
@@ -29,9 +30,16 @@ from skills._shared.strength_screen import (
     KEPT_MARK,
     KEPT_NOTE,
     LAID_OUT,
+    NEED_NEXT_WHY,
     NEED_ONE,
     NEED_STRENGTH,
     NEED_WHY,
+    NEXT_LABEL,
+    NEXT_NOTE,
+    NEXT_WHY_CLOSE,
+    NEXT_WHY_LABEL,
+    NEXT_WHY_OPEN,
+    NOT_DECIDED,
     NOT_YET_HEAD,
     ONCE_CHOSEN,
     QUESTION_SET_ASIDE,
@@ -68,6 +76,8 @@ from skills._shared.strength_screen import (
     kept_summary,
     lead,
     left_out_line,
+    next_option_line,
+    next_option_value,
     not_yet_line,
     note_link,
     once_pasted,
@@ -228,6 +238,13 @@ STRENGTH_SCRIPT = """(function () {
     removed.forEach(function (k) { lines.push(k.dataset.remove); });
     var view = oneLine(document.getElementById("strength-view").value);
     if (view) { lines.push(words.view + ": " + view); }
+    var next = document.getElementById("strength-next");
+    if (next) {
+      var why = oneLine(document.getElementById("strength-next-why").value);
+      if (next.value && !why) { missing.push(words.needNextWhy); }
+      lines.push(words.next + ": " + (next.value ?
+        next.value + words.nextWhyOpen + why + words.nextWhyClose : words.noNext));
+    }
     // An answer holds a statement or more: a rewritten one stays or is rewritten.
     var stays = view || removed.length < kept.length || items.some(function (item) {
       return item.hasAttribute("data-rewrites") ||
@@ -363,7 +380,7 @@ def _changed(screen: StrengthScreen, changes: tuple[ChangedBelow, ...]) -> Html:
     )
 
 
-def _sentence(screen: StrengthScreen, sentence: SentenceShown) -> Html:
+def _sentence(screen: StrengthScreen, sentence: SentenceShown, *, upload: bool) -> Html:
     buttons = [
         el(
             "button",
@@ -381,7 +398,10 @@ def _sentence(screen: StrengthScreen, sentence: SentenceShown) -> Html:
         part
         for choice, statements in sentence.variants.items()
         for part in (
-            el(
+            # The line names an expected question when it warns: never uploaded.
+            None
+            if upload
+            else el(
                 "p",
                 proposed_line(sentence, choice),
                 class_="after",
@@ -399,8 +419,14 @@ def _sentence(screen: StrengthScreen, sentence: SentenceShown) -> Html:
                     ),
                 ),
                 # What is said to the customer sits right beside what goes on record.
-                el("p", SPOKEN_HEAD, class_="meta"),
-                el("p", sentence.spoken[choice]),
+                *(
+                    ()
+                    if upload
+                    else (
+                        el("p", SPOKEN_HEAD, class_="meta"),
+                        el("p", sentence.spoken[choice]),
+                    )
+                ),
                 class_="box",
                 data_written=choice.value,
                 hidden="",
@@ -636,8 +662,37 @@ def _questions(screen: StrengthScreen) -> Html | None:
     )
 
 
-def strength_section(screen: StrengthScreen | None) -> Html | None:
-    """The section of *screen*; none when there is nothing to choose."""
+def _next(screen: StrengthScreen) -> Html | None:
+    """The next decision, taken with the strengths; not deciding is the first option."""
+    if not screen.next_options:
+        return None
+    return el(
+        "div",
+        el("p", el("label", el("strong", NEXT_LABEL), for_="strength-next")),
+        el(
+            "select",
+            el("option", NOT_DECIDED, value=""),
+            *(
+                el("option", next_option_line(option), value=next_option_value(option))
+                for option in screen.next_options
+            ),
+            id="strength-next",
+        ),
+        el("p", NEXT_NOTE, class_="meta"),
+        el("p", el("label", NEXT_WHY_LABEL, for_="strength-next-why")),
+        el("textarea", "", id="strength-next-why"),
+        class_="item",
+    )
+
+
+def strength_section(
+    screen: StrengthScreen | None, *, upload: bool = False
+) -> Html | None:
+    """The section of *screen*; none when there is nothing to choose.
+
+    With *upload*, the section of the page that is uploaded: nothing said to
+    the customer or asked by them, and no warning that names it (ADR-0081 7).
+    """
     if screen is None:
         return None
     return el(
@@ -649,17 +704,22 @@ def strength_section(screen: StrengthScreen | None) -> Html | None:
             if screen.sentences
             else ()
         ),
-        join(_sentence(screen, sentence) for sentence in screen.sentences),
+        join(
+            _sentence(screen, sentence, upload=upload) for sentence in screen.sentences
+        ),
         _folded(screen),
-        _not_yet(screen),
-        _spoken_answer(screen),
-        _questions(screen),
+        *(
+            ()
+            if upload
+            else (_not_yet(screen), _spoken_answer(screen), _questions(screen))
+        ),
         el(
             "div",
             el("label", el("strong", VIEW_LABEL), VIEW_NOTE, for_="strength-view"),
             el("textarea", "", id="strength-view"),
             class_="item",
         ),
+        _next(screen),
         el(
             "div",
             el("button", GATHER_BUTTON, type="button", id="strength-gather"),
@@ -683,6 +743,11 @@ def strength_section(screen: StrengthScreen | None) -> Html | None:
                 data_done=GATHERED_DONE,
                 data_review=GATHERED_REVIEW,
                 data_done_review=GATHERED_DONE_REVIEW,
+                data_next=GATHERED_NEXT,
+                data_next_why_open=NEXT_WHY_OPEN,
+                data_next_why_close=NEXT_WHY_CLOSE,
+                data_no_next=NOT_DECIDED,
+                data_need_next_why=NEED_NEXT_WHY,
             ),
             class_="item",
         ),

@@ -27,6 +27,7 @@ from insight_blueprint.models.tree import (
     AnswerStatement,
     QuestionTree,
     StatementKind,
+    TreeDecisionKind,
     design_id_of,
 )
 from skills._shared.design_note import DesignNote, verdict_word
@@ -35,7 +36,9 @@ from skills._shared.tree_check import CitedEvent
 from skills._shared.tree_proposal import kept_statements, left_out_below
 from skills._shared.tree_words import (
     CHOICE_WORDS,
+    DECISION_LABELS,
     KIND_WORDS,
+    NEXT_QUESTION_HEADING,
     SUBJECT,
     reflection,
     strength_mark,
@@ -127,6 +130,19 @@ NEED_ONE = "外すと答えの文が1つも残らない"
 # Said of a sentence raised for another look: it needs no choice (ADR-0078 15).
 RAISED_KEPT = "選ばなければ、いまの答えの文がそのまま残ります。"
 UNDO_NOTE = "押した選び方をもう一度押すと、選んでいない状態に戻ります。"
+# The next decision, taken in the same reply as the strengths (US-8 AC 5).
+NEXT_LABEL = "次にどの論点を調べるか"
+NEXT_NOTE = (
+    f"いま調べた論点の中へ進むと「{DECISION_LABELS[TreeDecisionKind.deepen]}」、"
+    f"ほかの論点へ移ると「{DECISION_LABELS[TreeDecisionKind.return_]}」になります。"
+)
+NOT_DECIDED = "まだ決めない"
+NEXT_WHY_LABEL = "その論点を選ぶ理由"
+GATHERED_NEXT = NEXT_QUESTION_HEADING
+# The reason goes in brackets after the option, on the page and in the chat.
+NEXT_WHY_OPEN = "（理由: "
+NEXT_WHY_CLOSE = "）"
+NEED_NEXT_WHY = f"{NEXT_QUESTION_HEADING}を選ぶ理由がまだ書かれていない"
 # Said once the round is confirmed (US-8 AC 1-3).
 CONFIRMED_HEAD = f"確定した{SUBJECT}への答えの話し方"
 JOINED_HEAD = f"{SUBJECT}への答えを、ひと続きで話すなら"
@@ -250,6 +266,15 @@ class SpokenPart:
 
 
 @dataclass(frozen=True)
+class NextOption:
+    """A question the next decision may name, with the kind the last decision makes it."""
+
+    kind: TreeDecisionKind
+    node_id: str
+    question: str
+
+
+@dataclass(frozen=True)
 class StrengthScreen:
     theme_id: str
     round: int  # the round the proposal would write
@@ -269,6 +294,8 @@ class StrengthScreen:
     # How many results below were left out of the subject in an earlier round
     # too: only counted here (ADR-0078 4).
     shown_before: int = 0
+    # What the next decision may be; none before the first decision.
+    next_options: tuple[NextOption, ...] = ()
 
 
 def screen_of(
@@ -381,6 +408,7 @@ def screen_of(
         spoken_answer=_spoken_answer(tree, proposal, kept),
         kept=kept,
         shown_before=sum(row.shown_before for row in left_out_below(tree, proposal)),
+        next_options=next_options_of(tree),
         questions=tuple(proposal.expected_questions),
         not_yet=tuple(proposal.not_yet),
         against=frozenset(
@@ -388,6 +416,36 @@ def screen_of(
             for event_id, event in events.items()
             if event.direction == "contradicts"
         ),
+    )
+
+
+def next_options_of(tree: QuestionTree) -> tuple[NextOption, ...]:
+    """Each decision ``tree_io decide`` takes after the last one, as the screen offers it.
+
+    A question within those the last decision named is deepened; any other
+    question, the subject aside, is returned to; the investigation closes at
+    the question the last decision named (``theme-decide.md``). None before
+    the first decision: it is taken by ``/analysis-framing``.
+    """
+    if not tree.decisions:
+        return ()
+    last = tree.decisions[-1]
+    named = set(last.node_ids())
+    deepen: list[NextOption] = []
+    leave: list[NextOption] = []
+    for node in tree.walk():
+        if node.is_root:
+            continue
+        inside = node.id in named or any(a.id in named for a in tree.ancestors(node.id))
+        if inside:
+            deepen.append(NextOption(TreeDecisionKind.deepen, node.id, node.question))
+        else:
+            leave.append(NextOption(TreeDecisionKind.return_, node.id, node.question))
+    close = tree.node(last.node_id)
+    return (
+        *deepen,
+        *leave,
+        NextOption(TreeDecisionKind.close, close.id, close.question),
     )
 
 
@@ -959,6 +1017,10 @@ REPLY_REMOVED = (
     "（例は、今回は変えない文の1つ目）。"
 )
 REPLY_VIEW = f"{VIEW_LABEL}を書くときは、次の行を足してください。"
+REPLY_NEXT = (
+    f"{NEXT_QUESTION_HEADING}を決めるときは、上の一覧から1つ選び、次の形の行を足してください。"
+    f"足さなければ、{NOT_DECIDED}ことになります。"
+)
 ONCE_REPLIED = (
     "返事を受けたら、選んだ文ごとに、分析の記録から見たエージェントの案と、"
     "答えに書く文を出します。答えはまだ書きません。"
@@ -1021,6 +1083,22 @@ def before_sending(design_id: str, figure: FigureShown, path: str) -> str:
 
 def chose_line(chosen: StrengthChoice) -> str:
     return f"{CHOSE}: {CHOICE_WORDS[chosen]}"
+
+
+def next_option_line(option: NextOption) -> str:
+    return f"{DECISION_LABELS[option.kind]}: {option.node_id} {option.question}"
+
+
+def next_option_value(option: NextOption) -> str:
+    """How the option is named in the reply: the kind and the question's id."""
+    return f"{DECISION_LABELS[option.kind]} {option.node_id}"
+
+
+def next_line(option: NextOption | None, why: str = "") -> str:
+    """The line of the reply that holds the next decision, or that none is taken."""
+    if option is None:
+        return f"{GATHERED_NEXT}: {NOT_DECIDED}"
+    return f"{GATHERED_NEXT}: {next_option_value(option)}{NEXT_WHY_OPEN}{why}{NEXT_WHY_CLOSE}"
 
 
 def confirmed_lead(confirmed: ConfirmedScreen) -> str:

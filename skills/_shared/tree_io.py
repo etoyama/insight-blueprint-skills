@@ -19,6 +19,7 @@ Usage from a skill (CLI):
     echo '{"round": 2, "choices": {"1": "stated"}}' | python -m skills._shared.tree_io \\
         confirm --theme LIB   # the answers chosen on the screen; --dry-run writes nothing
     python -m skills._shared.tree_io render --design LIB-H01   # the analysis note
+    python -m skills._shared.tree_io render --theme LIB --upload   # the page to upload
     python -m skills._shared.tree_io chat --theme LIB   # the strength screen as chat text
     echo '{"round": 2, "choices": {"1": "stated"}}' | python -m skills._shared.tree_io \\
         chat --theme LIB --with-reply   # the proposal, once the analyst has chosen
@@ -1173,8 +1174,10 @@ def _render(args: argparse.Namespace, base: Path, payload: dict) -> dict[str, An
     if (args.theme is None) == (args.design is None):
         raise ValueError("render takes exactly one of --theme and --design")
     if args.design is not None:
+        if args.upload:
+            raise ValueError("--upload goes with render --theme only")
         return render_design(args.design, base_dir=base)
-    return render(args.theme, base_dir=base)
+    return render(args.theme, upload=args.upload, base_dir=base)
 
 
 _Handler = Callable[[argparse.Namespace, Path, dict], Any]
@@ -1256,6 +1259,7 @@ def _main(argv: list[str] | None = None) -> int:
     parser.add_argument("--with-answers", action="store_true")
     parser.add_argument("--with-reply", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--upload", action="store_true")
     args = parser.parse_args(argv)
     base = resolve_base_dir(Path(args.base_dir))
     handler, takes_payload = _COMMANDS[args.command]
@@ -1263,6 +1267,8 @@ def _main(argv: list[str] | None = None) -> int:
     try:
         if args.with_answers and args.command != "changes":
             raise ValueError("--with-answers goes with changes only")
+        if args.upload and args.command != "render":
+            raise ValueError("--upload goes with render only")
         if args.with_reply and args.command != "chat":
             raise ValueError("--with-reply goes with chat only")
         if args.dry_run and args.command not in ("answer", "confirm"):

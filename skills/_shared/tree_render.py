@@ -187,6 +187,7 @@ def render_tree_html(
     handover: Sequence[HandoverDesign],
     strength: StrengthScreen | None = None,
     confirmed: ConfirmedScreen | None = None,
+    upload: bool = False,
 ) -> str:
     """The page. *design_notes* maps a design id to the markup ``render_note`` returned.
 
@@ -196,10 +197,12 @@ def render_tree_html(
     *strength* is the proposal of the round as ``strength_screen.screen_of``
     reads it; None when there is nothing to choose (ADR-0081). *confirmed* is
     what ``strength_screen.confirmed_of`` reads once the round is confirmed.
+    With *upload*, the page ``/tree-upload`` sends: neither section holds what
+    is said to the customer or asked by them (ADR-0081 7).
     """
     context = Context.of(tree, designs, events, violations, design_notes, shared)
     check = handover_section(context, handover)
-    choosing = strength_section(strength)
+    choosing = strength_section(strength, upload=upload)
     # A script only for the comments of the check and the choices of the
     # strength screen (ADR-0063 7, ADR-0081 6); each is a constant of its section.
     scripts = [
@@ -216,7 +219,7 @@ def render_tree_html(
             asks_section(context),
             check,
             choosing,
-            confirmed_section(confirmed),
+            None if upload else confirmed_section(confirmed),
             _subject_answer(context),
             _next_question(context),
             legend(),
