@@ -8,6 +8,7 @@ data-load cell cannot be told apart, gives no code at all.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -1094,6 +1095,7 @@ class TestTheReviewBatches:
         assert load_design_note(design_id, base_dir=insight).reviews == ()
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file of mode 000")
 def test_a_reviews_file_the_analyst_cannot_open_gives_no_batch(
     tmp_path: Path,
 ) -> None:
