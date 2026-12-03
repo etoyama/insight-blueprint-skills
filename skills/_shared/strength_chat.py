@@ -316,7 +316,8 @@ def _spoken(
     """The answer to the subject as it is spoken, then the expected questions.
 
     A sentence not chosen yet only marks its place; one that rests on an
-    analysis set aside is not written, so it has none (US-6 AC 5).
+    analysis set aside is not written, so it has none (US-6 AC 5), and the
+    statement it would have rewritten stays, said as it was written.
     """
     if not screen.spoken_answer:
         return []
@@ -335,6 +336,8 @@ def _spoken(
             lines.append(f"{_INDENT}{spoken}")
         elif part.sentence not in left_out:
             lines.append(f"{_INDENT}{spoken_unpicked(part.sentence)}")
+        elif part.text:
+            lines.append(f"{_INDENT}{part.text}")
     if screen.questions:
         lines += ["", QUESTIONS_HEAD]
     for question in screen.questions:

@@ -342,6 +342,20 @@ class TestWhatIsSaidToTheCustomer:
             screen.sentences[2].spoken[StrengthChoice.suggested],
         ]
 
+    def test_a_statement_that_stays_unrewritten_is_spoken_as_it_was_written(
+        self, base: Path
+    ) -> None:
+        reply = {
+            "round": 2,
+            "choices": {"2": "stated", "3": "suggested"},
+            "set_aside": {"GYM-H01": "季節を見ていない"},
+        }
+        lines = _lines(base, reply)
+        head = lines.index(SPOKEN_ANSWER_HEAD)
+
+        # Sentence 1 would rewrite it; set aside, the answer keeps it as it was.
+        assert lines[head + 2 : head + 4] == [gym.EARLY, gym.KEPT_SPOKEN]
+
     def test_the_expected_questions_follow_with_the_answer_of_the_choice(
         self, base: Path
     ) -> None:

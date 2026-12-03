@@ -254,6 +254,17 @@ class TestHowTheAnswerToTheSubjectIsSpoken:
             == "料金プランによる退会の差は、小さそうです。"
         )
 
+    def test_a_statement_a_sentence_would_rewrite_waits_as_it_was_written(
+        self, base: Path
+    ) -> None:
+        block = by_id(_section(base), "strength-spoken-answer")
+        kept = {e.attrs["data-aside-for"]: e for e in _with(block, "data-aside-for")}
+
+        # Only sentence 1 rewrites a statement: set aside, the answer keeps it.
+        assert set(kept) == {"1"}
+        assert kept["1"].text() == gym.EARLY
+        assert "hidden" in kept["1"].attrs
+
     def test_the_view_of_the_analyst_is_spoken_as_it_was_written(
         self, tmp_path: Path
     ) -> None:

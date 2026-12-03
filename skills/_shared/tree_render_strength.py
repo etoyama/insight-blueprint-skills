@@ -494,6 +494,18 @@ def _spoken_answer(screen: StrengthScreen) -> Html | None:
                             class_="meta",
                             data_unpicked=str(part.sentence),
                         ),
+                        *(
+                            [
+                                el(
+                                    "p",
+                                    part.text,
+                                    data_aside_for=str(part.sentence),
+                                    hidden="",
+                                )
+                            ]
+                            if part.text
+                            else []
+                        ),
                     ]
                 )
             ),

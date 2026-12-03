@@ -221,7 +221,10 @@ class BelowOnly:
 class SpokenPart:
     """One place in the spoken answer to the subject: a kept line, or a sentence's."""
 
-    text: str | None  # how a kept statement is said; None where a sentence goes
+    # How a kept statement is said. Where a sentence goes, the statement it
+    # would rewrite: set aside, the answer keeps that one, said as it was
+    # written. None where a sentence adds one.
+    text: str | None
     sentence: int | None  # the number of the sentence whose spoken line goes here
 
 
@@ -388,7 +391,7 @@ def _spoken_answer(
     }
     current = tree.root().current_answer()
     parts = [
-        SpokenPart(None, number_of[statement.text])
+        SpokenPart(statement.text, number_of[statement.text])
         if statement.text in number_of
         # The view of the analyst has no entry: it is said as it was written.
         else SpokenPart(proposal.spoken_kept.get(statement.text, statement.text), None)
