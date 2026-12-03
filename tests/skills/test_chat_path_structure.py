@@ -155,3 +155,34 @@ class TestTheChatReplyIsReadAsThePastedOne:
         part = unwrap(_chat_part())
 
         assert "as a reply pasted from the page" in part
+
+
+class TestAPastedReplyTakesTheSameCommand:
+    """Both paths read the reply with one command (Epic 38 gate, bug 5)."""
+
+    def test_the_pasted_reply_is_read_by_the_command_of_the_chat(
+        self,
+        proposed: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        part = reflection_section("#### Before writing: the reply")
+        shown = re.search(r"`tree_io (chat [^`]+--with-reply)`", part)
+        assert shown
+        monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(_reply_payload())))
+        capsys.readouterr()
+
+        args = shown[1].replace("{theme_id}", gym.THEME).split()
+        code = tree_io._main([*args, "--base-dir", str(proposed)])
+
+        assert code == 0
+        assert json.loads(capsys.readouterr().out)["confirm"] is not None
+
+    def test_what_is_sent_comes_from_its_output_on_either_path(self) -> None:
+        part = unwrap(reflection_section("#### Before writing: the reply"))
+        sent = unwrap(reflection_section(CONFIRM))
+
+        assert "Never build them yourself" in part
+        for name in ("`not_used_yet`", "`confirm`", "`decision`"):
+            assert name in part
+            assert name in sent

@@ -219,6 +219,15 @@ GYM-H02 の結果は今回はまだ答えに使わない: 声をかけた店が�
 - A reply to a screen with no sentence of the subject holds no `N の文` line, and
   `choices` is `{}`. It may still set an analysis aside and hold a view.
 
+Read a pasted reply into the same JSON as a reply written in the chat (*Without the page*
+above), and run `tree_io chat --theme {theme_id} --with-reply` with it: one command reads
+the reply on both paths. A reply written in the chat has run it already. Do not show its
+`text` for a pasted reply: the page said it already. While `confirm` is null, ask for
+what the reply lacks, as the next paragraph says. *Send the answers* passes each entry of
+`not_used_yet`, `confirm` and `decision` of its output as it is, from its last run: run it
+again when the reply or the view of the analyst changes. Never build them yourself from
+the reply.
+
 Never choose for the analyst. When a sentence that is not raised and rests on no
 analysis set aside has no line, or an analysis set aside has no reason, ask for the
 missing choice and wait: it is

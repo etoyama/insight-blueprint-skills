@@ -7,7 +7,9 @@ because they are read only once the analyst has replied to
 #### Send the answers
 
 The confirmation is the one write of the round, done only on the reply the analyst gave
-([the reply](theme-ask.md)). It takes up to five commands, in this order:
+([the reply](theme-ask.md)). It takes up to five commands, in this order. What items 1, 2
+and 4 send is `not_used_yet`, `confirm` and `decision` of the output of
+`tree_io chat --with-reply` for that reply, as it gave them:
 
 1. For each analysis the reply sets aside, write the mark and the reason, in the
    analyst's words:
