@@ -12,7 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import tree_io
+from skills._shared import design_io, tree_io
+from skills._shared.tree_read import strength_screen_of
 from tests import _strength_tree as gym
 
 CHOICES = {"1": "suggested", "2": "stated", "3": "undetermined"}
@@ -65,3 +66,37 @@ class TestTheConfirmationSaysWhetherTheDecisionIsWritten:
 
         assert "decided" not in result
         assert _confirm(started)["decided"] is False
+
+
+class TestADecisionAfterAConfirmationThatWroteNothing:
+    """The screen answers the decision of its proposal, and none written after it."""
+
+    @pytest.fixture
+    def decided(self, tmp_path: Path) -> Path:
+        base = tmp_path / ".insight"
+        gym.build(base)
+        assert tree_io.propose(gym.THEME, base_dir=base, **gym.proposal_below_only())[
+            "written"
+        ]
+        design_io.not_used_yet("GYM-H04", "休会の記録が少ない", base)
+        done = tree_io.confirm(
+            gym.THEME, round=2, choices={}, set_aside=["GYM-H04"], base_dir=base
+        )
+        assert done["written"] == []
+        tree_io.decide(
+            gym.THEME, kind="start", node_id="GYM-Q05", reason="次へ", base_dir=base
+        )
+        return base
+
+    def test_the_screen_of_choosing_is_gone(self, decided: Path) -> None:
+        assert strength_screen_of(gym.THEME, decided) is None
+
+    @pytest.mark.parametrize("upload", [False, True])
+    def test_neither_page_shows_it(self, decided: Path, upload: bool) -> None:
+        path = tree_io.render(gym.THEME, base_dir=decided, upload=upload)["path"]
+
+        assert 'id="strength"' not in Path(path).read_text("utf-8")
+
+    def test_the_chat_has_no_screen_to_say(self, decided: Path) -> None:
+        with pytest.raises(ValueError, match="no proposal of GYM for this round"):
+            tree_io.chat(gym.THEME, base_dir=decided)

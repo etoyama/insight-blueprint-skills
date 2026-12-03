@@ -308,13 +308,19 @@ def screen_of(
 ) -> StrengthScreen | None:
     """The screen of *proposal*, or None when there is nothing to choose.
 
-    A proposal written on an earlier round answers a decision the tree has
-    moved past, so it shows nothing. *without_verdict* is what
+    A proposal written on an earlier round, or before the last decision,
+    answers a decision the tree has moved past, so it shows nothing: a
+    confirmation that writes nothing leaves the round where it was (ADR-0078
+    10). *without_verdict* is what
     ``tree_check.designs_without_verdict`` gives for the designs of the proposal.
     *analysed* gives, by the text of a statement the subject left undetermined,
     the nodes that analysed its question since (``tree_changes.analysed_since``).
     """
-    if proposal is None or proposal.round != tree.current_round():
+    if (
+        proposal is None
+        or proposal.round != tree.current_round()
+        or proposal.decisions != len(tree.decisions)
+    ):
         return None
     awaiting = {
         design_id
