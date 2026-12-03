@@ -1378,6 +1378,34 @@ Story 38.4 で見つけ、塞がなかった穴。決まりを足さずに塞げ
 - Alternatives considered: YAML の行幅を広げる（プラグインが書くすべてのファイルの書き方が変わり、さらに長い鍵では別の書き方になる）。
 - Consequences: 案のファイルの形が変わる。Epic 38 はまだ配布していないので、古い形の案を読む道は作らない。Domain Model の図に `SpokenKept` が増えた（`docs/ARCHITECTURE.md` も）。
 
+### Decision: the-analyst-runs-the-review
+
+- What: 返事が「答えを更新する前にレビューを受ける」を選んだとき、対話エージェントは分析者に `/analysis-review {design_id}` を打ってもらう。レビューが終わったら、分析者が `/analysis-reflection {theme_id}` をもう一度打つ。`/analysis-revision` も同じにする。
+- Why: 実データで使ってみたとき、手順の文は対話エージェントにレビューを回させていた。しかし、どの skill も `disable-model-invocation: true` で、Skill ツールに拒まれ、試行が止まった。
+- Criteria: skill は分析者が打って始める（ADR-0005）。PM が決めた（人間の指示で、ボードの人間の番まで任された。2026-12-03）。
+- Affected modules: `skills/analysis-reflection/references/theme-ask.md`。
+- Alternatives considered: `analysis-review` の `disable-model-invocation` を外す（ADR-0005 に反する）。
+- Consequences: 設計の振り返りにも同じ形の行が1つある（Epic 37 で入った `/analysis-notebook`）。#371 に回した。
+
+### Decision: a-review-is-advised-only-for-an-analysis-not-finished
+
+- What: `tree_io propose` は、終わった分析（`explored` など、終わりの段階）を `review_advised` に入れた案を拒む。手順の文の目安にも「まだ終わっていない」を足す。
+- Why: 実データで使ってみたとき、設計の振り返りで探索を終えた3つにレビューを勧め、分析者が選ぶと先へ進めなかった。`/analysis-review` は終わった分析を受け付けない（Step 2）。
+- Criteria: ADR-0078 の 16 は「確定すると探索の分析は終わり、レビューできなくなる」と決めており、終わった分析へのレビューを前提にしない。PM が決めた（人間の指示で、ボードの人間の番まで任された。2026-12-03）。
+- Affected modules: `skills/_shared/proposal_io.py::propose`、`skills/analysis-reflection/references/theme-ask.md`。
+- Alternatives considered: `explored` の分析もレビューできるようにする（ADR-0078 の 16 と、`/analysis-review` の段階の移り方を変える）。
+- Consequences: 終わった分析の結果は、レビューを受けずに答えのもとになる。レビューが要る結果は、設計の振り返りで探索を終える前に受ける（設計の振り返りの Step 4 の目安）。
+
+### Decision: the-holes-found-at-the-gate
+
+ゲートと実データで見つけ、Epic では塞がなかった穴。
+
+- 主題に「言える」の文があり、それが引く分析設計の YAML が壊れていると、検査は例外で止まる（exit 2）。ほかの論点だけを書く `answer` も止まる（38.2）。案のファイルを hook が守らない件（#367）、`changes` が全ての分析設計を読めることを前提にする件（#368）と同じ根で、後の Epic で一緒に扱う。
+- 「言える」の文から印だけを外した文と、「言える」の文を「注意すべきこと」にした文は、`weakened` に入らない。引用だけを差し替えた文と、2文を1文にまとめたときの片方は入る（38.2）。
+- 結果の行は `comparison` のある指標だけを出し、実データでは半分以上の指標が出なかった（#370）。
+- 図表へのリンクで飛んだ後、強さを選ぶ画面へ戻る道が無い（#369。人間が使ってみて言った）。
+- スマホからは、手順の `open {path}` でページを開けない。試行ではページのファイルを送った。`tree_io render --upload` を手順で案内するかは決めていない。
+
 ### Cross-epic decisions (links to ADR)
 
 - [ADR-0078: テーマの振り返りは、文ごとに強さを選ぶ1つの画面で聞く](../adr/0078-the-theme-reflection-asks-the-strength-of-each-sentence-on-one-screen.md):
@@ -1530,3 +1558,5 @@ Story 38.4 で見つけ、塞がなかった穴。決まりを足さずに塞げ
   （`the-holes-the-confirmation-does-not-close` だけ2つの中身が違った。dc113f9 で書き直した1回目を残し、書き直す前の2回目を消した）。
 - 2026-12-03 — ゲートの直し: バグ4件（何も書かない確定の後の決定で古い画面が残る、止まった後の違反のある返事で強さだけが残る、貼った返事を対話エージェントが組む、「まだ使わない」を認める条件の食い違い）を Red から直した。1000 行を超えた3ファイルを `strength_words.py`・`proposal_io.py`・`strength_read.py` に分け、小さな重複（A3〜A8）とテストの補助関数（B5）を1か所に集めた。分析者に見せる言葉は変えていない。
 - 2026-12-03 — 実データで使ってみた: 変えない文の本文が半角の空白を含んで100文字ほどあると、書いた案が読めなくなった。`spoken_kept` を本文と話す言葉の組の列で持つように直した（Decision `spoken-kept-is-stored-as-a-list`）。
+- 2026-12-03 — 実データで使ってみた: findings 3 件（Epic で直した 3 件）。1件目は上の `spoken_kept`。2件目は、レビューを先にする返事で手順が対話エージェントに `/analysis-review` を回させていた件（Decision `the-analyst-runs-the-review`）。3件目は、終わった分析にレビューを勧めていた件（Decision `a-review-is-advised-only-for-an-analysis-not-finished`）。
+  直した後、FRN の4回目を画面から確定まで通した（分析者は人間で、スマホから選んだ）。人間の感想は「全体に満足」。図表へ飛んだ後に戻る道が無い件は、人間の判断で #369 にした。
