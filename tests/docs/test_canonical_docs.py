@@ -1499,6 +1499,31 @@ class TestTrialSessionAndReviewOfTextDecidingFlow:
         assert "FLOW-0027" in workflow
 
 
+class TestMovingAnAcFlow:
+    """FLOW-0028: an AC moved to a later Story moves in the Stories table, in the
+    same commit, and the brief copies its ACs from that table (Epic 38, US-3 AC 4)."""
+
+    FLOW = "0028-move-an-ac-in-the-stories-table.md"
+    SKILL = ".claude/skills/pm-session/SKILL.md"
+
+    def test_the_flow_copy_is_kept_and_indexed(self) -> None:
+        copy = (REPO_ROOT / "docs/adr/flow" / self.FLOW).read_text(encoding="utf-8")
+        assert copy.startswith("# FLOW-0028: ")
+        assert "ADR-00" not in copy
+        assert f"]({self.FLOW})" in _read("docs/adr/flow/README.md")
+
+    def test_the_flow_copy_links_resolve(self) -> None:
+        copy = REPO_ROOT / "docs/adr/flow" / self.FLOW
+        targets = _LINK.findall(copy.read_text(encoding="utf-8"))
+        assert all((copy.parent / t).is_file() for t in targets if "://" not in t)
+
+    def test_the_brief_moves_an_ac_in_the_stories_table(self) -> None:
+        brief = unwrap(section(_read(self.SKILL), "## 4."))
+        assert "FLOW-0028" in brief
+        assert "Stories 表から写す" in brief
+        assert "渡す Story と受ける Story の両方の行で、同じコミットで書き換え" in brief
+
+
 class TestExplorationAndConfirmationTerms:
     """Epic 32 US-8: the glossary and the canonical docs tell exploration from confirmation."""
 
