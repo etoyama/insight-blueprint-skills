@@ -161,26 +161,27 @@ send that one file (`path`) with the host's tool to send a file. One figure each
 it is named: never send a figure the analyst did not name. A host that cannot send a
 file says nothing more: the text alone holds what each figure shows.
 
-The analyst replies in the shape the text ends with. Read it into the reply, with the
-reason of each analysis set aside:
+The analyst replies in the shape the text ends with. Read it into the reply: the
+reason of each analysis set aside as they wrote it, the ids of a review asked for first,
+and the view, when the reply holds one, as the statement *The view* below makes of it:
 
 ```json
 {"round": 2, "choices": {"1": "stated", "3": "undetermined"}, "set_aside": {"GYM-H02": "声をかけた店が少ない"}}
 ```
 
-and show the proposal from the records and what each choice writes, again as it is:
+and show what it says, again as it is:
 
 ```bash
 tree_io chat --theme {theme_id} --with-reply < {file}
 ```
 
-When the analyst changes a line, the command runs again with the new reply. While the
-reply lacks something, `confirm` is null: wait for the missing line. Once `confirm` is
-not null and the analyst says the answer may be written, the reply goes on as a reply
+When `review` is not empty, the reply chooses nothing: go on with **A review first**
+below. When the analyst changes a line, the command runs again with the new reply. While
+the reply lacks something, `confirm` is null: wait for the missing line. Once `confirm`
+is not null and the analyst says the answer may be written, the reply goes on as a reply
 pasted from the page: *Before writing: the reply* reads it, *Send the answers* passes
 each entry of `not_used_yet` to `design_io not-used-yet` and `confirm` to
-`tree_io confirm`, as the output gives them (with the view, when the reply holds one).
-Never build them yourself from the reply.
+`tree_io confirm`, as the output gives them. Never build them yourself from the reply.
 
 Wait for the reply. Until the reply, never run `tree_io answer`, `tree_io confirm`,
 `design_io not-used-yet` or `design_io transition`: the analyst has confirmed nothing yet.

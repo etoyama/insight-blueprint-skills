@@ -28,6 +28,7 @@ from skills._shared.strength_screen import (
     REVIEW_WHAT,
     REVIEW_WHY,
     SET_ASIDE_WHY,
+    TO_WRITE_BELOW_ONLY,
     VIEW_LABEL,
     VIEW_NOTE,
     WRITTEN_HEAD,
@@ -349,3 +350,95 @@ class TestTheReplyIsReadAsThePageReplyIs:
             proposed_line(_screen(base).sentences[0], StrengthChoice.stated)
             in (json.loads(capsys.readouterr().out)["text"])
         )
+
+
+class TestTheReplyIsCheckedAsThePageGathersIt:
+    """The review of 38.6: the chat takes no reply the page could not gather."""
+
+    def test_a_choice_for_a_sentence_set_aside_is_dropped_as_the_page_drops_it(
+        self, base: Path
+    ) -> None:
+        said = _chat(
+            base,
+            {
+                "round": 2,
+                "choices": {"1": "stated", "2": "stated", "3": "suggested"},
+                "set_aside": {"GYM-H02": "店が少ない"},
+            },
+        )
+
+        assert said["confirm"]["choices"] == {"1": "stated", "3": "suggested"}
+        assert tree_io.confirm(
+            gym.THEME, dry_run=True, base_dir=base, **said["confirm"]
+        )
+
+    @pytest.mark.parametrize(
+        "reply",
+        [
+            {"choices": {"9": "stated"}},
+            {"choices": {"0": "stated"}},
+            {"choices": {"01": "stated"}},
+            {"choices": ["stated"]},
+            {"set_aside": {"NOPE-H99": "x"}},
+            {"set_aside": {"GYM-H02": None}},
+            {"set_aside": ["GYM-H02"]},
+            {"review": ["GYM-H01"]},
+            {"view": "見立て"},
+        ],
+    )
+    def test_a_reply_the_page_could_not_gather_is_refused(
+        self, base: Path, reply: dict
+    ) -> None:
+        with pytest.raises(ValueError):
+            _chat(base, {"round": 2, **reply})
+
+    def test_a_reply_that_asks_for_a_review_chooses_nothing(self, base: Path) -> None:
+        said = _chat(
+            base,
+            {"round": 2, "choices": {"1": "stated"}, "review": ["GYM-H02"]},
+        )
+
+        assert said["review"] == ["GYM-H02"]
+        assert said["confirm"] is None
+        assert said["not_used_yet"] is None
+        assert "GYM-H02 の結果は、答えを更新する前にレビューを受ける" in said["text"]
+        assert NEED_STRENGTH not in said["text"]
+
+    def test_the_view_of_the_reply_goes_into_what_the_confirmation_takes(
+        self, base: Path
+    ) -> None:
+        view = {
+            "kind": "claim",
+            "text": "退会は入会直後の数か月で決まると見る",
+            "cites": ["GYM-H01-E01"],
+            "analyst_view": True,
+        }
+        said = _chat(
+            base,
+            {
+                "round": 2,
+                "choices": {"1": "stated", "2": "stated", "3": "suggested"},
+                "view": view,
+            },
+        )
+
+        assert said["confirm"]["view"] == view
+
+    def test_a_round_of_answers_below_asks_whether_it_may_be_written(
+        self, tmp_path: Path
+    ) -> None:
+        insight = tmp_path / ".insight"
+        gym.build(insight)
+        tree_io.propose(gym.THEME, base_dir=insight, **gym.proposal_below_only())
+
+        said = _chat(insight, {"round": 2})
+
+        assert said["text"] == TO_WRITE_BELOW_ONLY
+        assert said["confirm"] == {"round": 2, "choices": {}, "set_aside": []}
+
+    def test_an_analysis_only_set_aside_says_no_result_the_page_does_not(
+        self, base: Path
+    ) -> None:
+        text = _chat(base)["text"]
+
+        assert text.count(REVIEW_WHY) == 1

@@ -28,9 +28,11 @@ from skills._shared.strength_screen import (
     REPLY_REVIEW,
     REPLY_SET_ASIDE,
     REPLY_VIEW,
+    REVIEW_HELD,
     REVIEW_WHAT,
     REVIEW_WHY,
     TO_WRITE,
+    TO_WRITE_BELOW_ONLY,
     VIEW_LABEL,
     VIEW_NOTE,
     WRITTEN_HEAD,
@@ -87,6 +89,7 @@ def figures_of(screen: StrengthScreen) -> list[FigureOnFile]:
 
 
 def _analyses(screen: StrengthScreen) -> Iterator[AnalysisShown]:
+    """Every analysis the screen names: those of the sentences, then those only set aside."""
     for sentence in screen.sentences:
         yield from sentence.analyses
         for source in sentence.sources:
@@ -106,8 +109,6 @@ def said_before(screen: StrengthScreen) -> str:
         lines += ["", below_only_summary(screen), BELOW_NOTE]
         for below in screen.below_only:
             lines += [below_only_line(below), *_changed(below.changes)]
-            for analysis in below.set_aside:
-                lines += _results(analysis)
     figures = figures_of(screen)
     if figures:
         first = figures[0]
@@ -136,8 +137,6 @@ def _sentence(sentence: SentenceShown) -> list[str]:
     for source in sentence.sources:
         if source.changes:
             lines += [below_summary(source), *_changed(source.changes), BELOW_NOTE]
-        for analysis in source.set_aside:
-            lines += _results(analysis)
     lines.append(ASK_STRENGTH)
     return lines
 
@@ -175,21 +174,13 @@ def _reply_shape(screen: StrengthScreen) -> list[str]:
         gathered_head(screen),
         *(reply_choice_line(sentence) for sentence in screen.sentences),
     ]
-    aside = [a for a in _analyses(screen) if a.set_aside_at is not None]
+    aside = set_aside_ids(screen)
     if aside:
-        lines += [
-            "",
-            REPLY_SET_ASIDE,
-            *(reply_set_aside_line(a.design_id) for a in _once(aside)),
-        ]
+        lines += ["", REPLY_SET_ASIDE, *(reply_set_aside_line(d) for d in aside)]
     lines += ["", REPLY_VIEW, reply_view_line()]
-    reviewed = [a for a in _analyses(screen) if a.review_advised]
+    reviewed = review_ids(screen)
     if reviewed:
-        lines += [
-            "",
-            REPLY_REVIEW,
-            *(reply_review_line(a.design_id) for a in _once(reviewed)),
-        ]
+        lines += ["", REPLY_REVIEW, *(reply_review_line(d) for d in reviewed)]
     lines += ["", ONCE_REPLIED if screen.sentences else ONCE_REPLIED_BELOW_ONLY]
     return lines
 
@@ -201,7 +192,27 @@ def _once(analyses: list[AnalysisShown]) -> list[AnalysisShown]:
 @dataclass(frozen=True)
 class SaidAfter:
     text: str
-    complete: bool  # every sentence is chosen or set aside, and every reason given
+    # The choices the page would gather: none for a sentence set aside. None
+    # while a sentence lacks its choice or an analysis set aside its reason.
+    choices: dict[int, StrengthChoice] | None
+
+
+def set_aside_ids(screen: StrengthScreen) -> list[str]:
+    """The analyses the page offers to set aside, once each, in the order it shows them."""
+    return [
+        a.design_id
+        for a in _once([a for a in _analyses(screen) if a.set_aside_at is not None])
+    ]
+
+
+def review_ids(screen: StrengthScreen) -> list[str]:
+    """The analyses the page offers a review for: those a sentence rests on."""
+    return [
+        a.design_id
+        for a in _once(
+            [a for s in screen.sentences for a in s.analyses if a.review_advised]
+        )
+    ]
 
 
 def said_after(
@@ -212,11 +223,23 @@ def said_after(
     """What the chat says once the analyst has chosen: the proposal and what each choice writes.
 
     *choices* gives the choice of each sentence by its number; *set_aside*
-    gives, by design id, why its result is not used yet. What is missing is
+    gives, by design id, why its result is not used yet. A choice for a
+    sentence set aside is dropped, as the page drops it. What is missing is
     said with the words the page says it with.
     """
+    numbers = {sentence.number for sentence in screen.sentences}
+    for number in choices:
+        if number not in numbers:
+            raise ValueError(
+                f"choices: sentence {number} is not one of the {len(numbers)}"
+            )
+    offered = set_aside_ids(screen)
+    for design_id in set_aside:
+        if design_id not in offered:
+            raise ValueError(f"set_aside: {design_id} is not offered on this screen")
     lines: list[str] = []
     missing: list[str] = []
+    kept: dict[int, StrengthChoice] = {}
     for sentence in screen.sentences:
         rests = {a.design_id for a in sentence.analyses}
         lines += ["", f"{sentence.number}. {sentence.text}"]
@@ -231,6 +254,7 @@ def said_after(
             raise ValueError(
                 f"choices: sentence {sentence.number} cannot be {chosen.value}"
             )
+        kept[sentence.number] = chosen
         lines += [
             chose_line(chosen),
             proposed_line(sentence, chosen),
@@ -239,10 +263,25 @@ def said_after(
         ]
     missing += [
         f"{design_id} {NEED_WHY}"
-        for design_id, why in set_aside.items()
-        if not " ".join(why.split())
+        for design_id in offered
+        if design_id in set_aside and not " ".join(set_aside[design_id].split())
     ]
-    tail = ["、".join(missing)] if missing else []
-    if screen.sentences and not missing:
-        tail.append(TO_WRITE)
-    return SaidAfter("\n".join([*lines, "", *tail]).strip("\n"), not missing)
+    tail = (
+        ["、".join(missing)]
+        if missing
+        else [TO_WRITE if screen.sentences else TO_WRITE_BELOW_ONLY]
+    )
+    return SaidAfter(
+        "\n".join([*lines, "", *tail]).strip("\n"), None if missing else kept
+    )
+
+
+def said_for_review(screen: StrengthScreen, review: list[str]) -> str:
+    """What the chat says of a reply that asks for a review first: it chooses nothing."""
+    offered = review_ids(screen)
+    for design_id in review:
+        if design_id not in offered:
+            raise ValueError(
+                f"review: {design_id} is not offered a review on this screen"
+            )
+    return "\n".join([*(reply_review_line(d) for d in review), REVIEW_HELD])

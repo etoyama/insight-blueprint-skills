@@ -54,7 +54,12 @@ from skills._shared.design_io import (
 from skills._shared.design_note import DesignNote, note_anchor, render_note
 from skills._shared.design_note_read import load_design_note, render_design_note
 from skills._shared.handover import HandoverDesign, differing_rows, to_hand_over
-from skills._shared.strength_chat import figures_of, said_after, said_before
+from skills._shared.strength_chat import (
+    figures_of,
+    said_after,
+    said_before,
+    said_for_review,
+)
 from skills._shared.strength_screen import (
     StrengthScreen,
     before_sending,
@@ -596,8 +601,10 @@ def chat(
     ``text`` is the proposal from the records and what each choice writes, or
     what the reply still lacks. Once it lacks nothing, ``not_used_yet`` holds
     the payload of ``design_io not-used-yet`` for each analysis set aside and
-    ``confirm`` the reply as ``tree_io confirm`` takes it; both are None until
-    then. Writes nothing.
+    ``confirm`` the reply as ``tree_io confirm`` takes it (with ``view``, when
+    the reply holds one); both are None until then. A reply with ``review``
+    chooses nothing: ``review`` names the analyses to review first, and
+    ``confirm`` stays None. Writes nothing.
     """
     screen = strength_screen_of(theme_id, base_dir)
     if screen is None:
@@ -625,30 +632,61 @@ def chat(
             f"the reply answers round {reply.get('round')}, and the screen asks "
             f"round {screen.round}: take the reply to this screen"
         )
-    choices = {
-        int(number): StrengthChoice(choice)
-        for number, choice in (reply.get("choices") or {}).items()
-    }
-    set_aside = {str(d): str(why) for d, why in (reply.get("set_aside") or {}).items()}
+    review = _listed(reply, "review")
+    if review:
+        return {
+            "text": said_for_review(screen, review),
+            "review": review,
+            "not_used_yet": None,
+            "confirm": None,
+        }
+    choices: dict[int, StrengthChoice] = {}
+    for number, choice in _strings(reply, "choices").items():
+        if not number.isdigit() or str(int(number)) != number:
+            raise ValueError(f"choices: sentence {number} is not a number from 1")
+        choices[int(number)] = StrengthChoice(choice)
+    set_aside = _strings(reply, "set_aside")
+    view = reply.get("view")
+    if view is not None and not isinstance(view, dict):
+        raise ValueError("view: the statement of the analyst's view, as an object")
     said = said_after(screen, choices, set_aside)
+    if said.choices is None:
+        return {"text": said.text, "review": [], "not_used_yet": None, "confirm": None}
     # The one place the reply of the chat becomes what the confirmation takes:
     # the marks with their reasons, and the reply as ``tree_io confirm`` reads it.
+    confirm = {
+        "round": screen.round,
+        "choices": {str(n): c.value for n, c in sorted(said.choices.items())},
+        "set_aside": list(set_aside),
+    }
+    if view is not None:
+        confirm["view"] = view
     return {
         "text": said.text,
+        "review": [],
         "not_used_yet": [
             {"id": design_id, "content": " ".join(why.split())}
             for design_id, why in set_aside.items()
-        ]
-        if said.complete
-        else None,
-        "confirm": {
-            "round": screen.round,
-            "choices": {str(n): c.value for n, c in sorted(choices.items())},
-            "set_aside": list(set_aside),
-        }
-        if said.complete
-        else None,
+        ],
+        "confirm": confirm,
     }
+
+
+def _strings(reply: Mapping[str, Any], name: str) -> dict[str, str]:
+    """The object *name* of *reply*, each key and value a string; empty when absent."""
+    given = reply.get(name) or {}
+    if not isinstance(given, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) for k, v in given.items()
+    ):
+        raise ValueError(f"{name}: an object whose keys and values are strings")
+    return given
+
+
+def _listed(reply: Mapping[str, Any], name: str) -> list[str]:
+    given = reply.get(name) or []
+    if not isinstance(given, list) or not all(isinstance(v, str) for v in given):
+        raise ValueError(f"{name}: a list of design ids")
+    return list(dict.fromkeys(given))
 
 
 def _proposal_cites(proposal: RoundProposal | None) -> Iterator[str]:
