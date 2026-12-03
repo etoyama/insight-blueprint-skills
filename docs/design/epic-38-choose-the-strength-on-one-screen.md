@@ -632,32 +632,32 @@ Story の実装に合わせて詳細化する。初版ではArchitecture の図�
 | `skills/_shared/design_io.py::not_used_yet`（`design_io not-used-yet`） | まだ使わない理由を、印を付けて journal に書く。理由の無い印と、結果の無い分析への印を拒む。分析設計の状態は変えない | どの分析で選ぶかを決めない → 強さを選ぶ画面と確定（38.4、38.5） |
 | `skills/_shared/tree_read.py::position` | 終わっていない分析に、まだ使わない分析を数えない（`OFF_THE_WALK`）。決定があるとき、画面の前に終え方を聞く分析（`ask_first`）と、画面をいま出すか（`screen`）を返す | 状態（`state`）の値と意味を変えない。何も書かない |
 | `skills/_shared/tree_read.py::_before_the_screen`、`_asked_first` | 画面を出す条件（ADR-0078 の 10）と、先に聞く分析（ADR-0078 の 9: 仮説を判定する分析設計と、計算の点検に食い違いがある分析）を1か所に持つ | 点検を回さない → 手順（`computation-check.md`）。案を書かない → `tree_io propose` |
-| `skills/_shared/tree_io.py::confirm`（`tree_io confirm`、`--dry-run`） | 確定の1回の書き込み。返事の回を案と照らし、案と選んだ強さから答えを組み、`answer` と同じ検査に通して書き、選んだ強さを案に残す。同じ返事をもう一度受けても回を増やさない | まだ使わないの印を書かない → `design_io not-used-yet`。分析を終えない → `design_io transition`。順は手順（`theme-write.md`）が持つ |
+| `skills/_shared/proposal_io.py::confirm`（`tree_io confirm`、`--dry-run`） | 確定の1回の書き込み。返事の回を案と照らし、案と選んだ強さから答えを組み、`answer` と同じ検査に通して書き、選んだ強さを案に残す。同じ返事をもう一度受けても回を増やさない | まだ使わないの印を書かない → `design_io not-used-yet`。分析を終えない → `design_io transition`。順は手順（`theme-write.md`）が持つ |
 | `skills/_shared/tree_proposal.py::chosen_of`、`confirmed_answers`、`require_set_aside`、`require_no_review` | 返事の選び方を案の文と照らす（選んでいない文、案に無い選び方、まだ使わない分析に基づく文への選び方を拒む）。まだ使わない分析を引く文を、主題と論点の答えから外す。印の無い「まだ使わない」と、レビュー中の分析を引く答えを拒む | 論点ツリーを書かない → `tree_io.confirm` |
 | `src/insight_blueprint/models/proposal.py::RoundProposal.chosen`、`decisions`、`confirmed_for` | 確定で選んだ強さを文ごとに持つ。どの決定に答える案かを、書いたときの決定の数で持つ。最新の決定の案が確定済みかを答える | 論点ツリーの決定を自分で読まない → `tree_io.propose` が決定の数を書き、`tree_read.position` が今の決定の数を渡す |
 | `skills/_shared/tree_words.py::STAGE_WORDS`、`NOT_USED_REASON`、`note_stage_line` | 段階の言葉、理由の見出し、分析ノートの行を1か所に持つ | 画面の言葉を持たない → 38.5 と用語集 |
 | `skills/_shared/tree_render_stage.py::stage_notes`、`skills/_shared/design_note_read.py::load_design_note` | カードと分析ノートに、`StageReading` から読んだ理由を出す | journal を自分で読まない → `StageReading` |
 | `skills/_shared/tree_read.py::_view_where_marked` | 命令が返す文から、印の無い `strength` を省く（ファイルにあるとおりに見せる） | — |
 | `src/insight_blueprint/models/proposal.py` | この回の案の型（`RoundProposal`、`ProposedSentence`、`StrengthVariant`、`StrengthChoice`、`ExpectedQuestion`、`NotYet`）。選び方と文の種類・印の対応を拒む。想定問答と「まだ言えないこと」が指す文の番号、答えの過不足、主題の変わる文が無い案の話す言葉を拒む | 論点ツリーも分析設計も読まない → `tree_io.propose` |
-| `skills/_shared/tree_io.py::propose` | 案を検査して `.insight/themes/{theme}_proposal.yaml` に書く。選び方ごとに主題の下書きを組み、`answer --dry-run` と同じ検査（`_checked_round`）に通す。検証の上限に当たる文に「言える」が在れば拒み、ほかの選び方が欠けても拒む。`left_out` の鍵と `spoken_kept` の鍵を、自分で数えた集合と照らす。話す言葉・想定問答の答え・「まだ言えないこと」の文も、引用を持つ文として同じ検査に通し、違反にはどの欄の文か（`where`）を添える。通らなければ何も書かない | 論点ツリーを書かない（確定は 38.4）。強さを選ばない → 画面 |
+| `skills/_shared/proposal_io.py::propose` | 案を検査して `.insight/themes/{theme}_proposal.yaml` に書く。選び方ごとに主題の下書きを組み、`answer --dry-run` と同じ検査（`tree_io.checked_round`）に通す。検証の上限に当たる文に「言える」が在れば拒み、ほかの選び方が欠けても拒む。`left_out` の鍵と `spoken_kept` の鍵を、自分で数えた集合と照らす。話す言葉・想定問答の答え・「まだ言えないこと」の文も、引用を持つ文として同じ検査に通し、違反にはどの欄の文か（`where`）を添える。通らなければ何も書かない | 論点ツリーを書かない（確定は 38.4）。強さを選ばない → 画面 |
 | `skills/_shared/tree_proposal.py::subject_draft` | 案と選んだ強さから、主題の答えの下書きを組む。書き換える文は同じ位置で差し替え、足す文は後ろに足す。検査も確定も、この1つの道を通る | 選んだ強さを保存しない → `tree_io.confirm` |
-| `skills/_shared/tree_proposal.py::spoken_lines`、`reworded_kept`、`kept_statements` | 案の中の、分析者が顧客に言う文を全部、引用と欄の名前を付けて返す。話す言葉は隣の文の引用を、変えない文の話す言葉はその文の引用を借りる。変えない文の集合を数える所はここだけ | 検査しない → `tree_io._spoken_violations`。言葉にしない → `strength_screen` |
-| `skills/_shared/strength_screen.py::_warnings`、`proposed_line` | 文に関わる項目（`bears_on`）から警告の行を組む。「まだ言えないこと」を先に数え、同じ記録を引く項目は1回だけ出す。出すのは「言える」を選んだときだけで、そのとき理由の行は出さない | 確定を止めない。項目の中身を文と照らさない（結びだけを見る） |
-| `skills/_shared/strength_screen.py::_spoken_answer`、`against_note` | 主題への答え方を、主題の答えの文の順に、変えない文の話す言葉と今回の文の入る場所で組む。分析設計の検証仮説に逆らう記録（`direction: contradicts`）を引く文に、ADR-0076 の注記を返す | 確定の後のつないだ話し方を書かない → 38.9 |
-| `skills/_shared/strength_screen.py::screen_of` | 案・論点ツリー・分析ノート・今の判定から、画面に出す値（`StrengthScreen`）と、分析者に見せる文を全部組む。「言える」を選べるかは `SentenceShown.can_choose` の1か所（案に文が在り、今の `designs_without_verdict` に当たらない） | HTML を組まない → `tree_render_strength`。チャットの文は 38.6 が同じ値から組む |
-| `skills/_shared/tree_render_strength.py` | 画面の節の HTML・CSS・script。script は `data-*` と `hidden` を見て出し分け、選んだ内容を1つの文に集めるだけ（外へ送らない、外部の script を読まない、規則を持たない） 話す言葉は記録に残る文の箱のすぐ下に置き、「まだ言えないこと」、主題への答え方、想定問答の順に、あなたの見立ての前に置く。選んだ強さの答えと話す言葉だけを見せる出し分けは `data-for` と `data-when` で行う | 文を作らない → `strength_screen`。確定しない → 38.4 |
+| `skills/_shared/tree_proposal.py::spoken_lines`、`reworded_kept`、`kept_statements` | 案の中の、分析者が顧客に言う文を全部、引用と欄の名前を付けて返す。話す言葉は隣の文の引用を、変えない文の話す言葉はその文の引用を借りる。変えない文の集合を数える所はここだけ | 検査しない → `proposal_io._spoken_violations`。言葉にしない → `strength_screen` |
+| `skills/_shared/strength_screen.py::_warnings`、`strength_words.py::proposed_line` | 文に関わる項目（`bears_on`）から警告の行を組む。「まだ言えないこと」を先に数え、同じ記録を引く項目は1回だけ出す。出すのは「言える」を選んだときだけで、そのとき理由の行は出さない | 確定を止めない。項目の中身を文と照らさない（結びだけを見る） |
+| `skills/_shared/strength_screen.py::_spoken_answer`、`strength_words.py::against_note` | 主題への答え方を、主題の答えの文の順に、変えない文の話す言葉と今回の文の入る場所で組む。分析設計の検証仮説に逆らう記録（`direction: contradicts`）を引く文に、ADR-0076 の注記を返す | 確定の後のつないだ話し方を書かない → 38.9 |
+| `skills/_shared/strength_screen.py::screen_of` | 案・論点ツリー・分析ノート・今の判定から、画面に出す値（`StrengthScreen`）を組む。分析者に見せる文は `strength_words.py` が同じ値から組む。「言える」を選べるかは `SentenceShown.can_choose` の1か所（案に文が在り、今の `designs_without_verdict` に当たらない） | HTML を組まない → `tree_render_strength`。チャットの文は 38.6 が同じ値から組む |
+| `skills/_shared/tree_render_strength.py` | 画面の節の HTML・CSS・script（`STRENGTH_SCRIPT`）。script の `show()` は `data-*` と `hidden` を見て出し分ける。`gather()` は選んだ内容を1つの文に集め、不足の規則4つ（強さが選ばれていない、気になる所が書かれていない、次の決定の理由が書かれていない、外すと答えの文が1つも残らない）と、答えの文が残るか（`stays`）の判定を持つ。同じ規則はチャットの `strength_chat.said_after` も持つ（外へ送らない、外部の script を読まない）。話す言葉は記録に残る文の箱のすぐ下に置き、「まだ言えないこと」、主題への答え方、想定問答の順に、あなたの見立ての前に置く。選んだ強さの答えと話す言葉だけを見せる出し分けは `data-for` と `data-when` で行う | 文を作らない → `strength_screen`。確定しない → 38.4 |
 | `skills/_shared/tree_read.py::render` | 案を読み、案が引く記録を引用の集合に足し、`screen_of` の結果をページに渡す | 案の回が今の回かを決めない → `screen_of` |
 | `skills/_shared/strength_chat.py`（`said_before`、`said_after`、`figures_of`） | 画面と同じ `StrengthScreen` から、チャットの行を並べる。ページのボタンは返事の行になる。記録からの案は `said_after`（強さを言った後）だけが出す。話す言葉、主題への答え方、想定問答の答えも選んだ強さで決まるので `said_after` が出し、「まだ言えないこと」は選ぶ前の `said_before` が出す。不足はページと同じ言い方で言う | 文を作らない → `strength_screen`。何も書かない |
-| `skills/_shared/tree_read.py::chat`（`tree_io chat`、`--with-reply`）、`strength_screen_of` | 画面と同じ値を読み、チャットの文と図のファイル（パスと送る前の1行）を返す。返事を受けたら案の文と、足りないものが無いときだけ `confirm`（`tree_io confirm` の入力）と `not_used_yet`（`design_io not-used-yet` の入力）を返す。返事から確定の入力への変換はここだけ | 確定しない → `tree_io confirm`。図を送らない → ホストの道具（手順が出力のパスを渡す） |
+| `skills/_shared/strength_read.py::chat`（`tree_io chat`、`--with-reply`）、`strength_screen_of` | 画面と同じ値を読み、チャットの文と図のファイル（パスと送る前の1行）を返す。返事を受けたら案の文と、足りないものが無いときだけ `confirm`（`tree_io confirm` の入力）と `not_used_yet`（`design_io not-used-yet` の入力）を返す。返事から確定の入力への変換はここだけ | 確定しない → `tree_io confirm`。図を送らない → ホストの道具（手順が出力のパスを渡す） |
 | `skills/_shared/tree_changes.py::analysed_since`、`skills/_shared/tree_read.py::analysed_since_of` | 主題のいまの答えの「まだ決められないこと」のうち、引用する問いの記録が名指しするか発見元になった論点が分析済みの文を、論点の id と一緒に返す。名指しは論点ツリーに在る id との完全な一致だけ。その論点に結んだ分析の記録を既に引く文は返さない。`tree_read` の側が、問いの記録の本文と論点の進捗を読んで渡す | 言い過ぎに見える文を読まない → 対話エージェント（`theme-draft.md`）。論点の答えの文を見ない |
-| `skills/_shared/tree_io.py::_require_raised_as_the_tree_says` | 案の `raised_for` をコードの判定と照らす（判定に無い `analysed_since`、判定が上げたのに案に無い文、印のある文や `claim` でない文への `says_more` を拒む） | 言い過ぎの理由（`why`）の中身を検査しない（穴） |
+| `skills/_shared/proposal_io.py::_require_raised_as_the_tree_says` | 案の `raised_for` をコードの判定と照らす（判定に無い `analysed_since`、判定が上げたのに案に無い文、印のある文や `claim` でない文への `says_more` を拒む） | 言い過ぎの理由（`why`）の中身を検査しない（穴） |
 | `skills/_shared/tree_proposal.py::subject_draft`（`removed`）、`confirmed_answers`、`left_out_below` | 外す文を、案が書き換えない今の答えの文の本文と照らし、下書きから抜く。外すと主題の文が無くなるなら拒む。案を当てた後に主題が引かない結果を数える | 外した文を案に残さない（弱まった文は `StatementChange.weakened` が返す） |
-| `skills/_shared/strength_screen.py::kept_summary`、`removed_line`、`raised_line`、`shown_before_line` | 変えない前の文の数、外す行、上げた理由、前の回に見せた結果の件数の文を1か所で組む。ページとチャットは同じ関数を使う | 上げるかどうかを決めない → `analysed_since` と案の `raised_for` |
+| `skills/_shared/strength_words.py::kept_summary`、`removed_line`、`raised_line`、`shown_before_line` | 変えない前の文の数、外す行、上げた理由、前の回に見せた結果の件数の文を1か所で組む。ページとチャットは同じ関数を使う | 上げるかどうかを決めない → `analysed_since` と案の `raised_for` |
 | `skills/_shared/strength_screen.py::confirmed_of`、`ConfirmedScreen` | 確定で書いた回の案と論点ツリーから、書いた後に出す値（主題の答えの全文、選んだ強さの話す言葉、つないだ話し方、選んだ文の想定問答、まだ言えないこと、変わった下の論点の数、前の回より弱まった文と外した文）を1つ組む。弱まった文は `tree_changes.statement_change` の `weakened` から取る | 自分で答えを比べない → `tree_changes.py`。HTML とチャットの行を組まない → `tree_render_strength.py::confirmed_section`、`strength_chat.py::said_after_writing` |
-| `skills/_shared/strength_screen.py::next_options_of`、`next_option_line`、`next_line` | 最後の決定から、次の決定の選択肢（深める・親に戻る・区切る）と、まとめた文の行を組む。ページとチャットは同じ関数の文を出す | 決定の決まりを照らさない → `tree_io decide` |
-| `skills/_shared/tree_read.py::chat`（`decision`、書いた後の `text`） | 返事の次の決定を選択肢と照らして `tree_io decide` の入力にする。確定した回は、返事なしで書いた後の文を返す | 決定を書かない → `theme-write.md` の 4 |
-| `skills/_shared/tree_io.py::join`（`tree_io join`） | 確定した案に、つないだ話し方を1回だけ持たせる。主題の答えの全部の文の引用で検査し、通らなければ何も書かず exit 3 | 文を作らない → 対話エージェント（`theme-write.md` の 5） |
-| `skills/_shared/tree_io.py::confirm`（`decided`） | 案を書いた後に決定が書かれたかを返し、同じ返事のやり直しで決定を2回書かせない | 決定を書かない → `tree_io decide` |
+| `skills/_shared/strength_screen.py::next_options_of`、`strength_words.py::next_option_line`、`next_line` | 最後の決定から、次の決定の選択肢（深める・親に戻る・区切る）と、まとめた文の行を組む。ページとチャットは同じ関数の文を出す | 決定の決まりを照らさない → `tree_io decide` |
+| `skills/_shared/strength_read.py::chat`（`decision`、書いた後の `text`） | 返事の次の決定を選択肢と照らして `tree_io decide` の入力にする。確定した回は、返事なしで書いた後の文を返す | 決定を書かない → `theme-write.md` の 4 |
+| `skills/_shared/proposal_io.py::join`（`tree_io join`） | 確定した案に、つないだ話し方を1回だけ持たせる。主題の答えの全部の文の引用で検査し、通らなければ何も書かず exit 3 | 文を作らない → 対話エージェント（`theme-write.md` の 5） |
+| `skills/_shared/proposal_io.py::confirm`（`decided`） | 案を書いた後に決定が書かれたかを返し、同じ返事のやり直しで決定を2回書かせない | 決定を書かない → `tree_io decide` |
 | `skills/_shared/tree_read.py::render`（`--upload`）、`tree_render_strength.py::strength_section(upload=True)` | 送るページを別のファイル（`{theme}_tree_upload.html`）に書き、話す言葉・想定問答・警告・まだ言えないこと・確定の後の節を持たせない | 送らない → `/tree-upload` |
 | `tests/skills/_shown.py::shown_texts`、`shown_in_markdown`、`shown_in_python` | ファイルから、分析者に見せる文だけを取り出す | どの語を拒むかを持たない → `not_shown_words` が用語集から読む |
 | `tests/skills/_shown.py::SHOWN_FILES` | 見せる文と問いの形を見るファイルの一覧を1か所に持つ（ADR-0082 の一覧と同じ所）。要素は「ファイル」か「ファイル#節の見出し」 | ファイルを足すのは、そのファイルを書き直す Story |
@@ -1255,6 +1255,7 @@ Story 38.4 で見つけ、塞がなかった穴。決まりを足さずに塞げ
 - スマホのチャットだけの分析者は、確定の後に想定問答と「まだ言えないこと」を読み返せない（ページだけが出す）。
 - 次の決定のまとめた行は、ページの script（data 属性の言葉）とチャットの `next_line` が別に組む。言葉は同じ定数だが、形は2か所で持つ。
 - 確定の前に `render --upload` すると、送るページに選ぶ画面（位置づけの文、選び方のボタン、次の決定の select）がそのまま入る。話す言葉そのものは入らないので AC 4 には反しない（PM が幅 375 で確かめたときに見つけた）。
+- 返事の不足の規則4つ（強さ、気になる所、次の決定の理由、外すと文が残らない）と、答えの文が残るか（`stays`）の判定は、ページの script の `gather()` とチャットの `strength_chat.said_after` の2か所にある。片方だけを直すと、ページとチャットで、足りないと言う所が食い違う（ゲートのレビューの A2）。
 
 ### Decision: a-question-to-the-analyst-is-found-by-its-template
 
@@ -1350,6 +1351,15 @@ Story 38.4 で見つけ、塞がなかった穴。決まりを足さずに塞げ
 - Affected modules: —
 - Alternatives considered: —
 - Consequences: 後の Epic が一覧にファイルを足すとき、英語の指示だけの問いが残っていないかを人が読む。
+
+### Decision: the-confirmation-sets-aside-only-what-the-screen-offers
+
+- What: `tree_io confirm` は、画面が出した分析だけを「まだ使わない」と認める。確定のときの条件は、案が引く分析のうち、段階が振り返りを待つか、まだ使わないのもの（`NOT_USED_FROM`、`tree_proposal.set_aside_offered`）とし、チャットと同じ言葉（`is not offered on this screen`）で断る。
+- Why: ゲートのレビュー B1。`said_after` は画面が出した分析だけを認め、`chosen_of` は案が引く分析なら何でも認めていた。`--dry-run` では、終わった分析を外した下書きが通った。
+- Criteria: 新しい決まりを足さないこと（ゲートの直しのブリーフ）。確定の前に印を付けるので、振り返りを待つ段階だけでは、印を付けた後の正しい返事を断ってしまう。PM と子が決めた（人間の指示で、ボードの人間の番まで任された。2026-12-03）。
+- Affected modules: `skills/_shared/tree_proposal.py::chosen_of`、`set_aside_offered`、`skills/_shared/proposal_io.py::confirm`。
+- Alternatives considered: 画面の値（`set_aside_at`）を確定でも組む（印を付けた後は振り返りを待つ段階でなくなり、画面が何も出さない）。
+- Consequences: 振り返りを待つ分析のうち、論点の答えの変わらない文だけが引くものは、画面は出さず、確定は認める（穴。案の作りでは、新しい結果は変わる文か `left_out` が引く）。
 
 ### Cross-epic decisions (links to ADR)
 
@@ -1501,3 +1511,4 @@ Story 38.4 で見つけ、塞がなかった穴。決まりを足さずに塞げ
   見せる文を5つ以上持つかのテストを一覧全体の合計に緩める前に、md と py の読み取りをそれぞれ空にすると落ちることを確かめた。
 - 2026-12-03 — Story 38.10: 一覧のファイルの問いを、21 の雛形に書き出して、どれも何を決めるかを先に言う形に揃えた。38.4 の6つの Decision が2回ずつ載っていたので、2回目を消した
   （`the-holes-the-confirmation-does-not-close` だけ2つの中身が違った。dc113f9 で書き直した1回目を残し、書き直す前の2回目を消した）。
+- 2026-12-03 — ゲートの直し: バグ4件（何も書かない確定の後の決定で古い画面が残る、止まった後の違反のある返事で強さだけが残る、貼った返事を対話エージェントが組む、「まだ使わない」を認める条件の食い違い）を Red から直した。1000 行を超えた3ファイルを `strength_words.py`・`proposal_io.py`・`strength_read.py` に分け、小さな重複（A3〜A8）とテストの補助関数（B5）を1か所に集めた。分析者に見せる言葉は変えていない。
