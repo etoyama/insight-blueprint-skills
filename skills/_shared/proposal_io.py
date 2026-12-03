@@ -98,7 +98,10 @@ def propose(
                 "answers": answers or [],
                 "left_out": left_out or {},
                 "review_advised": review_advised or [],
-                "spoken_kept": spoken_kept or {},
+                "spoken_kept": [
+                    {"text": text, "spoken": spoken}
+                    for text, spoken in (spoken_kept or {}).items()
+                ],
                 "expected_questions": expected_questions or [],
                 "not_yet": not_yet or [],
             }
@@ -288,12 +291,12 @@ def _require_it_fits(
     if proposal.sentences:
         reworded = [s.text for s in reworded_kept(tree, proposal)]
         for text in reworded:
-            if text not in proposal.spoken_kept:
+            if proposal.spoken_for(text) is None:
                 raise ValueError(
                     f"spoken_kept: {text!r} stays in the answer to {root.id}, so "
                     "it needs how it is said to the customer"
                 )
-        for text in proposal.spoken_kept:
+        for text in (kept.text for kept in proposal.spoken_kept):
             if text not in reworded:
                 raise ValueError(
                     f"spoken_kept: {text!r} is not a statement of the answer to "

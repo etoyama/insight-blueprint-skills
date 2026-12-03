@@ -372,9 +372,27 @@ class TestWhatTheCustomerMayAsk:
                 self._proposal(
                     sentences=[],
                     answers=[below],
-                    spoken_kept={"前の文": "前の文です。"},
+                    spoken_kept=[{"text": "前の文", "spoken": "前の文です。"}],
                 )
             )
+
+    def test_a_kept_statement_is_spoken_once(self) -> None:
+        kept = {"text": "前の文", "spoken": "前の文です。"}
+
+        with pytest.raises(
+            ValidationError, match="spoken_kept: '前の文' is given twice"
+        ):
+            RoundProposal.model_validate(
+                self._proposal(spoken_kept=[kept, kept | {"spoken": "前の文でした。"}])
+            )
+
+    def test_how_a_kept_statement_is_spoken_is_found_by_its_text(self) -> None:
+        proposal = RoundProposal.model_validate(
+            self._proposal(spoken_kept=[{"text": "前の文", "spoken": "前の文です。"}])
+        )
+
+        assert proposal.spoken_for("前の文") == "前の文です。"
+        assert proposal.spoken_for("別の文") is None
 
 
 class TestNothingShownIsBlank:
@@ -412,7 +430,9 @@ class TestNothingShownIsBlank:
     def test_a_kept_statement_spoken_with_only_spaces_is_refused(self) -> None:
         with pytest.raises(ValidationError, match="spoken_kept"):
             RoundProposal.model_validate(
-                self._proposal(spoken_kept={"期限切れは減った": " "})
+                self._proposal(
+                    spoken_kept=[{"text": "期限切れは減った", "spoken": " "}]
+                )
             )
 
     def test_what_cannot_be_said_yet_names_a_sentence_once(self) -> None:

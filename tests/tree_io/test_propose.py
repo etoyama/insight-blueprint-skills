@@ -16,6 +16,7 @@ import pytest
 
 from insight_blueprint.models.proposal import StrengthChoice
 from skills._shared import design_io, proposal_io, tree_io
+from skills._shared._atomic import atomic_write_yaml
 from skills._shared.tree_proposal import load_proposal, proposal_path, subject_draft
 from tests.tree_io._support import _finish, _run_cli
 
@@ -298,9 +299,7 @@ class TestWhatIsSpokenIsChecked:
         proposal = load_proposal("LIB", world)
         assert proposal is not None
         assert proposal.sentences[0].variants[0].spoken == SPOKEN
-        assert proposal.spoken_kept == {
-            "取消除外後34.6%": "取り消しを除くと34.6%です。"
-        }
+        assert proposal.spoken_for("取消除外後34.6%") == "取り消しを除くと34.6%です。"
         assert proposal.expected_questions[0].question == "ほかの館でも多いのか"
         assert proposal.not_yet[0].how_to_find_out == "ほかの館の期限切れを数える"
 
@@ -360,6 +359,64 @@ class TestEveryKeptStatementIsSpoken:
         assert [(v["kind"], v["where"]) for v in result["violations"]] == [
             ("missing-event", "not_yet[1].text")
         ]
+
+
+# Over 100 characters with half-width spaces and digits: written as a plain YAML
+# key, ruamel folds it onto the next line, and the file no longer reads.
+LONG_KEPT = " ".join(["取消除外後 34.6% は 期限切れ 152 件 から 見た 割合"] * 3)
+
+
+class TestALongKeptStatementReadsBack:
+    """A kept statement of any length is written so that the file reads back."""
+
+    def _answered_long(self, world: Path) -> None:
+        tree_io.answer(
+            "LIB",
+            answers=[
+                {
+                    "node_id": "LIB-Q01",
+                    "statements": [
+                        _statement("claim", "期限切れは152件"),
+                        _statement("weakening", LONG_KEPT),
+                    ],
+                }
+            ],
+            base_dir=world,
+        )
+
+    def test_the_proposal_and_the_page_read_it_back(self, world: Path) -> None:
+        self._answered_long(world)
+        assert len(LONG_KEPT) > 100
+
+        result = _propose(
+            world,
+            sentences=[_sentence(replaces="期限切れは152件")],
+            spoken_kept={LONG_KEPT: "取り消しを除くと34.6%です。"},
+        )
+
+        assert result["written"] is True
+        proposal = load_proposal("LIB", world)
+        assert proposal is not None
+        assert proposal.spoken_for(LONG_KEPT) == "取り消しを除くと34.6%です。"
+        page = Path(tree_io.render("LIB", base_dir=world)["path"])
+        assert page.is_file()
+
+    def test_the_writer_and_the_reader_give_back_an_equal_proposal(
+        self, world: Path
+    ) -> None:
+        self._answered_long(world)
+        _propose(
+            world,
+            sentences=[_sentence(replaces="期限切れは152件")],
+            spoken_kept={LONG_KEPT: "取り消しを除くと34.6%です。"},
+        )
+        written = load_proposal("LIB", world)
+        assert written is not None
+        path = proposal_path("LIB", world)
+
+        atomic_write_yaml(path, tree_io.dump_model(written))
+
+        assert load_proposal("LIB", world) == written
 
 
 class TestTheChoicesASentenceHolds:

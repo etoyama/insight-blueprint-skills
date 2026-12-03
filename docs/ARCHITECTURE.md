@@ -804,6 +804,11 @@ classDiagram
         chosen
         spoken_kept
     }
+    class SpokenKept {
+        <<Value Object>>
+        text
+        spoken
+    }
     class ExpectedQuestion {
         <<Value Object>>
         question
@@ -958,6 +963,7 @@ classDiagram
     RaisedFor --> RaisedKind
     StrengthVariant --> StrengthChoice
     StrengthVariant "1" *-- "1..*" AnswerStatement : 書くことになる文
+    RoundProposal "1" *-- "0..*" SpokenKept
     RoundProposal "1" *-- "0..5" ExpectedQuestion
     RoundProposal "1" *-- "0..*" NotYet
     ExpectedQuestion --> ProposedSentence : bears_on（1つ）

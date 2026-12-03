@@ -179,6 +179,17 @@ class NotYet(BaseModel):
     bears_on: list[int] = Field(min_length=1)
 
 
+class SpokenKept(BaseModel):
+    """How one statement of the subject no sentence rewrites is said (ADR-0081 9)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # The text of the statement. Held as a value, never as a YAML key: a long
+    # key with spaces is folded on writing, and the file no longer reads.
+    text: str
+    spoken: Shown
+
+
 class RoundProposal(BaseModel):
     """The proposal of one round of a theme. Aggregate root."""
 
@@ -205,8 +216,8 @@ class RoundProposal(BaseModel):
     # analysis whose result is not used yet. None before the confirmation.
     chosen: list[StrengthChoice | None] | None = None
     # How each statement of the subject no sentence rewrites is said to the
-    # customer, by its text (ADR-0081 9).
-    spoken_kept: dict[str, Shown] = Field(default_factory=dict)
+    # customer, one entry for each text (ADR-0081 9).
+    spoken_kept: list[SpokenKept] = Field(default_factory=list)
     expected_questions: list[ExpectedQuestion] = Field(
         default_factory=list, max_length=5
     )
@@ -222,6 +233,10 @@ class RoundProposal(BaseModel):
                 "spoken_kept: a proposal that changes no sentence of the subject "
                 "holds nothing spoken"
             )
+        texts = Counter(kept.text for kept in self.spoken_kept)
+        for text, count in texts.items():
+            if count > 1:
+                raise ValueError(f"spoken_kept: {text!r} is given twice")
         for question in self.expected_questions:
             sentence = self._sentence(question.bears_on)
             if set(question.answers) != {v.choice for v in sentence.variants}:
@@ -255,6 +270,10 @@ class RoundProposal(BaseModel):
                 f"chosen: one entry for each of the {len(self.sentences)} sentences"
             )
         return self
+
+    def spoken_for(self, text: str) -> str | None:
+        """How the kept statement *text* is said; None when it has no entry."""
+        return next((k.spoken for k in self.spoken_kept if k.text == text), None)
 
     @property
     def writes_round(self) -> int:

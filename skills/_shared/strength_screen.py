@@ -416,7 +416,7 @@ def _spoken_answer(
         if statement.text in number_of
         # The view of the analyst has no entry: it is said as it was written.
         else SpokenPart(
-            proposal.spoken_kept.get(statement.text, statement.text),
+            proposal.spoken_for(statement.text) or statement.text,
             None,
             kept.index(statement),
         )
@@ -645,7 +645,7 @@ def confirmed_of(
         )
         if found is None:
             # A view, a statement left as it was: said as it was written.
-            spoken.append(proposal.spoken_kept.get(statement.text, statement.text))
+            spoken.append(proposal.spoken_for(statement.text) or statement.text)
         elif found[0] not in said:
             # A sentence is said once, however many statements it wrote.
             said.add(found[0])

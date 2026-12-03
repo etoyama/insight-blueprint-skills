@@ -207,9 +207,9 @@ def spoken_lines(tree: QuestionTree, proposal: RoundProposal) -> list[SpokenLine
         for variant in sentence.variants
     ]
     lines += [
-        SpokenLine(f"spoken_kept[{s.text}]", proposal.spoken_kept[s.text], s.cites)
+        SpokenLine(f"spoken_kept[{s.text}]", spoken, s.cites)
         for s in reworded_kept(tree, proposal)
-        if s.text in proposal.spoken_kept
+        if (spoken := proposal.spoken_for(s.text)) is not None
     ]
     lines += [
         SpokenLine(
