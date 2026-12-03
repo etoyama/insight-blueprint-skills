@@ -102,6 +102,14 @@ class TestWhatTheScreenAsks:
     def test_it_says_what_each_of_the_three_choices_means(self, base: Path) -> None:
         assert CHOICES_MEAN in _shown_text(_section(base))
 
+    def test_a_choice_settles_what_is_written_and_how_it_is_spoken(
+        self, base: Path
+    ) -> None:
+        assert (
+            f"選ぶと、{SUBJECT}への答えに書く文と、顧客に話すときの言い方が決まります。"
+            in _shown_text(_section(base))
+        )
+
     def test_it_comes_before_the_current_answer_to_the_subject(
         self, base: Path
     ) -> None:

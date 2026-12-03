@@ -20,6 +20,7 @@ from skills._shared.tree_proposal import load_proposal, proposal_path, subject_d
 from tests.tree_io._support import _finish, _run_cli
 
 E1, E2 = "LIB-H01-E01", "LIB-H02-E01"
+SPOKEN = "期限切れのことです。"
 
 
 def _statement(kind: str, text: str, *cites: str, strength: str | None = None) -> dict:
@@ -29,10 +30,15 @@ def _statement(kind: str, text: str, *cites: str, strength: str | None = None) -
 
 def _variant(choice: str, text: str, *cites: str) -> dict:
     if choice == "undetermined":
-        return {"choice": choice, "statements": [_statement(choice, text, *cites)]}
+        return {
+            "choice": choice,
+            "statements": [_statement(choice, text, *cites)],
+            "spoken": SPOKEN,
+        }
     return {
         "choice": choice,
         "statements": [_statement("claim", text, *cites, strength=choice)],
+        "spoken": SPOKEN,
     }
 
 
@@ -178,6 +184,184 @@ class TestOnlyCheckedStatementsGoIn:
         assert proposal_path("LIB", world).read_bytes() == kept
 
 
+def _answered(world: Path) -> None:
+    """Round 1 of the subject: a claim and a caution."""
+    tree_io.answer(
+        "LIB",
+        answers=[
+            {
+                "node_id": "LIB-Q01",
+                "statements": [
+                    _statement("claim", "期限切れは152件"),
+                    _statement("weakening", "取消除外後34.6%"),
+                ],
+            }
+        ],
+        base_dir=world,
+    )
+
+
+def _question(**over: object) -> dict:
+    return {
+        "question": "ほかの館でも多いのか",
+        "bears_on": 1,
+        "answers": {
+            "suggested": "ほかの館は、まだ見ていません。",
+            "undetermined": "この館で多いかも、まだ言えません。",
+        },
+        "cites": [E1],
+    } | over
+
+
+def _not_yet(**over: object) -> dict:
+    return {
+        "text": "ほかの館でも多いか",
+        "how_to_find_out": "ほかの館の期限切れを数える",
+        "cites": [E1],
+        "bears_on": [1],
+    } | over
+
+
+class TestWhatIsSpokenIsChecked:
+    """US-6 AC 1: what is spoken goes in only once it passed the check of a draft."""
+
+    def test_a_number_the_cited_records_do_not_hold_refuses_the_proposal(
+        self, world: Path
+    ) -> None:
+        sentence = _sentence()
+        sentence["variants"][0]["spoken"] = "期限切れは999件ほどです。"
+
+        result = _propose(world, sentences=[sentence])
+
+        assert result["written"] is False
+        assert [(v["kind"], v["text"], v["where"]) for v in result["violations"]] == [
+            ("number-not-cited", "999", "sentences[1].variants[suggested].spoken")
+        ]
+        assert not proposal_path("LIB", world).exists()
+
+    def test_it_rests_only_on_the_records_its_statements_cite(
+        self, world: Path
+    ) -> None:
+        sentence = _sentence()
+        sentence["variants"][0]["statements"][0]["text"] = "期限切れは多そうだ"
+        design_io.append_journal_event(
+            "LIB-H02", {"type": "evidence", "content": "来館は870人"}, world
+        )
+        sentence["variants"][0]["spoken"] = "来館は870人でした。"
+
+        result = _propose(world, sentences=[sentence])
+
+        assert [v["text"] for v in result["violations"]] == ["870"]
+
+    def test_the_answer_to_an_expected_question_is_checked(self, world: Path) -> None:
+        question = _question()
+        question["answers"]["undetermined"] = "ほかの館は999件です。"
+
+        result = _propose(world, expected_questions=[question])
+
+        assert [(v["text"], v["where"]) for v in result["violations"]] == [
+            ("999", "expected_questions[1].answers[undetermined]")
+        ]
+
+    def test_what_cannot_be_said_yet_is_checked(self, world: Path) -> None:
+        result = _propose(world, not_yet=[_not_yet(text="ほかの館の999件")])
+
+        assert [(v["text"], v["where"]) for v in result["violations"]] == [
+            ("999", "not_yet[1].text")
+        ]
+
+    def test_how_a_kept_statement_is_spoken_is_checked(self, world: Path) -> None:
+        _answered(world)
+
+        result = _propose(
+            world,
+            sentences=[_sentence(replaces="期限切れは152件")],
+            spoken_kept={"取消除外後34.6%": "取り消しを除くと99.9%です。"},
+        )
+
+        assert [(v["text"], v["where"]) for v in result["violations"]] == [
+            ("99.9", "spoken_kept[取消除外後34.6%]")
+        ]
+
+    def test_what_passes_reads_back_from_the_file(self, world: Path) -> None:
+        _answered(world)
+
+        result = _propose(
+            world,
+            sentences=[_sentence(replaces="期限切れは152件")],
+            spoken_kept={"取消除外後34.6%": "取り消しを除くと34.6%です。"},
+            expected_questions=[_question()],
+            not_yet=[_not_yet()],
+        )
+
+        assert result["written"] is True
+        proposal = load_proposal("LIB", world)
+        assert proposal is not None
+        assert proposal.sentences[0].variants[0].spoken == SPOKEN
+        assert proposal.spoken_kept == {
+            "取消除外後34.6%": "取り消しを除くと34.6%です。"
+        }
+        assert proposal.expected_questions[0].question == "ほかの館でも多いのか"
+        assert proposal.not_yet[0].how_to_find_out == "ほかの館の期限切れを数える"
+
+
+class TestEveryKeptStatementIsSpoken:
+    """ADR-0081 9: the statements no sentence rewrites are spoken too, each one."""
+
+    def test_a_kept_statement_without_how_it_is_spoken_is_refused(
+        self, world: Path
+    ) -> None:
+        _answered(world)
+
+        with pytest.raises(ValueError, match="spoken_kept: '取消除外後34.6%'"):
+            _propose(world, sentences=[_sentence(replaces="期限切れは152件")])
+
+    def test_a_text_that_is_not_a_kept_statement_is_refused(self, world: Path) -> None:
+        _answered(world)
+
+        with pytest.raises(ValueError, match="spoken_kept: '期限切れは152件'"):
+            _propose(
+                world,
+                sentences=[_sentence(replaces="期限切れは152件")],
+                spoken_kept={
+                    "取消除外後34.6%": "取り消しを除くと34.6%です。",
+                    "期限切れは152件": "期限切れは152件です。",
+                },
+            )
+
+    def test_the_view_of_the_analyst_is_never_reworded(self, world: Path) -> None:
+        tree_io.answer(
+            "LIB",
+            answers=[
+                {
+                    "node_id": "LIB-Q01",
+                    "statements": [
+                        _statement("claim", "期限切れは152件"),
+                        _statement("claim", "夏に多いと見る") | {"analyst_view": True},
+                    ],
+                }
+            ],
+            base_dir=world,
+        )
+
+        with pytest.raises(ValueError, match="spoken_kept: '夏に多いと見る'"):
+            _propose(
+                world,
+                sentences=[_sentence(replaces="期限切れは152件")],
+                spoken_kept={"夏に多いと見る": "夏に多いようです。"},
+            )
+        assert _propose(world, sentences=[_sentence(replaces="期限切れは152件")])[
+            "written"
+        ]
+
+    def test_an_item_cites_an_event_of_the_records(self, world: Path) -> None:
+        result = _propose(world, not_yet=[_not_yet(cites=["LIB-H01-E09"])])
+
+        assert [(v["kind"], v["where"]) for v in result["violations"]] == [
+            ("missing-event", "not_yet[1].text")
+        ]
+
+
 class TestTheChoicesASentenceHolds:
     """US-2 AC 4: a sentence resting on a confirmation without a verdict is never stated."""
 
@@ -321,7 +505,16 @@ class TestTheDraftOfTheSubject:
             ],
             base_dir=world,
         )
-        _propose(world, sentences=list(sentences))
+        rewritten = {s.get("replaces") for s in sentences}
+        _propose(
+            world,
+            sentences=list(sentences),
+            spoken_kept={
+                text: f"{text}です。"
+                for text in ("期限切れは152件", "取消除外後34.6%")
+                if text not in rewritten
+            },
+        )
         proposal = load_proposal("LIB", world)
         assert proposal is not None
         return tree_io.load_tree_model("LIB", world), proposal

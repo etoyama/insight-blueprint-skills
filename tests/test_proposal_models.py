@@ -10,6 +10,8 @@ import pytest
 from pydantic import ValidationError
 
 from insight_blueprint.models.proposal import (
+    ExpectedQuestion,
+    NotYet,
     ProposedSentence,
     RoundProposal,
     StrengthChoice,
@@ -37,15 +39,24 @@ def _open(text: str, *cites: str) -> dict:
 
 def _variants() -> list[dict]:
     return [
-        {"choice": "stated", "statements": [_claim("減った", strength="stated")]},
+        {
+            "choice": "stated",
+            "statements": [_claim("減った", strength="stated")],
+            "spoken": "減りました。",
+        },
         {
             "choice": "suggested",
+            "spoken": "減ったように見えます。",
             "statements": [
                 _claim("減ったように見える", strength="suggested"),
                 {"kind": "weakening", "text": "1館だけ", "cites": ["LIB-H02-E03"]},
             ],
         },
-        {"choice": "undetermined", "statements": [_open("減ったかは言えない")]},
+        {
+            "choice": "undetermined",
+            "statements": [_open("減ったかは言えない")],
+            "spoken": "減ったかは、まだ言えません。",
+        },
     ]
 
 
@@ -86,14 +97,14 @@ class TestAVariantWritesWhatItsChoiceSays:
     ) -> None:
         with pytest.raises(ValidationError, match="choice"):
             StrengthVariant.model_validate(
-                {"choice": choice, "statements": [statement]}
+                {"choice": choice, "statements": [statement], "spoken": "話す"}
             )
 
     @pytest.mark.parametrize("choice", ["stated", "suggested"])
     def test_a_choice_that_says_something_needs_a_claim(self, choice: str) -> None:
         with pytest.raises(ValidationError, match="claim"):
             StrengthVariant.model_validate(
-                {"choice": choice, "statements": [_open("言えない")]}
+                {"choice": choice, "statements": [_open("言えない")], "spoken": "話す"}
             )
 
     def test_undetermined_writes_an_undetermined_statement(self) -> None:
@@ -105,7 +116,7 @@ class TestAVariantWritesWhatItsChoiceSays:
 
         with pytest.raises(ValidationError, match="undetermined statement"):
             StrengthVariant.model_validate(
-                {"choice": "undetermined", "statements": [caution]}
+                {"choice": "undetermined", "statements": [caution], "spoken": "話す"}
             )
 
     def test_a_variant_without_a_statement_is_refused(self) -> None:
@@ -215,3 +226,138 @@ class TestTheProposalOfARound:
         proposal = RoundProposal.model_validate(self._proposal(answers=[below]))
 
         assert proposal.design_ids() == ["LIB-H01", "LIB-H02", "LIB-H03"]
+
+
+class TestAVariantIsSpoken:
+    """US-6 AC 1: what is said to the customer is made for each choice, before it is chosen."""
+
+    def test_a_variant_holds_how_it_is_spoken(self) -> None:
+        variant = StrengthVariant.model_validate(_variants()[0])
+
+        assert variant.spoken == "減りました。"
+
+    @pytest.mark.parametrize("spoken", [None, ""])
+    def test_a_variant_without_it_is_refused(self, spoken: str | None) -> None:
+        variant = _variants()[0] | {"spoken": spoken}
+        if spoken is None:
+            del variant["spoken"]
+
+        with pytest.raises(ValidationError, match="spoken"):
+            StrengthVariant.model_validate(variant)
+
+    def test_it_rests_on_the_records_its_statements_cite(self) -> None:
+        variant = StrengthVariant.model_validate(_variants()[1])
+
+        assert variant.cites() == ["LIB-H01-E01", "LIB-H02-E03"]
+
+
+def _question(**over: object) -> dict:
+    return {
+        "question": "ほかの館でも減ったのか",
+        "bears_on": 1,
+        "answers": {
+            "stated": "ほかの館は、まだ見ていません。",
+            "suggested": "ほかの館は、まだ見ていません。",
+            "undetermined": "この館で減ったかも、まだ言えません。",
+        },
+        "cites": ["LIB-H02-E03"],
+    } | over
+
+
+def _not_yet(**over: object) -> dict:
+    return {
+        "text": "ほかの館でも減ったか",
+        "how_to_find_out": "ほかの館の期限切れを同じ月で数える",
+        "cites": ["LIB-H02-E03"],
+        "bears_on": [1],
+    } | over
+
+
+class TestWhatTheCustomerMayAsk:
+    """US-6 AC 3, AC 4."""
+
+    def _proposal(self, **over: object) -> dict:
+        return {
+            "theme_id": "LIB",
+            "round": 1,
+            "decisions": 2,
+            "sentences": [_sentence()],
+        } | over
+
+    def test_a_proposal_holds_up_to_five_expected_questions(self) -> None:
+        proposal = RoundProposal.model_validate(
+            self._proposal(expected_questions=[_question()] * 5)
+        )
+
+        assert len(proposal.expected_questions) == 5
+
+    def test_a_sixth_expected_question_is_refused(self) -> None:
+        with pytest.raises(ValidationError, match="expected_questions"):
+            RoundProposal.model_validate(
+                self._proposal(expected_questions=[_question()] * 6)
+            )
+
+    def test_an_expected_question_bears_on_one_sentence_of_the_proposal(self) -> None:
+        with pytest.raises(ValidationError, match="bears_on: no sentence 2"):
+            RoundProposal.model_validate(
+                self._proposal(expected_questions=[_question(bears_on=2)])
+            )
+
+    def test_it_is_answered_for_each_choice_its_sentence_holds(self) -> None:
+        answers = _question()["answers"]
+        del answers["suggested"]
+
+        with pytest.raises(ValidationError, match="answers: one for each choice"):
+            RoundProposal.model_validate(
+                self._proposal(expected_questions=[_question(answers=answers)])
+            )
+
+    @pytest.mark.parametrize("model", [ExpectedQuestion, NotYet])
+    def test_an_item_cites_a_record(self, model: type) -> None:
+        item = _question() if model is ExpectedQuestion else _not_yet()
+
+        with pytest.raises(ValidationError, match="cites"):
+            model.model_validate(item | {"cites": []})
+
+    @pytest.mark.parametrize("how", [None, ""])
+    def test_what_cannot_be_said_yet_says_how_to_find_out(
+        self, how: str | None
+    ) -> None:
+        item = _not_yet(how_to_find_out=how)
+        if how is None:
+            del item["how_to_find_out"]
+
+        with pytest.raises(ValidationError, match="how_to_find_out"):
+            NotYet.model_validate(item)
+
+    def test_what_cannot_be_said_yet_bears_on_a_sentence(self) -> None:
+        with pytest.raises(ValidationError, match="bears_on"):
+            NotYet.model_validate(_not_yet(bears_on=[]))
+
+    def test_it_may_bear_on_several_sentences_of_the_proposal(self) -> None:
+        proposal = RoundProposal.model_validate(
+            self._proposal(
+                sentences=[_sentence(), _sentence()],
+                not_yet=[_not_yet(bears_on=[1, 2])],
+            )
+        )
+
+        assert proposal.not_yet[0].bears_on == [1, 2]
+
+    def test_it_bears_only_on_sentences_of_the_proposal(self) -> None:
+        with pytest.raises(ValidationError, match="bears_on: no sentence 3"):
+            RoundProposal.model_validate(
+                self._proposal(not_yet=[_not_yet(bears_on=[1, 3])])
+            )
+
+    def test_a_proposal_with_no_sentence_holds_nothing_spoken(self) -> None:
+        below = {"node_id": "LIB-Q03", "statements": [_claim("来館は減った")]}
+
+        with pytest.raises(ValidationError, match="spoken_kept"):
+            RoundProposal.model_validate(
+                self._proposal(
+                    sentences=[],
+                    answers=[below],
+                    spoken_kept={"前の文": "前の文です。"},
+                )
+            )

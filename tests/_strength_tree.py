@@ -7,7 +7,13 @@ leave). ``build`` leaves the tree after round 1 with new results on record;
 1. rewrites a statement, from the exploration GYM-H01 (a metric with what it
    compares, one without, a figure);
 2. adds a statement, from the exploration GYM-H02, whose review is advised;
-3. adds a statement, from the confirmation GYM-H03, which has no verdict.
+3. adds a statement, from the confirmation GYM-H03, which has no verdict and
+   whose result goes against its hypothesis.
+
+The proposal also holds how each variant and the kept statement are spoken,
+what cannot be said yet (one item for sentence 1, one for 2) and three
+expected questions: the first cites the record of the item of sentence 1, the
+second a record no item cites.
 
 GYM-H04 answers a question no sentence of the subject comes from.
 
@@ -73,7 +79,15 @@ def _png() -> bytes:
 def _record(base_dir: Path, design_id: str, contents: list[str]) -> None:
     for content in contents:
         design_io.append_journal_event(
-            design_id, {"type": "evidence", "content": content}, base_dir
+            design_id,
+            {"type": "evidence", "content": content}
+            # The confirmation expected a gap: a small gap goes against it.
+            | (
+                {"metadata": {"direction": "contradicts"}}
+                if design_id == "GYM-H03"
+                else {}
+            ),
+            base_dir,
         )
 
 
@@ -188,17 +202,26 @@ def _variants(
     cites: list[str],
     limit: dict | None,
     not_yet: str,
+    spoken: tuple[str, str, str],
     *,
     stated: bool = True,
 ) -> list[dict]:
+    """*spoken* is how the stated, the suggested and the undetermined variant are said."""
     return [
         *(
-            [{"choice": "stated", "statements": [_claim(said, *cites, strength="stated")]}]
+            [
+                {
+                    "choice": "stated",
+                    "statements": [_claim(said, *cites, strength="stated")],
+                    "spoken": spoken[0],
+                }
+            ]
             if stated
             else []
         ),
         {
             "choice": "suggested",
+            "spoken": spoken[1],
             "statements": [
                 _claim(said, *cites, strength="suggested"),
                 *([limit] if limit else []),
@@ -207,8 +230,37 @@ def _variants(
         {
             "choice": "undetermined",
             "statements": [_other("undetermined", not_yet, *cites)],
+            "spoken": spoken[2],
         },
     ]  # fmt: skip
+
+
+KEPT_SPOKEN = "利用の頻度が低い会員ほど、退会していました。"
+SEASON = "季節による偏りを、まだ数えていない"
+MANAGER = "声かけの効果か、店長の違いか"
+ASKED_SEASON = "季節のせいではないの？"
+ASKED_LEAVING = "声かけで退会は減るんだよね？"
+ASKED_PRICE = "料金を下げても、退会は減らないということ？"
+SMALL_GAP = "料金プランによる退会の差は小さかった"
+
+
+def _asked(
+    question: str,
+    bears_on: int,
+    cite: str,
+    stated: str,
+    suggested: str,
+    undetermined: str,
+    *,
+    stated_too: bool = True,
+) -> dict:
+    answers = {"suggested": suggested, "undetermined": undetermined}
+    return {
+        "question": question,
+        "bears_on": bears_on,
+        "answers": ({"stated": stated} if stated_too else {}) | answers,
+        "cites": [cite],
+    }
 
 
 def proposal(*, h03_has_verdict: bool = False) -> dict:
@@ -241,6 +293,10 @@ def proposal(*, h03_has_verdict: bool = False) -> dict:
                 ],
             },
             {
+                "node_id": "GYM-Q04",
+                "statements": [_claim(SMALL_GAP, "GYM-H03-E01")],
+            },
+            {
                 "node_id": "GYM-Q05",
                 "statements": [
                     _claim(
@@ -249,6 +305,48 @@ def proposal(*, h03_has_verdict: bool = False) -> dict:
                     )
                 ],
             },
+        ],
+        "spoken_kept": {KEPT: KEPT_SPOKEN},
+        "not_yet": [
+            {
+                "text": SEASON,
+                "how_to_find_out": "入会の多い季節と少ない季節に分けて数える",
+                "cites": ["GYM-H01-E04"],
+                "bears_on": [1],
+            },
+            {
+                "text": MANAGER,
+                "how_to_find_out": "同じ店の中で、声をかけた会員とかけない会員を比べる",
+                "cites": ["GYM-H02-E02"],
+                "bears_on": [2],
+            },
+        ],
+        "expected_questions": [
+            _asked(
+                ASKED_SEASON,
+                1,
+                "GYM-H01-E04",
+                "季節による偏りは、まだ数えていません。",
+                "その可能性は残ります。季節による偏りは、まだ数えていません。",
+                "季節による偏りは、まだ数えていません。",
+            ),
+            _asked(
+                ASKED_LEAVING,
+                2,
+                "GYM-H02-E01",
+                "見えているのは、翌月も利用が続いていたところまでです。",
+                "見えているのは、翌月も利用が続いていたところまでです。",
+                "声かけの後に利用が続くかも、まだ言えません。",
+            ),
+            _asked(
+                ASKED_PRICE,
+                3,
+                "GYM-H03-E01",
+                "分かったのは、料金プランによる退会の差が小さかったことまでです。",
+                "分かったのは、料金プランによる退会の差が小さかったことまでです。",
+                "料金プランで退会に差があるかは、まだ言えません。",
+                stated_too=h03_has_verdict,
+            ),
         ],
         "sentences": [
             {
@@ -260,6 +358,11 @@ def proposal(*, h03_has_verdict: bool = False) -> dict:
                         "undetermined", "季節による偏りは、まだ数えていない", "GYM-H01-E04"
                     ),
                     "退会が入会から間もない月に多いかは、まだ言えない",
+                    (
+                        "退会は、入会から間もない月に多く起きています。",
+                        "退会は、入会から間もない月に多そうです。季節による偏りは、まだ数えていません。",
+                        "退会が入会から間もない月に多いかは、まだ言えません。",
+                    ),
                 ),
                 "proposed_strength": "suggested",
                 "reason": "季節による偏りを、まだ数えていない。",
@@ -274,6 +377,11 @@ def proposal(*, h03_has_verdict: bool = False) -> dict:
                         "GYM-H02-E02",
                     ),
                     "声かけの後に利用が続くかは、まだ言えない",
+                    (
+                        "入会直後に声をかけた会員は、翌月も利用が続いていました。",
+                        "入会直後に声をかけた会員は、翌月も利用が続いていたようです。ただ、声をかけた店は限られています。",
+                        "声かけの後に利用が続くかは、まだ言えません。",
+                    ),
                 ),
                 "proposed_strength": "suggested",
                 "reason": "声をかけた店は限られ、店長の違いと分けられない。",
@@ -284,6 +392,11 @@ def proposal(*, h03_has_verdict: bool = False) -> dict:
                     ["GYM-H03-E01"],
                     None,
                     "料金プランで退会に差があるかは、まだ言えない",
+                    (
+                        "料金プランによる退会の差は、小さいです。",
+                        "料金プランによる退会の差は、小さそうです。",
+                        "料金プランで退会に差があるかは、まだ言えません。",
+                    ),
                     stated=h03_has_verdict,
                 ),
                 "proposed_strength": "suggested",

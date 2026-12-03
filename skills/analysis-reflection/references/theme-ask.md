@@ -114,11 +114,39 @@ tree_io propose --theme {theme_id} < {file}
    | `sentences` | One entry for each statement of the subject's draft that `statement_changes` lists under `added` or `reworded`. `replaces` is the `text` of the statement it rewrites (the `before` of the pair), and is left out for an added one. When the subject's draft changes no statement and an answer below does, `sentences` is `[]`: the page asks for no choice of strength, and lays out the answers below with their analyses to set aside |
    | `variants` of a sentence | What each choice would write, as statements with their `cites`: `stated` writes the claim with `"strength": "stated"`; `suggested` writes it with `"strength": "suggested"`, and with it the statement of the draft that limits it or leaves it open, when there is one; `undetermined` writes no claim and one `undetermined` statement that says what cannot be said yet |
    | `proposed_strength`, `reason` | The choice the cited results support, and why, in one sentence of the words of those results. The analyst reads both only after choosing |
+   | `spoken` of a variant | How the statements of that variant are said to the customer, in one or two sentences. Every variant holds its `spoken`, so the line is ready whichever choice the analyst makes. It rests on the records those statements cite |
+   | `spoken_kept` | For each statement of the subject's current answer that no sentence rewrites, by its `text`: how it is said to the customer. Every such statement has its entry, and the command refuses a missing or an extra one. The analyst's view takes no entry: it is said as the analyst wrote it (ADR-0068) |
+   | `expected_questions` | Five at most: questions the customer may ask that are hard to answer from the results. Each holds the `question`, the one sentence it `bears_on` (its number, from 1), the records it `cites`, and `answers`: one answer for each choice that sentence holds, keyed `stated`, `suggested`, `undetermined`. A question on two sentences is written as two |
+   | `not_yet` | What the results of this round cannot say yet. Each item holds its `text`, the sentences it `bears_on` (their numbers), the records it `cites`, and `how_to_find_out`: what would have to be looked into for it to be said. The command refuses an item without it |
    | `left_out` | For each result new to this round that an answer below cites and no sentence does, by its event id: why it is not behind the answer to the subject, as **What you recommend** of [theme-draft.md](theme-draft.md) gave it |
    | `review_advised` | The ids of the explorations whose only check of the numbers adds up figures within the data, against no total from outside it (the guide to a review of the result in the design reflection, Step 4) |
 
+   What is spoken says what the statements beside it say, in the words a customer
+   hears: never add a cause, an effect or a comparison those statements do not state.
+   A statement that says use went on the month after is not spoken as one thing leading
+   to the other. A spoken line holds no number the statements beside it do not hold. A
+   kept statement holds no strength the analyst chose, so say it as it reads: never more
+   surely. An answer to an expected question and an item of `not_yet` follow the same
+   rule against the records they cite, and none of them recommends what to do. When
+   `sentences` is `[]`, leave out `spoken_kept`, `expected_questions` and `not_yet`: the
+   subject keeps its answer, and the command refuses them.
+
+   Never decide yourself whether a warning is shown, and never write one into a
+   `reason`: the page and the chat warn from `bears_on` alone, when the analyst states a
+   sentence an item bears on, and say items that cite the same record once. A warning
+   stops no choice: the analyst may still state the sentence.
+
+   A statement that cites a `contradicts` event outside a `weakening` is followed on the
+   page and in the chat by （分析設計の検証仮説には逆らう結果。主題の答えは支える）, or, in an
+   answer below, by （分析設計の検証仮説には逆らう結果。この論点の答えは支える）, so that the
+   analyst can move it before it is written. An `undetermined` that cites one is followed
+   by （分析設計の検証仮説には逆らう結果） alone. The screen reads the `direction` from the
+   journal: never write the note into a `text`.
+
    - Exit code 3: `violations` is not empty and nothing is written. Fix each as
-     **A violation** of [theme-draft.md](theme-draft.md) says and run it again.
+     **A violation** of [theme-draft.md](theme-draft.md) says and run it again. A
+     violation with `where` is in a line that is only said: `where` names the field
+     that holds it.
    - Exit code 1: the reason is on stderr and names what the proposal lacks (a choice a
      sentence must hold, one it may not hold because a cited confirmation has no
      verdict, a result without its reason in `left_out`). Fix the file and run it again.

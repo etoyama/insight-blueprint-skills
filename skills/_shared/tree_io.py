@@ -91,6 +91,8 @@ from skills._shared.tree_proposal import (
     proposal_path,
     require_no_review,
     require_set_aside,
+    reworded_kept,
+    spoken_lines,
     subject_draft,
     subject_draft_of_every_variant,
 )
@@ -666,6 +668,9 @@ def propose(
     answers: list[dict] | None = None,
     left_out: dict[str, str] | None = None,
     review_advised: list[str] | None = None,
+    spoken_kept: dict[str, str] | None = None,
+    expected_questions: list[dict] | None = None,
+    not_yet: list[dict] | None = None,
     base_dir: Path = DEFAULT_BASE_DIR,
 ) -> dict[str, Any]:
     """Write the proposal of the round, if every statement in it passes the check.
@@ -684,6 +689,12 @@ def propose(
     subject is cited by no sentence; *review_advised* names the designs whose
     result is better reviewed first. A proposal that does not fit the tree
     raises ``ValueError``.
+
+    What is only said goes through the same check, as a statement that cites
+    what the statements beside it cite (ADR-0081 2): the ``spoken`` of each
+    variant, *spoken_kept* (how each statement no sentence rewrites is said, by
+    its text), the answers of *expected_questions* and the text of *not_yet*.
+    A violation of one names it in ``where``.
     """
     with write_lock(base_dir):
         tree = load_tree_model(theme_id, base_dir)
@@ -696,6 +707,9 @@ def propose(
                 "answers": answers or [],
                 "left_out": left_out or {},
                 "review_advised": review_advised or [],
+                "spoken_kept": spoken_kept or {},
+                "expected_questions": expected_questions or [],
+                "not_yet": not_yet or [],
             }
         )
         _require_it_fits(tree, proposal, base_dir)
@@ -814,6 +828,21 @@ def _require_it_fits(
             )
     for number, sentence in enumerate(proposal.sentences, start=1):
         _require_every_choice(number, sentence, base_dir)
+    if proposal.sentences:
+        reworded = [s.text for s in reworded_kept(tree, proposal)]
+        for text in reworded:
+            if text not in proposal.spoken_kept:
+                raise ValueError(
+                    f"spoken_kept: {text!r} stays in the answer to {root.id}, so "
+                    "it needs how it is said to the customer"
+                )
+        for text in proposal.spoken_kept:
+            if text not in reworded:
+                raise ValueError(
+                    f"spoken_kept: {text!r} is not a statement of the answer to "
+                    f"{root.id} that stays and is said in other words (one a "
+                    "sentence rewrites, or the analyst's view, takes none)"
+                )
     cited = set(proposal.design_ids())
     for design_id in proposal.review_advised:
         if design_id not in cited:
@@ -898,7 +927,33 @@ def _proposal_violations(
         )
         check, _ = _checked_round(proposal.theme_id, [*below, *subject], base_dir)
         found += [v for v in check["violations"] if v not in found]
-    return found
+    return found + _spoken_violations(tree, proposal, base_dir)
+
+
+def _spoken_violations(
+    tree: QuestionTree, proposal: RoundProposal, base_dir: Path
+) -> list[dict]:
+    """What the check of a draft reports for what the proposal only says.
+
+    Each line is checked as a statement of the subject that cites what the line
+    rests on, and a violation names the field that holds the line, not a place
+    in an answer: no answer holds it.
+    """
+    lines = spoken_lines(tree, proposal)
+    if not lines:
+        return []
+    draft = {
+        "node_id": tree.root().id,
+        "statements": [
+            {"kind": "claim", "text": line.text, "cites": line.cites} for line in lines
+        ],
+    }
+    check, _ = _checked_round(proposal.theme_id, [draft], base_dir)
+    return [
+        {k: v for k, v in violation.items() if k not in ("round", "statement")}
+        | {"where": lines[violation["statement"] - 1].where}
+        for violation in check["violations"]
+    ]
 
 
 def changes(

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import NamedTuple
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
 from insight_blueprint.models.common import THEME_ID_PATTERN
@@ -109,6 +110,68 @@ def _with_sentences(
         if sentence.replaces is None:
             draft += statements
     return draft
+
+
+def kept_statements(
+    tree: QuestionTree, proposal: RoundProposal
+) -> list[AnswerStatement]:
+    """The statements of the subject no sentence rewrites, in the order of the answer."""
+    current = _answer_as_of(tree.root(), proposal.round)
+    rewritten = {sentence.replaces for sentence in proposal.sentences}
+    return [s for s in current.statements if s.text not in rewritten] if current else []
+
+
+def reworded_kept(tree: QuestionTree, proposal: RoundProposal) -> list[AnswerStatement]:
+    """The kept statements that are spoken in other words: all but the analyst's view.
+
+    The view is said as the analyst wrote it (ADR-0068), so it takes no entry
+    in ``spoken_kept``.
+    """
+    return [s for s in kept_statements(tree, proposal) if not s.analyst_view]
+
+
+class SpokenLine(NamedTuple):
+    """A sentence of the proposal that is said and never written to the tree."""
+
+    where: str  # the field of the proposal that holds it
+    text: str
+    cites: list[str]
+
+
+def spoken_lines(tree: QuestionTree, proposal: RoundProposal) -> list[SpokenLine]:
+    """Every sentence the proposal only says, with the records it rests on.
+
+    A spoken line rests on what the statements beside it cite; an item on its
+    own cites. Each is checked as a statement of the subject is (ADR-0081 2).
+    """
+    lines = [
+        SpokenLine(
+            f"sentences[{number}].variants[{variant.choice.value}].spoken",
+            variant.spoken,
+            variant.cites(),
+        )
+        for number, sentence in enumerate(proposal.sentences, start=1)
+        for variant in sentence.variants
+    ]
+    lines += [
+        SpokenLine(f"spoken_kept[{s.text}]", proposal.spoken_kept[s.text], s.cites)
+        for s in reworded_kept(tree, proposal)
+        if s.text in proposal.spoken_kept
+    ]
+    lines += [
+        SpokenLine(
+            f"expected_questions[{number}].answers[{choice.value}]",
+            answer,
+            question.cites,
+        )
+        for number, question in enumerate(proposal.expected_questions, start=1)
+        for choice, answer in question.answers.items()
+    ]
+    lines += [
+        SpokenLine(f"not_yet[{number}].text", item.text, item.cites)
+        for number, item in enumerate(proposal.not_yet, start=1)
+    ]
+    return lines
 
 
 def _answer_as_of(node: QuestionNode, round_: int) -> Answer | None:

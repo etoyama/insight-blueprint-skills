@@ -148,6 +148,38 @@ class TestAContradictingResultIsPlacedByItsDirectionToTheAnswer:
                     r"cite[sd]?[^.]*\bin (a|its) `weakening`", sentence
                 ), sentence
 
+    def test_the_screen_says_when_a_statement_rests_on_a_result_against_the_hypothesis(
+        self,
+    ) -> None:
+        """AC 4: the note the question before writing held is said by the screen."""
+        screen = unwrap(reflection_section("#### Before writing: the question"))
+        assert re.search(
+            r"(?i)a statement that cites a `contradicts` event outside a `weakening`"
+            r" is followed on the page and in the chat by"
+            r" （分析設計の検証仮説には逆らう結果。主題の答えは支える）",
+            screen,
+        )
+        assert "（分析設計の検証仮説には逆らう結果。この論点の答えは支える）" in screen
+        assert re.search(
+            r"(?i)an `undetermined` that cites one is followed by"
+            r" （分析設計の検証仮説には逆らう結果） alone",
+            screen,
+        )
+        assert re.search(
+            r"(?i)so that the analyst can move it before it is written", screen
+        )
+
+    def test_the_note_is_read_from_the_journal_and_never_written_by_the_step(
+        self,
+    ) -> None:
+        """The screen reads the `direction` of each cited event; no `text` holds the note."""
+        screen = unwrap(reflection_section("#### Before writing: the question"))
+        assert re.search(
+            r"(?i)the screen reads the `direction` from the journal: never write the"
+            r" note into a `text`",
+            screen,
+        )
+
     def test_the_tree_check_leaves_the_placing_to_the_step(
         self, tmp_path: Path
     ) -> None:

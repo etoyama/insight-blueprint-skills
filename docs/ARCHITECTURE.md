@@ -801,6 +801,21 @@ classDiagram
         left_out
         review_advised
         chosen
+        spoken_kept
+    }
+    class ExpectedQuestion {
+        <<Value Object>>
+        question
+        bears_on
+        answers
+        cites
+    }
+    class NotYet {
+        <<Value Object>>
+        text
+        how_to_find_out
+        cites
+        bears_on
     }
     class ProposedSentence {
         <<Entity>>
@@ -812,6 +827,7 @@ classDiagram
         <<Value Object>>
         choice
         statements
+        spoken
     }
     class StrengthChoice {
         <<enumeration>>
@@ -928,6 +944,10 @@ classDiagram
     ProposedSentence --> StrengthChoice : proposed_strength
     StrengthVariant --> StrengthChoice
     StrengthVariant "1" *-- "1..*" AnswerStatement : 書くことになる文
+    RoundProposal "1" *-- "0..5" ExpectedQuestion
+    RoundProposal "1" *-- "0..*" NotYet
+    ExpectedQuestion --> ProposedSentence : bears_on（1つ）
+    NotYet --> ProposedSentence : bears_on（1つ以上）
     RoundProposal ..> QuestionTree : 次の回の下書き
     QuestionTree "1" *-- "*" TreeDecision
     TreeDecision --> TreeDecisionKind

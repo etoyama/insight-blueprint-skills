@@ -14,6 +14,8 @@ from dataclasses import dataclass
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
 from insight_blueprint.models.proposal import (
+    ExpectedQuestion,
+    NotYet,
     ProposedSentence,
     RoundProposal,
     StrengthChoice,
@@ -50,11 +52,25 @@ CHOICES_MEAN = (
 LAID_OUT = "文ごとに、もとになった分析の記録と結果を並べました。確かめてから選べます。"
 SET_ASIDE = "今回はまだ答えに使わない"
 ONCE_CHOSEN = (
-    f"選ぶと、{SUBJECT}への答えに書く文が決まります。"
+    f"選ぶと、{SUBJECT}への答えに書く文と、顧客に話すときの言い方が決まります。"
     f"分析の結果そのものに気になる点があれば、「{SET_ASIDE}」を選んでください。"
 )
 ASK_STRENGTH = "この文を、顧客にどこまで言い切るか"
 WRITTEN_HEAD = f"{SUBJECT}への答えに書く文"
+SPOKEN_HEAD = "顧客に話すときの言い方"
+NOT_YET_HEAD = "今回の分析結果からは、まだ言えないこと"
+SPOKEN_ANSWER_HEAD = f"顧客に、{SUBJECT}への答えを話すときの言い方"
+# Said on the page only: there the lines wait for a choice pressed above them.
+SPOKEN_ANSWER_FILLS = "上で選ぶと、今回の文の言い方がここに入ります。"
+ASKED = "顧客に聞かれたら答えに困りそうなこと"
+QUESTIONS_HEAD = f"{ASKED}（想定問答）"
+QUESTION_SET_ASIDE = (
+    "今回は答えに使わない分析結果に関わる問いなので、答えの案を出しません。"
+)
+NOT_LOOKED_INTO = "まだ調べていないこと"
+# ADR-0076 4: said of a statement that cites a result against the hypothesis
+# of its design anywhere but in a caution.
+AGAINST_THE_HYPOTHESIS = "分析設計の検証仮説には逆らう結果"
 BELOW_NOTE = (
     "論点の答えには、調べて分かったことを書きます。"
     f"どこまで言い切るかを選ぶのは、{SUBJECT}の文だけです。"
@@ -173,8 +189,12 @@ class SentenceShown:
     replaces: str | None
     analyses: tuple[AnalysisShown, ...]
     variants: Mapping[StrengthChoice, tuple[AnswerStatement, ...]]
+    spoken: Mapping[StrengthChoice, str]  # how each variant is said to the customer
     proposed: StrengthChoice
     reason: str
+    # What stating the sentence may run against, each already worded: the items
+    # that bear on it, those that cite the same record said once (US-6 AC 4).
+    warnings: tuple[str, ...]
 
     def can_choose(self, choice: StrengthChoice) -> bool:
         """Whether *choice* can be pressed: it has a variant, and stating needs every verdict."""
@@ -198,12 +218,27 @@ class BelowOnly:
 
 
 @dataclass(frozen=True)
+class SpokenPart:
+    """One place in the spoken answer to the subject: a kept line, or a sentence's."""
+
+    text: str | None  # how a kept statement is said; None where a sentence goes
+    sentence: int | None  # the number of the sentence whose spoken line goes here
+
+
+@dataclass(frozen=True)
 class StrengthScreen:
     theme_id: str
     round: int  # the round the proposal would write
     subject: str
     sentences: tuple[SentenceShown, ...]
     below_only: tuple[BelowOnly, ...]
+    # The answer to the subject as it is spoken, in the order of its statements;
+    # empty when the round changes no sentence of the subject.
+    spoken_answer: tuple[SpokenPart, ...]
+    questions: tuple[ExpectedQuestion, ...]
+    not_yet: tuple[NotYet, ...]
+    # The cited events that go against the hypothesis of their design.
+    against: frozenset[str]
 
 
 def screen_of(
@@ -279,7 +314,7 @@ def screen_of(
         for number, sentence in enumerate(proposal.sentences, start=1)
     ]
     sentences = tuple(
-        _sentence(number, sentence, source, analysis)
+        _sentence(number, sentence, source, analysis, _warnings(proposal, number))
         for number, (sentence, source) in enumerate(
             zip(proposal.sentences, sourced, strict=True), start=1
         )
@@ -302,7 +337,69 @@ def screen_of(
         subject=tree.root().question,
         sentences=sentences,
         below_only=below_only,
+        spoken_answer=_spoken_answer(tree, proposal),
+        questions=tuple(proposal.expected_questions),
+        not_yet=tuple(proposal.not_yet),
+        against=frozenset(
+            event_id
+            for event_id, event in events.items()
+            if event.direction == "contradicts"
+        ),
     )
+
+
+def _warnings(proposal: RoundProposal, number: int) -> tuple[str, ...]:
+    """What stating sentence *number* may run against: each item that bears on it.
+
+    What cannot be said yet comes first, then the expected questions; an item
+    that cites a record an earlier one cites is not said again.
+    """
+    items = [
+        (NOT_LOOKED_INTO, item.text, item.cites)
+        for item in proposal.not_yet
+        if number in item.bears_on
+    ] + [
+        (ASKED, question.question, question.cites)
+        for question in proposal.expected_questions
+        if question.bears_on == number
+    ]
+    stated = CHOICE_WORDS[StrengthChoice.stated]
+    said: set[str] = set()
+    warnings = []
+    for what, text, cites in items:
+        if said.isdisjoint(cites):
+            warnings.append(
+                f"「{stated}」にすると、{what}「{text}」に抵触する可能性があります。"
+            )
+        said.update(cites)
+    return tuple(warnings)
+
+
+def _spoken_answer(
+    tree: QuestionTree, proposal: RoundProposal
+) -> tuple[SpokenPart, ...]:
+    """Where each line of the spoken answer goes, as ``subject_draft`` orders the statements."""
+    if not proposal.sentences:
+        return ()
+    number_of = {
+        sentence.replaces: number
+        for number, sentence in enumerate(proposal.sentences, start=1)
+        if sentence.replaces is not None
+    }
+    current = tree.root().current_answer()
+    parts = [
+        SpokenPart(None, number_of[statement.text])
+        if statement.text in number_of
+        # The view of the analyst has no entry: it is said as it was written.
+        else SpokenPart(proposal.spoken_kept.get(statement.text, statement.text), None)
+        for statement in (current.statements if current else ())
+    ]
+    parts += [
+        SpokenPart(None, number)
+        for number, sentence in enumerate(proposal.sentences, start=1)
+        if sentence.replaces is None
+    ]
+    return tuple(parts)
 
 
 def _designs_written(changes: Iterable[ChangedBelow]) -> list[str]:
@@ -322,6 +419,7 @@ def _sentence(
     sentence: ProposedSentence,
     sources: tuple[SourceShown, ...],
     analysis: Callable[[str, list[str]], AnalysisShown],
+    warnings: tuple[str, ...],
 ) -> SentenceShown:
     cited: dict[str, list[str]] = {}
     for variant in sentence.variants:
@@ -337,8 +435,10 @@ def _sentence(
         replaces=sentence.replaces,
         analyses=tuple(analysis(d, cites) for d, cites in cited.items()),
         variants={v.choice: tuple(v.statements) for v in sentence.variants},
+        spoken={v.choice: v.spoken for v in sentence.variants},
         proposed=sentence.proposed_strength,
         reason=sentence.reason,
+        warnings=warnings,
     )
 
 
@@ -540,9 +640,64 @@ def set_aside_note(sentence: SentenceShown) -> str:
 def proposed_line(sentence: SentenceShown, chosen: StrengthChoice) -> str:
     """The proposal from the records, read only after *chosen* was picked (ADR-0078 2)."""
     particle = "も" if chosen is sentence.proposed else "は"
-    return (
+    proposed = (
         f"分析の記録から見ると、エージェントの案{particle}"
-        f"「{CHOICE_WORDS[sentence.proposed]}」です。理由: {sentence.reason}"
+        f"「{CHOICE_WORDS[sentence.proposed]}」です。"
+    )
+    # An item is said once on the line: a warning names what the reason would.
+    if chosen is StrengthChoice.stated and sentence.warnings:
+        return proposed + "".join(sentence.warnings)
+    return f"{proposed}理由: {sentence.reason}"
+
+
+def against_note(
+    screen: StrengthScreen, statement: AnswerStatement, *, subject: bool
+) -> str:
+    """What is said after a statement that cites a result against its hypothesis.
+
+    Empty for a caution, where such a result belongs, and for a statement that
+    cites none (ADR-0076 3, 4). A statement that leaves the matter open does
+    not say the result bears the answer out.
+    """
+    if statement.kind is StatementKind.weakening:
+        return ""
+    if screen.against.isdisjoint(statement.cites):
+        return ""
+    if statement.kind is StatementKind.undetermined:
+        return f"（{AGAINST_THE_HYPOTHESIS}）"
+    answer = f"{SUBJECT}の答え" if subject else "この論点の答え"
+    return f"（{AGAINST_THE_HYPOTHESIS}。{answer}は支える）"
+
+
+def _numbers(numbers: Iterable[int]) -> str:
+    return "と".join(str(number) for number in numbers)
+
+
+def not_yet_line(item: NotYet) -> str:
+    return f"{item.text}（上の {_numbers(item.bears_on)} の文に関わる）"
+
+
+def how_to_find_out_line(item: NotYet) -> str:
+    return f"何を調べれば言えるようになるか: {item.how_to_find_out}"
+
+
+def spoken_answer_lead(screen: StrengthScreen, *, on_page: bool) -> str:
+    """What the spoken answer is made of. The page also says how its lines fill in."""
+    return (
+        f"{SUBJECT}「{screen.subject}」について、これまでの結果を合わせると、"
+        f"次のように話せます。{SPOKEN_ANSWER_FILLS if on_page else ''}"
+        "新しいことは足していません。"
+    )
+
+
+def spoken_unpicked(number: int) -> str:
+    return f"（上の {number} の文をどこまで言い切るか選ぶと、ここに入ります）"
+
+
+def question_unpicked(question: ExpectedQuestion) -> str:
+    return (
+        f"上の {question.bears_on} の文をどこまで言い切るか選ぶと、"
+        "ここに答えの案が出ます。"
     )
 
 

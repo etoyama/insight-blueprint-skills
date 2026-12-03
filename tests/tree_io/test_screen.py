@@ -181,7 +181,7 @@ class TestAConfirmedProposal:
             decisions=len(load_tree_model("LIB", base).decisions),
             sentences=[
                 {
-                    "variants": [{"choice": "suggested", "statements": [claim | {"strength": "suggested"}]}],
+                    "variants": [{"choice": "suggested", "statements": [claim | {"strength": "suggested"}], "spoken": "話す"}],
                     "proposed_strength": "suggested",
                     "reason": "1か月分しか数えていない",
                 }

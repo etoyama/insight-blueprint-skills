@@ -46,6 +46,13 @@ class StrengthVariant(BaseModel):
 
     choice: StrengthChoice
     statements: list[AnswerStatement] = Field(min_length=1)
+    # How the statements are said to the customer. It cites what they cite, so
+    # it holds no number of a record they leave out (ADR-0081 2).
+    spoken: str = Field(min_length=1)
+
+    def cites(self) -> list[str]:
+        """Every event the statements cite, once each: what ``spoken`` rests on."""
+        return list(dict.fromkeys(c for s in self.statements for c in s.cites))
 
     @model_validator(mode="after")
     def _statements_say_the_choice(self) -> Self:
@@ -103,6 +110,31 @@ class ProposedSentence(BaseModel):
         return _designs_cited(s for v in self.variants for s in v.statements)
 
 
+class ExpectedQuestion(BaseModel):
+    """A question the customer may ask that is hard to answer (ADR-0081 4, 5)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    question: str = Field(min_length=1)
+    # The number of the one sentence it bears on, from 1.
+    bears_on: int = Field(ge=1)
+    # The answer for each choice that sentence holds, made before one is chosen.
+    answers: dict[StrengthChoice, str]
+    cites: list[str] = Field(min_length=1)
+
+
+class NotYet(BaseModel):
+    """Something the results of the round cannot say yet (ADR-0081 4, 5)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(min_length=1)
+    how_to_find_out: str = Field(min_length=1)
+    cites: list[str] = Field(min_length=1)
+    # The numbers of the sentences it bears on, from 1.
+    bears_on: list[int] = Field(min_length=1)
+
+
 class RoundProposal(BaseModel):
     """The proposal of one round of a theme. Aggregate root."""
 
@@ -128,6 +160,39 @@ class RoundProposal(BaseModel):
     # confirmed; None in it is a sentence not written, as it rests on an
     # analysis whose result is not used yet. None before the confirmation.
     chosen: list[StrengthChoice | None] | None = None
+    # How each statement of the subject no sentence rewrites is said to the
+    # customer, by its text (ADR-0081 9).
+    spoken_kept: dict[str, str] = Field(default_factory=dict)
+    expected_questions: list[ExpectedQuestion] = Field(
+        default_factory=list, max_length=5
+    )
+    not_yet: list[NotYet] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _items_bear_on_its_sentences(self) -> Self:
+        if not self.sentences and self.spoken_kept:
+            raise ValueError(
+                "spoken_kept: a proposal that changes no sentence of the subject "
+                "holds nothing spoken"
+            )
+        for question in self.expected_questions:
+            sentence = self._sentence(question.bears_on)
+            if set(question.answers) != {v.choice for v in sentence.variants}:
+                raise ValueError(
+                    "answers: one for each choice sentence "
+                    f"{question.bears_on} holds, and no other"
+                )
+            if not all(question.answers.values()):
+                raise ValueError("answers: an answer is not empty")
+        for item in self.not_yet:
+            for number in item.bears_on:
+                self._sentence(number)
+        return self
+
+    def _sentence(self, number: int) -> ProposedSentence:
+        if not 1 <= number <= len(self.sentences):
+            raise ValueError(f"bears_on: no sentence {number} in the proposal")
+        return self.sentences[number - 1]
 
     @model_validator(mode="after")
     def _one_choice_for_each_sentence(self) -> Self:

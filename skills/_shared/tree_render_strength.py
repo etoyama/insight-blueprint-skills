@@ -27,12 +27,17 @@ from skills._shared.strength_screen import (
     LAID_OUT,
     NEED_STRENGTH,
     NEED_WHY,
+    NOT_YET_HEAD,
     ONCE_CHOSEN,
+    QUESTION_SET_ASIDE,
+    QUESTIONS_HEAD,
     REVIEW_FIRST,
     REVIEW_NOTE,
     REVIEW_WHAT,
     REVIEW_WHY,
     SET_ASIDE_WHY,
+    SPOKEN_ANSWER_HEAD,
+    SPOKEN_HEAD,
     UNDO_NOTE,
     VIEW_LABEL,
     VIEW_NOTE,
@@ -42,6 +47,7 @@ from skills._shared.strength_screen import (
     ChangedBelow,
     SentenceShown,
     StrengthScreen,
+    against_note,
     below_only_line,
     below_only_summary,
     below_summary,
@@ -50,18 +56,23 @@ from skills._shared.strength_screen import (
     figure_line,
     gathered_head,
     heading,
+    how_to_find_out_line,
     lead,
     left_out_line,
+    not_yet_line,
     note_link,
     once_pasted,
     other_metrics_line,
     proposed_line,
+    question_unpicked,
     records_summary,
     result_line,
     set_aside_above,
     set_aside_button,
     set_aside_note,
     source_line,
+    spoken_answer_lead,
+    spoken_unpicked,
     verdict_line,
 )
 from skills._shared.tree_render_parts import statement_item
@@ -132,6 +143,16 @@ STRENGTH_SCRIPT = """(function () {
         p.hidden = off || p.dataset.written !== pick;
       });
       item.querySelector("[data-set-aside-note]").hidden = held || !setAside(item);
+      var n = item.dataset.sentence;
+      root.querySelectorAll('[data-for="' + n + '"]').forEach(function (p) {
+        p.hidden = off || p.dataset.when !== pick;
+      });
+      root.querySelectorAll('[data-unpicked="' + n + '"]').forEach(function (p) {
+        p.hidden = off || !!pick;
+      });
+      root.querySelectorAll('[data-aside-for="' + n + '"]').forEach(function (p) {
+        p.hidden = held || !setAside(item);
+      });
     });
     out.hidden = true;
   }
@@ -284,12 +305,16 @@ def _analysis(analysis: AnalysisShown, here: int) -> Html:
     )
 
 
-def _changed(changes: tuple[ChangedBelow, ...]) -> Html:
+def _changed(screen: StrengthScreen, changes: tuple[ChangedBelow, ...]) -> Html:
     return el(
         "ul",
         join(
             statement_item(
                 change.statement,
+                # Never on a statement that goes: the note is of what is written.
+                ""
+                if change.change in ("removed", "before")
+                else against_note(screen, change.statement, subject=False),
                 f"（{CHANGE_WORDS[change.change]}）",
                 *(
                     el("div", left_out_line(why), class_="meta")
@@ -301,7 +326,7 @@ def _changed(changes: tuple[ChangedBelow, ...]) -> Html:
     )
 
 
-def _sentence(sentence: SentenceShown) -> Html:
+def _sentence(screen: StrengthScreen, sentence: SentenceShown) -> Html:
     buttons = [
         el(
             "button",
@@ -329,7 +354,16 @@ def _sentence(sentence: SentenceShown) -> Html:
             el(
                 "div",
                 el("p", WRITTEN_HEAD, class_="meta"),
-                el("ul", join(statement_item(s) for s in statements)),
+                el(
+                    "ul",
+                    join(
+                        statement_item(s, against_note(screen, s, subject=True))
+                        for s in statements
+                    ),
+                ),
+                # What is said to the customer sits right beside what goes on record.
+                el("p", SPOKEN_HEAD, class_="meta"),
+                el("p", sentence.spoken[choice]),
                 class_="box",
                 data_written=choice.value,
                 hidden="",
@@ -340,7 +374,7 @@ def _sentence(sentence: SentenceShown) -> Html:
         el(
             "details",
             el("summary", below_summary(source)),
-            _changed(source.changes),
+            _changed(screen, source.changes),
             el("p", BELOW_NOTE, class_="meta"),
             *(
                 part
@@ -378,11 +412,11 @@ def _sentence(sentence: SentenceShown) -> Html:
     )
 
 
-def _below_only(below: BelowOnly) -> Html:
+def _below_only(screen: StrengthScreen, below: BelowOnly) -> Html:
     return el(
         "div",
         el("p", below_only_line(below)),
-        _changed(below.changes),
+        _changed(screen, below.changes),
         # 0: an analysis no sentence rests on is set aside here.
         *(part for a in below.set_aside for part in _set_aside(a, 0)),
     )
@@ -394,7 +428,7 @@ def _folded(screen: StrengthScreen) -> Html | None:
             "details",
             el("summary", below_only_summary(screen)),
             el("p", BELOW_NOTE, class_="meta"),
-            join(_below_only(below) for below in screen.below_only),
+            join(_below_only(screen, below) for below in screen.below_only),
             id="strength-below-only",
             # The only thing to read on a screen with no sentence to choose for.
             **({} if screen.sentences else {"open": ""}),
@@ -403,6 +437,103 @@ def _folded(screen: StrengthScreen) -> Html | None:
         else None
     )
     return el("div", below_only, class_="item") if below_only else None
+
+
+def _not_yet(screen: StrengthScreen) -> Html | None:
+    if not screen.not_yet:
+        return None
+    return el(
+        "div",
+        el("h3", NOT_YET_HEAD),
+        el(
+            "ul",
+            join(
+                el(
+                    "li",
+                    not_yet_line(item),
+                    el("div", how_to_find_out_line(item), class_="meta"),
+                )
+                for item in screen.not_yet
+            ),
+        ),
+        class_="item",
+        id="strength-not-yet",
+    )
+
+
+def _waiting(number: int, said: dict[StrengthChoice, str]) -> list[Html]:
+    """What each choice of sentence *number* would say here, shown once it is pressed."""
+    return [
+        el("p", text, data_for=str(number), data_when=choice.value, hidden="")
+        for choice, text in said.items()
+    ]
+
+
+def _spoken_answer(screen: StrengthScreen) -> Html | None:
+    """The whole answer as spoken: the kept lines and the chosen line of each sentence."""
+    if not screen.spoken_answer:
+        return None
+    spoken = {sentence.number: sentence.spoken for sentence in screen.sentences}
+    return el(
+        "div",
+        el("h3", SPOKEN_ANSWER_HEAD),
+        el("p", spoken_answer_lead(screen, on_page=True), class_="meta"),
+        el(
+            "div",
+            *(
+                line
+                for part in screen.spoken_answer
+                for line in (
+                    [el("p", part.text)]
+                    if part.sentence is None
+                    else [
+                        *_waiting(part.sentence, dict(spoken[part.sentence])),
+                        el(
+                            "p",
+                            spoken_unpicked(part.sentence),
+                            class_="meta",
+                            data_unpicked=str(part.sentence),
+                        ),
+                    ]
+                )
+            ),
+            class_="box",
+        ),
+        class_="item",
+        id="strength-spoken-answer",
+    )
+
+
+def _questions(screen: StrengthScreen) -> Html | None:
+    if not screen.questions:
+        return None
+    return el(
+        "div",
+        el("h3", QUESTIONS_HEAD),
+        *(
+            el(
+                "details",
+                el("summary", question.question),
+                *_waiting(question.bears_on, question.answers),
+                el(
+                    "p",
+                    question_unpicked(question),
+                    class_="meta",
+                    data_unpicked=str(question.bears_on),
+                ),
+                el(
+                    "p",
+                    QUESTION_SET_ASIDE,
+                    class_="meta",
+                    data_aside_for=str(question.bears_on),
+                    hidden="",
+                ),
+            )
+            for question in screen.questions
+        ),
+        class_="item",
+        id="strength-questions",
+    )
 
 
 def strength_section(screen: StrengthScreen | None) -> Html | None:
@@ -418,8 +549,11 @@ def strength_section(screen: StrengthScreen | None) -> Html | None:
             if screen.sentences
             else ()
         ),
-        join(_sentence(sentence) for sentence in screen.sentences),
+        join(_sentence(screen, sentence) for sentence in screen.sentences),
         _folded(screen),
+        _not_yet(screen),
+        _spoken_answer(screen),
+        _questions(screen),
         el(
             "div",
             el("label", el("strong", VIEW_LABEL), VIEW_NOTE, for_="strength-view"),

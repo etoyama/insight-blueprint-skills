@@ -21,9 +21,12 @@ from skills._shared.strength_screen import (
     LAID_OUT,
     NEED_STRENGTH,
     NEED_WHY,
+    NOT_YET_HEAD,
     ONCE_CHOSEN,
     ONCE_REPLIED,
     ONCE_REPLIED_BELOW_ONLY,
+    QUESTION_SET_ASIDE,
+    QUESTIONS_HEAD,
     REPLY_HEAD,
     REPLY_REVIEW,
     REPLY_SET_ASIDE,
@@ -31,6 +34,8 @@ from skills._shared.strength_screen import (
     REVIEW_HELD,
     REVIEW_WHAT,
     REVIEW_WHY,
+    SPOKEN_ANSWER_HEAD,
+    SPOKEN_HEAD,
     TO_WRITE,
     TO_WRITE_BELOW_ONLY,
     VIEW_LABEL,
@@ -41,6 +46,7 @@ from skills._shared.strength_screen import (
     FigureShown,
     SentenceShown,
     StrengthScreen,
+    against_note,
     below_only_line,
     below_only_summary,
     below_summary,
@@ -51,10 +57,13 @@ from skills._shared.strength_screen import (
     figure_line,
     gathered_head,
     heading,
+    how_to_find_out_line,
     lead,
     left_out_line,
+    not_yet_line,
     other_metrics_line,
     proposed_line,
+    question_unpicked,
     records_summary,
     reply_choice_line,
     reply_review_line,
@@ -63,6 +72,8 @@ from skills._shared.strength_screen import (
     result_line,
     set_aside_note,
     source_line,
+    spoken_answer_lead,
+    spoken_unpicked,
     statement_line,
     verdict_line,
 )
@@ -104,11 +115,15 @@ def said_before(screen: StrengthScreen) -> str:
     if screen.sentences:
         lines += [LAID_OUT, CHOICES_MEAN, ONCE_CHOSEN]
     for sentence in screen.sentences:
-        lines += ["", *_sentence(sentence)]
+        lines += ["", *_sentence(screen, sentence)]
     if screen.below_only:
         lines += ["", below_only_summary(screen), BELOW_NOTE]
         for below in screen.below_only:
-            lines += [below_only_line(below), *_changed(below.changes)]
+            lines += [below_only_line(below), *_changed(screen, below.changes)]
+    if screen.not_yet:
+        lines += ["", NOT_YET_HEAD]
+        for item in screen.not_yet:
+            lines += [not_yet_line(item), f"{_INDENT}{how_to_find_out_line(item)}"]
     figures = figures_of(screen)
     if figures:
         first = figures[0]
@@ -121,7 +136,7 @@ def _shown(screen: StrengthScreen, design_id: str) -> AnalysisShown:
     return next(a for a in _analyses(screen) if a.design_id == design_id)
 
 
-def _sentence(sentence: SentenceShown) -> list[str]:
+def _sentence(screen: StrengthScreen, sentence: SentenceShown) -> list[str]:
     lines = [
         source_line(sentence),
         f"{sentence.number}. {sentence.text}",
@@ -136,7 +151,11 @@ def _sentence(sentence: SentenceShown) -> list[str]:
     lines += [capped_line(a) for a in sentence.capped_by()]
     for source in sentence.sources:
         if source.changes:
-            lines += [below_summary(source), *_changed(source.changes), BELOW_NOTE]
+            lines += [
+                below_summary(source),
+                *_changed(screen, source.changes),
+                BELOW_NOTE,
+            ]
     lines.append(ASK_STRENGTH)
     return lines
 
@@ -155,13 +174,19 @@ def _results(analysis: AnalysisShown) -> list[str]:
     ]
 
 
-def _changed(changes: tuple[ChangedBelow, ...]) -> list[str]:
+def _changed(screen: StrengthScreen, changes: tuple[ChangedBelow, ...]) -> list[str]:
     return [
         line
         for change in changes
         for line in (
             f"{_INDENT}{statement_line(change.statement)}"
-            f"（{CHANGE_WORDS[change.change]}）",
+            # Never on a statement that goes: the note is of what is written.
+            + (
+                ""
+                if change.change in ("removed", "before")
+                else against_note(screen, change.statement, subject=False)
+            )
+            + f"（{CHANGE_WORDS[change.change]}）",
             *(f"{_INDENT * 2}{left_out_line(why)}" for why in change.left_out),
         )
     ]
@@ -259,13 +284,20 @@ def said_after(
             chose_line(chosen),
             proposed_line(sentence, chosen),
             WRITTEN_HEAD,
-            *(f"{_INDENT}{statement_line(s)}" for s in sentence.variants[chosen]),
+            *(
+                f"{_INDENT}{statement_line(s)}{against_note(screen, s, subject=True)}"
+                for s in sentence.variants[chosen]
+            ),
+            # What is said to the customer comes right after what goes on record.
+            SPOKEN_HEAD,
+            f"{_INDENT}{sentence.spoken[chosen]}",
         ]
     missing += [
         f"{design_id} {NEED_WHY}"
         for design_id in offered
         if design_id in set_aside and not " ".join(set_aside[design_id].split())
     ]
+    lines += _spoken(screen, kept, set_aside)
     tail = (
         ["、".join(missing)]
         if missing
@@ -274,6 +306,46 @@ def said_after(
     return SaidAfter(
         "\n".join([*lines, "", *tail]).strip("\n"), None if missing else kept
     )
+
+
+def _spoken(
+    screen: StrengthScreen,
+    chosen: Mapping[int, StrengthChoice],
+    set_aside: Mapping[str, str],
+) -> list[str]:
+    """The answer to the subject as it is spoken, then the expected questions.
+
+    A sentence not chosen yet only marks its place; one that rests on an
+    analysis set aside is not written, so it has none (US-6 AC 5).
+    """
+    if not screen.spoken_answer:
+        return []
+    by_number = {sentence.number: sentence for sentence in screen.sentences}
+    left_out = {
+        sentence.number
+        for sentence in screen.sentences
+        if {a.design_id for a in sentence.analyses}.intersection(set_aside)
+    }
+    lines = ["", SPOKEN_ANSWER_HEAD, spoken_answer_lead(screen, on_page=False)]
+    for part in screen.spoken_answer:
+        if part.sentence is None:
+            lines.append(f"{_INDENT}{part.text}")
+        elif part.sentence in chosen:
+            spoken = by_number[part.sentence].spoken[chosen[part.sentence]]
+            lines.append(f"{_INDENT}{spoken}")
+        elif part.sentence not in left_out:
+            lines.append(f"{_INDENT}{spoken_unpicked(part.sentence)}")
+    if screen.questions:
+        lines += ["", QUESTIONS_HEAD]
+    for question in screen.questions:
+        if question.bears_on in left_out:
+            answer = QUESTION_SET_ASIDE
+        elif question.bears_on in chosen:
+            answer = question.answers[chosen[question.bears_on]]
+        else:
+            answer = question_unpicked(question)
+        lines += [question.question, f"{_INDENT}{answer}"]
+    return lines
 
 
 def said_for_review(screen: StrengthScreen, review: list[str]) -> str:

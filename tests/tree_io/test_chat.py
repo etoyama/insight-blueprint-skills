@@ -24,15 +24,22 @@ from skills._shared.strength_screen import (
     LAID_OUT,
     NEED_STRENGTH,
     NEED_WHY,
+    NOT_YET_HEAD,
     ONCE_CHOSEN,
+    QUESTION_SET_ASIDE,
+    QUESTIONS_HEAD,
     REVIEW_WHAT,
     REVIEW_WHY,
     SET_ASIDE_WHY,
+    SPOKEN_ANSWER_FILLS,
+    SPOKEN_ANSWER_HEAD,
+    SPOKEN_HEAD,
     TO_WRITE_BELOW_ONLY,
     VIEW_LABEL,
     VIEW_NOTE,
     WRITTEN_HEAD,
     StrengthScreen,
+    against_note,
     below_only_line,
     below_only_summary,
     below_summary,
@@ -41,14 +48,19 @@ from skills._shared.strength_screen import (
     figure_line,
     gathered_head,
     heading,
+    how_to_find_out_line,
     lead,
     left_out_line,
+    not_yet_line,
     other_metrics_line,
     proposed_line,
+    question_unpicked,
     records_summary,
     result_line,
     set_aside_note,
     source_line,
+    spoken_answer_lead,
+    spoken_unpicked,
     statement_line,
     verdict_line,
 )
@@ -116,6 +128,10 @@ def _said_on_both(screen: StrengthScreen) -> list[str]:
     for below in screen.below_only:
         said.append(below_only_line(below))
         said += [statement_line(c.statement) for c in below.changes]
+    if screen.not_yet:
+        said.append(NOT_YET_HEAD)
+    for item in screen.not_yet:
+        said += [not_yet_line(item), how_to_find_out_line(item)]
     said += [VIEW_LABEL, VIEW_NOTE]
     return said
 
@@ -245,6 +261,147 @@ class TestTheProposalComesAfterTheChoice:
     def test_a_reply_to_another_round_is_refused(self, base: Path) -> None:
         with pytest.raises(ValueError, match="round 3"):
             _chat(base, {"round": 3, "choices": {"1": "stated"}})
+
+
+_ALL = {"round": 2, "choices": {"1": "stated", "2": "suggested", "3": "undetermined"}}
+
+
+def _lines(base: Path, reply: dict) -> list[str]:
+    return [line.strip() for line in _chat(base, reply)["text"].splitlines()]
+
+
+class TestWhatIsSaidToTheCustomer:
+    """US-6: the chat says what the page says, from the same screen."""
+
+    def test_how_a_chosen_sentence_is_spoken_follows_what_it_writes(
+        self, base: Path
+    ) -> None:
+        first = _screen(base).sentences[0]
+        lines = _lines(base, _ALL)
+        written = lines.index(statement_line(first.variants[StrengthChoice.stated][0]))
+
+        assert lines[written + 1 : written + 3] == [
+            SPOKEN_HEAD,
+            first.spoken[StrengthChoice.stated],
+        ]
+
+    def test_no_spoken_line_is_said_before_the_choice(self, base: Path) -> None:
+        text = _chat(base)["text"]
+
+        for sentence in _screen(base).sentences:
+            for spoken in sentence.spoken.values():
+                assert spoken not in text
+
+    def test_stating_a_sentence_an_item_bears_on_warns_as_the_page_does(
+        self, base: Path
+    ) -> None:
+        screen = _screen(base)
+        lines = _lines(base, _ALL)
+
+        assert proposed_line(screen.sentences[0], StrengthChoice.stated) in lines
+        assert sum("抵触する可能性" in line for line in lines) == 1
+        assert squash(
+            proposed_line(screen.sentences[0], StrengthChoice.stated)
+        ) in _page_text(base)
+
+    def test_the_answer_to_the_subject_is_spoken_in_the_order_of_the_answer(
+        self, base: Path
+    ) -> None:
+        screen = _screen(base)
+        lines = _lines(base, _ALL)
+        head = lines.index(SPOKEN_ANSWER_HEAD)
+
+        assert lines[head + 1 : head + 6] == [
+            spoken_answer_lead(screen, on_page=False),
+            screen.sentences[0].spoken[StrengthChoice.stated],
+            gym.KEPT_SPOKEN,
+            screen.sentences[1].spoken[StrengthChoice.suggested],
+            screen.sentences[2].spoken[StrengthChoice.undetermined],
+        ]
+        assert SPOKEN_ANSWER_FILLS not in " ".join(lines)
+
+    def test_a_sentence_not_chosen_yet_only_marks_its_place(self, base: Path) -> None:
+        lines = _lines(base, {"round": 2, "choices": {"1": "stated"}})
+        head = lines.index(SPOKEN_ANSWER_HEAD)
+
+        assert lines[head + 4 : head + 6] == [spoken_unpicked(2), spoken_unpicked(3)]
+
+    def test_a_sentence_not_written_this_round_has_no_place(self, base: Path) -> None:
+        reply = {
+            "round": 2,
+            "choices": {"1": "stated", "3": "suggested"},
+            "set_aside": {"GYM-H02": "声をかけた店が少ない"},
+        }
+        screen = _screen(base)
+        lines = _lines(base, reply)
+        head = lines.index(SPOKEN_ANSWER_HEAD)
+
+        assert lines[head + 2 : head + 5] == [
+            screen.sentences[0].spoken[StrengthChoice.stated],
+            gym.KEPT_SPOKEN,
+            screen.sentences[2].spoken[StrengthChoice.suggested],
+        ]
+
+    def test_the_expected_questions_follow_with_the_answer_of_the_choice(
+        self, base: Path
+    ) -> None:
+        screen = _screen(base)
+        lines = _lines(base, _ALL)
+        head = lines.index(QUESTIONS_HEAD)
+
+        assert head > lines.index(SPOKEN_ANSWER_HEAD)
+        assert lines[head + 1 : head + 7] == [
+            gym.ASKED_SEASON,
+            screen.questions[0].answers[StrengthChoice.stated],
+            gym.ASKED_LEAVING,
+            screen.questions[1].answers[StrengthChoice.suggested],
+            gym.ASKED_PRICE,
+            screen.questions[2].answers[StrengthChoice.undetermined],
+        ]
+
+    def test_a_question_waits_for_its_choice_or_says_its_result_is_set_aside(
+        self, base: Path
+    ) -> None:
+        screen = _screen(base)
+        lines = _lines(
+            base,
+            {
+                "round": 2,
+                "choices": {"1": "stated"},
+                "set_aside": {"GYM-H02": "声をかけた店が少ない"},
+            },
+        )
+        head = lines.index(QUESTIONS_HEAD)
+
+        assert lines[head + 3 : head + 7] == [
+            gym.ASKED_LEAVING,
+            QUESTION_SET_ASIDE,
+            gym.ASKED_PRICE,
+            question_unpicked(screen.questions[2]),
+        ]
+
+    def test_a_statement_on_a_result_against_its_hypothesis_says_so(
+        self, base: Path
+    ) -> None:
+        screen = _screen(base)
+        open_one = screen.sentences[2].variants[StrengthChoice.undetermined][0]
+        note = against_note(screen, open_one, subject=True)
+
+        assert note == "（分析設計の検証仮説には逆らう結果）"
+        assert f"{statement_line(open_one)}{note}" in _lines(base, _ALL)
+        below = "料金プランによる退会の差は小さかった（分析設計の検証仮説には逆らう結果。この論点の答えは支える）"
+        assert below in _chat(base)["text"]
+
+    def test_a_round_of_answers_below_says_nothing_spoken(self, tmp_path: Path) -> None:
+        insight = tmp_path / ".insight"
+        gym.build(insight)
+        tree_io.propose(gym.THEME, base_dir=insight, **gym.proposal_below_only())
+
+        before = _chat(insight)["text"]
+        after = _chat(insight, {"round": 2})["text"]
+
+        for said in (SPOKEN_HEAD, SPOKEN_ANSWER_HEAD, QUESTIONS_HEAD, NOT_YET_HEAD):
+            assert said not in before and said not in after
 
 
 class TestAFigureIsSentOnlyWhenItsNumberIsAsked:
