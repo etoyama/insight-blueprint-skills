@@ -810,19 +810,19 @@ def confirm(
         # Whether the decision of this reply is written: the steps run again
         # with the same reply after a stop, and it is never written twice.
         decided = len(tree.decisions) > proposal.decisions
+        check, written = _checked_round(theme_id, answers, base_dir)
+        # A reply that does not pass records no choice, whether or not a stop
+        # left its round written.
+        if written is None:
+            return ConfirmCheck(**check, decided=decided)
         if tree.current_round() == round:
-            check, _ = _checked_round(theme_id, answers, base_dir)
             if check["written"]:
                 raise ValueError(
                     f"round {round} is written with other answers than this reply"
                 )
-        else:
-            check, written = _checked_round(theme_id, answers, base_dir)
-            if written is None:
-                return ConfirmCheck(**check, decided=decided)
-            if check["written"]:
-                _save(written, theme_id, base_dir)
-                check["round"] += 1
+        elif check["written"]:
+            _save(written, theme_id, base_dir)
+            check["round"] += 1
         confirmed = proposal.model_copy(update={"chosen": chosen})
         atomic_write_yaml(proposal_path(theme_id, base_dir), _dump(confirmed))
         return ConfirmCheck(**check, decided=decided)

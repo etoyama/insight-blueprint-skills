@@ -268,6 +268,25 @@ class TestTheSameReplyAgain:
         assert load_proposal(gym.THEME, proposed).chosen is not None
         assert tree_io.load_tree_model(gym.THEME, proposed).current_round() == 2
 
+    def test_another_reply_with_a_violation_after_a_stop_records_no_choice(
+        self, proposed: Path
+    ) -> None:
+        """The stop left the round written and the choices unrecorded."""
+        _confirm(proposed)
+        proposal = load_proposal(gym.THEME, proposed)
+        assert proposal is not None
+        tree_io.atomic_write_yaml(
+            tree_io.proposal_path(gym.THEME, proposed),
+            proposal.model_dump(mode="json", exclude={"chosen"}),
+        )
+        view = {"kind": "claim", "text": "退会は 987 人と見る", "cites": ["GYM-H01-E01"], "analyst_view": True}  # fmt: skip
+
+        done = _confirm(proposed, choices=CHOICES | {"1": "stated"}, view=view)
+
+        assert done["written"] == []
+        assert [v["kind"] for v in done["violations"]] == ["number-not-cited"]
+        assert load_proposal(gym.THEME, proposed).chosen is None
+
     def test_another_reply_after_the_confirmation_is_refused(
         self, proposed: Path
     ) -> None:
