@@ -29,6 +29,9 @@ import zlib
 from pathlib import Path
 
 from skills._shared import design_io, proposal_io, tree_io
+from skills._shared.strength_read import strength_screen_of
+from skills._shared.strength_screen import StrengthScreen
+from tests._tree_page import Element, by_id, parse
 
 THEME = "GYM"
 ROOT = "GYM-Q01"
@@ -485,6 +488,26 @@ def proposal_below_only() -> dict:
         ],
         "left_out": {"GYM-H04-E01": "休会の制度は、主題の文でまだ扱っていない"},
     }
+
+
+def page(base_dir: Path) -> str:
+    """The tree page of GYM, rendered again."""
+    return Path(tree_io.render(THEME, base_dir=base_dir)["path"]).read_text("utf-8")
+
+
+def section(base_dir: Path, section_id: str = "strength") -> Element:
+    """A section of the tree page: the screen, or what is kept once confirmed."""
+    return by_id(parse(page(base_dir)), section_id)
+
+
+def screen(base_dir: Path) -> StrengthScreen:
+    shown = strength_screen_of(THEME, base_dir)
+    assert shown is not None
+    return shown
+
+
+def chat(base_dir: Path, reply: dict | None = None) -> dict:
+    return tree_io.chat(THEME, reply=reply, base_dir=base_dir)
 
 
 def build_with_proposal(base_dir: Path) -> None:

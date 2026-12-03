@@ -77,16 +77,6 @@ def base(tmp_path: Path) -> Path:
     return insight
 
 
-def _screen(base: Path) -> StrengthScreen:
-    screen = strength_screen_of(gym.THEME, base)
-    assert screen is not None
-    return screen
-
-
-def _chat(base: Path, reply: dict | None = None) -> dict:
-    return tree_io.chat(gym.THEME, reply=reply, base_dir=base)
-
-
 def _page_text(base: Path) -> str:
     html = Path(tree_io.render(gym.THEME, base_dir=base)["path"]).read_text("utf-8")
     return squash(by_id(parse(html), "strength").text())
@@ -140,9 +130,9 @@ class TestTheChatSaysWhatThePageSays:
     """US-5 AC 1."""
 
     def test_every_sentence_of_the_page_is_said_in_the_chat(self, base: Path) -> None:
-        said = _said_on_both(_screen(base))
+        said = _said_on_both(gym.screen(base))
         page = _page_text(base)
-        chat = squash(_chat(base)["text"])
+        chat = squash(gym.chat(base)["text"])
 
         assert [s for s in said if squash(s) not in page] == []
         assert [s for s in said if squash(s) not in chat] == []
@@ -150,14 +140,14 @@ class TestTheChatSaysWhatThePageSays:
     def test_a_sentence_offers_only_the_choices_the_page_lets_be_pressed(
         self, base: Path
     ) -> None:
-        text = _chat(base)["text"]
+        text = gym.chat(base)["text"]
         stated, suggested, undetermined = (CHOICE_WORDS[c] for c in StrengthChoice)
 
         assert f"1 の文: {stated} | {suggested} | {undetermined}" in text
         assert f"3 の文: {suggested} | {undetermined}" in text
 
     def test_the_chat_says_no_word_only_a_page_can_mean(self, base: Path) -> None:
-        text = _chat(base)["text"]
+        text = gym.chat(base)["text"]
 
         assert "下の分析ノート" not in text
         assert "押" not in text
@@ -171,7 +161,7 @@ class TestTheChatSaysWhatThePageSays:
         proposal_io.propose(gym.THEME, base_dir=insight, **gym.proposal_below_only())
         screen = strength_screen_of(gym.THEME, insight)
         assert screen is not None
-        text = _chat(insight)["text"]
+        text = gym.chat(insight)["text"]
         chat = squash(text)
 
         assert [s for s in _said_on_both(screen) if squash(s) not in chat] == []
@@ -195,9 +185,9 @@ class TestTheProposalComesAfterTheChoice:
     def test_the_first_output_holds_no_proposal_from_the_records(
         self, base: Path
     ) -> None:
-        text = _chat(base)["text"]
+        text = gym.chat(base)["text"]
 
-        for shown in _screen(base).sentences:
+        for shown in gym.screen(base).sentences:
             for choice in shown.variants:
                 assert proposed_line(shown, choice) not in text
         for sentence in gym.proposal()["sentences"]:
@@ -206,9 +196,9 @@ class TestTheProposalComesAfterTheChoice:
     def test_after_the_choices_each_chosen_sentence_says_the_proposal_and_what_it_writes(
         self, base: Path
     ) -> None:
-        screen = _screen(base)
+        screen = gym.screen(base)
         first = screen.sentences[0]
-        text = _chat(
+        text = gym.chat(
             base,
             {
                 "round": 2,
@@ -225,14 +215,14 @@ class TestTheProposalComesAfterTheChoice:
     def test_a_sentence_not_chosen_is_said_with_the_words_of_the_page(
         self, base: Path
     ) -> None:
-        text = _chat(base, {"round": 2, "choices": {"1": "stated"}})["text"]
+        text = gym.chat(base, {"round": 2, "choices": {"1": "stated"}})["text"]
 
         assert f"2 {NEED_STRENGTH}、3 {NEED_STRENGTH}" in text
         assert "理由: 声をかけた店は限られ" not in text
 
     def test_a_result_set_aside_leaves_its_sentence_unwritten(self, base: Path) -> None:
-        screen = _screen(base)
-        text = _chat(
+        screen = gym.screen(base)
+        text = gym.chat(
             base,
             {
                 "round": 2,
@@ -247,7 +237,7 @@ class TestTheProposalComesAfterTheChoice:
     def test_a_result_set_aside_without_a_reason_is_said_with_the_words_of_the_page(
         self, base: Path
     ) -> None:
-        text = _chat(
+        text = gym.chat(
             base,
             {
                 "round": 2,
@@ -260,14 +250,14 @@ class TestTheProposalComesAfterTheChoice:
 
     def test_a_reply_to_another_round_is_refused(self, base: Path) -> None:
         with pytest.raises(ValueError, match="round 3"):
-            _chat(base, {"round": 3, "choices": {"1": "stated"}})
+            gym.chat(base, {"round": 3, "choices": {"1": "stated"}})
 
 
 _ALL = {"round": 2, "choices": {"1": "stated", "2": "suggested", "3": "undetermined"}}
 
 
 def _lines(base: Path, reply: dict) -> list[str]:
-    return [line.strip() for line in _chat(base, reply)["text"].splitlines()]
+    return [line.strip() for line in gym.chat(base, reply)["text"].splitlines()]
 
 
 class TestWhatIsSaidToTheCustomer:
@@ -276,7 +266,7 @@ class TestWhatIsSaidToTheCustomer:
     def test_how_a_chosen_sentence_is_spoken_follows_what_it_writes(
         self, base: Path
     ) -> None:
-        first = _screen(base).sentences[0]
+        first = gym.screen(base).sentences[0]
         lines = _lines(base, _ALL)
         written = lines.index(statement_line(first.variants[StrengthChoice.stated][0]))
 
@@ -286,16 +276,16 @@ class TestWhatIsSaidToTheCustomer:
         ]
 
     def test_no_spoken_line_is_said_before_the_choice(self, base: Path) -> None:
-        text = _chat(base)["text"]
+        text = gym.chat(base)["text"]
 
-        for sentence in _screen(base).sentences:
+        for sentence in gym.screen(base).sentences:
             for spoken in sentence.spoken.values():
                 assert spoken not in text
 
     def test_stating_a_sentence_an_item_bears_on_warns_as_the_page_does(
         self, base: Path
     ) -> None:
-        screen = _screen(base)
+        screen = gym.screen(base)
         lines = _lines(base, _ALL)
 
         assert proposed_line(screen.sentences[0], StrengthChoice.stated) in lines
@@ -307,7 +297,7 @@ class TestWhatIsSaidToTheCustomer:
     def test_the_answer_to_the_subject_is_spoken_in_the_order_of_the_answer(
         self, base: Path
     ) -> None:
-        screen = _screen(base)
+        screen = gym.screen(base)
         lines = _lines(base, _ALL)
         head = lines.index(SPOKEN_ANSWER_HEAD)
 
@@ -332,7 +322,7 @@ class TestWhatIsSaidToTheCustomer:
             "choices": {"1": "stated", "3": "suggested"},
             "set_aside": {"GYM-H02": "声をかけた店が少ない"},
         }
-        screen = _screen(base)
+        screen = gym.screen(base)
         lines = _lines(base, reply)
         head = lines.index(SPOKEN_ANSWER_HEAD)
 
@@ -359,7 +349,7 @@ class TestWhatIsSaidToTheCustomer:
     def test_the_expected_questions_follow_with_the_answer_of_the_choice(
         self, base: Path
     ) -> None:
-        screen = _screen(base)
+        screen = gym.screen(base)
         lines = _lines(base, _ALL)
         head = lines.index(QUESTIONS_HEAD)
 
@@ -376,7 +366,7 @@ class TestWhatIsSaidToTheCustomer:
     def test_a_question_waits_for_its_choice_or_says_its_result_is_set_aside(
         self, base: Path
     ) -> None:
-        screen = _screen(base)
+        screen = gym.screen(base)
         lines = _lines(
             base,
             {
@@ -397,22 +387,22 @@ class TestWhatIsSaidToTheCustomer:
     def test_a_statement_on_a_result_against_its_hypothesis_says_so(
         self, base: Path
     ) -> None:
-        screen = _screen(base)
+        screen = gym.screen(base)
         open_one = screen.sentences[2].variants[StrengthChoice.undetermined][0]
         note = against_note(screen.against, open_one, subject=True)
 
         assert note == "（分析設計の検証仮説には逆らう結果）"
         assert f"{statement_line(open_one)}{note}" in _lines(base, _ALL)
         below = "料金プランによる退会の差は小さかった（分析設計の検証仮説には逆らう結果。この論点の答えは支える）"
-        assert below in _chat(base)["text"]
+        assert below in gym.chat(base)["text"]
 
     def test_a_round_of_answers_below_says_nothing_spoken(self, tmp_path: Path) -> None:
         insight = tmp_path / ".insight"
         gym.build(insight)
         proposal_io.propose(gym.THEME, base_dir=insight, **gym.proposal_below_only())
 
-        before = _chat(insight)["text"]
-        after = _chat(insight, {"round": 2})["text"]
+        before = gym.chat(insight)["text"]
+        after = gym.chat(insight, {"round": 2})["text"]
 
         for said in (SPOKEN_HEAD, SPOKEN_ANSWER_HEAD, QUESTIONS_HEAD, NOT_YET_HEAD):
             assert said not in before and said not in after
@@ -424,7 +414,7 @@ class TestAFigureIsSentOnlyWhenItsNumberIsAsked:
     def test_each_figure_has_its_file_and_the_line_said_before_sending_it(
         self, base: Path
     ) -> None:
-        (figure,) = _chat(base)["figures"]
+        (figure,) = gym.chat(base)["figures"]
         path = Path(figure["path"])
 
         assert (figure["design_id"], figure["number"]) == ("GYM-H01", 1)
@@ -437,7 +427,7 @@ class TestAFigureIsSentOnlyWhenItsNumberIsAsked:
     def test_the_chat_says_how_to_ask_for_one_figure_by_its_number(
         self, base: Path
     ) -> None:
-        text = _chat(base)["text"]
+        text = gym.chat(base)["text"]
 
         assert "分析 GYM-H01 の図 1" in text
         assert "1枚" in text
@@ -447,7 +437,7 @@ class TestAFigureIsSentOnlyWhenItsNumberIsAsked:
     ) -> None:
         for figure in (base / "notebooks").glob("*_verdict.json"):
             figure.write_text(json.dumps({"metrics": {}}), encoding="utf-8")
-        said = _chat(base)
+        said = gym.chat(base)
 
         assert said["figures"] == []
         assert "図の番号" not in said["text"]
@@ -457,8 +447,8 @@ class TestTheTextAloneIsEnoughToChoose:
     """US-5 AC 4."""
 
     def test_the_chat_ends_with_the_shape_of_the_reply(self, base: Path) -> None:
-        screen = _screen(base)
-        text = _chat(base)["text"]
+        screen = gym.screen(base)
+        text = gym.chat(base)["text"]
 
         assert gathered_head(screen) in text
         assert f"GYM-H02 の結果は今回はまだ答えに使わない: {SET_ASIDE_WHY}" in text
@@ -472,7 +462,7 @@ class TestTheReplyIsReadAsThePageReplyIs:
     def test_the_reply_said_in_the_chat_confirms_as_the_pasted_one_does(
         self, base: Path
     ) -> None:
-        said = _chat(
+        said = gym.chat(
             base,
             {
                 "round": 2,
@@ -498,7 +488,7 @@ class TestTheReplyIsReadAsThePageReplyIs:
     def test_a_reply_that_lacks_a_choice_gives_nothing_to_confirm(
         self, base: Path
     ) -> None:
-        said = _chat(base, {"round": 2, "choices": {"1": "stated"}})
+        said = gym.chat(base, {"round": 2, "choices": {"1": "stated"}})
 
         assert said["confirm"] is None
         assert said["not_used_yet"] is None
@@ -518,7 +508,7 @@ class TestTheReplyIsReadAsThePageReplyIs:
 
         assert code == 0
         assert (
-            proposed_line(_screen(base).sentences[0], StrengthChoice.stated)
+            proposed_line(gym.screen(base).sentences[0], StrengthChoice.stated)
             in (json.loads(capsys.readouterr().out)["text"])
         )
 
@@ -529,7 +519,7 @@ class TestTheReplyIsCheckedAsThePageGathersIt:
     def test_a_choice_for_a_sentence_set_aside_is_dropped_as_the_page_drops_it(
         self, base: Path
     ) -> None:
-        said = _chat(
+        said = gym.chat(
             base,
             {
                 "round": 2,
@@ -561,10 +551,10 @@ class TestTheReplyIsCheckedAsThePageGathersIt:
         self, base: Path, reply: dict
     ) -> None:
         with pytest.raises(ValueError):
-            _chat(base, {"round": 2, **reply})
+            gym.chat(base, {"round": 2, **reply})
 
     def test_a_reply_that_asks_for_a_review_chooses_nothing(self, base: Path) -> None:
-        said = _chat(
+        said = gym.chat(
             base,
             {"round": 2, "choices": {"1": "stated"}, "review": ["GYM-H02"]},
         )
@@ -584,7 +574,7 @@ class TestTheReplyIsCheckedAsThePageGathersIt:
             "cites": ["GYM-H01-E01"],
             "analyst_view": True,
         }
-        said = _chat(
+        said = gym.chat(
             base,
             {
                 "round": 2,
@@ -602,7 +592,7 @@ class TestTheReplyIsCheckedAsThePageGathersIt:
         gym.build(insight)
         proposal_io.propose(gym.THEME, base_dir=insight, **gym.proposal_below_only())
 
-        said = _chat(insight, {"round": 2})
+        said = gym.chat(insight, {"round": 2})
 
         assert said["text"] == TO_WRITE_BELOW_ONLY
         assert said["confirm"] == {"round": 2, "choices": {}, "set_aside": []}
@@ -610,6 +600,6 @@ class TestTheReplyIsCheckedAsThePageGathersIt:
     def test_an_analysis_only_set_aside_says_no_result_the_page_does_not(
         self, base: Path
     ) -> None:
-        text = _chat(base)["text"]
+        text = gym.chat(base)["text"]
 
         assert text.count(REVIEW_WHY) == 1

@@ -14,8 +14,6 @@ import pytest
 
 from insight_blueprint.models.tree import TreeDecisionKind
 from skills._shared import proposal_io, tree_io
-from skills._shared.strength_read import strength_screen_of
-from skills._shared.strength_screen import StrengthScreen
 from skills._shared.strength_words import (
     GATHERED_NEXT,
     NEED_NEXT_WHY,
@@ -42,16 +40,6 @@ def started(tmp_path: Path) -> Path:
     return base
 
 
-def _screen(base: Path) -> StrengthScreen:
-    screen = strength_screen_of(gym.THEME, base)
-    assert screen is not None
-    return screen
-
-
-def _html(base: Path) -> str:
-    return Path(tree_io.render(gym.THEME, base_dir=base)["path"]).read_text("utf-8")
-
-
 def _reply(**over: object) -> dict:
     return {"round": 2, "choices": CHOICES} | over
 
@@ -60,7 +48,7 @@ class TestTheOptionsComeFromTheLastDecision:
     def test_each_question_is_offered_with_how_it_stands_to_the_last_decision(
         self, started: Path
     ) -> None:
-        options = [(o.kind, o.node_id) for o in _screen(started).next_options]
+        options = [(o.kind, o.node_id) for o in gym.screen(started).next_options]
 
         assert options == [
             (TreeDecisionKind.deepen, "GYM-Q02"),
@@ -74,13 +62,13 @@ class TestTheOptionsComeFromTheLastDecision:
         base = tmp_path / ".insight"
         gym.build_with_proposal(base)
 
-        assert _screen(base).next_options == ()
-        assert 'id="strength-next"' not in _html(base)
+        assert gym.screen(base).next_options == ()
+        assert 'id="strength-next"' not in gym.page(base)
 
     def test_an_option_says_the_kind_the_question_and_its_text(
         self, started: Path
     ) -> None:
-        option = _screen(started).next_options[1]
+        option = gym.screen(started).next_options[1]
 
         assert (
             next_option_line(option)
@@ -92,26 +80,26 @@ class TestThePageTakesItWithTheStrengths:
     def test_not_deciding_comes_first_and_every_option_follows(
         self, started: Path
     ) -> None:
-        select = by_id(parse(_html(started)), "strength-next")
+        select = by_id(parse(gym.page(started)), "strength-next")
         options = [n for n in select.walk() if n.tag == "option"]
 
         assert squash(options[0].text()) == NOT_DECIDED
         assert options[0].attrs.get("value") == ""
         assert [squash(o.text()) for o in options[1:]] == [
-            next_option_line(o) for o in _screen(started).next_options
+            next_option_line(o) for o in gym.screen(started).next_options
         ]
 
     def test_it_says_what_is_decided_and_asks_the_reason(self, started: Path) -> None:
-        section = squash(by_id(parse(_html(started)), "strength").text())
+        section = squash(by_id(parse(gym.page(started)), "strength").text())
 
         assert NEXT_LABEL in section
         assert NEXT_NOTE in section
-        assert 'id="strength-next-why"' in _html(started)
+        assert 'id="strength-next-why"' in gym.page(started)
 
     def test_the_gathered_text_takes_its_words_from_the_page(
         self, started: Path
     ) -> None:
-        out = by_id(parse(_html(started)), "strength-gathered")
+        out = by_id(parse(gym.page(started)), "strength-gathered")
 
         assert out.attrs.get("data-next") == GATHERED_NEXT
         assert out.attrs.get("data-no-next") == NOT_DECIDED
@@ -125,7 +113,7 @@ class TestTheChatTakesItInTheSameReply:
         text = tree_io.chat(gym.THEME, base_dir=started)["text"]
 
         assert NEXT_LABEL in text
-        for option in _screen(started).next_options:
+        for option in gym.screen(started).next_options:
             assert next_option_line(option) in text
         assert f"{GATHERED_NEXT}: " in text
 
@@ -198,6 +186,6 @@ class TestTheChoiceFitsANarrowScreen:
         self, started: Path
     ) -> None:
         """A long option widened the page past 375px (PM's check of 38.9)."""
-        html = _html(started)
+        html = gym.page(started)
 
         assert ".strength select { width: 100%; max-width: 100%;" in html

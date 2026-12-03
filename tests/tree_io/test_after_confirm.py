@@ -24,7 +24,7 @@ from skills._shared.strength_words import (
     statement_line,
 )
 from tests import _strength_tree as gym
-from tests._tree_page import by_id, parse, squash
+from tests._tree_page import squash
 
 CHOICES = {"1": "suggested", "2": "stated", "3": "undetermined"}
 JOINED = (
@@ -52,14 +52,6 @@ def confirmed(tmp_path: Path) -> Path:
     return _confirmed(tmp_path / ".insight")
 
 
-def _html(base: Path) -> str:
-    return Path(tree_io.render(gym.THEME, base_dir=base)["path"]).read_text("utf-8")
-
-
-def _section(base: Path):
-    return by_id(parse(_html(base)), "strength-confirmed")
-
-
 def _text(base: Path) -> str:
     return tree_io.chat(gym.THEME, base_dir=base)["text"]
 
@@ -68,7 +60,7 @@ class TestThePageKeepsWhatIsSaidOnceConfirmed:
     def test_it_says_the_answer_with_the_chosen_strengths_in_order(
         self, confirmed: Path
     ) -> None:
-        page = squash(_section(confirmed).text())
+        page = squash(gym.section(confirmed, "strength-confirmed").text())
 
         assert CONFIRMED_HEAD in page
         assert SPOKEN_ANSWER_HEAD in page
@@ -78,31 +70,33 @@ class TestThePageKeepsWhatIsSaidOnceConfirmed:
     def test_an_expected_question_gives_the_answer_of_the_chosen_strength_only(
         self, confirmed: Path
     ) -> None:
-        page = squash(_section(confirmed).text())
+        page = squash(gym.section(confirmed, "strength-confirmed").text())
 
         assert gym.ASKED_LEAVING in page
         assert "見えているのは、翌月も利用が続いていたところまでです。" in page
         assert "声かけの後に利用が続くかも、まだ言えません。" not in page
 
     def test_what_cannot_be_said_yet_stays(self, confirmed: Path) -> None:
-        page = squash(_section(confirmed).text())
+        page = squash(gym.section(confirmed, "strength-confirmed").text())
 
         assert gym.SEASON in page
         assert "入会の多い季節と少ない季節に分けて数える" in page
 
     def test_nothing_on_it_can_be_pressed(self, confirmed: Path) -> None:
-        section = _section(confirmed)
+        section = gym.section(confirmed, "strength-confirmed")
 
         assert not [n for n in section.walk() if n.tag in ("button", "textarea")]
-        assert 'id="strength"' not in _html(confirmed)
+        assert 'id="strength"' not in gym.page(confirmed)
 
     def test_the_connected_answer_is_added_once_it_is_kept(
         self, confirmed: Path
     ) -> None:
-        assert JOINED_HEAD not in squash(_section(confirmed).text())
+        assert JOINED_HEAD not in squash(
+            gym.section(confirmed, "strength-confirmed").text()
+        )
 
         proposal_io.join(gym.THEME, text=JOINED, base_dir=confirmed)
-        page = squash(_section(confirmed).text())
+        page = squash(gym.section(confirmed, "strength-confirmed").text())
 
         assert JOINED_HEAD in page
         assert JOINED in page
@@ -113,7 +107,7 @@ class TestThePageKeepsWhatIsSaidOnceConfirmed:
         base = tmp_path / ".insight"
         gym.build_with_proposal(base)
 
-        assert 'id="strength-confirmed"' not in _html(base)
+        assert 'id="strength-confirmed"' not in gym.page(base)
 
 
 class TestTheChatSaysTheSubjectInFullAndTheRestByCounts:
