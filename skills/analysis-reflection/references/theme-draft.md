@@ -189,8 +189,15 @@ removed or leaves the draft, send no answer for that node in this round.
 
 A statement with `analyst_view` that violates is never rewritten and never removed by you
 (ADR-0068). Show the analyst the violation and the sentence as they wrote it, and ask how
-it should read: 「あなたの見立ての「{the number or the result}」が、根拠にした分析結果の
-どれにも書かれていません。文をどう直しますか。根拠にする分析結果を足すこともできます。」
+it should read:
+
+```
+あなたの見立ての文を、どう直すかを決めます。
+見立ての「{the number or the result}」が、根拠にした分析結果のどれにも書かれていません。
+直した文か、足す分析結果を答えると、その文と根拠で、もう一度確かめます。答えるまでは、何も書きません。
+文をどう直しますか。根拠にする分析結果を足すこともできます。
+```
+
 Put what the analyst says into the draft, exactly as they say it and with the mark, and
 run `tree_io answer --dry-run` again. Asking this ends no question and writes nothing:
 also after Step T4, the answers are written only by the confirmation of

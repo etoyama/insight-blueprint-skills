@@ -195,4 +195,7 @@ class TestAutoAgreesWithTheReflection:
 
     def test_the_theme_reflection_row_is_unchanged(self) -> None:
         row = table_row(self._auto(), "theme reflection")
-        assert row[1] == "**`/analysis-reflection {theme_id}` T3 + T7**"
+        # Epic 38 US-9 AC 3: the row says where the walk stops, as US-4 AC 1 does.
+        assert row[1].startswith(
+            "**one reply on the screen: 主題への答えをどこまで言い切るかの選択と次の決定**"
+        )

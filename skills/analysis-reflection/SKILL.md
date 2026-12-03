@@ -38,7 +38,13 @@ identify remaining gaps, or decide to branch.
   design. Go to [Design Reflection](references/design-reflection.md).
 - The argument is a theme id (e.g. `LIB`): reflect across the designs of the theme. Go to
   [Theme Reflection](references/theme-reflection.md).
-- No argument: ask which design or theme to reflect on.
+- No argument: ask which design or theme to reflect on, in these words, and wait:
+
+  ```
+  振り返る分析設計かテーマを決めます。
+  分析設計の id（例: LIB-H01）を答えると、その分析設計の結論を決める振り返りに進みます。テーマの id（例: LIB）を答えると、主題と論点の答えを書き直す振り返りに進みます。
+  どれを振り返りますか。
+  ```
 
 ## Design Reflection
 
@@ -113,3 +119,7 @@ Both are on PATH via the plugin. JSON on stdout.
   are the words the analyst reads: show them as they are written, filling only the `{…}`
   parts. Never reword them to the tone of the conversation or of a CLAUDE.md: that tone is
   for your own sentences.
+- Every question that asks the analyst for an answer is given as a template block. Its
+  first sentence says what is decided, then what is laid out, when anything is, and what
+  answering does; the question comes after them (ADR-0077). Show the whole block: never
+  ask the last line alone, unless the step names the part of the block to ask again.

@@ -58,17 +58,31 @@ Leave out a line whose note is empty.
 it open with `次に調べる論点: まだ決めない`, and *Send the answers*
 ([theme-write.md](theme-write.md)) wrote it: never ask it again (US-8 AC 5). When
 `tree_io decide` refused the decision of the reply there (exit code 3 or 1), ask that one
-decision again as **2. The decision** below says, and nothing else of it. Ask only for
-what was heard, in one line, and do not wait for it:
+decision again with item 2 of the question of every other round below and its lead,
+and nothing else of it. Ask only for what was heard, and do not wait for it:
 
 ```
+人に聞いた答えがあるかを確かめます。
+書くと、その答えを、論点の候補の「聞いてきた答え」として記録します。返事を待たずに進みます。
 人に聞いた答えがあれば、このチャットに書いてください。
 ```
 
 When the analyst writes one, record it as **1. What they heard** below says. Then render
 and suggest what to do next, as the end of this step says.
 
-Every other round: this is a KEEP gate. Ask the analyst two things and wait for their answer.
+Every other round: this is a KEEP gate. Ask the analyst two things in one question, after
+the candidates of Step T6, and wait for their answer:
+
+```
+次に調べる論点を決めます。人に聞いた答えがあれば、あわせて記録します。
+いま調べている論点（{node_ids}）と、次の候補を上に並べました。
+選ぶと、その決定を論点ツリーに書きます。決定は書いた後に変えられません。
+
+1. 人に聞いた答えはありますか。あれば、どの論点の問いへの答えか、答えた人、聞いた日を書いてください。
+2. 次はどれにしますか。深める（いま調べた論点の中へ進む）・親に戻る（ほかの論点へ移る）・区切る（ここで止める）・主題そのものを見直す（主題の問いか到達点を直す）。深めると親に戻るは、次の論点と理由を書いてください。区切るは理由だけを書いてください。
+```
+
+What each item takes is below.
 
 **1. What they heard.** Ask whether they bring an answer to any `ask`, from this round or
 an earlier one. For each answer, take the answer in the analyst's words, who answered, and
@@ -90,7 +104,7 @@ echo '{"answer": "金曜の夕方に確保した本は、月曜の朝にまと�
 **2. The decision.** Show the nodes the investigation is at: the `node_ids` of
 `tree_io position --theme {theme_id}`, every node the last decision names. They are the
 current nodes of the table below. Then ask which of the four the analyst
-chooses. For `deepen` and `return`, ask which node or nodes come next and why. The analyst
+chooses, with the question above. For `deepen` and `return`, ask which node or nodes come next and why. The analyst
 may choose several nodes to hand over together: `/analysis-framing` 4d, "Several nodes in
 one decision", says which nodes go together and how the decision holds them. 区切る
 closes the whole walk: every node the last decision names stops. A `close` takes the
@@ -122,10 +136,23 @@ echo '{"kind": "return", "node_id": "LIB-Q03",
   begin), send the decision without `cites`. Never add a cite the reason does not rest on:
   a cite that only looks like backing misleads the reader more than none.
 - Decisions are append-only: one that is written cannot be changed or removed. Before you
-  send it, read the decision back to the analyst (kind, node, reason) in one line, and under
-  it each cited event as "根拠にした分析結果: {content}" (a `hearing` event as "根拠にした、
-  人に聞いた答え: {content}"). The analyst confirms that these are what the reason rests
-  on, and may take one out or name another.
+  send it, read the decision back to the analyst (kind, node, reason) and wait. The cited events are listed
+  under it, a `hearing` event on the line of 人に聞いた答え; leave out a line with nothing
+  to list. The analyst confirms that these are what the reason rests on, and may take
+  one out or name another:
+
+  ```
+  書く前に、次の決定の中身を確かめます。
+  次の決定と、理由の根拠にする分析結果を並べます。決定は書いた後に変えられません。
+  よければ、この決定を論点ツリーに書きます。
+
+  次に調べる論点: {深める | 親に戻る | 区切る} {node_id}（理由: {reason}）
+    根拠にした分析結果: {content}
+    根拠にした、人に聞いた答え: {content}
+
+  この決定と根拠で、書いてよいですか。根拠を足す・外すときは、あわせて書いてください。
+  ```
+
 - Never send a `round`. `tree_io` sets it to the last reflection round, the one whose
   answers the analyst saw.
 - `tree_io decide` checks a decision that has `cites` before it writes. Exit code 3:
@@ -145,8 +172,6 @@ echo '{"kind": "return", "node_id": "LIB-Q03",
   (for example a `deepen` that leaves the current node), or that a cite is not an event id:
   show it and ask again. When stderr says a cited event id appears twice in its journal, or
   a journal cannot be read, asking again cannot help: report the message to the analyst and stop.
-- If the tree has no decision yet, there is no current node: say "最初に調べる論点がまだ
-  決まっていない。/analysis-framing {theme_id} で決めよう" and write no decision here.
 - The analyst may leave the decision open. Then write nothing and say that the tree keeps
   its last decision.
 
@@ -159,8 +184,9 @@ next node, and this gate asks it. Never run `tree_io revise-root` from here, and
 the new 主題 before the analyst has said what is wrong with the current one. After the
 revision, run `tree_io render --theme {theme_id}` and show its `path`, so that the page
 shows the new 主題 (4c does not render it; 5c does, and it is skipped), then come back to
-this gate and ask the decision again, now for the three kinds: which
-node comes next under the new 主題, and why. If the analyst then leaves the revision undone, the gate still stands:
+this gate and ask the decision again, now for the three kinds, with item 2 of the
+question and its lead, but without 主題そのものを見直す: which node comes next under the
+new 主題, and why. If the analyst then leaves the revision undone, the gate still stands:
 ask which of the three they choose, or leave the decision open.
 
 After a `hear` or a `decide`, run `tree_io render --theme {theme_id}` again and show its

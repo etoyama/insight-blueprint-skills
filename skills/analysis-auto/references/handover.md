@@ -43,14 +43,20 @@ tree_io handover --theme LIB
      in a form the host opens: a code block `open {path}`, with the full path. A path inside
      a sentence is missed.
    - Ask one question and wait: hand the designs over as they are, comment on a design, or
-     leave a design out. The question starts with
-     「先にページの「分析を任せる前の確認」を開いて読んでから答える」.
-     Write the summary of `differing` in the question itself, not only in the lines before
-     it: for each row its `label`, and the `values` of each design (say `not_written` as
-     the page does, 書かれていない). Never compare the values yourself: the page marks the
-     same rows as 分析間の違い. When `differing` is empty, say that the page marks no
-     difference. For comments, the analyst writes them on the page, presses
-     コメントをまとめる and pastes the text it makes.
+     leave a design out. Write the summary of `differing` in the question itself, not only
+     in the lines before it: for each row its `label`, and the `values` of each design (say
+     `not_written` as the page does, 書かれていない). Never compare the values yourself: the
+     page marks the same rows as 分析間の違い. When `differing` is empty, say that the page
+     marks no difference. For comments, the analyst writes them on the page, presses
+     コメントをまとめる and pastes the text it makes:
+
+     ```
+     今回任せる分析設計を、このまま任せるかを決めます。
+     ページの「分析を任せる前の確認」に、任せる分析設計を横に並べました。分析間の違い: {label}（{design_id}: {value}、…）| ページは分析間の違いに印を付けていません。
+     任せると答えると、分析設計ごとに分析を始めます。コメントした分析設計は直してからもう一度確かめてもらい、外した分析設計は止めます。
+     先にページの「分析を任せる前の確認」を開いて読んでから答えてください。このまま任せますか。コメントは、ページで書いて「コメントをまとめる」を押し、できた文をこのチャットに貼ってください。外す分析設計があれば、その id と理由を書いてください。
+     ```
+
    - The pasted text has, under 分析を任せる前の確認へのコメント, one line `{design_id}: {comment}`
      for each design; a line without an id goes on with the comment above it. Record each
      comment on its design, in the analyst's words, change the design as the comment asks,
@@ -140,8 +146,19 @@ design_io stage --id LIB-H04
 
    - `asks` holds what the analysis asks, each with the `id` an answer names. Never read
      the confirmation out of the journal yourself. Show the analyst the design it belongs
-     to and each `content` as written, then ask one question and wait: answer it, or stop
-     this analysis. Never answer for them.
+     to and each `content` as written, in one question, and wait: answer it, or stop
+     this analysis. Never answer for them:
+
+     ```
+     分析 {design_id} が聞いていることに答えるか、この分析を止めるかを決めます。
+     分析が、続けるために聞いていることを並べます。
+     答えると、その答えを記録し、要るときは分析設計を直して、この分析をもう一度任せます。止めると、この分析だけを止め、ほかの分析は続きます。
+
+     {id}: {content}
+
+     どう答えますか。止めるときは、そう書いてください。
+     ```
+
    - The analyst answers → record the answer in the analyst's words:
 
 ```bash
@@ -177,8 +194,19 @@ echo '{"answers": "LIB-H04-E01", "content": "2025年10月以降の予約に絞�
    - Show the path of the page on a line of its own, as **check before handing over** does,
      and say which analysis notes to read there: those the page marks
      「計算が終わり、振り返りを待っている」. The page lists finished designs with them.
-   - Then ask one question for all of them and wait. Under a heading for each design, with
-     its id and title, put the three questions of `/analysis-reflection` Step 3 as that step
+   - Then ask one question for all of them and wait, in this frame:
+
+     ```
+     今回戻った分析のうち、{n} つの終え方を決めます。
+     分析設計ごとに見出しを立て、聞くことを並べます。
+     答えると、分析設計ごとに、終えるなら結論を記録し、計算し直させるなら計算し直し、調べ足すなら巡回を続けます。
+
+     {a heading for each design, and under it what this item says}
+
+     分析設計ごとに、全部の問いに答えてください。
+     ```
+
+     Under a heading for each design, with its id and title, put the three questions of `/analysis-reflection` Step 3 as that step
      words them for the form of the design; the third is この分析設計をどう終えるか, with
      its choices. Add no question of your own, and leave none out. For a design whose
      check found differences, put the differences and their choice above the three

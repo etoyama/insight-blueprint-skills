@@ -39,8 +39,19 @@ is skipped only then: a round that changes a statement is asked, even with no re
 recommend.
 
 A statement with `analyst_view` that Step T2 says to ask about is asked about first,
-before the proposal is written: show the sentence, say what would change it, and put what
-the analyst says into the draft, exactly as they say it.
+before the proposal is written, and nothing else is asked with it. Put what the analyst
+says into the draft, exactly as they say it:
+
+```
+前の回にあなたが書いた見立てを、今回の結果に合わせて言い直すかを決めます。
+あなたの見立てと、それを変えそうなもの（今回の分析結果か、見直した主題）を並べます。
+言い直すと答えると、その文をあなたの言葉のまま主題への答えの案に入れます。言い直さないと答えると、見立ては今の文のまま残ります。
+
+あなたの見立て: 「{the view as written}」
+変えそうなもの: {what would change it}
+
+この見立てを言い直しますか。言い直すときは、新しい文を書いてください。
+```
 
 1. Write the proposal from the drafts that passed the check. It writes nothing but the
    proposal: the tree, the designs and the journals stay as they are (ADR-0081).
@@ -228,7 +239,10 @@ review approved, or run `/analysis-revision` for it, before the round is confirm
 
 **The view.** Only when the reply holds one. The view becomes one statement of the
 subject with `"analyst_view": true` and a `text` exactly as the analyst wrote it. Never reword,
-shorten, split or merge it, and never correct a number in it (ADR-0068). You choose its
+shorten, split or merge it, and never correct a number in it (ADR-0068). A view that says
+what to try next is still the view: never sort a view by what it says, and never take
+the next decision from it. The next decision comes only from the line
+`次に調べる論点`. You choose its
 `kind` and recommend the results it rests on as its `cites`, from the results the screen
 showed and never from an analysis the reply sets aside (`tree_io confirm` refuses it). Check it with the choices of the reply, writing nothing:
 
@@ -272,9 +286,22 @@ is written cannot be changed or removed. When its reason rests on a result of an
 or on an answer a person gave, find the journal events that record it as Step T7 of
 [theme-decide.md](theme-decide.md) says, add them to `decision` as its `cites`, and read
 the decision back once before anything is written, with the question of the view when
-the reply holds one: the kind, the node and the reason in one line, and under it each
-cited event as Step T7 reads it back. A reason that rests on no journal event (a
-deadline, a priority) is sent without `cites`, and nothing is asked.
+the reply holds one (the two in one message, each block whole), and wait:
+
+```
+次の決定を書く前に、理由の根拠にする分析結果を確かめます。
+次の決定と、理由の根拠にする分析結果を並べます。決定は書いた後に変えられません。
+よければ、主題への答えを書いた後に、この決定を書きます。
+
+次に調べる論点: {深める | 親に戻る | 区切る} {node_id}（理由: {reason}）
+  根拠にした分析結果: {content}
+  根拠にした、人に聞いた答え: {content}
+
+この決定と根拠で、書いてよいですか。根拠を足す・外すときは、あわせて書いてください。
+```
+
+A reason that rests on no journal event (a deadline, a priority) is sent without
+`cites`, and nothing is asked.
 
 Once every sentence has its choice or is set aside, and the view is confirmed, go on to
 *Send the answers* ([theme-write.md](theme-write.md)).

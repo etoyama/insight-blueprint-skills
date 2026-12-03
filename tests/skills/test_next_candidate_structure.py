@@ -201,8 +201,9 @@ class TestReflectionRecordsTheDecision:
         assert "read the decision back" in step
 
     def test_a_tree_without_a_start_is_sent_to_framing(self) -> None:
-        step = unwrap(_reflection("### Step T7: "))
-        missing = re.search(r"[^.]*no decision[^.]*\.", step)
+        """Epic 38 US-9 AC 4 (#336 8): Step T1 tells it, since T7 is never reached."""
+        step = unwrap(_reflection("### Step T1: "))
+        missing = re.search(r"`no_decision`[^-]*?/analysis-framing", step)
         assert missing, "no sentence covers a tree without a start decision"
         assert "/analysis-framing" in missing.group(0)
 

@@ -192,10 +192,10 @@ class TestResultsNoAnswerAboveRestsOnAreAskedBeforeTheAnswersAreWritten:
 
 class TestTheWalkStopsForTheQuestion:
     def test_the_theme_reflection_round_holds_no_rule_of_its_own(self) -> None:
-        # The gate row names T3 and T7; the walk does not repeat what T3 asks.
+        # The gate row says where the walk stops; the walk does not repeat what T3 asks.
         item = unwrap(round_item("theme reflection"))
         assert NOT_YET not in item
-        assert "KEEP gates of the round" in item
+        assert "Its KEEP gate is the reply to the screen of T3" in item
 
 
 CHANGES = "`tree_io changes --theme {theme_id}`"

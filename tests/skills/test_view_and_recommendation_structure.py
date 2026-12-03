@@ -249,9 +249,11 @@ class TestThePresentationSplitsTheLeftOutResultsTheSameWay:
 
 
 class TestTheWalkCountsTheViewInsideTheGateOfTheReflection:
-    def test_the_gate_row_still_names_the_two_steps(self) -> None:
+    def test_the_gate_row_names_the_one_reply_of_t3(self) -> None:
+        """Epic 38 US-9 AC 3: the view is read back inside the gate of T3."""
         row = gate_row("theme reflection")
-        assert row[1] == "**`/analysis-reflection {theme_id}` T3 + T7**"
+        assert "(`/analysis-reflection {theme_id}` T3)" in row[1]
+        assert "the analyst's view" in row[1]
 
     def test_the_row_copies_nothing_of_what_the_step_asks(self) -> None:
         assert gate_row("theme reflection")[2] == "—"

@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from skills._shared import design_io, tree_io
+from tests.skills._markdown import section
 
 PIPED = re.compile(r"echo '(?P<payload>\{.*?\})' \| tree_io (?P<args>[^\n]+)", re.S)
 DESIGN_PIPED = re.compile(
@@ -84,11 +85,22 @@ _spec.loader.exec_module(_words)
 
 # The files whose sentences for the analyst are read for the words the glossary says not
 # to use. An Epic adds the files it rewrites (ADR-0082, ADR-0083).
+# A file followed by ``#{heading}`` is read under that ``## `` heading alone, when only
+# that part of the file has been rewritten.
 SHOWN_FILES = (
     "skills/_shared/strength_screen.py",
     "skills/_shared/tree_words.py",
+    "skills/analysis-auto/SKILL.md#Gate policy",
+    "skills/analysis-auto/references/handover.md",
+    "skills/analysis-reflection/SKILL.md",
+    "skills/analysis-reflection/references/computation-check.md",
     "skills/analysis-reflection/references/design-reflection.md",
     "skills/analysis-reflection/references/theme-ask.md",
+    "skills/analysis-reflection/references/theme-decide.md",
+    "skills/analysis-reflection/references/theme-draft.md",
+    "skills/analysis-reflection/references/theme-present.md",
+    "skills/analysis-reflection/references/theme-reflection.md",
+    "skills/analysis-reflection/references/theme-write.md",
 )
 
 _JAPANESE = re.compile(r"[ぁ-んァ-ヶ一-鿿]")
@@ -133,9 +145,9 @@ def _quoted(prose: str) -> list[str]:
     return found
 
 
-def shown_in_markdown(markdown: str) -> list[str]:
-    """The Japanese a skill shows: quoted, in a template, or on a line of its own."""
-    found: list[str] = []
+def _parts(markdown: str) -> tuple[list[str], list[str]]:
+    """The shown fenced blocks of *markdown*, and its lines outside every fence."""
+    blocks: list[str] = []
     prose: list[str] = []
     block: list[str] = []
     fence: re.Match[str] | None = None
@@ -149,16 +161,71 @@ def shown_in_markdown(markdown: str) -> list[str]:
             prose.append(line)
         elif mark and len(mark[1]) >= len(fence[1]) and not mark[2]:
             if fence[2] in _SHOWN_FENCES:
-                found.append("\n".join(block))
+                blocks.append("\n".join(block))
             fence = None
         else:
             block.append(line)
+    return blocks, prose
+
+
+def _paragraphs(prose: list[str]) -> list[str]:
+    return re.split(r"\n\s*\n", "\n".join(prose))
+
+
+def shown_blocks(markdown: str) -> list[str]:
+    """The templates of *markdown*: its fenced blocks of what the analyst reads."""
+    return [b for b in _parts(markdown)[0] if _JAPANESE.search(b)]
+
+
+def shown_inline(markdown: str) -> list[str]:
+    """The Japanese quoted in the running text of *markdown*, outside every template."""
+    found: list[str] = []
+    for paragraph in _paragraphs(_parts(markdown)[1]):
+        found += _quoted(paragraph)
+        found += re.findall(r'"([^"]*)"', paragraph)
+    return [re.sub(r"\n\s*", "", t) for t in found if _JAPANESE.search(t)]
+
+
+def shown_in_markdown(markdown: str) -> list[str]:
+    """The Japanese a skill shows: quoted, in a template, or on a line of its own."""
+    blocks, prose = _parts(markdown)
+    found = list(blocks)
     found += [line.strip() for line in prose if _BARE_LINE.match(line)]
-    for paragraph in re.split(r"\n\s*\n", "\n".join(prose)):
+    for paragraph in _paragraphs(prose):
         found += _quoted(paragraph)
         found += re.findall(r'"([^"]*)"', paragraph)
         found += re.findall(r"`([^`]*)`", paragraph)
     return [re.sub(r"\n\s*", "", text) for text in found if _JAPANESE.search(text)]
+
+
+# A sentence that asks the analyst for an answer (ADR-0077).
+_ASKS = re.compile(r"(か|ください)(（[^）]*）)?[。」]?$|？$")
+# What the question decides: the first sentence of its template.
+_DECIDES = re.compile(r"(決めます|確かめます|選びます)。$")
+# What answering does: a sentence of the form 「…と、…ます。」.
+_DOES = re.compile(r"(と|ば|たら|なら)、[^。]*(ます|ません)。$")
+
+
+def sentences(text: str) -> list[str]:
+    """The sentences of *text*, each line and each 。 or ？ ending one."""
+    return [s.strip() for s in re.split(r"(?<=[。？])|\n", text) if s.strip()]
+
+
+def asks(text: str) -> bool:
+    """Whether *text* asks the analyst for an answer."""
+    return any(_ASKS.search(s) for s in sentences(text))
+
+
+def questions_in(markdown: str) -> list[str]:
+    """The templates of *markdown* that ask the analyst for an answer."""
+    return [block for block in shown_blocks(markdown) if asks(block)]
+
+
+def missing_lead(question: str) -> list[str]:
+    """What the lead of *question* lacks: 'decides' first, and 'does' (ADR-0077 1, 3)."""
+    said = sentences(question)
+    lacks = [] if said and _DECIDES.search(said[0]) else ["decides"]
+    return lacks + ([] if any(_DOES.search(s) for s in said) else ["does"])
 
 
 def shown_in_python(source: str) -> list[str]:
@@ -216,7 +283,31 @@ def shown_in_python(source: str) -> list[str]:
     return [t for t in found if _JAPANESE.search(t)]
 
 
-def shown_texts(rel: str) -> list[str]:
-    """The sentences for the analyst of one file of the repository."""
+def source_of(entry: str) -> str:
+    """The text of an entry of ``SHOWN_FILES``: the file, or its one ``## `` section."""
+    rel, _, heading = entry.partition("#")
     source = (REPO_ROOT / rel).read_text(encoding="utf-8")
+    return section(source, f"## {heading}") if heading else source
+
+
+def shown_texts(rel: str) -> list[str]:
+    """The sentences for the analyst of one entry of ``SHOWN_FILES``."""
+    source = source_of(rel)
     return shown_in_python(source) if rel.endswith(".py") else shown_in_markdown(source)
+
+
+def unshaped_skill_files() -> list[str]:
+    """The files of a skill not yet in ``SHOWN_FILES`` as a whole (ADR-0082 3).
+
+    A file listed for one section only still counts: the rest of it is not shaped.
+    """
+    whole = set(SHOWN_FILES)
+    files = [
+        *REPO_ROOT.glob("skills/*/SKILL.md"),
+        *REPO_ROOT.glob("skills/*/references/*.md"),
+    ]
+    return sorted(
+        rel
+        for rel in (path.relative_to(REPO_ROOT).as_posix() for path in files)
+        if rel not in whole
+    )

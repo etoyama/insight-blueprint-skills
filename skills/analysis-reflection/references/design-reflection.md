@@ -159,10 +159,11 @@ Read the form of the design first, from `design_io get`:
 | Confirmation | any other intent (`confirmatory`, a saved `mixed`, none). It ends on a verdict against the criterion fixed before the analysis |
 | Legacy exploration | `exploratory` with only `hypothesis_statement`, saved before Epic 32. It ends on a verdict like a confirmation (ADR-0049) |
 
-Ask the three questions in order, one at a time, under the headings below: each heading is
-the question itself. Show the heading to the analyst as written for the form of the design;
-never call the questions by a letter and a number, which reads like the id of a node. Record each answer as a `reflect`
-event in the journal. Say what you ask in plain words, with no metaphor: write "答えが出ると
+Ask the three questions in order, one at a time, each with its template under the
+headings below: the heading names the question, and the template is what the analyst
+reads, as written for the form of the design. Never call the questions by a letter and
+a number, which reads like the id of a node. Record each answer as a `reflect` event in
+the journal. Say what you ask in plain words, with no metaphor: write "答えが出ると
 判定が変わる", not a figure of speech for it.
 
 #### Before the questions: what differs from the design
@@ -170,13 +171,14 @@ event in the journal. Say what you ask in plain words, with no metaphor: write "
 Only when `differences` of Step 2 is not empty. Show the differences at the head of the
 first question, above its heading, so that the analyst knows them before answering
 ([ADR-0071](../../../docs/adr/0071-a-difference-is-shown-before-reading-and-the-review-of-a-result-is-narrowed.md)):
-
 ```
+結果をこのまま読むか、計算し直させるかを選びます。
+分析コードが、分析設計に書いたことと違う計算をしている所を並べます。
+「このまま読む」と答えると、この結果のまま次の問いに進みます。「分析設計どおりに計算し直させる」と答えると、分析コードを直して計算し直し、その結果で問いを聞き直します。
 ── 分析設計と違う所 ──
 - {label}: {note}
-このまま読むか、分析設計どおりに計算し直させるか。
+このまま読みますか、分析設計どおりに計算し直させますか。
 ```
-
 - One line for each item of `differences`, with its `label` and `note` as the JSON of Step 2
   gives them. Never reword a `note`, and leave its `cell` out: the design note shows it.
 - The choice is 「このまま読む」 or 「分析設計どおりに計算し直させる」. It is asked in the same
@@ -204,8 +206,8 @@ first question, above its heading, so that the analyst knows them before answeri
   primary metric, show the `comparison` of each. A confirmation saved before Epic 32 may
   have no primary metric or an empty `comparison`: then say
   「分析の前に固定した基準は無い。判定は、結果を検証仮説に照らした読みで決まる」 and ask with
-  the hypothesis alone. Never write a criterion yourself after the result is known. Then ask:
-  「分析の前に固定した基準「{criterion}」に照らすと、検証仮説「{hypothesis_statement}」について、結果から何が言えるか」
+  the hypothesis alone. Never write a criterion yourself after the result is known. Then ask
+  the template of this heading below with the confirmation's lines.
   - The results meet the criterion → toward `supported`
   - The results go against it → toward `rejected`
   - The results cannot tell → toward `inconclusive`, or more investigation
@@ -215,16 +217,23 @@ first question, above its heading, so that the analyst knows them before answeri
   for a confirmation with the hypothesis alone. Evidence without a `direction` is a measured
   value, not a reading: show each item and ask whether it speaks for the hypothesis, against it,
   or neither. Never give it a direction yourself, and never count the items to choose the verdict.
-- **Exploration** — ask: 「探索の問い「{exploration_question}」に、結果から何が言えるか」.
+- **Exploration** — ask the template below with the exploration's lines.
   The answer is what was measured and what it shows, in the analyst's words. When the answer
   states no measured value (「特になし」, say), show the measured values of the journal's
-  `evidence` events and ask once more: 「測った値はこのとおり。この値から、探索の問いにどう答えるか」.
+  `evidence` events and ask the template below once more, with the measured values
+  above its last line.
   Keep the analyst's words as the answer, and do not write one for them. Offer no verdict
-  and no direction toward one: an exploration has no verdict.
+  and no direction toward one: an exploration has no verdict. Show the line of the
+  form of the design below, unlabelled; without a criterion, leave out the braces part.
+```
+結果から何が言えるかを決めます。3つのうち1つ目の問いです。答えると、あなたの言葉のまま分析の記録に残り、{判定 | 探索の問いへの答え}のもとになります。
+検証: {分析の前に固定した基準「{criterion}」に照らすと、}検証仮説「{hypothesis_statement}」について、結果から何が言えますか。
+探索: 探索の問い「{exploration_question}」に、結果から何が言えますか。
+```
 
 #### まだ答えの出ていない問いで、判定は変わるか
 
-An exploration reads this heading as 「まだ答えの出ていない問いで、答えは変わるか」.
+An exploration reads 判定 as 答え in this question and its template.
 
 Before you ask, say what the question covers and what it asks about:
 
@@ -247,8 +256,11 @@ For each open question, show the question and what its answer would change, then
 For an exploration, write 答え for 判定 in every line, and {X} is how the answer to the
 first question would read: never `supported`, `rejected` or `inconclusive`.
 
-Then ask: 「この中に、答えが出ると判定（探索では答え）が変わる問いはあるか」.
-
+Then ask:
+```
+まだ答えの出ていない問いで、{判定 | 答え}が変わるかを確かめます。3つのうち2つ目の問いです。「ある」と答えると、この分析設計を終える前に調べ足すことを勧めます。「ない」と答えると、3つ目の問いに進みます。
+この中に、答えが出ると{判定 | 答え}が変わる問いはありますか。
+```
 - When there is no open question, say so and go to the next question.
 - ある → recommend more investigation (→ /analysis-journal) before the design ends.
 - ない → go on to the next question.
@@ -259,8 +271,13 @@ Then ask: 「この中に、答えが出ると判定（探索では答え）が�
 
 #### この分析設計をどう終えるか
 
-Before the choices, say: 「ふつうは1つ目の答えのとおりに終える。変わるのは、2つ目で『ある』と答えたときだけ」.
-
+Ask it with its choices:
+```
+この分析設計をどう終えるかを選びます。3つのうち3つ目の問いです。ふつうは1つ目の答えのとおりに終えます。変わるのは、2つ目で「ある」と答えたときだけです。
+選ぶと、終えるなら結論を記録する所へ、調べ足すなら分析の記録を足す所へ進みます。
+どれにしますか。
+{the choices of the form of the design, below}
+```
 - **Confirmation** (and a legacy exploration) — the choices:
   - 「判定を出して終える」 (`supported` / `rejected` / `inconclusive`) → Step 4
   - 「調べ足す」 → /analysis-journal
@@ -276,13 +293,15 @@ When the analyst ends the design:
    is optional, and the analyst decides whether to ask for one. It comes before the conclusion
    is recorded: it moves the design back to `in_review`, and approving it returns the design to
    `analyzing`. Once the design has ended it can no longer be reviewed.
-   Before you ask, say what the review does, in these words:
-   「結果のレビューでは、Claude が分析結果を批評し、コメントを残す。見るのは、分析設計と、判定と合わない値、図、
-   guardrail の指標、結果の解釈（ほかの説明がつかないか、どこまで言えるか）。
-   分析設計どおりに計算したかは、レビューでなく点検が見る。
-   受けると、結論の記録はレビューの後になる。受けないと、この場で結論を記録し、以後はレビューできない」.
-   Then give one line of suggestion for this design, by the guide below.
-
+   Ask it in these words, with one line of suggestion for this design by the guide
+   below in place of `{suggestion}`:
+   ```
+   結論を記録する前に、結果のレビューを受けるかを決めます。
+   結果のレビューでは、Claude が分析結果を批評し、コメントを残す。見るのは、分析設計と、判定と合わない値、図、guardrail の指標、結果の解釈（ほかの説明がつかないか、どこまで言えるか）。分析設計どおりに計算したかは、レビューでなく点検が見る。
+   受けると、結論の記録はレビューの後になります。受けないと、この場で結論を記録し、以後はレビューできません。
+   {suggestion}
+   レビューを受けますか。
+   ```
    **The guide to a review of the result.** Suggest taking the review on either of these two
    grounds, and on no other:
 
@@ -313,8 +332,14 @@ When the analyst ends the design:
 
 3. Suggest the status transition (via design_io transition). Without a review the design ends
    right after its analysis, as each form below shows (validated by VALID_TRANSITIONS).
+   Ask it last (an exploration after its tentative answer), with the verdict or 探索を終えた:
+   ```
+   この分析設計を終えて、ステータスを「{status}」に変えるかを決めます。
+   変えると答えると、この分析設計は終わります。以後、結果は変えられません。
+   {判定が出ました | 探索を終えます}。ステータスを変更しますか。
+   ```
 
-   - **Confirmation** (and a legacy exploration) — 「判定が出た。ステータスを変更する？」
+   - **Confirmation** (and a legacy exploration) — ask the question above.
      - supported: `design_io transition --id {design_id} --target supported`
      - rejected: `design_io transition --id {design_id} --target rejected`
      - inconclusive: `design_io transition --id {design_id} --target inconclusive`
@@ -328,10 +353,15 @@ When the analyst ends the design:
        Tell the analyst the hypothesis has no criterion fixed before the result, and offer
        the two ways on: close the design as `inconclusive`, or derive a design that fixes its
        criterion first (Step 5).
-   - **Exploration** — before the transition, ask 「次に確かめたい仮の答えはあるか（飛ばしてよい）」.
+   - **Exploration** — before the transition, ask:
+     ```
+     探索を終える前に、次に確かめたい仮の答えを残すかを決めます。
+     書くと、その仮の答えを、あなたの言葉のまま分析の記録に残します。後で検証の分析設計を起こすときのもとになります。
+     次に確かめたい仮の答えはありますか（飛ばしてよい）。
+     ```
      When the analyst gives one, record it as a `hypothesize` event in this journal, in the
      analyst's words: the journal is the record the design ends on. The analyst may skip the
-     question: then record nothing. Then 「探索を終える。ステータスを変更する？」
+     question: then record nothing. Then ask the question of this item, and on a yes run
      `design_io transition --id {design_id} --target explored`. It refuses the three verdicts.
      Without a review it closes straight from its analysis (`analyzing → explored`).
      With a tentative answer, say 「検証の分析設計を派生で起こすなら /analysis-design（`parent_id` に {design_id}）」.

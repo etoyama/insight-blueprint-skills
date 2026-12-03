@@ -57,9 +57,9 @@ class TestTheHeadingsAreTheQuestions:
         assert at == sorted(at)
 
     def test_an_exploration_reads_the_second_heading_with_answer(self) -> None:
-        assert "まだ答えの出ていない問いで、答えは変わるか" in unwrap(
-            _step("### Step 3:")
-        )
+        step = unwrap(_step("### Step 3:"))
+        assert "An exploration reads 判定 as 答え in this question" in step
+        assert "{判定 | 答え}が変わるかを確かめます" in step
 
     def test_no_beat_is_numbered_q1_to_q3(self) -> None:
         for heading in ("### Step 2:", "### Step 3:", "### Step 4:", "### Step 5:"):
@@ -106,7 +106,7 @@ class TestAConfirmationShowsWhatEachAnswerChanges:
 
     def test_the_third_beat_first_says_it_usually_follows_the_first(self) -> None:
         beat = _beat(HOW_TO_END)
-        said = "ふつうは1つ目の答えのとおりに終える。変わるのは、2つ目で『ある』と答えたときだけ"
+        said = "ふつうは1つ目の答えのとおりに終えます。変わるのは、2つ目で「ある」と答えたときだけです。"
         assert said in beat
         assert beat.find(said) < beat.find("Confirmation")
 
@@ -116,7 +116,10 @@ class TestAnExplorationIsNotAskedForAVerdict:
 
     def test_the_first_beat_asks_for_the_answer_to_the_question(self) -> None:
         part = _part(WHAT_THE_RESULTS_SAY, "Exploration")
-        assert "{exploration_question}" in part
+        assert "探索: 探索の問い「{exploration_question}」に" in _beat(
+            WHAT_THE_RESULTS_SAY
+        )
+        assert "the template below" in part
         assert "no verdict" in part
 
     def test_an_answer_with_no_measured_value_is_asked_again_with_the_values(

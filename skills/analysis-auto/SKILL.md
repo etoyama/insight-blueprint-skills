@@ -63,7 +63,7 @@ The whole point is *reduce friction, keep judgment*. The driver enforces:
 | notebook | **non-allowlisted package / external comms beyond the declared source / other side-effects** | generate + run when premortem cleared AND it's declared-source read + allowlisted + local compute |
 | journal | — | auto-record the notebook verdict (observe/evidence/question) |
 | reflection | **この分析設計をどう終えるか (`/analysis-reflection` Step 3) + the terminal transition** — for a confirmation a verdict, more investigation or a derived design; for an exploration `explored` or more investigation, never a verdict. Only for a design of `ask_first`: any other exploration ends at the theme reflection, unasked | the check of the computation, presenting the evidence summary and the place of the design note (`/analysis-reflection` Step 2) |
-| theme reflection | **`/analysis-reflection {theme_id}` T3 + T7** | — |
+| theme reflection | **one reply on the screen: 主題への答えをどこまで言い切るかの選択と次の決定** (`/analysis-reflection {theme_id}` T3). It stops once more only to read back, before anything is written, a decision whose reason cites a record, or the analyst's view. An answer heard from a person (T7) is asked, and the driver does not wait for it. After the reply, T7 asks the decision again only when it was refused; a decision the reply left open stays open. A round whose analyses were all stopped shows no screen: it stops at T1 (whether the answers stay) and at T7 (what was heard, and the decision) | — |
 | tree-upload | **the file to send as an Artifact** — asked by `/tree-upload` itself, at its approval gate; the driver adds no question of its own | starting `/tree-upload` when the analyst asks to hand the tree over |
 | catalog-register | **registering a data source** (external-data side-effect); unregistered source → stop | — |
 
@@ -264,11 +264,12 @@ the round until the analyst closes the walk or says stop.
    Step 2 says, read `tree_io position` again, and go on to item 8, which ends it as
    `explored` once the analyst has confirmed the answers (ADR-0078 9).
 8. **theme reflection**: when `screen` is true, or the `state` is `concluded`, run
-   `/analysis-reflection {theme_id}`. Its Steps T3 and T7 are the
-   KEEP gates of the round. Everything T3 asks before it writes the answers belongs to that
-   one gate, however many replies it takes, and the driver adds no question of its own.
+   `/analysis-reflection {theme_id}`. Its KEEP gate is the reply to the screen of T3, as
+   the **theme reflection** row of the gate policy says. Everything T3 asks before it
+   writes the answers belongs to that one gate, however many replies it takes, and the
+   driver adds no question of its own.
    Before that gate, show the path of the tree's HTML, so the analyst decides
-   with the tree in view. When the analyst chooses 主題そのものを見直す at that gate, the
+   with the tree in view. When the analyst chooses 主題そのものを見直す at Step T7, the
    reflection runs only 4c of `/analysis-framing {theme_id}`, a KEEP gate of its own. The
    round is not over then: after the revision the reflection asks the decision again at
    Step T7, and the walk goes on from that decision.

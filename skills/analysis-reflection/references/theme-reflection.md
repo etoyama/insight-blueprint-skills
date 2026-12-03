@@ -48,13 +48,25 @@ templates are shown as written (Language Rules of the SKILL.md).
      has the stage `stopped` in `nodes`: the round has no result to answer from. Tell
      the analyst "今回任せた分析はどれも止めたので、新しい結果は無い。" and show each of
      those designs with its 止めた理由, as `design_io stage --id {design_id}` gives it in
-     `stop_reason`. Then ask whether the current answers stay as they are. When they
+     `stop_reason`. Then ask whether the current answers stay as they are, and wait:
+
+     ```
+     主題と論点の今の答えを、このまま残すかを決めます。
+     上に、今回止めた分析と、止めた理由を並べました。
+     残すと答えると、今回は答えを書かずに、次に調べる論点を決める所に進みます。変えると答えると、どの答えをどう変えるかを聞いてから、答えの案を作ります。
+     今の答えを、このまま残しますか。理由を読んで変えたい答えがあれば、その答えと理由を書いてください。
+     ```
+
+     When they
      stay and the check reported no node, write no answer for this round:
      skip Steps T2 to T5 and go to Step T6. When the analyst wants an answer changed by what a reason
      says, or the check reported a node, go on with Step T2 as usual.
    - Its `state` is `concluded`, `screen` is false and a design of the round is not
      stopped: the round is confirmed already. Write nothing: go to Step T5.
    - `screen` is true: go on with Step T2.
+   - Its `state` is `no_decision`: the tree names no node to investigate yet, so no
+     round has run. Tell the analyst "最初に調べる論点がまだ決まっていない。/analysis-framing
+     {theme_id} で決めよう" and exit.
    - Otherwise the round is not ready: an analysis of `design_ids` is still at work, or
      a node of `undesigned_node_ids` has none. Say which, and exit.
    A design whose stage is `not_used_yet` in `nodes` is never answered from: draft no

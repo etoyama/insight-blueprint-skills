@@ -150,7 +150,9 @@ class TestTheReviewIsSuggestedOnTwoGrounds:
     def test_the_analyst_is_told_what_the_review_reads(self) -> None:
         step = unwrap(reflection_section("### Step 4:"))
         said = re.sub(
-            r"\s", "", step[step.index("「結果のレビューでは") : step.index("」")]
+            r"\s",
+            "",
+            step[step.index("結果のレビューでは") : step.index("レビューを受けますか")],
         )
         for words in (
             "分析設計と、判定と合わない値、図、",
