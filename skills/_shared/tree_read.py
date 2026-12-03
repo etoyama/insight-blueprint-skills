@@ -64,10 +64,10 @@ from skills._shared.strength_chat import (
 from skills._shared.strength_screen import (
     NextOption,
     StrengthScreen,
-    before_sending,
     confirmed_of,
     screen_of,
 )
+from skills._shared.strength_words import before_sending
 from skills._shared.theme_report import (
     ReportDesign,
     ReportNode,

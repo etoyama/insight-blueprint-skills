@@ -14,7 +14,7 @@ import pytest
 
 from insight_blueprint.models.proposal import StrengthChoice
 from skills._shared import tree_io
-from skills._shared.strength_screen import (
+from skills._shared.strength_words import (
     NOT_YET_HEAD,
     QUESTION_SET_ASIDE,
     QUESTIONS_HEAD,

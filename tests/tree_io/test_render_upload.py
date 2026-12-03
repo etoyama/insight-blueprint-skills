@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from skills._shared import tree_io
-from skills._shared.strength_screen import (
+from skills._shared.strength_words import (
     CONFIRMED_HEAD,
     JOINED_HEAD,
     NOT_YET_HEAD,

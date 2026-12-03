@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 
-from skills._shared import strength_screen
+from skills._shared import strength_words
 from tests.skills._markdown import unwrap
 from tests.skills._reflection import BEFORE_WRITING, reflection_section
 
@@ -136,7 +136,7 @@ class TestAStatementLeavesTheAnswerOnlyWhenTheReplyNamesIt:
 
     def test_the_reply_names_a_statement_to_take_out_by_its_text(self) -> None:
         reply = reflection_section(REPLY)
-        assert f"{strength_screen.GATHERED_REMOVED}: 「" in reply
+        assert f"{strength_words.GATHERED_REMOVED}: 「" in reply
         assert re.search(r"(?i)`removed`[^.]*by its text", unwrap(reply))
 
     def test_the_agent_never_takes_one_out(self) -> None:

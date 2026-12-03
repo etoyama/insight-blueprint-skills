@@ -18,6 +18,7 @@ from tests.skills._shown import (
     asks,
     missing_lead,
     questions_in,
+    shown_in_python,
     shown_inline,
     source_of,
     unshaped_skill_files,
@@ -25,6 +26,9 @@ from tests.skills._shown import (
 
 MARKDOWN = [rel for rel in SHOWN_FILES if ".md" in rel]
 REFLECTION = REPO_ROOT / "skills/analysis-reflection/references"
+# The sentences for the analyst in the shared code of no file of the list. Words split
+# off a listed file go to a file listed too, or they are read nowhere and this grows.
+UNLISTED_SHARED_TEXTS = 325
 
 
 def _read(rel: str) -> str:
@@ -123,6 +127,20 @@ class TestTheListIsInOnePlace:
         assert reflection <= listed
         assert "skills/analysis-auto/references/handover.md" in listed
         assert "skills/analysis-auto/SKILL.md#Gate policy" in SHOWN_FILES
+
+    def test_the_words_of_the_shared_code_outside_the_list_do_not_grow(
+        self,
+    ) -> None:
+        listed = {rel.partition("#")[0] for rel in SHOWN_FILES}
+        unlisted = [
+            path
+            for path in REPO_ROOT.glob("skills/_shared/*.py")
+            if path.relative_to(REPO_ROOT).as_posix() not in listed
+        ]
+
+        count = sum(len(shown_in_python(p.read_text("utf-8"))) for p in unlisted)
+
+        assert count <= UNLISTED_SHARED_TEXTS
 
     def test_a_listed_file_is_not_counted_as_unshaped(self) -> None:
         unshaped = unshaped_skill_files()

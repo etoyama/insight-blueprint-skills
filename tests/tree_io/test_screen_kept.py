@@ -13,7 +13,8 @@ from pathlib import Path
 import pytest
 
 from skills._shared import design_io, tree_io
-from skills._shared.strength_screen import (
+from skills._shared.strength_screen import StrengthScreen
+from skills._shared.strength_words import (
     KEPT_MARK,
     KEPT_NOTE,
     NEED_ONE,
@@ -21,7 +22,6 @@ from skills._shared.strength_screen import (
     RAISED_KEPT,
     REMOVE,
     REPLY_REMOVED,
-    StrengthScreen,
     kept_summary,
     raised_line,
     removed_line,

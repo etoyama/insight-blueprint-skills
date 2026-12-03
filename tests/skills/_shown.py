@@ -89,6 +89,7 @@ _spec.loader.exec_module(_words)
 # that part of the file has been rewritten.
 SHOWN_FILES = (
     "skills/_shared/strength_screen.py",
+    "skills/_shared/strength_words.py",
     "skills/_shared/tree_words.py",
     "skills/analysis-auto/SKILL.md#Gate policy",
     "skills/analysis-auto/references/handover.md",

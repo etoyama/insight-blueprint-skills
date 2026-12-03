@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from skills._shared import design_io, strength_screen, tree_io
+from skills._shared import design_io, strength_words, tree_io
 from skills._shared.tree_proposal import load_proposal
 from tests import _strength_tree as gym
 from tests.skills._auto import auto_step, step_item
@@ -139,7 +139,7 @@ class TestNothingChangesUntilTheAnalystConfirms:
 
     def test_a_reply_that_asks_for_a_review_writes_nothing(self) -> None:
         reply = _part(REPLY)
-        assert strength_screen.GATHERED_REVIEW in reflection_section(REPLY)
+        assert strength_words.GATHERED_REVIEW in reflection_section(REPLY)
         assert "write no answer" in reply
         assert "/analysis-review {design_id}" in reply
         assert "run `tree_io propose` again" in reply
@@ -229,14 +229,14 @@ class TestTheShownCommandsRun:
         shown = PIPED.search(_after_the_marks(reflection_section(CONFIRM)))
         assert shown
         written = json.loads(shown["payload"])
-        head = strength_screen.gathered_head(
+        head = strength_words.gathered_head(
             SimpleNamespace(theme_id=gym.THEME, round=written["round"])
         )
         assert head in reply
         for line in (
-            f"1 {strength_screen.GATHERED_SENTENCE}: ",
-            f"GYM-H02 {strength_screen.GATHERED_SET_ASIDE}: ",
-            f"{strength_screen.GATHERED_VIEW}: ",
+            f"1 {strength_words.GATHERED_SENTENCE}: ",
+            f"GYM-H02 {strength_words.GATHERED_SET_ASIDE}: ",
+            f"{strength_words.GATHERED_VIEW}: ",
         ):
             assert line in reply
 
@@ -276,11 +276,9 @@ class TestARoundThatChangesNoSentenceOfTheSubject:
 
     def test_its_question_says_that_the_subject_keeps_its_answer(self) -> None:
         shown = shown_in_markdown(reflection_section(SCREEN))
-        lead = next(
-            text for text in shown if strength_screen.HEADING_BELOW_ONLY in text
-        )
+        lead = next(text for text in shown if strength_words.HEADING_BELOW_ONLY in text)
         assert lead.index("主題への答えの文は、今回は変わりません。") < lead.index(
-            strength_screen.GATHER_BUTTON
+            strength_words.GATHER_BUTTON
         )
         assert "貼るまでは、答えも分析の記録も変わりません。" in lead
 
@@ -295,9 +293,9 @@ class TestTheWordsShownAreRead:
     def test_the_lead_of_the_question_says_what_is_decided_first(self) -> None:
         """ADR-0077: what is decided, what is laid out, what the answer does."""
         shown = shown_in_markdown(reflection_section(SCREEN))
-        lead = next(text for text in shown if strength_screen.HEADING in text)
+        lead = next(text for text in shown if strength_words.HEADING in text)
         assert lead.index("顧客や読者にどこまで言い切るか") < lead.index(
-            strength_screen.GATHER_BUTTON
+            strength_words.GATHER_BUTTON
         )
         assert "貼るまでは、答えも分析の記録も変わりません。" in lead
 

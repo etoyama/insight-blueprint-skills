@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from skills._shared import design_io, tree_io
-from skills._shared.strength_screen import (
+from skills._shared.strength_words import (
     ASK_STRENGTH,
     BELOW_NOTE,
     CHOICES_MEAN,

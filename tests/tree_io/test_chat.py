@@ -16,7 +16,8 @@ import pytest
 
 from insight_blueprint.models.proposal import StrengthChoice
 from skills._shared import design_io, tree_io
-from skills._shared.strength_screen import (
+from skills._shared.strength_screen import StrengthScreen
+from skills._shared.strength_words import (
     ASK_STRENGTH,
     BELOW_NOTE,
     CHANGE_WORDS,
@@ -38,7 +39,6 @@ from skills._shared.strength_screen import (
     VIEW_LABEL,
     VIEW_NOTE,
     WRITTEN_HEAD,
-    StrengthScreen,
     against_note,
     below_only_line,
     below_only_summary,

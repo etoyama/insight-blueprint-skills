@@ -12,6 +12,14 @@ from insight_blueprint.models.proposal import StrengthChoice
 from skills._shared._html import Html, el, join
 from skills._shared.design_note import note_anchor
 from skills._shared.strength_screen import (
+    AnalysisShown,
+    BelowOnly,
+    ChangedBelow,
+    ConfirmedScreen,
+    SentenceShown,
+    StrengthScreen,
+)
+from skills._shared.strength_words import (
     ASK_STRENGTH,
     BELOW_NOTE,
     CHANGE_WORDS,
@@ -56,12 +64,6 @@ from skills._shared.strength_screen import (
     VIEW_LABEL,
     VIEW_NOTE,
     WRITTEN_HEAD,
-    AnalysisShown,
-    BelowOnly,
-    ChangedBelow,
-    ConfirmedScreen,
-    SentenceShown,
-    StrengthScreen,
     against_note,
     below_only_line,
     below_only_summary,

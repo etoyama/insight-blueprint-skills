@@ -14,13 +14,13 @@ import pytest
 
 from insight_blueprint.models.tree import TreeDecisionKind
 from skills._shared import tree_io
-from skills._shared.strength_screen import (
+from skills._shared.strength_screen import StrengthScreen
+from skills._shared.strength_words import (
     GATHERED_NEXT,
     NEED_NEXT_WHY,
     NEXT_LABEL,
     NEXT_NOTE,
     NOT_DECIDED,
-    StrengthScreen,
     next_option_line,
 )
 from skills._shared.tree_read import strength_screen_of

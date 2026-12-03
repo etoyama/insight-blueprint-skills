@@ -14,6 +14,15 @@ from dataclasses import dataclass
 
 from insight_blueprint.models.proposal import StrengthChoice
 from skills._shared.strength_screen import (
+    AnalysisShown,
+    ChangedBelow,
+    ConfirmedScreen,
+    FigureShown,
+    NextOption,
+    SentenceShown,
+    StrengthScreen,
+)
+from skills._shared.strength_words import (
     ASK_STRENGTH,
     BELOW_NOTE,
     CHANGE_WORDS,
@@ -54,13 +63,6 @@ from skills._shared.strength_screen import (
     VIEW_NOTE,
     WEAKENED_HEAD,
     WRITTEN_HEAD,
-    AnalysisShown,
-    ChangedBelow,
-    ConfirmedScreen,
-    FigureShown,
-    NextOption,
-    SentenceShown,
-    StrengthScreen,
     against_note,
     below_only_line,
     below_only_summary,
