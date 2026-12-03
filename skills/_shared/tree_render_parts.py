@@ -43,14 +43,12 @@ from skills._shared.tree_check import CitedEvent, Violation
 from skills._shared.tree_words import (
     HEARD_RESULT_WORD,
     HEARD_WORD,
-    KIND_WORDS,
     RESULT_WORD,
     Mark,
     left_as_written,
     mark_text,
     reflection,
-    strength_mark,
-    view_mark,
+    statement_text,
 )
 
 
@@ -270,11 +268,12 @@ def result_lines(context: Context, event_id: str) -> list[Html | str]:
 
 
 def statement_item(statement: AnswerStatement, *tail: str) -> Html:
+    kind, mark, said = statement_text(statement)
     return el(
         "li",
-        el("span", KIND_WORDS[statement.kind][0], class_="kind"),
-        el("span", mark, class_="view") if (mark := view_mark(statement)) else None,
-        f" {statement.text}{strength_mark(statement)}",
+        el("span", kind, class_="kind"),
+        el("span", mark, class_="view") if mark else None,
+        f" {said}",
         *tail,
     )
 

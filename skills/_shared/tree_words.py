@@ -359,6 +359,16 @@ def strength_mark(statement: AnswerStatement) -> str:
     return f"（{STRENGTH_WORDS[statement.strength]}）"
 
 
+def statement_text(statement: AnswerStatement) -> tuple[str, str, str]:
+    """How a list says *statement*: its kind, the analyst's mark, the text with its strength.
+
+    The page puts each in its own element and the chat joins them, so both say
+    the same words (``tree_render_parts.statement_item``, ``strength_words.statement_line``).
+    """
+    said = f"{statement.text}{strength_mark(statement)}"
+    return KIND_WORDS[statement.kind][0], view_mark(statement), said
+
+
 MARK_WORDS = {
     Mark.changed: (
         f"{_REFLECTION}で変わったこと",

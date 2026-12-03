@@ -23,10 +23,10 @@ from skills._shared.tree_words import (
     DECISION_LABELS,
     KIND_WORDS,
     NEXT_QUESTION_HEADING,
+    NOT_USED_REASON,
     SUBJECT,
     reflection,
-    strength_mark,
-    view_mark,
+    statement_text,
 )
 
 if TYPE_CHECKING:
@@ -78,7 +78,7 @@ BELOW_NOTE = (
     "論点の答えには、調べて分かったことを書きます。"
     f"どこまで言い切るかを選ぶのは、{SUBJECT}の文だけです。"
 )
-SET_ASIDE_WHY = "この結果のどこが気になるか（書いた内容は、この分析の記録に残ります）"
+SET_ASIDE_WHY = f"{NOT_USED_REASON}（書いた内容は、この分析の記録に残ります）"
 VIEW_LABEL = "あなたの見立て"
 VIEW_NOTE = (
     f"（任意）今回の結果が{SUBJECT}への答えにどう効くかを、あなたの言葉で書けます。"
@@ -375,8 +375,8 @@ def gathered_head(screen: StrengthScreen) -> str:
 
 def statement_line(statement: AnswerStatement) -> str:
     """A statement as the page lists it: its kind, the analyst's mark, the text, its strength."""
-    kind = KIND_WORDS[statement.kind][0]
-    return f"{kind}{view_mark(statement)} {statement.text}{strength_mark(statement)}"
+    kind, mark, said = statement_text(statement)
+    return f"{kind}{mark} {said}"
 
 
 # The words only the chat says: the page takes the same choices by its buttons
