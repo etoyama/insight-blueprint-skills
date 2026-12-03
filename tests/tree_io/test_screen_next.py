@@ -176,3 +176,18 @@ class TestTheChatTakesItInTheSameReply:
 
         with pytest.raises(ValueError, match="decision"):
             tree_io.chat(gym.THEME, reply=_reply(decision=decision), base_dir=started)
+
+
+class TestTheReasonIsSaidAsItIsWritten:
+    def test_a_reason_over_two_lines_is_said_and_given_on_one(
+        self, started: Path
+    ) -> None:
+        """Review of 38.9: the line said the raw reason, the decision the joined one."""
+        decision = {"kind": "deepen", "node_id": "GYM-Q02", "reason": "季節を\n数える"}
+
+        said = tree_io.chat(
+            gym.THEME, reply=_reply(decision=decision), base_dir=started
+        )
+
+        assert said["decision"]["reason"] == "季節を 数える"
+        assert f"{GATHERED_NEXT}: 深める GYM-Q02（理由: 季節を 数える）" in said["text"]

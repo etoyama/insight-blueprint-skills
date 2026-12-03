@@ -188,3 +188,18 @@ class TestStatementsSaidLessStronglyAreSaidInFull:
         text = _text(base)
 
         assert gym.KEPT in text[text.index(REMOVED_HEAD) :]
+
+
+class TestTheSubjectAnswerNamesItsOwnRound:
+    def test_a_round_that_wrote_only_answers_below_names_the_round_of_the_subject(
+        self, tmp_path: Path
+    ) -> None:
+        """Review of 38.9: the subject kept its answer, so it is not this round's."""
+        base = tmp_path / ".insight"
+        gym.build(base)
+        tree_io.propose(gym.THEME, base_dir=base, **gym.proposal_below_only())
+        tree_io.confirm(gym.THEME, round=2, choices={}, base_dir=base)
+
+        text = tree_io.chat(gym.THEME, base_dir=base)["text"]
+
+        assert text.splitlines()[0].endswith("（1回目の振り返り）")

@@ -767,7 +767,7 @@ def chat(
         else {
             "kind": decision[0].kind.value,
             "node_id": decision[0].node_id,
-            "reason": " ".join(decision[1].split()),
+            "reason": decision[1],
         },
     }
 
@@ -785,7 +785,8 @@ def _decision(
         raise ValueError("decision: an object of kind, node_id and reason")
     for option in screen.next_options:
         if (option.kind.value, option.node_id) == (given["kind"], given["node_id"]):
-            return option, given["reason"]
+            # One reason for the line said and for the decision written.
+            return option, " ".join(given["reason"].split())
     raise ValueError(
         f"decision: {given['kind']} {given['node_id']} is not offered on this screen"
     )

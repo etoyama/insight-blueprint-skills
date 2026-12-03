@@ -885,7 +885,11 @@ def join(
                     for violation in check["violations"]
                 ],
             }
-        joined = proposal.model_copy(update={"joined": text})
+        # Validated, not copied: a copy skips the check that the text holds a word,
+        # and would write a proposal no load can read.
+        joined = RoundProposal.model_validate(
+            proposal.model_dump(mode="json") | {"joined": text}
+        )
         atomic_write_yaml(proposal_path(theme_id, base_dir), _dump(joined))
         return {"written": True, "violations": []}
 

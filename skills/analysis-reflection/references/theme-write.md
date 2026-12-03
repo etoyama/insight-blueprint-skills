@@ -52,8 +52,8 @@ echo '{"kind": "return", "node_id": "GYM-Q03", "reason": "声かけを先に確�
 
    When `decided` is `true` in the output of `tree_io confirm`, skip this command: a
    decision is written since the proposal, by a run before a stop. When `tree_io decide`
-   exits 3 or 1, do as Step T7 ([theme-decide.md](theme-decide.md)) says: the answers
-   stay written.
+   exits 3 or 1, the answers stay written: go on, and Step T7
+   ([theme-decide.md](theme-decide.md)) asks that decision again.
 5. Write the connected answer, only when the screen had a sentence of the subject
    (`sentences` of the proposal is not `[]`): one sentence or two that answer the subject
    straight, from every statement of the answer just written, in the words of the spoken

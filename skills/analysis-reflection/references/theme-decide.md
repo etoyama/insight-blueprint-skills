@@ -56,7 +56,9 @@ Leave out a line whose note is empty.
 
 **A round confirmed on the screen.** The reply to the screen took the decision, or left
 it open with `次に調べる論点: まだ決めない`, and *Send the answers*
-([theme-write.md](theme-write.md)) wrote it: never ask it again (US-8 AC 5). Ask only for
+([theme-write.md](theme-write.md)) wrote it: never ask it again (US-8 AC 5). When
+`tree_io decide` refused the decision of the reply there (exit code 3 or 1), ask that one
+decision again as **2. The decision** below says, and nothing else of it. Ask only for
 what was heard, in one line, and do not wait for it:
 
 ```

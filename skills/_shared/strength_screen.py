@@ -695,6 +695,8 @@ class ConfirmedScreen:
     root_id: str
     subject: str
     answer: tuple[AnswerStatement, ...]  # the answer to the subject, as written
+    # A round that wrote only answers below leaves the subject with an earlier round's.
+    answer_round: int | None
     # How the answer is said, in the order of its statements: the spoken line
     # of the strength chosen for each sentence, and of each kept statement.
     spoken: tuple[str, ...]
@@ -772,6 +774,7 @@ def confirmed_of(
         root_id=root.id,
         subject=root.question,
         answer=answer,
+        answer_round=current.round if current else None,
         spoken=tuple(spoken),
         joined=proposal.joined,
         questions=questions,
@@ -1110,7 +1113,8 @@ def confirmed_lead(confirmed: ConfirmedScreen) -> str:
 
 
 def subject_answer_line(confirmed: ConfirmedScreen) -> str:
-    return f"{SUBJECT}「{confirmed.subject}」への答え（{reflection(confirmed.round)}）"
+    held = confirmed.answer_round or confirmed.round
+    return f"{SUBJECT}「{confirmed.subject}」への答え（{reflection(held)}）"
 
 
 def changed_count_line(changed: ChangedCount) -> str:

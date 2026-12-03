@@ -114,3 +114,14 @@ class TestTheProposalHoldsItOnlyOnceConfirmed:
 
         with pytest.raises(ValueError, match="joined"):
             RoundProposal.model_validate(saved)
+
+
+class TestASentenceWithNothingInItIsRefused:
+    def test_blanks_alone_keep_nothing_and_the_proposal_still_reads(
+        self, confirmed: Path
+    ) -> None:
+        """Review of 38.9: a copy without validation wrote a proposal no load could read."""
+        with pytest.raises(ValueError):
+            tree_io.join(gym.THEME, text="   ", base_dir=confirmed)
+
+        assert _joined(confirmed) is None
