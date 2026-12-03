@@ -328,4 +328,5 @@ class TestTheEdgesTheReviewFound:
 
     def test_no_sentence_for_the_analyst_says_read_for_the_view(self) -> None:
         # 読む is kept for reading the analysis note (docs/UBIQUITOUS_LANGUAGE.md).
-        assert "読" not in _shown(_offer())
+        # 読者 names who the answer is told to, so it is not that verb.
+        assert "読" not in _shown(_offer()).replace("読者", "")

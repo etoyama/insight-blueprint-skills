@@ -336,7 +336,7 @@ STRENGTH_WORDS = {Strength.stated: "言える", Strength.suggested: "示唆ま�
 STRENGTH_MEANING = (
     f"{SUBJECT}の「{KIND_WORDS[StatementKind.claim][0]}」の文の終わりの"
     f"「（{STRENGTH_WORDS[Strength.stated]}）」と「（{STRENGTH_WORDS[Strength.suggested]}）」は、"
-    "分析者が、顧客にどこまで言い切るかを選んだ文に付ける。"
+    "分析者が、顧客や読者にどこまで言い切るかを選んだ文に付ける。"
     f"「{STRENGTH_WORDS[Strength.stated]}」は言い切る文、"
     f"「{STRENGTH_WORDS[Strength.suggested]}」はそう見えるというところにとどめる文。"
     "選んでいない文には何も付けない。"

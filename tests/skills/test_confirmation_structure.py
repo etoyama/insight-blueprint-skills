@@ -300,7 +300,7 @@ class TestTheWordsShownAreRead:
         """ADR-0077: what is decided, what is laid out, what the answer does."""
         shown = shown_in_markdown(reflection_section(SCREEN))
         lead = next(text for text in shown if strength_screen.HEADING in text)
-        assert lead.index("顧客にどこまで言い切るか") < lead.index(
+        assert lead.index("顧客や読者にどこまで言い切るか") < lead.index(
             strength_screen.GATHER_BUTTON
         )
         assert "貼るまでは、答えも分析の記録も変わりません。" in lead

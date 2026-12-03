@@ -52,17 +52,17 @@ CHOICES_MEAN = (
 LAID_OUT = "文ごとに、もとになった分析の記録と結果を並べました。確かめてから選べます。"
 SET_ASIDE = "今回はまだ答えに使わない"
 ONCE_CHOSEN = (
-    f"選ぶと、{SUBJECT}への答えに書く文と、顧客に話すときの言い方が決まります。"
+    f"選ぶと、{SUBJECT}への答えに書く文と、顧客や読者に話すときの言い方が決まります。"
     f"分析の結果そのものに気になる点があれば、「{SET_ASIDE}」を選んでください。"
 )
-ASK_STRENGTH = "この文を、顧客にどこまで言い切るか"
+ASK_STRENGTH = "この文を、顧客や読者にどこまで言い切るか"
 WRITTEN_HEAD = f"{SUBJECT}への答えに書く文"
-SPOKEN_HEAD = "顧客に話すときの言い方"
+SPOKEN_HEAD = "顧客や読者に話すときの言い方"
 NOT_YET_HEAD = "今回の分析結果からは、まだ言えないこと"
-SPOKEN_ANSWER_HEAD = f"顧客に、{SUBJECT}への答えを話すときの言い方"
+SPOKEN_ANSWER_HEAD = f"顧客や読者に、{SUBJECT}への答えを話すときの言い方"
 # Said on the page only: there the lines wait for a choice pressed above them.
 SPOKEN_ANSWER_FILLS = "上で選ぶと、今回の文の言い方がここに入ります。"
-ASKED = "顧客に聞かれたら答えに困りそうなこと"
+ASKED = "顧客や読者に聞かれたら答えに困りそうなこと"
 QUESTIONS_HEAD = f"{ASKED}（想定問答）"
 QUESTION_SET_ASIDE = (
     "今回は答えに使わない分析結果に関わる問いなので、答えの案を出しません。"
@@ -559,7 +559,7 @@ def lead(screen: StrengthScreen) -> str:
     return (
         f"ここでは、今回の分析結果をもとに、{SUBJECT}「{screen.subject}」への答えを更新します。"
         f"答えに足す文と書き換える文の案が、下に{len(screen.sentences)}つあります。"
-        "それぞれについて、もとになった分析の結果を確かめて、顧客にどこまで言い切れるかを決めてください。"
+        "それぞれについて、もとになった分析の結果を確かめて、顧客や読者にどこまで言い切れるかを決めてください。"
     )
 
 

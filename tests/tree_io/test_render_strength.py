@@ -106,7 +106,7 @@ class TestWhatTheScreenAsks:
         self, base: Path
     ) -> None:
         assert (
-            f"選ぶと、{SUBJECT}への答えに書く文と、顧客に話すときの言い方が決まります。"
+            f"選ぶと、{SUBJECT}への答えに書く文と、顧客や読者に話すときの言い方が決まります。"
             in _shown_text(_section(base))
         )
 

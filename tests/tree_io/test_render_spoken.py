@@ -142,7 +142,7 @@ class TestTheWarningOfStating:
 
         assert f"まだ調べていないこと「{gym.MANAGER}」に抵触する可能性" in line
         assert (
-            f"「{STATED}」にすると、顧客に聞かれたら答えに困りそうなこと"
+            f"「{STATED}」にすると、顧客や読者に聞かれたら答えに困りそうなこと"
             f"「{gym.ASKED_LEAVING}」に抵触する可能性があります。"
         ) in line
 

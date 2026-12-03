@@ -174,7 +174,7 @@ class TestResultsNoAnswerAboveRestsOnAreAskedBeforeTheAnswersAreWritten:
     def test_what_is_asked_never_says_cite_event_or_node_below(self) -> None:
         # Every Japanese run of the questions is text the analyst reads.
         shown = " ".join(re.findall(r"[぀-ヿ一-鿿「」、。（）]+", _offer()))
-        assert "顧客にどこまで言い切るかです。" in shown
+        assert "顧客や読者にどこまで言い切るかです。" in shown
         for inner in ("引用", "出来事", "下の論点"):
             assert inner not in shown
 
