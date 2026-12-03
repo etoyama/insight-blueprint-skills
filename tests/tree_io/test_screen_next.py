@@ -14,6 +14,7 @@ import pytest
 
 from insight_blueprint.models.tree import TreeDecisionKind
 from skills._shared import proposal_io, tree_io
+from skills._shared.strength_read import strength_screen_of
 from skills._shared.strength_screen import StrengthScreen
 from skills._shared.strength_words import (
     GATHERED_NEXT,
@@ -23,7 +24,6 @@ from skills._shared.strength_words import (
     NOT_DECIDED,
     next_option_line,
 )
-from skills._shared.tree_read import strength_screen_of
 from tests import _strength_tree as gym
 from tests._tree_page import by_id, parse, squash
 

@@ -16,6 +16,7 @@ import pytest
 
 from insight_blueprint.models.proposal import StrengthChoice
 from skills._shared import design_io, proposal_io, tree_io
+from skills._shared.strength_read import strength_screen_of
 from skills._shared.strength_screen import StrengthScreen
 from skills._shared.strength_words import (
     ASK_STRENGTH,
@@ -64,7 +65,6 @@ from skills._shared.strength_words import (
     statement_line,
     verdict_line,
 )
-from skills._shared.tree_read import strength_screen_of
 from skills._shared.tree_words import CHOICE_WORDS
 from tests import _strength_tree as gym
 from tests._tree_page import by_id, parse, squash

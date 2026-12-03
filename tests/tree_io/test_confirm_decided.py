@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from skills._shared import design_io, proposal_io, tree_io
-from skills._shared.tree_read import strength_screen_of
+from skills._shared.strength_read import strength_screen_of
 from tests import _strength_tree as gym
 
 CHOICES = {"1": "suggested", "2": "stated", "3": "undetermined"}

@@ -74,6 +74,7 @@ from skills._shared.design_io import (
     resolve_base_dir,
     stage_reading,
 )
+from skills._shared.strength_read import chat
 from skills._shared.tree_check import (
     check_last_decision,
     check_tree,
@@ -84,7 +85,6 @@ from skills._shared.tree_read import (
     WalkState,
     analysed_since_as_json,
     changes_of,
-    chat,
     handover,
     load_tree,
     load_tree_model,

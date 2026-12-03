@@ -14,6 +14,7 @@ import pytest
 
 from insight_blueprint.models.proposal import StrengthChoice
 from skills._shared import proposal_io, tree_io
+from skills._shared.strength_read import strength_screen_of
 from skills._shared.strength_words import (
     NOT_YET_HEAD,
     QUESTION_SET_ASIDE,
@@ -22,7 +23,6 @@ from skills._shared.strength_words import (
     SPOKEN_HEAD,
     WRITTEN_HEAD,
 )
-from skills._shared.tree_read import strength_screen_of
 from skills._shared.tree_words import CHOICE_WORDS, SUBJECT
 from tests import _strength_tree as gym
 from tests._tree_page import Element, by_id, parse, squash
