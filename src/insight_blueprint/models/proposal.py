@@ -256,6 +256,18 @@ class RoundProposal(BaseModel):
             )
         return self
 
+    @property
+    def writes_round(self) -> int:
+        """The round its confirmation writes."""
+        return self.round + 1
+
+    def wrote_its_round(self, last_round: int) -> bool:
+        """Whether it is confirmed and its round is *last_round*, the last the tree holds.
+
+        A confirmation that writes nothing leaves the round where it was.
+        """
+        return self.chosen is not None and last_round == self.writes_round
+
     def confirmed_for(self, decisions: int) -> bool:
         """Whether this proposal is confirmed and answers the last of *decisions* decisions."""
         return self.chosen is not None and self.decisions == decisions

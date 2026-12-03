@@ -302,7 +302,7 @@ def screen_of(
     kept = tuple(kept_statements(tree, proposal))
     return StrengthScreen(
         theme_id=tree.theme_id,
-        round=proposal.round + 1,
+        round=proposal.writes_round,
         subject=tree.root().question,
         sentences=sentences,
         below_only=below_only,
@@ -620,16 +620,13 @@ def confirmed_of(
     The confirmation that writes nothing (every analysis set aside) leaves the
     round where it was, and the screen of choosing stays (US-4).
     """
-    if (
-        proposal is None
-        or proposal.chosen is None
-        or tree.current_round() != proposal.round + 1
-    ):
+    if proposal is None or not proposal.wrote_its_round(tree.current_round()):
         return None
     root = tree.root()
     current = root.current_answer()
     answer = tuple(current.statements) if current else ()
     chosen = proposal.chosen
+    assert chosen is not None  # the proposal wrote its round once confirmed
     # The variant each sentence wrote; None for one not written.
     variants = [
         None if choice is None else sentence.variant(choice)

@@ -201,6 +201,20 @@ class TestTheProposalOfARound:
         assert proposal.sentences == []
         assert proposal.design_ids() == ["LIB-H03"]
 
+    def test_it_writes_the_round_after_the_one_it_was_written_on(self) -> None:
+        assert RoundProposal.model_validate(self._proposal()).writes_round == 2
+
+    @pytest.mark.parametrize(
+        ("chosen", "tree_round", "wrote"),
+        [(["stated"], 2, True), (None, 2, False), (["stated"], 1, False)],
+    )
+    def test_it_wrote_its_round_only_once_confirmed_and_written(
+        self, chosen: list[str] | None, tree_round: int, wrote: bool
+    ) -> None:
+        proposal = RoundProposal.model_validate(self._proposal(chosen=chosen))
+
+        assert proposal.wrote_its_round(tree_round) is wrote
+
     def test_one_that_changes_no_answer_is_refused(self) -> None:
         with pytest.raises(ValidationError, match="changes no answer"):
             RoundProposal.model_validate(self._proposal(sentences=[]))

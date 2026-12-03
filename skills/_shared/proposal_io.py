@@ -8,6 +8,7 @@ said in one go. Each is checked on the path ``tree_io answer`` takes, and only
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -151,10 +152,10 @@ def confirm(
         proposal = load_proposal(theme_id, base_dir)
         if proposal is None:
             raise ValueError(f"no proposal of {theme_id} to confirm: write one first")
-        if round != proposal.round + 1:
+        if round != proposal.writes_round:
             raise ValueError(
                 f"the reply answers round {round}, and the proposal on file writes "
-                f"round {proposal.round + 1}: show the screen again and take the "
+                f"round {proposal.writes_round}: show the screen again and take the "
                 "reply to it"
             )
         chosen = chosen_of(
@@ -222,11 +223,7 @@ def join(
     with write_lock(base_dir):
         tree = load_tree_model(theme_id, base_dir)
         proposal = load_proposal(theme_id, base_dir)
-        if (
-            proposal is None
-            or proposal.chosen is None
-            or tree.current_round() != proposal.round + 1
-        ):
+        if proposal is None or not proposal.wrote_its_round(tree.current_round()):
             raise ValueError(
                 f"no round of {theme_id} confirmed from its proposal: the "
                 "connected answer is written once the round is confirmed"
@@ -255,15 +252,7 @@ def join(
         if check["violations"]:
             return {
                 "written": False,
-                "violations": [
-                    {
-                        k: v
-                        for k, v in violation.items()
-                        if k not in ("round", "statement")
-                    }
-                    | {"where": "joined"}
-                    for violation in check["violations"]
-                ],
+                "violations": _violations_at(check, lambda _: "joined"),
             }
         # Validated, not copied: a copy skips the check that the text holds a word,
         # and would write a proposal no load can read.
@@ -465,8 +454,16 @@ def _spoken_violations(
         ],
     }
     check, _ = checked_round(proposal.theme_id, [draft], base_dir)
+    return _violations_at(check, lambda v: lines[v["statement"] - 1].where)
+
+
+def _violations_at(check: RoundCheck, where: Callable[[dict], str]) -> list[dict]:
+    """The violations of *check* in a line no answer holds, each named by *where* it is.
+
+    The round and the place in an answer are dropped: the line is in neither.
+    """
     return [
         {k: v for k, v in violation.items() if k not in ("round", "statement")}
-        | {"where": lines[violation["statement"] - 1].where}
+        | {"where": where(violation)}
         for violation in check["violations"]
     ]
