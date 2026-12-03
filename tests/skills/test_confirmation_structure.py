@@ -144,6 +144,15 @@ class TestNothingChangesUntilTheAnalystConfirms:
         assert "/analysis-review {design_id}" in reply
         assert "run `tree_io propose` again" in reply
 
+    def test_the_analyst_runs_the_review_and_comes_back(self) -> None:
+        # Every skill is disable-model-invocation: the Skill tool refuses a
+        # review, so the reply sends the analyst to run it (found on real data).
+        reply = unwrap(_part(REPLY))
+        assert re.search(r"(?<!to )\b[Rr]un `/analysis-", reply) is None
+        assert "Ask the analyst to run `/analysis-review {design_id}`" in reply
+        assert "`/analysis-reflection {theme_id}` again" in reply
+        assert "ask the analyst to run `/analysis-revision`" in reply
+
     def test_an_analysis_a_review_holds_stops_the_confirmation(self) -> None:
         reply = _part(REPLY)
         assert "`in_review`" in reply and "`revision_requested`" in reply

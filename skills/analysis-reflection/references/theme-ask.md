@@ -239,12 +239,14 @@ written again, it adds no round: only the confirmation writes, once.
 
 **A review first.** A reply that holds a line
 `{design_id} の結果は、答えを更新する前にレビューを受ける` chooses nothing: write no answer
-and no mark. Run `/analysis-review {design_id}` for each design it names. After the
-review, draft and check again, run `tree_io propose` again, since the verdict and the
-comments may change what a sentence can say, rebuild the page and ask the question of
-the part above again. An analysis that is `in_review` or `revision_requested` and behind
-an answer of the round stops the confirmation: `tree_io confirm` refuses it. Have the
-review approved, or run `/analysis-revision` for it, before the round is confirmed.
+and no mark. Ask the analyst to run `/analysis-review {design_id}` for each design it
+names: the skill refuses to be run by Claude. After the review, the analyst runs
+`/analysis-reflection {theme_id}` again; draft and check again, run `tree_io propose` again,
+since the verdict and the comments may change what a sentence can say, rebuild the page
+and ask the question of the part above again. An analysis that is `in_review` or
+`revision_requested` and behind an answer of the round stops the confirmation:
+`tree_io confirm` refuses it. Have the review approved, or ask the analyst to run
+`/analysis-revision` for it, before the round is confirmed.
 
 **The view.** Only when the reply holds one. The view becomes one statement of the
 subject with `"analyst_view": true` and a `text` exactly as the analyst wrote it. Never reword,
