@@ -191,3 +191,13 @@ class TestTheReasonIsSaidAsItIsWritten:
 
         assert said["decision"]["reason"] == "季節を 数える"
         assert f"{GATHERED_NEXT}: 深める GYM-Q02（理由: 季節を 数える）" in said["text"]
+
+
+class TestTheChoiceFitsANarrowScreen:
+    def test_the_select_never_grows_past_the_width_of_the_page(
+        self, started: Path
+    ) -> None:
+        """A long option widened the page past 375px (PM's check of 38.9)."""
+        html = _html(started)
+
+        assert ".strength select { width: 100%; max-width: 100%;" in html

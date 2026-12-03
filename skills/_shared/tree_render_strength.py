@@ -111,6 +111,7 @@ STRENGTH_CSS = """.strength {
 .strength button[aria-pressed="true"] { font-weight: 700; outline: 2px solid currentColor; }
 .strength button:disabled { opacity: .5; }
 .strength textarea { width: 100%; box-sizing: border-box; min-height: 3.5em; }
+.strength select { width: 100%; max-width: 100%; box-sizing: border-box; font: inherit; }
 .strength .after, .strength .box { background: var(--bg); padding: .4rem .6rem; margin: .4rem 0; }
 .strength ul { margin: .2rem 0; padding-left: 1.1rem; }
 .strength blockquote { margin: .2rem 0; padding-left: .6rem; border-left: 3px solid var(--line); }
