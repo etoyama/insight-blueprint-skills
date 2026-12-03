@@ -97,6 +97,7 @@ from skills._shared.tree_proposal import (
     require_no_review,
     require_set_aside,
     reworded_kept,
+    set_aside_offered,
     spoken_lines,
     subject_draft,
 )
@@ -779,7 +780,9 @@ def confirm(
                 f"round {proposal.round + 1}: show the screen again and take the "
                 "reply to it"
             )
-        chosen = chosen_of(proposal, choices, set_aside)
+        chosen = chosen_of(
+            proposal, choices, set_aside, set_aside_offered(proposal, base_dir)
+        )
         if proposal.chosen is not None and proposal.chosen != chosen:
             raise ValueError(
                 f"the proposal of round {round} is confirmed with other choices: "

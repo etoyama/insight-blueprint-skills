@@ -8,11 +8,11 @@ writes the answers) start from these functions.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
-from insight_blueprint.models.analysis_stage import AnalysisStage
+from insight_blueprint.models.analysis_stage import NOT_USED_FROM, AnalysisStage
 from insight_blueprint.models.common import THEME_ID_PATTERN
 from insight_blueprint.models.design import DesignStatus
 from insight_blueprint.models.proposal import RoundProposal, StrengthChoice
@@ -237,21 +237,21 @@ def chosen_of(
     proposal: RoundProposal,
     choices: Mapping[str, str],
     set_aside: Sequence[str],
+    offered: Collection[str],
 ) -> list[StrengthChoice | None]:
     """The choice of each sentence, in order, from a reply to the screen.
 
+    *offered* names the analyses the screen offers to set aside, as
+    ``strength_chat.said_after`` takes them (``set_aside_offered``).
     *choices* names a sentence by its number on the screen, from 1. A sentence
     that rests on an analysis in *set_aside* is not written, so it takes no
     choice. A sentence raised for another look may be left without one, and
     the statement it would rewrite then stays; every other sentence needs one
     (ADR-0078 15, ADR-0080 1).
     """
-    cited = proposal.design_ids()
     for design_id in set_aside:
-        if design_id not in cited:
-            raise ValueError(
-                f"set_aside: no statement of the proposal cites {design_id}"
-            )
+        if design_id not in offered:
+            raise ValueError(f"set_aside: {design_id} is not offered on this screen")
     count = len(proposal.sentences)
     if not isinstance(choices, dict) or not all(
         isinstance(key, str) and isinstance(said, str) for key, said in choices.items()
@@ -329,6 +329,19 @@ def confirmed_answers(
     if subject:
         answers.append(AnswerDraft(node_id=tree.root().id, statements=subject))
     return answers
+
+
+def set_aside_offered(proposal: RoundProposal, base_dir: Path) -> list[str]:
+    """The analyses of *proposal* the screen offers to set aside.
+
+    The screen offers those awaiting their reflection; one the reply sets aside
+    is marked not used yet before the confirmation reads it.
+    """
+    return [
+        design_id
+        for design_id in proposal.design_ids()
+        if stage_reading(design_id, base_dir).stage in NOT_USED_FROM
+    ]
 
 
 def require_set_aside(set_aside: list[str], base_dir: Path) -> None:

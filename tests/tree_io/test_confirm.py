@@ -186,6 +186,19 @@ class TestAnAnalysisNotUsedYet:
             proposed
         )
 
+    @pytest.mark.parametrize("dry_run", [False, True])
+    def test_one_the_screen_does_not_offer_is_refused_as_the_chat_refuses_it(
+        self, proposed: Path, dry_run: bool
+    ) -> None:
+        """GYM-H03 is cited and finished: the screen offers no way to set it aside."""
+        with pytest.raises(ValueError, match="GYM-H03 is not offered on this screen"):
+            _confirm(
+                proposed,
+                choices={"1": "suggested", "2": "stated"},
+                set_aside=["GYM-H03"],
+                dry_run=dry_run,
+            )
+
     def test_the_proposal_keeps_none_for_the_sentence_not_written(
         self, proposed: Path
     ) -> None:
