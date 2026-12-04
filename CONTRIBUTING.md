@@ -1,6 +1,6 @@
 # Contributing to insight-blueprint-skills
 
-このリポジトリに固有の、環境構築・コマンド・テスト・セキュリティの確認だけを書く。
+このリポジトリに固有の、環境構築・コマンド・テスト・外からの PR の受け方・セキュリティの確認だけを書く。
 ほかの規約は次の正本にある。
 
 - 開発フロー（Epic / Story / DesignDoc / ADR、ブランチ、PR）: [docs/WORKFLOW.md](docs/WORKFLOW.md)
@@ -155,6 +155,22 @@ cp <clone>/main.settings.local.json.bak <main>/.claude/settings.local.json
 アプリで、他のセッションのワークツリーを cwd にして立てたセッションは、アーカイブしない。
 アーカイブはセッションのワークツリーを片付けることがあり、試した分析のワークツリーまで消えうる。
 サイドバーから人間が消す。
+
+## Pull Requests from Outside
+
+メンテナ以外の人が出す PR で、レビューが見ること。満たしていない PR には、この節へのリンクを返す。
+
+- Epic を伴わない PR で受けるのは、定めた振る舞いに戻す fix と文書の修正だけ
+  （[ADR-0012](docs/adr/0012-single-pr-scope.md)）。振る舞いを足す・変える変更は、先に issue で相談する。
+- issue が挙げた範囲をすべて扱った PR だけが `Closes #N` と書く。一部だけを扱うなら `Refs #N` と書き、
+  残した範囲を PR 説明に書く。
+- issue が直し方を複数挙げているときは、どれを選んだかと、その理由を PR 説明に書く。
+- 外から来る入力は、入れ物の型だけでなく要素まで、Pydantic のモデルで検証する
+  （リストなら、リストであることに加えて、各要素をモデルに通す）。
+- 直す前に失敗することを確かめたテストを付け、`uv run poe all` を通す。
+- AI で書いたなら、使った道具を PR 説明に書く。
+- fork からの PR は「Allow edits from maintainers」を有効にする。メンテナが push できないときは、
+  コミットを作者名のまま別の PR に取り込み、元の PR を閉じることがある。
 
 ## Security Checklist
 
