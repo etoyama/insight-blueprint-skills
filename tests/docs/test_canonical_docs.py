@@ -167,9 +167,68 @@ class TestClaudeMd:
 class TestContributing:
     """US-1 AC 4: CONTRIBUTING.md keeps only the repo-specific sections."""
 
-    def test_has_only_the_four_sections(self) -> None:
+    def test_has_only_the_repo_specific_sections(self) -> None:
         titles = _h2_titles(_read("CONTRIBUTING.md"))
-        assert titles == ["Setup", "Common Commands", "Testing", "Security Checklist"]
+        assert titles == [
+            "Setup",
+            "Common Commands",
+            "Testing",
+            "Pull Requests from Outside",
+            "Security Checklist",
+        ]
+
+
+class TestHooksAreInstalledFromTheMainCheckout:
+    """2026-12-04: the shared hooks pointed at the venv of a worktree that was removed,
+    and every session's commit stopped with "`pre-commit` not found"."""
+
+    def _setup(self) -> str:
+        return unwrap(section(_read("CONTRIBUTING.md"), "## Setup"))
+
+    def test_a_worktree_does_not_install_the_hooks(self) -> None:
+        setup = self._setup()
+        assert re.search(
+            r"ワークツリーでは[^。]*`pre-commit install`[^。]*走らせない", setup
+        )
+        assert re.search(r"ワークツリーでは[^。]*`uv sync --all-extras`", setup)
+
+    def test_a_hook_that_lost_its_venv_is_installed_again_from_the_main_checkout(
+        self,
+    ) -> None:
+        setup = self._setup()
+        assert "`pre-commit` not found" in setup
+        assert "<main>/.venv/bin/pre-commit install" in setup
+
+
+class TestPullRequestsFromOutside:
+    """#378: a first-time contributor's fix covered half of its issue and checked half of
+    its input. What a maintainer asks for is written where GitHub shows it to the author."""
+
+    def _outside(self) -> str:
+        return unwrap(
+            section(_read("CONTRIBUTING.md"), "## Pull Requests from Outside")
+        )
+
+    def test_the_scope_of_a_pull_request_without_an_epic_is_linked(self) -> None:
+        assert "docs/adr/0012-single-pr-scope.md" in self._outside()
+
+    def test_closes_is_for_the_whole_issue_and_refs_for_a_part(self) -> None:
+        outside = self._outside()
+        assert re.search(r"issue が挙げた範囲をすべて[^。]*`Closes #N`", outside)
+        assert re.search(r"一部[^。]*`Refs #N`", outside)
+
+    def test_input_is_validated_down_to_its_elements(self) -> None:
+        assert re.search(r"要素[^。]*Pydantic のモデル", self._outside())
+
+    def test_a_test_that_failed_before_the_fix_comes_with_it(self) -> None:
+        outside = self._outside()
+        assert re.search(r"直す前に失敗[^。]*テスト", outside)
+        assert "uv run poe all" in outside
+
+    def test_the_maintainer_can_push_or_takes_the_commit_over(self) -> None:
+        outside = self._outside()
+        assert "Allow edits from maintainers" in outside
+        assert re.search(r"作者名のまま[^。]*取り込", outside)
 
 
 class TestEpicBranchTrial:
