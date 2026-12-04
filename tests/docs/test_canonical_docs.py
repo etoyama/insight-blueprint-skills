@@ -178,6 +178,28 @@ class TestContributing:
         ]
 
 
+class TestHooksAreInstalledFromTheMainCheckout:
+    """2026-12-04: the shared hooks pointed at the venv of a worktree that was removed,
+    and every session's commit stopped with "`pre-commit` not found"."""
+
+    def _setup(self) -> str:
+        return unwrap(section(_read("CONTRIBUTING.md"), "## Setup"))
+
+    def test_a_worktree_does_not_install_the_hooks(self) -> None:
+        setup = self._setup()
+        assert re.search(
+            r"ワークツリーでは[^。]*`pre-commit install`[^。]*走らせない", setup
+        )
+        assert re.search(r"ワークツリーでは[^。]*`uv sync --all-extras`", setup)
+
+    def test_a_hook_that_lost_its_venv_is_installed_again_from_the_main_checkout(
+        self,
+    ) -> None:
+        setup = self._setup()
+        assert "`pre-commit` not found" in setup
+        assert "<main>/.venv/bin/pre-commit install" in setup
+
+
 class TestPullRequestsFromOutside:
     """#378: a first-time contributor's fix covered half of its issue and checked half of
     its input. What a maintainer asks for is written where GitHub shows it to the author."""

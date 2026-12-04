@@ -29,6 +29,15 @@ uv run pre-commit install
 ./scripts/install-plugins.sh
 ```
 
+hook は、入れたときの venv の python を覚える。ワークツリーでは `uv sync --all-extras` だけを走らせ、
+`pre-commit install` は走らせない。ワークツリーで入れると、そのワークツリーを消した後、
+どのワークツリーでも commit と push が「`pre-commit` not found」で止まる。
+そうなったら、clone した本体のフォルダを `<main>` として、止まったワークツリーで次を走らせる。
+
+```bash
+<main>/.venv/bin/pre-commit install
+```
+
 ## Common Commands
 
 ```bash
