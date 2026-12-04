@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`catalog_io update` changes the schema that `get-schema` reads.** A `columns`, `primary_key` or
+  `row_count_estimate` given to `update` now replaces the value under `schema_info`, as `create` stores
+  it and as the catalog-register skill documents; before, it was written beside `schema_info` and
+  `get-schema` kept returning the old value. The rest of `schema_info` is kept. A column without
+  `name`, `type` and `description` is refused and nothing is written (#346).
+
 - **The analyst runs `/analysis-notebook` to compute again.** When the analyst chooses to have a result
   computed as the design says, the design reflection now asks them to run `/analysis-notebook {design_id}`
   and then `/analysis-reflection {design_id}` again, instead of telling Claude to run it: every skill
