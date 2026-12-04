@@ -33,6 +33,7 @@ Repository = "https://github.com/etoyama/insight-blueprint-skills"
 dev = [
     "pytest>=8.0",
     "pytest-cov>=6.0",
+    "pytest-xdist>=3.6",
     "ruff>=0.8",
     "ty>=0.0.1",
     "poethepoet>=0.31",
@@ -101,7 +102,7 @@ shell = "uv run ruff check --fix . && uv run ruff format ."
 cmd = "uv run ty check src/ hooks/ skills/"
 
 [tool.poe.tasks.test]
-cmd = "uv run pytest -v"
+cmd = "uv run pytest -v -n auto"
 
 [tool.poe.tasks.all]
 sequence = ["lint", "typecheck", "test"]

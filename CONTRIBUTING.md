@@ -44,7 +44,7 @@ hook は、入れたときの venv の python を覚える。ワークツリー�
 uv run poe lint            # lint と format の検査（ruff）
 uv run poe format          # lint の自動修正と format
 uv run poe typecheck       # 型検査（ty）
-uv run poe test            # テスト（pytest）
+uv run poe test            # テスト（pytest、全コアで並列。ADR-0084）
 uv run poe all             # lint + typecheck + test。PR の前に必ず通す
 ```
 

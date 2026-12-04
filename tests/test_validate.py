@@ -69,7 +69,9 @@ class TestValidateTransition:
         [
             (current, target)
             for current, targets in VALID_TRANSITIONS.items()
-            for target in targets
+            # A set has a different order in each xdist worker, and workers that
+            # collect different tests refuse to run.
+            for target in sorted(targets)
         ],
     )
     def test_allowed_transitions_pass(
