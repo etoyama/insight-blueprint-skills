@@ -244,8 +244,16 @@ def update_source(
     if not current:
         raise ValueError(f"Source '{source_id}' not found")
     merged = {**current, **changes, "updated_at": now_jst().isoformat()}
+    if "columns" in changes:
+        merged.pop("columns")
+        if not isinstance(changes["columns"], list):
+            raise ValueError("columns must be a list")
     _reject_credentials(merged.get("connection"))
     source = DataSource.model_validate(merged)  # validates
+    # The catalog-register skill sends columns at the top level, but readers
+    # take them from schema_info, alongside the primary key and row estimate.
+    if "columns" in changes:
+        source.schema_info["columns"] = changes["columns"]
     data = source.model_dump(mode="json")
     write_yaml(_sources_dir(base_dir) / f"{source_id}.yaml", data)
     return data

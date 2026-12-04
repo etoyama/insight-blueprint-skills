@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `catalog_io update` now replaces the column list under `schema_info.columns` when given a
+  top-level `columns` list, as the catalog-register skill documents. The rest of `schema_info` is
+  preserved (#346).
+
 - **The analyst runs `/analysis-notebook` to compute again.** When the analyst chooses to have a result
   computed as the design says, the design reflection now asks them to run `/analysis-notebook {design_id}`
   and then `/analysis-reflection {design_id}` again, instead of telling Claude to run it: every skill

@@ -176,6 +176,53 @@ class TestSchemaUpdate:
         assert updated["description"] == "更新後"
         assert updated["updated_at"] >= updated["created_at"]
 
+    @pytest.mark.parametrize(
+        "columns",
+        [[{"name": "year", "type": "int", "description": "Calendar year"}], []],
+    )
+    def test_update_columns_from_cli(self, insight: Path, columns: list[dict]) -> None:
+        _create(insight, primary_key=["pref"], row_count_estimate=47)
+        updated = _run_cli(
+            insight,
+            "update",
+            "--id",
+            "jp-pop",
+            stdin=json.dumps({"columns": columns}),
+        )
+        assert updated.returncode == 0, updated.stderr
+
+        source = catalog_io.load_source("jp-pop", base_dir=insight)
+        assert "columns" not in source
+        assert source["schema_info"]["columns"] == columns
+
+        schema = _run_cli(insight, "get-schema", "--id", "jp-pop")
+        assert schema.returncode == 0, schema.stderr
+        data = json.loads(schema.stdout)
+        assert [column["name"] for column in data["columns"]] == [
+            column["name"] for column in columns
+        ]
+        assert data["primary_key"] == ["pref"]
+        assert data["row_count_estimate"] == 47
+
+    def test_update_columns_rejects_non_list_without_writing(
+        self, insight: Path
+    ) -> None:
+        _create(insight)
+        source = insight / "catalog" / "sources" / "jp-pop.yaml"
+        previous = source.read_bytes()
+
+        result = _run_cli(
+            insight,
+            "update",
+            "--id",
+            "jp-pop",
+            stdin=json.dumps({"columns": "year"}),
+        )
+
+        assert result.returncode != 0
+        assert "columns must be a list" in result.stderr
+        assert source.read_bytes() == previous
+
     def test_update_missing_raises(self, insight: Path) -> None:
         with pytest.raises(ValueError):
             catalog_io.update_source("nope", {"description": "x"}, base_dir=insight)
