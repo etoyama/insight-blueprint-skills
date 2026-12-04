@@ -236,6 +236,11 @@ def create_source(
     return data
 
 
+# The create payload keys that are stored under schema_info. update takes them at
+# the top level too, or they would sit beside schema_info where no reader looks.
+_SCHEMA_INFO_KEYS = ("columns", "primary_key", "row_count_estimate")
+
+
 def update_source(
     source_id: str, changes: dict, base_dir: Path = DEFAULT_BASE_DIR
 ) -> dict:
@@ -243,17 +248,23 @@ def update_source(
     current = load_source(source_id, base_dir)
     if not current:
         raise ValueError(f"Source '{source_id}' not found")
-    merged = {**current, **changes, "updated_at": now_jst().isoformat()}
-    if "columns" in changes:
-        merged.pop("columns")
-        if not isinstance(changes["columns"], list):
+    schema_changes = {key: changes[key] for key in _SCHEMA_INFO_KEYS if key in changes}
+    if "columns" in schema_changes:
+        columns = schema_changes["columns"]
+        if not isinstance(columns, list):
             raise ValueError("columns must be a list")
+        for column in columns:
+            # get_schema reads every column through ColumnSchema and search calls
+            # .get on each, so one unreadable column breaks both.
+            ColumnSchema.model_validate(column)
+    merged = {**current, **changes, "updated_at": now_jst().isoformat()}
+    for key in schema_changes:
+        del merged[key]
+    if schema_changes:
+        stored = changes.get("schema_info", current.get("schema_info")) or {}
+        merged["schema_info"] = {**stored, **schema_changes}
     _reject_credentials(merged.get("connection"))
     source = DataSource.model_validate(merged)  # validates
-    # The catalog-register skill sends columns at the top level, but readers
-    # take them from schema_info, alongside the primary key and row estimate.
-    if "columns" in changes:
-        source.schema_info["columns"] = changes["columns"]
     data = source.model_dump(mode="json")
     write_yaml(_sources_dir(base_dir) / f"{source_id}.yaml", data)
     return data

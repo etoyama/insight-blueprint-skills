@@ -234,7 +234,7 @@ echo '{
 | Command | Purpose | Input |
 |---------|---------|-------|
 | `create` | Register a new source (writes sources/ + empty knowledge/) | stdin: `{id, name, type, description, connection, columns?, tags?, primary_key?, row_count_estimate?}` |
-| `update --id ID` | Partial update | stdin: `{<fields>}` |
+| `update --id ID` | Partial update (`columns`, `primary_key` and `row_count_estimate` replace the value under `schema_info`) | stdin: `{<fields>}` |
 | `get --id ID` | Source without `connection` (add `--with-connection` to include it) | — |
 | `describe --ids=ID,ID` | `{sources, missing}` for a list of ids, without `connection` (ADR-0020) | — |
 | `get-schema --id ID` | Column schema | — |
@@ -292,7 +292,8 @@ exits non-zero with nothing written.
 ### Schema Management
 
 - Schemas are stored within each source YAML under `schema_info.columns`.
-- Schema changes go through `catalog_io update` (pass a new `columns` list).
+- Schema changes go through `catalog_io update` (pass a new `columns` list). The list replaces the
+  stored one, and each column needs `name`, `type` and `description`, or nothing is written.
 - Breaking schema changes should be noted in the source description.
 
 ### Domain Knowledge
