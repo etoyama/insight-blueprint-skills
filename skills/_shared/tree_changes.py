@@ -200,7 +200,7 @@ def _views(statements: tuple[AnswerStatement, ...]) -> set[tuple[str, bool]]:
     return {(s.text, s.analyst_view) for s in statements}
 
 
-# What a reworded pair differs in. The order here is the order of ``Reworded.changed``.
+# What a reworded pair differs in. The order here is the order of ``StatementPair.changed``.
 ChangedPart = Literal[
     "text",
     "kind",
@@ -214,7 +214,7 @@ ChangedPart = Literal[
 ]
 
 
-class Reworded(BaseModel):
+class StatementPair(BaseModel):
     """A statement only the answer before holds, and one only the last answer holds.
 
     The two cite at least one event in common, which is all that pairs them:
@@ -289,7 +289,7 @@ class StatementChange(BaseModel):
     kept: int
     added: tuple[AnswerStatement, ...]
     removed: tuple[AnswerStatement, ...]
-    reworded: tuple[Reworded, ...]
+    reworded: tuple[StatementPair, ...]
 
     @computed_field
     @property
@@ -334,7 +334,7 @@ def statement_change(node: QuestionNode) -> StatementChange:
             s for at, s in enumerate(only_before) if at not in paired.values()
         ),
         reworded=tuple(
-            Reworded(before=only_before[paired[at]], after=only_after[at])
+            StatementPair(before=only_before[paired[at]], after=only_after[at])
             for at in sorted(paired)
         ),
     )

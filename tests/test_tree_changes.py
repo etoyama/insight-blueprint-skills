@@ -18,6 +18,7 @@ from skills._shared.tree_changes import (
     CitedAbove,
     EvidenceChange,
     StatementChange,
+    StatementPair,
     UncitedBelow,
     answer_changes,
     cited_above,
@@ -988,6 +989,15 @@ class TestStatementChange:
             "removed": [],
             "reworded": [("346 件", "346 件で、延長の余地がある")],
         }
+
+    def test_a_reworded_pair_is_a_statement_pair(self) -> None:
+        """#334: the pair has a name of its own, apart from ``ChangeKind.reworded``."""
+        change = statement_change_of(
+            answer(1, said("claim", "346 件", E1)),
+            answer(2, said("claim", "346 件で、延長の余地がある", E1)),
+        )
+
+        assert [type(pair) for pair in change.reworded] == [StatementPair]
 
     def test_every_statement_that_is_not_kept_is_listed_once(self) -> None:
         # One old statement pairs with the first new one citing its event; the
