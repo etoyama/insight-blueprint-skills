@@ -37,6 +37,13 @@ MOVED = [
         "references/design-reflection.md",
         "### Step 2:",
     ),
+    # Step 3 asks the three questions; it left design-reflection.md at its limit (#366).
+    (
+        "analysis-reflection",
+        "design-ask.md",
+        "references/design-reflection.md",
+        "### Step 3:",
+    ),
     # Step T3 keeps its heading in theme-reflection.md, which gives the order of its parts.
     *(
         ("analysis-reflection", name, "references/theme-reflection.md", heading)

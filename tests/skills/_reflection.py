@@ -1,7 +1,8 @@
 """Readers for the parts of /analysis-reflection that several structure tests check.
 
 SKILL.md only routes (Story 37.1). The reflection on one design (Steps 1 to 5) lives in
-``references/design-reflection.md``. The theme reflection starts in
+``references/design-reflection.md``, and its Step 3 (the three questions) in
+``references/design-ask.md`` (#366). The theme reflection starts in
 ``references/theme-reflection.md``, which holds Step T1 and the order of the other steps,
 and each later stage lives in a file of its own (Story 38.1): ``theme-draft.md``,
 ``theme-ask.md``, ``theme-write.md``, ``theme-present.md`` and ``theme-decide.md``.
