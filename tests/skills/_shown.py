@@ -95,6 +95,7 @@ SHOWN_FILES = (
     "skills/analysis-auto/references/handover.md",
     "skills/analysis-reflection/SKILL.md",
     "skills/analysis-reflection/references/computation-check.md",
+    "skills/analysis-reflection/references/design-ask.md",
     "skills/analysis-reflection/references/design-reflection.md",
     "skills/analysis-reflection/references/theme-ask.md",
     "skills/analysis-reflection/references/theme-decide.md",

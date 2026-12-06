@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from typing import Final, Literal
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
 from insight_blueprint.models.proposal import (
@@ -50,6 +51,12 @@ class FigureShown:
     how_to_read: str
 
 
+# The analyst sets a result aside among the answers below that no sentence of
+# the subject comes from: a place of its own, apart from the number of a sentence.
+BELOW_ONLY: Final = "below_only"
+SetAsidePlace = int | Literal["below_only"]
+
+
 @dataclass(frozen=True)
 class AnalysisShown:
     """One analysis a sentence rests on, as it reads under that sentence."""
@@ -66,8 +73,9 @@ class AnalysisShown:
     has_verdict: bool  # False: a sentence that cites it is suggested at most
     review_advised: bool
     # Where the analyst sets the result aside: here, or at the sentence of this
-    # number, where the design came first. None for a design not awaiting reflection.
-    set_aside_at: int | None
+    # number, where the design came first, or BELOW_ONLY. None for a design not
+    # awaiting reflection.
+    set_aside_at: SetAsidePlace | None
     # Why the analyst set this result aside before, as the stage reads it
     # (StageReading); None unless the analysis is not used yet (ADR-0080 8).
     not_used_reason: str | None
@@ -215,29 +223,12 @@ def screen_of(
         or proposal.decisions != len(tree.decisions)
     ):
         return None
-    awaiting = {
+    awaiting = frozenset(
         design_id
         for design_id in proposal.design_ids()
         if design_id in notes
         and notes[design_id].stage is AnalysisStage.awaiting_reflection
-    }
-    first_at: dict[str, int] = {}
-    for number, sentence in enumerate(proposal.sentences, start=1):
-        for design_id in sentence.design_ids():
-            if design_id in awaiting:
-                first_at.setdefault(design_id, number)
-
-    def analysis(design_id: str, cites: list[str]) -> AnalysisShown:
-        return _analysis(
-            design_id,
-            cites,
-            notes,
-            events,
-            has_verdict=design_id not in without_verdict,
-            review_advised=design_id in proposal.review_advised,
-            set_aside_at=first_at.get(design_id),
-        )
-
+    )
     against = frozenset(
         event_id
         for event_id, event in events.items()
@@ -248,59 +239,52 @@ def screen_of(
         node_id: _changes(tree, draft, proposal.left_out, against)
         for node_id, draft in drafts.items()
     }
+    sourced = [_source_nodes(tree, sentence) for sentence in proposal.sentences]
+    named = {node_id for nodes in sourced for node_id, _ in nodes}
+    below_ids = [node_id for node_id in drafts if node_id not in named]
+    places, here = _set_aside_places(proposal, sourced, below_ids, changes, awaiting)
 
-    def set_aside_here(node_id: str, place: int) -> tuple[AnalysisShown, ...]:
-        """The awaiting analyses only the answer to *node_id* cites, set aside at *place*."""
-        found = [
-            d
-            for d in _designs_written(changes.get(node_id, ()))
-            if d in awaiting and d not in first_at
-        ]
-        for design_id in found:
-            first_at[design_id] = place
-        return tuple(analysis(d, []) for d in found)
-
-    def sources(sentence: ProposedSentence, number: int) -> tuple[SourceShown, ...]:
-        cited = set(sentence.design_ids())
-        return tuple(
-            SourceShown(
-                node.id,
-                node.question,
-                changes.get(node.id, ()),
-                set_aside_here(node.id, number),
-            )
-            for node in tree.nodes
-            if cited.intersection(node.design_ids)
+    def analysis(design_id: str, cites: list[str]) -> AnalysisShown:
+        return _analysis(
+            design_id,
+            cites,
+            notes,
+            events,
+            has_verdict=design_id not in without_verdict,
+            review_advised=design_id in proposal.review_advised,
+            set_aside_at=places.get(design_id),
         )
 
-    sourced = [
-        sources(sentence, number)
-        for number, sentence in enumerate(proposal.sentences, start=1)
-    ]
+    def sources(number: int) -> tuple[SourceShown, ...]:
+        return tuple(
+            SourceShown(
+                node_id,
+                question,
+                changes.get(node_id, ()),
+                tuple(analysis(d, []) for d in here.get((number, node_id), ())),
+            )
+            for node_id, question in sourced[number - 1]
+        )
+
     sentences = tuple(
         _sentence(
             number,
             sentence,
-            source,
+            sources(number),
             analysis,
             _warnings(proposal, number),
             _raised(tree, sentence, analysed),
         )
-        for number, (sentence, source) in enumerate(
-            zip(proposal.sentences, sourced, strict=True), start=1
-        )
+        for number, sentence in enumerate(proposal.sentences, start=1)
     )
-    named = {source.node_id for found in sourced for source in found}
     below_only = tuple(
         BelowOnly(
             node_id,
             tree.node(node_id).question,
             changes[node_id],
-            # 0: no sentence of the subject comes from this answer.
-            set_aside_here(node_id, 0),
+            tuple(analysis(d, []) for d in here.get((BELOW_ONLY, node_id), ())),
         )
-        for node_id in drafts
-        if node_id not in named
+        for node_id in below_ids
     )
     kept = tuple(kept_statements(tree, proposal))
     return StrengthScreen(
@@ -317,6 +301,55 @@ def screen_of(
         not_yet=tuple(proposal.not_yet),
         against=against,
     )
+
+
+def _source_nodes(
+    tree: QuestionTree, sentence: ProposedSentence
+) -> tuple[tuple[str, str], ...]:
+    """The nodes a sentence comes from, in the order of the tree, as (id, question)."""
+    cited = set(sentence.design_ids())
+    return tuple(
+        (node.id, node.question)
+        for node in tree.nodes
+        if cited.intersection(node.design_ids)
+    )
+
+
+def _set_aside_places(
+    proposal: RoundProposal,
+    sourced: list[tuple[tuple[str, str], ...]],
+    below_ids: list[str],
+    changes: Mapping[str, tuple[ChangedBelow, ...]],
+    awaiting: frozenset[str],
+) -> tuple[dict[str, SetAsidePlace], dict[tuple[SetAsidePlace, str], tuple[str, ...]]]:
+    """Where each awaiting analysis is set aside, settled before anything is shown.
+
+    An analysis is set aside once, where it comes first: at the first sentence
+    that cites it, else at the first answer a sentence comes from that writes
+    it, else among the answers below no sentence comes from (``BELOW_ONLY``).
+    The second value gives, by (place, node), the analyses an answer offers to
+    set aside because no sentence cited them before.
+    """
+    places: dict[str, SetAsidePlace] = {}
+    for number, sentence in enumerate(proposal.sentences, start=1):
+        for design_id in sentence.design_ids():
+            if design_id in awaiting:
+                places.setdefault(design_id, number)
+    here: dict[tuple[SetAsidePlace, str], tuple[str, ...]] = {}
+    answers: list[tuple[SetAsidePlace, str]] = [
+        (number, node_id)
+        for number, nodes in enumerate(sourced, start=1)
+        for node_id, _ in nodes
+    ] + [(BELOW_ONLY, node_id) for node_id in below_ids]
+    for place, node_id in answers:
+        found = tuple(
+            d
+            for d in _designs_written(changes.get(node_id, ()))
+            if d in awaiting and d not in places
+        )
+        places.update(dict.fromkeys(found, place))
+        here[(place, node_id)] = found
+    return places, here
 
 
 def next_options_of(tree: QuestionTree) -> tuple[NextOption, ...]:
@@ -539,7 +572,7 @@ def _analysis(
     *,
     has_verdict: bool,
     review_advised: bool,
-    set_aside_at: int | None,
+    set_aside_at: SetAsidePlace | None,
 ) -> AnalysisShown:
     note = notes.get(design_id)
     records = tuple(_content(events, cite) for cite in cites)

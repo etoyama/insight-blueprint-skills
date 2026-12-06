@@ -56,7 +56,8 @@ class TestAQuestionSaysFirstWhatItDecides:
         ("rel", "count"),
         [
             ("skills/analysis-reflection/SKILL.md", 1),
-            ("skills/analysis-reflection/references/design-reflection.md", 7),
+            ("skills/analysis-reflection/references/design-reflection.md", 3),
+            ("skills/analysis-reflection/references/design-ask.md", 4),
             ("skills/analysis-reflection/references/theme-reflection.md", 1),
             ("skills/analysis-reflection/references/theme-ask.md", 5),
             ("skills/analysis-reflection/references/theme-draft.md", 1),

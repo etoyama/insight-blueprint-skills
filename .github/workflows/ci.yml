@@ -30,6 +30,24 @@ jobs:
       - name: Test
         run: uv run poe test
 
+  # requires-python is >=3.11, and the job above runs the newest Python uv finds.
+  # A bug that fails on 3.11 only (enum membership with `in`, #252) slipped past it.
+  # A job of its own, not a matrix, keeps the required check named "python".
+  python-3-11:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          python-version: "3.11"
+
+      - run: uv sync --all-extras
+
+      - name: Test
+        run: uv run poe test
+
   # The marketplace serves whatever commit a v* tag points at, and a pushed tag
   # cannot be moved (ruleset protect-release-tags). Fail loudly on a tag whose
   # pyproject.toml version differs (ADR-0047).

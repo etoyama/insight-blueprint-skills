@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import ValidationError
+from ruamel.yaml import YAMLError
 
 from insight_blueprint.models.analysis_stage import (
     ASKS_FROM,
@@ -846,8 +847,14 @@ def _main(argv: list[str] | None = None) -> int:
     base = resolve_base_dir(Path(args.base_dir))
     handler, takes_payload = _COMMANDS[args.command]
 
-    payload = read_payload() if takes_payload else {}
-    result = handler(args, base, payload)
+    try:
+        payload = read_payload() if takes_payload else {}
+        result = handler(args, base, payload)
+    # A refused payload or a file that cannot be read is the caller's to fix, not a
+    # crash: the agent may show stderr to the analyst as it is (#318).
+    except (ValueError, TypeError, YAMLError, OSError) as exc:
+        print(f"design_io: {exc}", file=sys.stderr)
+        return 1
 
     json.dump(result, sys.stdout, ensure_ascii=False, default=str)
     return 0

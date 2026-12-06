@@ -285,8 +285,9 @@ class TestTheShownTransitionsRun:
         design_id = _make(insight, EXPLORATION, monkeypatch, capsys)
         for verdict in ("supported", "rejected", "inconclusive"):
             args = ["transition", "--id", design_id, "--target", verdict]
-            with pytest.raises(ValueError, match="Valid targets: explored"):
-                design_io._main([*args, "--base-dir", str(insight)])
+            # Refused in one line, with no traceback (#318).
+            assert design_io._main([*args, "--base-dir", str(insight)]) == 1
+            assert "Valid targets: explored" in capsys.readouterr().err
         args = ["transition", "--id", design_id, "--target", targets[0]]
         assert design_io._main([*args, "--base-dir", str(insight)]) == 0
 
