@@ -12,11 +12,13 @@ from insight_blueprint.models.proposal import StrengthChoice
 from skills._shared._html import Html, el, join
 from skills._shared.design_note import note_anchor
 from skills._shared.strength_screen import (
+    BELOW_ONLY,
     AnalysisShown,
     BelowOnly,
     ChangedBelow,
     ConfirmedScreen,
     SentenceShown,
+    SetAsidePlace,
     StrengthScreen,
 )
 from skills._shared.strength_words import (
@@ -277,7 +279,7 @@ STRENGTH_SCRIPT = """(function () {
 """
 
 
-def _set_aside(analysis: AnalysisShown, here: int) -> list[Html]:
+def _set_aside(analysis: AnalysisShown, here: SetAsidePlace) -> list[Html]:
     """Where the analyst sets the result aside: once for an analysis, where it comes first."""
     if analysis.set_aside_at is None:
         return []
@@ -487,7 +489,7 @@ def _below_only(screen: StrengthScreen, below: BelowOnly) -> Html:
         el("p", below_only_line(below)),
         _changed(screen, below.changes),
         # 0: an analysis no sentence rests on is set aside here.
-        *(part for a in below.set_aside for part in _set_aside(a, 0)),
+        *(part for a in below.set_aside for part in _set_aside(a, BELOW_ONLY)),
     )
 
 
