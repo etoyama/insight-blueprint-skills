@@ -25,6 +25,7 @@ Contract:
 from __future__ import annotations
 
 import json
+import os
 import sys
 from io import StringIO
 from pathlib import Path
@@ -55,16 +56,37 @@ def _yaml():  # returns a ruamel YAML instance
     return yaml
 
 
+def _spellings(file_path: str) -> list[Path]:
+    """The paths the file system may read *file_path* as (#316).
+
+    The path as written, with ``..`` and ``.`` folded and made absolute, and
+    the path its links lead to. A write through either reaches the same file.
+    """
+    written = Path(os.path.normpath(os.path.abspath(file_path)))
+    return [written, Path(file_path).resolve()]
+
+
+def _insight_name(file_path: str | None, folder: str, suffix: str) -> str | None:
+    """The file name if *file_path* is a ``.insight/{folder}/*{suffix}`` document.
+
+    Names are compared without case: the default file system of macOS reads
+    ``.insight/Designs`` as ``.insight/designs``.
+    """
+    if not file_path:
+        return None
+    for path in _spellings(file_path):
+        if (
+            path.name.casefold().endswith(suffix)
+            and path.parent.name.casefold() == folder
+            and path.parent.parent.name.casefold() == ".insight"
+        ):
+            return path.name
+    return None
+
+
 def _is_insight_file(file_path: str | None, folder: str, suffix: str) -> bool:
     """True if *file_path* is a ``.insight/{folder}/*{suffix}`` document."""
-    if not file_path:
-        return False
-    path = Path(file_path)
-    return (
-        path.name.endswith(suffix)
-        and path.parent.name == folder
-        and path.parent.parent.name == ".insight"
-    )
+    return _insight_name(file_path, folder, suffix) is not None
 
 
 def is_design_file(file_path: str | None) -> bool:
@@ -74,9 +96,8 @@ def is_design_file(file_path: str | None) -> bool:
 
 def tree_theme_id(file_path: str | None) -> str | None:
     """The theme a ``.insight/themes/{theme_id}_tree.yaml`` path names, else None."""
-    if file_path and _is_insight_file(file_path, "themes", TREE_SUFFIX):
-        return Path(file_path).name.removesuffix(TREE_SUFFIX)
-    return None
+    name = _insight_name(file_path, "themes", TREE_SUFFIX)
+    return name[: -len(TREE_SUFFIX)] if name is not None else None
 
 
 def is_journal_file(file_path: str | None) -> bool:

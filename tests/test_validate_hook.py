@@ -643,6 +643,10 @@ class TestTreeThemeId:
     def test_ignores_none(self) -> None:
         assert hook.tree_theme_id(None) is None
 
+    def test_reads_the_theme_through_another_spelling_of_the_path(self) -> None:
+        """#316: the theme keeps the case it is written in."""
+        assert hook.tree_theme_id("/p/.insight/themes/../Themes/LIB_tree.yaml") == "LIB"
+
 
 class TestHookSubprocessTree:
     def test_a_valid_tree_is_allowed(self, tmp_path: Path) -> None:
@@ -818,6 +822,46 @@ class TestHookKeepsTheRecordOfACheck:
         assert hook.is_guarded_file("/p/.insight/designs/FP-H01_check.yaml")
         assert not hook.is_guarded_file("/p/.insight/notes/FP-H01_check.yaml")
         assert not hook.is_guarded_file("/p/designs/FP-H01_check.yaml")
+
+    @pytest.mark.parametrize(
+        "written",
+        [
+            "/p/.insight/designs/../designs/FP-H01_check.yaml",
+            "/p/.insight/designs/./FP-H01_check.yaml",
+            "/p/.insight/Designs/FP-H01_check.yaml",
+            "/p/.Insight/designs/FP-H01_CHECK.yaml",
+        ],
+    )
+    def test_another_spelling_of_the_path_is_guarded_as_well(
+        self, written: str
+    ) -> None:
+        """#316: a path the file system reads as the record is matched as the record."""
+        assert hook.is_guarded_file(written)
+        assert hook.is_check_file(written)
+
+    def test_a_relative_path_is_read_from_the_working_directory(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        designs = self._path(tmp_path).parent
+        monkeypatch.chdir(designs)
+        assert hook.is_check_file("FP-H01_check.yaml")
+
+    def test_a_link_to_the_record_is_guarded(self, tmp_path: Path) -> None:
+        link = tmp_path / "elsewhere.yaml"
+        link.symlink_to(self._path(tmp_path))
+        assert hook.is_check_file(str(link))
+
+    def test_writing_through_another_spelling_is_blocked(self, tmp_path: Path) -> None:
+        path = self._path(tmp_path)
+        written = path.parent / ".." / "designs" / path.name
+        result = run_hook(
+            {
+                "tool_name": "Write",
+                "tool_input": {"file_path": str(written), "content": "items: []\n"},
+            }
+        )
+        assert result.returncode == 2
+        assert "design_io check" in result.stderr
 
     def test_writing_a_record_by_hand_is_blocked(self, tmp_path: Path) -> None:
         result = run_hook(
