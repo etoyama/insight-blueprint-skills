@@ -29,7 +29,7 @@ from insight_blueprint.models.check import (
 from insight_blueprint.models.design import TERMINAL_STATUSES, AnalysisDesign
 from insight_blueprint.validate import validate_schema
 from skills._shared._atomic import atomic_write_yaml, write_lock
-from skills._shared.design_io import DEFAULT_BASE_DIR, load_design, read_yaml
+from skills._shared.design_files import DEFAULT_BASE_DIR, load_design, read_yaml
 from skills._shared.design_note_check import (
     CHECK_SUBJECT_WORDS,
     NoteCheck,
