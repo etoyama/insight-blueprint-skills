@@ -81,7 +81,6 @@ from skills._shared.tree_check import (
     reported,
 )
 from skills._shared.tree_read import (
-    ReportStop,
     WalkState,
     analysed_since_as_json,
     changes_of,
@@ -93,10 +92,13 @@ from skills._shared.tree_read import (
     progress,
     render,
     render_design,
-    report,
     require_design,
     statement_changes_of,
     tree_path,
+)
+from skills._shared.tree_report import (
+    ReportStop,
+    report,
 )
 
 
