@@ -38,6 +38,7 @@ from skills._shared.design_note_check import (
 from skills._shared.ids import SAFE_ID_PATTERN
 from skills._shared.notebook_files import (
     CONTRACT_CELLS,
+    is_own_file,
     notebook_cells,
     notebook_path,
     notebooks_dir,
@@ -348,8 +349,14 @@ def check_reading(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> CheckRea
     """
     if not SAFE_ID_PATTERN.fullmatch(design_id):
         raise ValueError(f"Invalid design_id '{design_id}': must match [a-zA-Z0-9_-]+")
+    record = _record_path(design_id, base_dir)
     try:
-        check = DesignCheck.model_validate(read_yaml(_record_path(design_id, base_dir)))
+        # A link is no record of this design: read under the rule of the verdict (#319).
+        check = (
+            DesignCheck.model_validate(read_yaml(record))
+            if is_own_file(record)
+            else None
+        )
     # Not UTF-8 and a wrong shape are ValueErrors; a folder in its place is an OSError.
     except (ValueError, YAMLError, OSError):
         check = None
