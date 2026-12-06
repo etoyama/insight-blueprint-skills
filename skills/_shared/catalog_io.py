@@ -191,6 +191,16 @@ def _reject_credentials(connection: Any) -> None:
         )
 
 
+def _check_columns(columns: Any) -> None:
+    # get_schema reads every column through ColumnSchema and search calls .get on
+    # each, so one unreadable column breaks both. create and update hold columns to
+    # the same rule, so a list one accepts the other does not refuse (#380).
+    if not isinstance(columns, list):
+        raise ValueError("columns must be a list")
+    for column in columns:
+        ColumnSchema.model_validate(column)
+
+
 def create_source(
     *,
     id: str,
@@ -210,6 +220,8 @@ def create_source(
     if source_path.exists():
         raise ValueError(f"Source '{id}' already exists")
     _reject_credentials(connection)
+    if columns is not None:
+        _check_columns(columns)
 
     schema_info: dict[str, Any] = {"columns": columns or []}
     if primary_key is not None:
@@ -250,13 +262,7 @@ def update_source(
         raise ValueError(f"Source '{source_id}' not found")
     schema_changes = {key: changes[key] for key in _SCHEMA_INFO_KEYS if key in changes}
     if "columns" in schema_changes:
-        columns = schema_changes["columns"]
-        if not isinstance(columns, list):
-            raise ValueError("columns must be a list")
-        for column in columns:
-            # get_schema reads every column through ColumnSchema and search calls
-            # .get on each, so one unreadable column breaks both.
-            ColumnSchema.model_validate(column)
+        _check_columns(schema_changes["columns"])
     merged = {**current, **changes, "updated_at": now_jst().isoformat()}
     for key in schema_changes:
         del merged[key]
@@ -301,7 +307,18 @@ def get_schema(source_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
     if not data:
         return {}
     schema_info = data.get("schema_info", {})
-    columns = [ColumnSchema(**c).model_dump() for c in schema_info.get("columns", [])]
+    stored = schema_info.get("columns", [])
+    try:
+        _check_columns(stored)
+    except ValueError as error:
+        # A source stored before create checked its columns (#380) can hold one.
+        # Name the source and the way out instead of a bare pydantic error.
+        raise ValueError(
+            f"Source '{source_id}' holds a column get-schema cannot read: {error}. "
+            "Pass a corrected columns list to catalog_io update --id "
+            f"{source_id}; each column needs name, type and description."
+        ) from error
+    columns = [ColumnSchema(**c).model_dump() for c in stored]
     return {
         "source_id": source_id,
         "columns": columns,
@@ -387,6 +404,15 @@ def _snippet(text: str, needle: str, width: int = 40) -> str:
     )
 
 
+def _readable_columns(source: dict) -> list[dict]:
+    # A source stored before create checked its columns (#380) can hold a column
+    # that is not an object; search skips it rather than fail for every source.
+    columns = source.get("schema_info", {}).get("columns", [])
+    if not isinstance(columns, list):
+        return []
+    return [column for column in columns if isinstance(column, dict)]
+
+
 def search(
     query: str,
     source_type: str | None = None,
@@ -411,7 +437,7 @@ def search(
             continue
         if tags is not None and not (set(tags) & set(data.get("tags", []))):
             continue
-        cols = data.get("schema_info", {}).get("columns", [])
+        cols = _readable_columns(data)
         haystack = " ".join(
             [
                 data.get("name", ""),

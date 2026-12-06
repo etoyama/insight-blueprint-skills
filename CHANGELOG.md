@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`catalog_io create` checks its columns as `update` does.** A `columns` list with a column that lacks
+  `name`, `type` or `description`, or that is not an object, is refused and nothing is written; before,
+  `create` stored it, and `get-schema` then failed on that source and `search` failed for every source.
+  For a source already stored that way, `search` skips the unreadable column, and `get-schema` names the
+  source and says to pass a corrected list to `update` (#380).
+
 - **`catalog_io update` changes the schema that `get-schema` reads.** A `columns`, `primary_key` or
   `row_count_estimate` given to `update` now replaces the value under `schema_info`, as `create` stores
   it and as the catalog-register skill documents; before, it was written beside `schema_info` and

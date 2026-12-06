@@ -292,8 +292,11 @@ exits non-zero with nothing written.
 ### Schema Management
 
 - Schemas are stored within each source YAML under `schema_info.columns`.
+- Each column needs `name`, `type` and `description`. `create` and `update` refuse a `columns`
+  list with any other column, and write nothing.
 - Schema changes go through `catalog_io update` (pass a new `columns` list). The list replaces the
-  stored one, and each column needs `name`, `type` and `description`, or nothing is written.
+  stored one. A source registered before `create` checked its columns may hold one `get-schema`
+  cannot read; `get-schema` then names the source, and `update` with a corrected list fixes it.
 - Breaking schema changes should be noted in the source description.
 
 ### Domain Knowledge
