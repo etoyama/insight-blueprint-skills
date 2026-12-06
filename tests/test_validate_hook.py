@@ -519,6 +519,64 @@ def repair(path: Path, **changes: object) -> subprocess.CompletedProcess[str]:
     return run_hook(write_tool(path, {k: v for k, v in data.items() if v is not None}))
 
 
+def write_journal(design: Path, *events: dict) -> None:
+    journal = design.with_name(design.name.replace("_hypothesis", "_journal"))
+    journal.write_text(
+        dump_yaml({"design_id": "FP-H01", "events": list(events)}), "utf-8"
+    )
+
+
+STOP = {
+    "id": "FP-H01-E01",
+    "type": "decide",
+    "content": "The data turned out to be a sample",
+    "metadata": {"stopped": True},
+    "created_at": "2026-11-26T10:00:00+09:00",
+}
+ASK = {
+    "id": "FP-H01-E01",
+    "type": "question",
+    "content": "Which denominator?",
+    "metadata": {"asks_analyst": True},
+    "created_at": "2026-11-26T10:00:00+09:00",
+}
+
+
+class TestHookKeepsTheStageOfTheJournal:
+    """#293: a status written by hand meets the refusals ``design_io`` holds."""
+
+    @pytest.fixture
+    def started(self, tmp_path: Path) -> Path:
+        design = started_design(status="analyzing", analysis_started_at=MARK)
+        return write_design(tmp_path, "FP-H01", design)
+
+    @pytest.mark.parametrize("target", ["supported", "in_review"])
+    def test_a_stopped_design_keeps_its_status(
+        self, started: Path, target: str
+    ) -> None:
+        write_journal(started, STOP)
+        result = edit(started, "status: analyzing", f"status: {target}")
+        assert result.returncode == 2
+        assert "is stopped" in result.stderr
+
+    def test_a_design_that_waits_for_the_analyst_does_not_end(
+        self, started: Path
+    ) -> None:
+        write_journal(started, ASK)
+        result = edit(started, "status: analyzing", "status: supported")
+        assert result.returncode == 2
+        assert "waits for the analyst" in result.stderr
+
+    def test_a_stopped_design_is_still_edited_in_its_status(
+        self, started: Path
+    ) -> None:
+        write_journal(started, STOP)
+        assert edit(started, "Because Z", "Because Z, as surveyed").returncode == 0
+
+    def test_a_design_without_a_journal_moves_as_before(self, started: Path) -> None:
+        assert edit(started, "status: analyzing", "status: supported").returncode == 0
+
+
 class TestHookKeepsAStartedAnalysisOnABrokenRecord:
     """US-3 AC 5: a write over a broken record does not lift what is held."""
 

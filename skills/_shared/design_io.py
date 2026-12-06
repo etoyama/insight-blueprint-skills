@@ -43,7 +43,6 @@ from insight_blueprint.models.analysis_stage import (
 )
 from insight_blueprint.models.common import THEME_ID_PATTERN, now_jst
 from insight_blueprint.models.design import (
-    TERMINAL_STATUSES,
     AnalysisDesign,
     DesignStatus,
 )
@@ -52,6 +51,7 @@ from insight_blueprint.models.review import BatchComment, ReviewBatch
 from insight_blueprint.validate import (
     VALID_TRANSITIONS,
     analysis_started,
+    status_move_refusal,
     validate_creation,
     validate_repair,
     validate_schema,
@@ -362,17 +362,13 @@ def _write_design(
     """
     target = DesignStatus(data["status"])
     if target.value != current.get("status"):
-        stage = stage_reading(design_id, base_dir, current).stage
-        if stage is AnalysisStage.stopped:
-            raise ValueError(
-                f"{design_id} is stopped: its status does not change. A stopped "
-                "analysis is not resumed; to try again, derive another design"
-            )
-        if stage is AnalysisStage.awaiting_confirmation and target in TERMINAL_STATUSES:
-            raise ValueError(
-                f"{design_id} waits for the analyst: it does not end before its "
-                "confirmation is answered (design_io answer-analyst) or it is stopped"
-            )
+        # The status on disk is checked as stage_reading checks it.
+        stage_reading(design_id, base_dir, current)
+        refused = status_move_refusal(
+            design_id, current, target, journal_events(design_id, base_dir)
+        )
+        if refused:
+            raise ValueError(refused)
     for path, contents in (written_first or {}).items():
         atomic_write_yaml(path, contents)
     atomic_write_yaml(designs_path(base_dir) / f"{design_id}_hypothesis.yaml", data)

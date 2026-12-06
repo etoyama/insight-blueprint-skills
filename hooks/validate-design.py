@@ -183,6 +183,22 @@ def parse_yaml(text: str) -> dict:
     return dict(result)
 
 
+def _journal_events(design: Path) -> list[dict]:
+    """The events of the journal beside *design*; [] when it is missing or unread.
+
+    A journal that does not read holds no stop the hook can see: the write is
+    left to the other checks, as ``design_io`` reads such a journal as empty.
+    """
+    journal = design.with_name(design.name[: -len(DESIGN_SUFFIX)] + JOURNAL_SUFFIX)
+    try:
+        events = parse_yaml(journal.read_text(encoding="utf-8")).get("events")
+    except Exception:  # missing, unreadable or broken: nothing to compare
+        return []
+    return (
+        [e for e in events if isinstance(e, dict)] if isinstance(events, list) else []
+    )
+
+
 def evaluate(tool_name: str, tool_input: dict) -> list[str]:
     """Validate a pending write. Returns error strings (empty = allow).
 
@@ -227,7 +243,7 @@ def evaluate(tool_name: str, tool_input: dict) -> list[str]:
     theme_id = tree_theme_id(file_path)
     if theme_id is not None:
         return validate_tree(new_data, expected_theme_id=theme_id, current=current_data)
-    return validate_design_change(new_data, current_data)
+    return validate_design_change(new_data, current_data, _journal_events(path))
 
 
 def main() -> int:

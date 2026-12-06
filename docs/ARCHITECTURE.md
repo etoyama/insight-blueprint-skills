@@ -93,6 +93,7 @@ flowchart TD
 - **pre-write hook（`hooks/validate-design.py`, plugin 同梱 `hooks/hooks.json`）** —
   `.insight/designs/*_hypothesis.yaml` と `.insight/themes/*_tree.yaml` への Write/Edit/MultiEdit を plugin の uv 環境で `validate.py`
   にかけ、違反を `exit 2` でブロックする I/O 殻。論点ツリーでは、ファイル名のテーマと中身の `theme_id` が同じことも確かめる。
+  分析設計の status を変える書き込みは、横の journal を読み、止めた分析設計と分析者の確認を待つ分析設計については `design_io` と同じく断る（#293）。
   この回の案（`.insight/themes/*_proposal.yaml`）も、`RoundProposal` の形とファイル名のテーマを確かめる（#367）。
   守るファイルかどうかは、`..` をたたんだパスとリンクの先のパスを、大文字と小文字を区別せずに照らして決める（#316）。
   `.insight/designs/*_journal.yaml` では、分析者への確認・答え・止めた理由の印を持つ出来事が変わらないことだけを確かめる。印は `design_io` の命令が Python から書き、hook を通らない（[ADR-0067](adr/0067-the-hook-keeps-the-journal-marks-of-design-io.md)）。
