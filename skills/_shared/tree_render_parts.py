@@ -27,9 +27,15 @@ from insight_blueprint.models.tree import (
 )
 from skills._shared._html import Html, el, join
 from skills._shared.design_io import design_number
-from skills._shared.design_note import DesignNote, intent_word, statement_of
+from skills._shared.design_note import (
+    DesignNote,
+)
 from skills._shared.design_note_check import NoteCheck
 from skills._shared.design_note_reviews import comments_after_analysis
+from skills._shared.design_note_words import (
+    intent_word,
+    statement_of,
+)
 from skills._shared.tree_changes import (
     AnswerChange,
     ChangeKind,

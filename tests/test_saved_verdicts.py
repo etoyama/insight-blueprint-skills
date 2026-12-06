@@ -12,7 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared.design_note import render_note
+from skills._shared.design_note import (
+    render_note,
+)
 from skills._shared.design_note_read import load_design_note
 from tests._saved_verdicts import (
     NOTE_TABLES,

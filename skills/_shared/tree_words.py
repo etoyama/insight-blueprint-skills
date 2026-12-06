@@ -35,19 +35,21 @@ from insight_blueprint.models.tree import (
 )
 from skills._shared._html import Html, el, join
 from skills._shared.design_note import (
-    EVENT_WORDS,
     FIGURES_HEADING,
     INTENT_LABEL,
     SCOPE_WORDS,
     SECTION_WORDS,
-    intent_words_of,
-    status_word,
 )
 from skills._shared.design_note_check import (
     CHECK_HEADING,
     CHECK_LEAVES,
     CHECK_SUBJECT_WORDS,
     CHECK_WHAT,
+)
+from skills._shared.design_note_words import (
+    EVENT_WORDS,
+    intent_words_of,
+    status_word,
 )
 from skills._shared.handover import COMPARED_ROWS, Absent, ChartPlan, HandoverRow
 from skills._shared.tree_changes import ChangeKind

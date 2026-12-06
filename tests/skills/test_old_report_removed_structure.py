@@ -14,7 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared.design_note import LOCAL_FILES
+from skills._shared.design_note import (
+    LOCAL_FILES,
+)
 from tests.skills._auto import auto, gate_row, round_item
 from tests.skills._markdown import section, unwrap
 from tests.skills.test_skill_structure import (

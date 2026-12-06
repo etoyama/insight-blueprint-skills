@@ -12,7 +12,9 @@ from pathlib import Path
 import pytest
 
 from skills._shared import design_io, tree_io
-from skills._shared.design_note import note_anchor
+from skills._shared.design_note import (
+    note_anchor,
+)
 from tests._saved_verdicts import table_rows
 from tests._tree_page import branch_cards, by_id, card_text, parse
 from tests.tree_io._support import _add, _rendered

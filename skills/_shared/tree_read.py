@@ -51,7 +51,11 @@ from skills._shared.design_io import (
     stage_reading,
     theme_of,
 )
-from skills._shared.design_note import DesignNote, note_anchor, render_note
+from skills._shared.design_note import (
+    DesignNote,
+    note_anchor,
+    render_note,
+)
 from skills._shared.design_note_read import load_design_note, render_design_note
 from skills._shared.handover import HandoverDesign, differing_rows, to_hand_over
 from skills._shared.strength_screen import (

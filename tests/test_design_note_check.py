@@ -25,7 +25,12 @@ from insight_blueprint.models.check import (
 from insight_blueprint.models.design import AnalysisDesign
 from skills._shared import design_check, design_io
 from skills._shared.design_check import CheckReading
-from skills._shared.design_note import CodeCell, DesignNote, NoteVerdict, render_note
+from skills._shared.design_note import (
+    CodeCell,
+    DesignNote,
+    NoteVerdict,
+    render_note,
+)
 from skills._shared.design_note_check import (
     CHECK_HEADING,
     CHECK_RESULT_WORDS,

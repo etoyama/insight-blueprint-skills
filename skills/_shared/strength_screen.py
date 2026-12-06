@@ -31,7 +31,12 @@ from insight_blueprint.models.tree import (
     TreeDecisionKind,
     design_id_of,
 )
-from skills._shared.design_note import DesignNote, verdict_word
+from skills._shared.design_note import (
+    DesignNote,
+)
+from skills._shared.design_note_words import (
+    verdict_word,
+)
 from skills._shared.strength_words import ASKED, NOT_LOOKED_INTO, against_note
 from skills._shared.tree_changes import BelowChange, Weakened, statement_change
 from skills._shared.tree_check import CitedEvent

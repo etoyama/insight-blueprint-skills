@@ -33,12 +33,14 @@ from insight_blueprint.models.tree import (
 )
 from skills._shared._html import BASE_CSS, Html, el, join, page
 from skills._shared.design_note import (
-    FORM_WORDS,
     NOTE_CSS,
-    direction_gloss,
     note_anchor,
 )
 from skills._shared.design_note_reviews import AFTER_ANALYSIS
+from skills._shared.design_note_words import (
+    FORM_WORDS,
+    direction_gloss,
+)
 from skills._shared.handover import HandoverDesign
 from skills._shared.strength_screen import ConfirmedScreen, StrengthScreen
 from skills._shared.tree_check import CitedEvent, Violation
