@@ -45,6 +45,14 @@ def _create(insight: Path, **over: object) -> dict:
     return catalog_io.create_source(**kwargs)
 
 
+def _store_columns(insight: Path, source_id: str, columns: object) -> None:
+    """Write columns straight into a stored source, as a create before #380 could."""
+    path = insight / "catalog" / "sources" / f"{source_id}.yaml"
+    data = catalog_io.read_yaml(path)
+    data["schema_info"]["columns"] = columns
+    catalog_io.write_yaml(path, data)
+
+
 _BAD_IDS = ["../evil", "a/b", "..", "x/../y", "", "with space"]
 
 
@@ -144,6 +152,35 @@ class TestCreateSource:
         with pytest.raises(ValueError, match="exists"):
             _create(insight)
 
+    @pytest.mark.parametrize(
+        "columns",
+        [["year"], [{"name": "year", "type": "int"}], "year"],
+        ids=["not an object", "no description", "not a list"],
+    )
+    def test_create_rejects_a_column_get_schema_cannot_read_and_writes_nothing(
+        self, insight: Path, columns: object
+    ) -> None:
+        # get_schema reads every column through ColumnSchema and search calls .get on
+        # each, so create holds columns to the rule update already applies (#380).
+        result = _run_cli(
+            insight,
+            "create",
+            stdin=json.dumps(
+                {
+                    "id": "t1",
+                    "name": "T",
+                    "type": "csv",
+                    "description": "d",
+                    "connection": {"file_path": "x.csv"},
+                    "columns": columns,
+                }
+            ),
+        )
+
+        assert result.returncode != 0
+        assert not (insight / "catalog" / "sources" / "t1.yaml").exists()
+        assert not (insight / "catalog" / "knowledge" / "t1.yaml").exists()
+
 
 class TestLoadList:
     def test_load_missing_returns_empty(self, insight: Path) -> None:
@@ -167,6 +204,19 @@ class TestSchemaUpdate:
         schema = catalog_io.get_schema("jp-pop", base_dir=insight)
         assert schema["source_id"] == "jp-pop"
         assert [c["name"] for c in schema["columns"]] == ["pref", "population"]
+
+    def test_get_schema_names_the_source_and_the_fix_for_a_stored_unreadable_column(
+        self, insight: Path
+    ) -> None:
+        # A source stored before create checked its columns is fixed with update.
+        _create(insight, columns=[])
+        _store_columns(insight, "jp-pop", [{"name": "year", "type": "int"}])
+
+        result = _run_cli(insight, "get-schema", "--id", "jp-pop")
+
+        assert result.returncode != 0
+        assert "jp-pop" in result.stderr
+        assert "catalog_io update" in result.stderr
 
     def test_update_source(self, insight: Path) -> None:
         _create(insight)
@@ -426,6 +476,22 @@ class TestSearch:
         _create(insight)
         hits = catalog_io.search("population", base_dir=insight)
         assert any(h["id"] == "jp-pop" for h in hits)
+
+    @pytest.mark.parametrize(
+        "columns", [["year"], "year"], ids=["not an object", "not a list"]
+    )
+    def test_search_finds_other_sources_past_a_stored_unreadable_column(
+        self, insight: Path, columns: object
+    ) -> None:
+        # A source stored before create checked its columns must not stop the
+        # search of every other source (#380).
+        _create(insight)
+        _create(insight, id="old-src", columns=[])
+        _store_columns(insight, "old-src", columns)
+
+        hits = catalog_io.search("人口", base_dir=insight)
+
+        assert {h["id"] for h in hits} >= {"jp-pop", "old-src"}
 
     def test_search_spans_knowledge(self, insight: Path) -> None:
         _create(insight)
