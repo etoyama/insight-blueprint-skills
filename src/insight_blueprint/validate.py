@@ -31,6 +31,7 @@ from insight_blueprint.models.design import (
     MetricTier,
 )
 from insight_blueprint.models.journal import JOURNAL_MARKS, MARK_COMMANDS, marks_held
+from insight_blueprint.models.proposal import RoundProposal
 from insight_blueprint.models.tree import QuestionTree
 
 # State-transition allow-table, for every form at once: which conclusion a
@@ -576,6 +577,25 @@ def validate_tree(
         + _decision_errors(on_disk, tree)
         + _answer_errors(on_disk, tree)
     )
+
+
+def validate_proposal(data: dict, expected_theme_id: str) -> list[str]:
+    """Validate the proposal of a round before it is written by hand (#367).
+
+    Hook-facing. Never raises. *expected_theme_id* is the theme the file name
+    carries. The proposal is rewritten whole by ``proposal_io``, so there is no
+    history to keep: the shape and the theme are all a write can break.
+    """
+    try:
+        proposal = RoundProposal.model_validate(data)
+    except ValidationError as exc:
+        return _format_validation_error(exc)
+    if proposal.theme_id != expected_theme_id:
+        return [
+            f"theme_id: '{proposal.theme_id}' does not match the file name "
+            f"({expected_theme_id}_proposal.yaml)"
+        ]
+    return []
 
 
 def _revision_errors(on_disk: QuestionTree, written: QuestionTree) -> list[str]:

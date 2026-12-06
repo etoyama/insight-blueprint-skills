@@ -46,6 +46,7 @@ DESIGN_SUFFIX = "_hypothesis.yaml"
 TREE_SUFFIX = "_tree.yaml"
 JOURNAL_SUFFIX = "_journal.yaml"
 CHECK_SUFFIX = "_check.yaml"
+PROPOSAL_SUFFIX = "_proposal.yaml"
 
 
 def _yaml():  # returns a ruamel YAML instance
@@ -100,6 +101,12 @@ def tree_theme_id(file_path: str | None) -> str | None:
     return name[: -len(TREE_SUFFIX)] if name is not None else None
 
 
+def proposal_theme_id(file_path: str | None) -> str | None:
+    """The theme a ``.insight/themes/{theme_id}_proposal.yaml`` path names, else None."""
+    name = _insight_name(file_path, "themes", PROPOSAL_SUFFIX)
+    return name[: -len(PROPOSAL_SUFFIX)] if name is not None else None
+
+
 def is_journal_file(file_path: str | None) -> bool:
     """True if *file_path* is a ``.insight/designs/*_journal.yaml`` journal."""
     return _is_insight_file(file_path, "designs", JOURNAL_SUFFIX)
@@ -114,6 +121,7 @@ def is_guarded_file(file_path: str | None) -> bool:
     return (
         is_design_file(file_path)
         or tree_theme_id(file_path) is not None
+        or proposal_theme_id(file_path) is not None
         or is_journal_file(file_path)
         or is_check_file(file_path)
     )
@@ -184,6 +192,7 @@ def evaluate(tool_name: str, tool_input: dict) -> list[str]:
         validate_check_write,
         validate_design_change,
         validate_journal_change,
+        validate_proposal,
         validate_tree,
     )
 
@@ -212,6 +221,9 @@ def evaluate(tool_name: str, tool_input: dict) -> list[str]:
 
     if is_journal_file(file_path):
         return validate_journal_change(new_data, current_data)
+    proposed = proposal_theme_id(file_path)
+    if proposed is not None:
+        return validate_proposal(new_data, expected_theme_id=proposed)
     theme_id = tree_theme_id(file_path)
     if theme_id is not None:
         return validate_tree(new_data, expected_theme_id=theme_id, current=current_data)

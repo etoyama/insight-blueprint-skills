@@ -12,6 +12,8 @@ from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
+from pydantic import ValidationError
+
 from insight_blueprint.models.analysis_stage import NOT_USED_FROM, AnalysisStage
 from insight_blueprint.models.common import THEME_ID_PATTERN
 from insight_blueprint.models.design import DesignStatus
@@ -40,8 +42,18 @@ def load_proposal(
     theme_id: str, base_dir: Path = DEFAULT_BASE_DIR
 ) -> RoundProposal | None:
     """The proposal of *theme_id*; None when none was written."""
-    saved = read_yaml(proposal_path(theme_id, base_dir))
-    return RoundProposal.model_validate(saved) if saved else None
+    path = proposal_path(theme_id, base_dir)
+    saved = read_yaml(path)
+    if not saved:
+        return None
+    try:
+        return RoundProposal.model_validate(saved)
+    # Name the file: a walk stopped by a broken proposal reads like a missing design (#367).
+    except ValidationError as exc:
+        raise ValueError(
+            f"the proposal {path.name} does not read; fix it or write it again "
+            f"with tree_io propose: {exc}"
+        ) from exc
 
 
 def subject_draft(
