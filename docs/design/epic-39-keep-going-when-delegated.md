@@ -83,7 +83,8 @@ AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
 分析者として、戻ったときに全部を読み直さず、確かめが通らなかった判断だけを読みたい（#251）。
 
 - [ ] AC 1: 任されて終え方に答える分析には、答える前に、結果のレビューを、その分析を書いていないエージェントが回す。
-  分母・粒度・主指標に触れる指摘は直さずに、分析者が戻ったときに読むものに出す。
+  分母・粒度・主指標に触れる指摘が出た分析は、終え方に答えず、任されて「まだ使わない」にする。理由には指摘を書く。
+  巡回は止まらず、その結果は戻った分析者が決めるまで主題の答えの根拠にならない（人間が選んだ、2026-12-06）。
 - [ ] AC 2: 任されて書く主題の答えの下書きは、書いていないエージェントが読み、穴を探す（同じ証拠から別の読み方ができないか、
   文が引用した証拠の範囲を超えていないか）。穴が無ければ「見つからなかった」と残す。
 - [ ] AC 3: 確かめが通った判断は、戻ったときの画面でたたんで出る（AC 4 を除く）。通らなかった判断だけが上に出る。
@@ -129,6 +130,7 @@ AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
   [ADR-0071](../adr/0071-a-difference-is-shown-before-reading-and-the-review-of-a-result-is-narrowed.md) を改める）。
 - 任せる範囲と任された判断の理由は、テーマに1つの任せた記録に置き、各記録は理由の id を指す印だけを持つ。
 - 任せる前の確認は、書いていないエージェントのレビューつきで任せられる。分母・粒度・主指標に触れる指摘があれば止まる（[ADR-0007](../adr/0007-upstream-judgment-gates.md) を改める）。
+- 任された分析で結果のレビューが分母・粒度・主指標に触れる指摘を出したら、エージェントが任されて「まだ使わない」にする（[ADR-0080](../adr/0080-an-analysis-not-used-yet-keeps-its-reason-and-does-not-hold-the-walk.md) を改める）。
 - 任されたエージェントは強さを「言える」まで選べる（[ADR-0079](../adr/0079-an-answer-statement-holds-the-strength-the-analyst-chose.md) を改める）。
 
 ## Architecture
@@ -190,7 +192,7 @@ classDiagram
     }
     class DelegatedGate {
         <<Value Object>>
-        handover_check / endings / strength / next_question
+        handover_check / endings / not_used_yet / strength / next_question
     }
     class AnswerStatement {
         +delegated: judgment id
@@ -233,9 +235,14 @@ sequenceDiagram
     Note over U: 席を外す
     A->>T: position（ask_first と任せた範囲）
     A->>R: 結果のレビュー
-    R-->>A: 指摘（分母・粒度・主指標は戻ったとき用）
-    A->>T: judge（終え方の理由と確かめ）
-    A->>D: 任された終え方（delegated の印）
+    R-->>A: 指摘
+    alt 分母・粒度・主指標に触れる指摘
+        A->>T: judge（まだ使わない理由と指摘）
+        A->>D: not-used-yet（delegated の印）
+    else それ以外
+        A->>T: judge（終え方の理由と確かめ）
+        A->>D: 任された終え方（delegated の印）
+    end
     A->>R: 答えの下書きの穴探し
     R-->>A: 穴 / 見つからなかった
     A->>T: judge（強さの理由と確かめ）
@@ -249,4 +256,5 @@ sequenceDiagram
 ## Story Timeline
 
 - 2026-12-06 — 初版の下書き: 範囲（#384 + #251 の点検2つ）、置き場（任せた記録を1ファイル）、強さ（「言える」まで任せる）、任せる前の確認（点検つきで任せる）を人間が選んだ。
+- 2026-12-06 — 指摘のある任された分析は「まだ使わない」にして進むと人間が選んだ（DA で出し直した後）。見本の1件目を合わせて直した。
 - 2026-12-06 — 見本: 範囲を聞く問いと、戻ったときの論点ツリーの節を作った（本番の論点ツリー HTML に節を足した形。コミットしない）。
