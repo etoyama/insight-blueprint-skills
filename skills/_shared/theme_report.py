@@ -30,14 +30,16 @@ from insight_blueprint.models.tree import (
     TreeDecisionKind,
 )
 from skills._shared.design_note import (
-    EVENT_WORDS,
-    LEGACY_NOTE,
     DesignNote,
     NoteEvent,
     NoteFigure,
     NoteSource,
-    against_heading,
     contradicting_evidence,
+)
+from skills._shared.design_note_words import (
+    EVENT_WORDS,
+    LEGACY_NOTE,
+    against_heading,
     intent_word,
     lead_sentence,
     statement_of,

@@ -16,7 +16,7 @@ from typing import NamedTuple, cast
 from insight_blueprint.models.analysis_stage import AnalysisStage
 from insight_blueprint.models.design import AnalysisDesign, Metric, MetricTier
 from insight_blueprint.models.tree import QuestionTree, TreeDecisionKind
-from skills._shared.design_note import intent_word, statement_of
+from skills._shared.design_note_words import intent_word, statement_of
 
 
 class HandoverRow(StrEnum):

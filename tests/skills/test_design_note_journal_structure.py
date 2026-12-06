@@ -12,13 +12,13 @@ import re
 from pathlib import Path
 
 from insight_blueprint.models.design import CONCLUSIONS_OF, TERMINAL_STATUSES
-from skills._shared.design_note import FORM_WORDS
 from skills._shared.design_note_read import (
     CONCLUDE,
     NEXT_ACTION_BRANCHES,
     QUESTION,
     RESOLVES,
 )
+from skills._shared.design_note_words import FORM_WORDS
 from tests.skills._markdown import section, unwrap
 from tests.skills._reflection import reflection_section
 

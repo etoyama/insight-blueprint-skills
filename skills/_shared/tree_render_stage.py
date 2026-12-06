@@ -9,12 +9,13 @@ from __future__ import annotations
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
 from skills._shared._html import Html, el, join
-from skills._shared.design_note import note_anchor, status_word
+from skills._shared.design_note import note_anchor
 from skills._shared.design_note_check import (
     check_anchor,
     check_summary,
     difference_lines,
 )
+from skills._shared.design_note_words import status_word
 from skills._shared.tree_render_parts import (
     Context,
     DesignSummary,

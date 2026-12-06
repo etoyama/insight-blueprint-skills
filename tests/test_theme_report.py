@@ -23,7 +23,6 @@ from insight_blueprint.models.tree import (
 )
 from skills._shared import tree_words
 from skills._shared.design_note import (
-    FORM_WORDS,
     Conclusion,
     DesignNote,
     NoteEvent,
@@ -32,6 +31,7 @@ from skills._shared.design_note import (
     NoteVerdict,
 )
 from skills._shared.design_note_read import load_design_note
+from skills._shared.design_note_words import FORM_WORDS
 from skills._shared.theme_report import (
     READER_WORDS,
     ReportDesign,
