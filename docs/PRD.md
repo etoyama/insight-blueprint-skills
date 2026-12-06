@@ -118,6 +118,7 @@ Epic 06 からは軽量版の上に分析の能力を足していく。
 | Epic 36 | [epic-36](design/epic-36-before-the-analyst-answers.md) | 分析者が読む前に計算の点検を済ませ、答える前に根拠を推奨する | 完了 |
 | Epic 37 | [epic-37](design/epic-37-check-the-draft-before-asking.md) | テーマの振り返りで、答えの文を検査してから前と後で並べて聞く | 完了 |
 | Epic 38 | [epic-38](design/epic-38-choose-the-strength-on-one-screen.md) | テーマの振り返りを、文ごとに強さを選ぶ1つの画面に畳む | 完了 |
+| Epic 39 | [epic-39](design/epic-39-keep-going-when-delegated.md) | 分析者が任せた判断では、席を外しても巡回が止まらない。任された判断は印と理由を残し、別のエージェントが確かめる | 設計中 |
 
 各 Epic の DesignDoc は `## Scope` 節で、本書のどの要件と
 ARCHITECTURE のどのコンポーネントを前進させるかを示す。

@@ -1053,6 +1053,7 @@ Epic の一覧と DesignDoc へのリンクは [PRD のロードマップ](PRD.m
 | Epic 36 | Question tree（`AnswerStatement` の分析者の見立ての印、`tree_io changes` が返す前の回に見せた結果）+ YAML I/O（`design_io check` と計算の点検の記録）+ Skill layer（`/analysis-reflection` の読みを先に聞く問いと根拠の推奨、読む前の計算の点検、`/analysis-review` の結果のレビューの観点、`/analysis-auto` と `/analysis-reflection` の参照ファイル） |
 | Epic 37 | Question tree（`tree_io answer --dry-run` と、文ごとの前と後）+ Skill layer（`/analysis-reflection` の、答えを書く前の問いに並べる答えの下書きと、`contradicts` の結果を引く種類の決まり、入口と参照ファイルの長さ） |
 | Epic 38 | Question tree（答えの文の強さの印、この回の案、強さを選ぶ節、アップロード用のページ、レポートの強さの印）+ 分析の段階（「まだ使わない」）+ Skill layer（`/analysis-reflection` のテーマの振り返りの順と問い、`/analysis-auto` の巡回、`/tree-upload` が送るページ） |
+| Epic 39 | YAML I/O（テーマの任せた記録、journal・答えの文・論点ツリーの決定の任された印）+ 検証 hook（印と任せた記録を手で書くのを止める）+ Skill layer（`/analysis-auto` の巡回が任せた範囲で止まらない、結果のレビューと下書きの穴探しをエージェントが回す） |
 
 
 ## 参照
