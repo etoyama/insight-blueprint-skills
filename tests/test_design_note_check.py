@@ -530,6 +530,7 @@ def test_the_screen_reads_the_check_only_through_check_reading() -> None:
         "design_note_read.py",
         "tree_render.py",
         "tree_render_parts.py",
+        "tree_render_cards.py",
         "tree_render_stage.py",
         "tree_render_derived.py",
         "theme_report.py",
