@@ -717,6 +717,17 @@ class TestTheReaderTellsWhetherTheCheckIsDone:
         (insight / "notebooks" / f"{design_id}_verdict.json").symlink_to(elsewhere)
         assert design_check.check_reading(design_id, insight).has_verdict is False
 
+    def test_a_linked_record_is_not_read(self, insight: Path, tmp_path: Path) -> None:
+        """#319: the record is read under the rule of the verdict and the notebook."""
+        design_id = _confirmation(insight)
+        _save_result(insight, design_id)
+        design_check.record_check(design_id, _payload(insight, design_id), insight)
+        record = _record_path(insight, design_id)
+        elsewhere = tmp_path / "check.yaml"
+        record.rename(elsewhere)
+        record.symlink_to(elsewhere)
+        assert design_check.check_reading(design_id, insight).checked is False
+
 
 class TestTheReadingSaysTheCheckInTheWordsOfTheScreens:
     """The chat shows the line and the words the analysis note shows (gate review)."""

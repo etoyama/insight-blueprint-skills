@@ -25,6 +25,7 @@ Contract:
 from __future__ import annotations
 
 import json
+import os
 import sys
 from io import StringIO
 from pathlib import Path
@@ -45,6 +46,7 @@ DESIGN_SUFFIX = "_hypothesis.yaml"
 TREE_SUFFIX = "_tree.yaml"
 JOURNAL_SUFFIX = "_journal.yaml"
 CHECK_SUFFIX = "_check.yaml"
+PROPOSAL_SUFFIX = "_proposal.yaml"
 
 
 def _yaml():  # returns a ruamel YAML instance
@@ -55,16 +57,37 @@ def _yaml():  # returns a ruamel YAML instance
     return yaml
 
 
+def _spellings(file_path: str) -> list[Path]:
+    """The paths the file system may read *file_path* as (#316).
+
+    The path as written, with ``..`` and ``.`` folded and made absolute, and
+    the path its links lead to. A write through either reaches the same file.
+    """
+    written = Path(os.path.normpath(os.path.abspath(file_path)))
+    return [written, Path(file_path).resolve()]
+
+
+def _insight_name(file_path: str | None, folder: str, suffix: str) -> str | None:
+    """The file name if *file_path* is a ``.insight/{folder}/*{suffix}`` document.
+
+    Names are compared without case: the default file system of macOS reads
+    ``.insight/Designs`` as ``.insight/designs``.
+    """
+    if not file_path:
+        return None
+    for path in _spellings(file_path):
+        if (
+            path.name.casefold().endswith(suffix)
+            and path.parent.name.casefold() == folder
+            and path.parent.parent.name.casefold() == ".insight"
+        ):
+            return path.name
+    return None
+
+
 def _is_insight_file(file_path: str | None, folder: str, suffix: str) -> bool:
     """True if *file_path* is a ``.insight/{folder}/*{suffix}`` document."""
-    if not file_path:
-        return False
-    path = Path(file_path)
-    return (
-        path.name.endswith(suffix)
-        and path.parent.name == folder
-        and path.parent.parent.name == ".insight"
-    )
+    return _insight_name(file_path, folder, suffix) is not None
 
 
 def is_design_file(file_path: str | None) -> bool:
@@ -74,9 +97,14 @@ def is_design_file(file_path: str | None) -> bool:
 
 def tree_theme_id(file_path: str | None) -> str | None:
     """The theme a ``.insight/themes/{theme_id}_tree.yaml`` path names, else None."""
-    if file_path and _is_insight_file(file_path, "themes", TREE_SUFFIX):
-        return Path(file_path).name.removesuffix(TREE_SUFFIX)
-    return None
+    name = _insight_name(file_path, "themes", TREE_SUFFIX)
+    return name[: -len(TREE_SUFFIX)] if name is not None else None
+
+
+def proposal_theme_id(file_path: str | None) -> str | None:
+    """The theme a ``.insight/themes/{theme_id}_proposal.yaml`` path names, else None."""
+    name = _insight_name(file_path, "themes", PROPOSAL_SUFFIX)
+    return name[: -len(PROPOSAL_SUFFIX)] if name is not None else None
 
 
 def is_journal_file(file_path: str | None) -> bool:
@@ -93,6 +121,7 @@ def is_guarded_file(file_path: str | None) -> bool:
     return (
         is_design_file(file_path)
         or tree_theme_id(file_path) is not None
+        or proposal_theme_id(file_path) is not None
         or is_journal_file(file_path)
         or is_check_file(file_path)
     )
@@ -154,6 +183,22 @@ def parse_yaml(text: str) -> dict:
     return dict(result)
 
 
+def _journal_events(design: Path) -> list[dict]:
+    """The events of the journal beside *design*; [] when it is missing or unread.
+
+    A journal that does not read holds no stop the hook can see: the write is
+    left to the other checks, as ``design_io`` reads such a journal as empty.
+    """
+    journal = design.with_name(design.name[: -len(DESIGN_SUFFIX)] + JOURNAL_SUFFIX)
+    try:
+        events = parse_yaml(journal.read_text(encoding="utf-8")).get("events")
+    except Exception:  # missing, unreadable or broken: nothing to compare
+        return []
+    return (
+        [e for e in events if isinstance(e, dict)] if isinstance(events, list) else []
+    )
+
+
 def evaluate(tool_name: str, tool_input: dict) -> list[str]:
     """Validate a pending write. Returns error strings (empty = allow).
 
@@ -163,6 +208,7 @@ def evaluate(tool_name: str, tool_input: dict) -> list[str]:
         validate_check_write,
         validate_design_change,
         validate_journal_change,
+        validate_proposal,
         validate_tree,
     )
 
@@ -191,10 +237,13 @@ def evaluate(tool_name: str, tool_input: dict) -> list[str]:
 
     if is_journal_file(file_path):
         return validate_journal_change(new_data, current_data)
+    proposed = proposal_theme_id(file_path)
+    if proposed is not None:
+        return validate_proposal(new_data, expected_theme_id=proposed)
     theme_id = tree_theme_id(file_path)
     if theme_id is not None:
         return validate_tree(new_data, expected_theme_id=theme_id, current=current_data)
-    return validate_design_change(new_data, current_data)
+    return validate_design_change(new_data, current_data, _journal_events(path))
 
 
 def main() -> int:

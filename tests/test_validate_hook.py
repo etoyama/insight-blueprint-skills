@@ -519,6 +519,64 @@ def repair(path: Path, **changes: object) -> subprocess.CompletedProcess[str]:
     return run_hook(write_tool(path, {k: v for k, v in data.items() if v is not None}))
 
 
+def write_journal(design: Path, *events: dict) -> None:
+    journal = design.with_name(design.name.replace("_hypothesis", "_journal"))
+    journal.write_text(
+        dump_yaml({"design_id": "FP-H01", "events": list(events)}), "utf-8"
+    )
+
+
+STOP = {
+    "id": "FP-H01-E01",
+    "type": "decide",
+    "content": "The data turned out to be a sample",
+    "metadata": {"stopped": True},
+    "created_at": "2026-11-26T10:00:00+09:00",
+}
+ASK = {
+    "id": "FP-H01-E01",
+    "type": "question",
+    "content": "Which denominator?",
+    "metadata": {"asks_analyst": True},
+    "created_at": "2026-11-26T10:00:00+09:00",
+}
+
+
+class TestHookKeepsTheStageOfTheJournal:
+    """#293: a status written by hand meets the refusals ``design_io`` holds."""
+
+    @pytest.fixture
+    def started(self, tmp_path: Path) -> Path:
+        design = started_design(status="analyzing", analysis_started_at=MARK)
+        return write_design(tmp_path, "FP-H01", design)
+
+    @pytest.mark.parametrize("target", ["supported", "in_review"])
+    def test_a_stopped_design_keeps_its_status(
+        self, started: Path, target: str
+    ) -> None:
+        write_journal(started, STOP)
+        result = edit(started, "status: analyzing", f"status: {target}")
+        assert result.returncode == 2
+        assert "is stopped" in result.stderr
+
+    def test_a_design_that_waits_for_the_analyst_does_not_end(
+        self, started: Path
+    ) -> None:
+        write_journal(started, ASK)
+        result = edit(started, "status: analyzing", "status: supported")
+        assert result.returncode == 2
+        assert "waits for the analyst" in result.stderr
+
+    def test_a_stopped_design_is_still_edited_in_its_status(
+        self, started: Path
+    ) -> None:
+        write_journal(started, STOP)
+        assert edit(started, "Because Z", "Because Z, as surveyed").returncode == 0
+
+    def test_a_design_without_a_journal_moves_as_before(self, started: Path) -> None:
+        assert edit(started, "status: analyzing", "status: supported").returncode == 0
+
+
 class TestHookKeepsAStartedAnalysisOnABrokenRecord:
     """US-3 AC 5: a write over a broken record does not lift what is held."""
 
@@ -642,6 +700,10 @@ class TestTreeThemeId:
 
     def test_ignores_none(self) -> None:
         assert hook.tree_theme_id(None) is None
+
+    def test_reads_the_theme_through_another_spelling_of_the_path(self) -> None:
+        """#316: the theme keeps the case it is written in."""
+        assert hook.tree_theme_id("/p/.insight/themes/../Themes/LIB_tree.yaml") == "LIB"
 
 
 class TestHookSubprocessTree:
@@ -818,6 +880,46 @@ class TestHookKeepsTheRecordOfACheck:
         assert hook.is_guarded_file("/p/.insight/designs/FP-H01_check.yaml")
         assert not hook.is_guarded_file("/p/.insight/notes/FP-H01_check.yaml")
         assert not hook.is_guarded_file("/p/designs/FP-H01_check.yaml")
+
+    @pytest.mark.parametrize(
+        "written",
+        [
+            "/p/.insight/designs/../designs/FP-H01_check.yaml",
+            "/p/.insight/designs/./FP-H01_check.yaml",
+            "/p/.insight/Designs/FP-H01_check.yaml",
+            "/p/.Insight/designs/FP-H01_CHECK.yaml",
+        ],
+    )
+    def test_another_spelling_of_the_path_is_guarded_as_well(
+        self, written: str
+    ) -> None:
+        """#316: a path the file system reads as the record is matched as the record."""
+        assert hook.is_guarded_file(written)
+        assert hook.is_check_file(written)
+
+    def test_a_relative_path_is_read_from_the_working_directory(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        designs = self._path(tmp_path).parent
+        monkeypatch.chdir(designs)
+        assert hook.is_check_file("FP-H01_check.yaml")
+
+    def test_a_link_to_the_record_is_guarded(self, tmp_path: Path) -> None:
+        link = tmp_path / "elsewhere.yaml"
+        link.symlink_to(self._path(tmp_path))
+        assert hook.is_check_file(str(link))
+
+    def test_writing_through_another_spelling_is_blocked(self, tmp_path: Path) -> None:
+        path = self._path(tmp_path)
+        written = path.parent / ".." / "designs" / path.name
+        result = run_hook(
+            {
+                "tool_name": "Write",
+                "tool_input": {"file_path": str(written), "content": "items: []\n"},
+            }
+        )
+        assert result.returncode == 2
+        assert "design_io check" in result.stderr
 
     def test_writing_a_record_by_hand_is_blocked(self, tmp_path: Path) -> None:
         result = run_hook(

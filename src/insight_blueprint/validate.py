@@ -22,6 +22,7 @@ from typing import Any, TypeVar
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
+from insight_blueprint.models.analysis_stage import AnalysisStage
 from insight_blueprint.models.design import (
     TERMINAL_STATUSES,
     AnalysisDesign,
@@ -31,6 +32,7 @@ from insight_blueprint.models.design import (
     MetricTier,
 )
 from insight_blueprint.models.journal import JOURNAL_MARKS, MARK_COMMANDS, marks_held
+from insight_blueprint.models.proposal import RoundProposal
 from insight_blueprint.models.tree import QuestionTree
 
 # State-transition allow-table, for every form at once: which conclusion a
@@ -121,8 +123,38 @@ def validate_schema(data: dict) -> AnalysisDesign:
     return AnalysisDesign.model_validate(data)
 
 
+def status_move_refusal(
+    design_id: str, current: dict, target: DesignStatus, events: Sequence[dict]
+) -> str | None:
+    """Why *current* may not move to *target*, as its journal holds *events*; else None.
+
+    A stopped design keeps its status: moving it would end an analysis that has
+    no result, and the stop would drop out of the stage (ADR-0064 7). One that
+    waits for the analyst does not end: its confirmation would drop out
+    unanswered (ADR-0064 1). ``design_io`` and the hook refuse in the same words.
+    """
+    if target.value == current.get("status"):
+        return None
+    stage = AnalysisStage.of(
+        current["status"], events, current.get("analysis_started_at")
+    )
+    if stage is AnalysisStage.stopped:
+        return (
+            f"{design_id} is stopped: its status does not change. A stopped "
+            "analysis is not resumed; to try again, derive another design"
+        )
+    if stage is AnalysisStage.awaiting_confirmation and target in TERMINAL_STATUSES:
+        return (
+            f"{design_id} waits for the analyst: it does not end before its "
+            "confirmation is answered (design_io answer-analyst) or it is stopped"
+        )
+    return None
+
+
 def validate_design_change(
-    new_data: dict, current_data: dict | None = None
+    new_data: dict,
+    current_data: dict | None = None,
+    events: Sequence[dict] = (),
 ) -> list[str]:
     """Validate a pending write to a design document.
 
@@ -135,6 +167,8 @@ def validate_design_change(
       leaves; a write over a readable design meets ``validate_update``, the
       check ``design_io`` runs on update, and one over a broken design meets
       ``validate_repair``.
+    - *events*: the events of the design's journal. A move of the status meets
+      the refusals of ``status_move_refusal``, as in ``design_io`` (#293).
     """
     try:
         new_model = validate_schema(new_data)
@@ -153,7 +187,10 @@ def validate_design_change(
         # it: only what a started analysis holds is compared.
         return validate_repair(new_model, current_data)
 
-    return validate_update(new_model, current_model)
+    refused = status_move_refusal(
+        current_model.id, current_data, new_model.status, events
+    )
+    return validate_update(new_model, current_model) + ([refused] if refused else [])
 
 
 _INTENT_HELD = (
@@ -576,6 +613,25 @@ def validate_tree(
         + _decision_errors(on_disk, tree)
         + _answer_errors(on_disk, tree)
     )
+
+
+def validate_proposal(data: dict, expected_theme_id: str) -> list[str]:
+    """Validate the proposal of a round before it is written by hand (#367).
+
+    Hook-facing. Never raises. *expected_theme_id* is the theme the file name
+    carries. The proposal is rewritten whole by ``proposal_io``, so there is no
+    history to keep: the shape and the theme are all a write can break.
+    """
+    try:
+        proposal = RoundProposal.model_validate(data)
+    except ValidationError as exc:
+        return _format_validation_error(exc)
+    if proposal.theme_id != expected_theme_id:
+        return [
+            f"theme_id: '{proposal.theme_id}' does not match the file name "
+            f"({expected_theme_id}_proposal.yaml)"
+        ]
+    return []
 
 
 def _revision_errors(on_disk: QuestionTree, written: QuestionTree) -> list[str]:
