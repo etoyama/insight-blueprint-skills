@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 import uuid
@@ -24,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import ValidationError
-from ruamel.yaml import YAML, YAMLError
+from ruamel.yaml import YAMLError
 
 from insight_blueprint.models.analysis_stage import (
     ASKS_FROM,
@@ -60,16 +59,21 @@ from insight_blueprint.validate import (
     validate_update,
     with_analysis_mark,
 )
+from skills._shared import design_check
 from skills._shared._atomic import atomic_write_yaml, write_lock
 from skills._shared._stdin import read_payload
-from skills._shared.ids import SAFE_ID_PATTERN
+from skills._shared.design_files import (
+    default_base_dir,
+    designs_path,
+    load_design,
+    read_yaml,
+    validate_id,
+    yaml_loader,
+)
+from skills._shared.ids import SAFE_ID_PATTERN as SAFE_ID_PATTERN
 
-DEFAULT_BASE_DIR = Path(os.environ.get("INSIGHT_BASE_DIR", ".insight"))
-
-
-def _validate_id(design_id: str) -> None:
-    if not SAFE_ID_PATTERN.fullmatch(design_id):
-        raise ValueError(f"Invalid design_id '{design_id}': must match [a-zA-Z0-9_-]+")
+# Evaluated here, not imported, so reloading this module re-reads INSIGHT_BASE_DIR.
+DEFAULT_BASE_DIR = default_base_dir()
 
 
 def resolve_base_dir(base_dir: Path) -> Path:
@@ -122,42 +126,16 @@ ALLOWED_TARGET_SECTIONS: set[str] = {
 _REVIEWABLE = {DesignStatus.in_review, DesignStatus.revision_requested}
 
 
-def _yaml() -> YAML:
-    yaml = YAML()
-    yaml.preserve_quotes = True
-    return yaml
-
-
-def _designs_dir(base_dir: Path) -> Path:
-    return Path(base_dir) / "designs"
-
-
-def read_yaml(path: Path) -> dict:
-    """Read a YAML file into a dict; {} if missing or empty."""
-    path = Path(path)
-    if not path.exists():
-        return {}
-    with path.open("r", encoding="utf-8") as f:
-        data = _yaml().load(f)
-    return dict(data) if isinstance(data, dict) else {}
-
-
 # ---------------------------------------------------------------------------
 # Design CRUD
 # ---------------------------------------------------------------------------
-
-
-def load_design(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
-    """Load ``{design_id}_hypothesis.yaml`` as a dict; {} if absent."""
-    _validate_id(design_id)
-    return read_yaml(_designs_dir(base_dir) / f"{design_id}_hypothesis.yaml")
 
 
 def list_designs(
     base_dir: Path = DEFAULT_BASE_DIR, status: str | None = None
 ) -> list[dict]:
     """List designs as dicts, sorted by id, optionally filtered by status."""
-    designs_dir = _designs_dir(base_dir)
+    designs_dir = designs_path(base_dir)
     if not designs_dir.exists():
         return []
     out: list[dict] = []
@@ -206,7 +184,7 @@ def designs_of_theme(
     if not THEME_ID_PATTERN.fullmatch(theme_id):
         raise ValueError(f"Invalid theme_id '{theme_id}': must match [A-Z][A-Z0-9]*")
     found: dict[str, dict] = {}
-    for path in sorted(_designs_dir(base_dir).glob(f"{theme_id}-H*_hypothesis.yaml")):
+    for path in sorted(designs_path(base_dir).glob(f"{theme_id}-H*_hypothesis.yaml")):
         design_id = path.name.removesuffix("_hypothesis.yaml")
         if theme_of(design_id) == theme_id:
             found[design_id] = read_yaml(path)
@@ -217,7 +195,7 @@ def next_design_id(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> str:
     """Return the next id ``{theme_id}-H{nn}`` using a max-N+1 strategy."""
     if not THEME_ID_PATTERN.fullmatch(theme_id):
         raise ValueError(f"Invalid theme_id '{theme_id}': must match [A-Z][A-Z0-9]*")
-    designs_dir = _designs_dir(base_dir)
+    designs_dir = designs_path(base_dir)
     max_n = 0
     if designs_dir.exists():
         for path in designs_dir.glob(f"{theme_id}-H*_hypothesis.yaml"):
@@ -286,7 +264,7 @@ def create_design(
         if errors:
             raise ValueError("; ".join(errors))
         data = model.model_dump(mode="json")
-        atomic_write_yaml(_designs_dir(base_dir) / f"{design_id}_hypothesis.yaml", data)
+        atomic_write_yaml(designs_path(base_dir) / f"{design_id}_hypothesis.yaml", data)
         return data
 
 
@@ -397,7 +375,7 @@ def _write_design(
             )
     for path, contents in (written_first or {}).items():
         atomic_write_yaml(path, contents)
-    atomic_write_yaml(_designs_dir(base_dir) / f"{design_id}_hypothesis.yaml", data)
+    atomic_write_yaml(designs_path(base_dir) / f"{design_id}_hypothesis.yaml", data)
     return data
 
 
@@ -426,8 +404,8 @@ def load_journal(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
     A journal that is not a mapping raises ValueError: read as empty, its events
     would look missing instead of unreadable.
     """
-    _validate_id(design_id)
-    return _read_journal(_designs_dir(base_dir) / f"{design_id}_journal.yaml")
+    validate_id(design_id)
+    return _read_journal(designs_path(base_dir) / f"{design_id}_journal.yaml")
 
 
 def journal_events(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> list[dict]:
@@ -446,8 +424,8 @@ def write_journal(
     design_id: str, data: dict, base_dir: Path = DEFAULT_BASE_DIR
 ) -> None:
     with write_lock(base_dir):
-        _validate_id(design_id)
-        atomic_write_yaml(_designs_dir(base_dir) / f"{design_id}_journal.yaml", data)
+        validate_id(design_id)
+        atomic_write_yaml(designs_path(base_dir) / f"{design_id}_journal.yaml", data)
 
 
 def append_journal_event(
@@ -517,8 +495,8 @@ def _append_events(
 ) -> list[dict]:
     """Append the events in one read and one write, so all of them land or none."""
     with write_lock(base_dir):
-        _validate_id(design_id)
-        path = _designs_dir(base_dir) / f"{design_id}_journal.yaml"
+        validate_id(design_id)
+        path = designs_path(base_dir) / f"{design_id}_journal.yaml"
         now = now_jst().isoformat()
         journal = _read_journal(path)
         if not journal:
@@ -559,7 +537,7 @@ def _read_journal(path: Path) -> dict:
     if not path.exists():
         return {}
     with path.open("r", encoding="utf-8") as f:
-        data = _yaml().load(f)
+        data = yaml_loader().load(f)
     if data is None:
         return {}
     if not isinstance(data, dict):
@@ -762,7 +740,7 @@ def append_review_batch(
             # writes the mark, yet its review came before the analysis.
             after_analysis_started=analysis_started(on_disk),
         )
-        reviews_path = _designs_dir(base_dir) / f"{design_id}_reviews.yaml"
+        reviews_path = designs_path(base_dir) / f"{design_id}_reviews.yaml"
         existing = read_yaml(reviews_path)
         batches = [*existing.get("batches", []), batch.model_dump(mode="json")]
         _write_design(
@@ -779,8 +757,8 @@ def list_review_batches(
     design_id: str, base_dir: Path = DEFAULT_BASE_DIR
 ) -> list[dict]:
     """List review batches (newest first) from ``{id}_reviews.yaml``."""
-    _validate_id(design_id)
-    existing = read_yaml(_designs_dir(base_dir) / f"{design_id}_reviews.yaml")
+    validate_id(design_id)
+    existing = read_yaml(designs_path(base_dir) / f"{design_id}_reviews.yaml")
     batches = existing.get("batches", [])
     return sorted(batches, key=lambda b: b.get("created_at", ""), reverse=True)
 
@@ -804,10 +782,6 @@ def _review_batch(args: argparse.Namespace, base: Path, payload: dict) -> Any:
 
 
 def _check(args: argparse.Namespace, base: Path, payload: dict) -> Any:
-    # Imported here: design_check reads the design and the record through this
-    # module (load_design, read_yaml).
-    from skills._shared import design_check
-
     if args.command == "checked":
         reading = design_check.check_reading(args.id, base)
     else:
