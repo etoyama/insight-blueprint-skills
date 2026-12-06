@@ -18,9 +18,7 @@ from insight_blueprint.models.design import DesignForm, DesignStatus
 from insight_blueprint.models.tree import QuestionTree
 from insight_blueprint.validate import validate_tree_schema
 from skills._shared._html import Html
-from skills._shared.design_note_words import (
-    intent_words_of,
-)
+from skills._shared.design_note_words import intent_words_of
 from skills._shared.handover import HandoverDesign
 from skills._shared.tree_check import CitedEvent, Violation
 from skills._shared.tree_render import CheckFailed, DesignSummary, render_tree_html

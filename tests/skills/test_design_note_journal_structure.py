@@ -18,9 +18,7 @@ from skills._shared.design_note_read import (
     QUESTION,
     RESOLVES,
 )
-from skills._shared.design_note_words import (
-    FORM_WORDS,
-)
+from skills._shared.design_note_words import FORM_WORDS
 from tests.skills._markdown import section, unwrap
 from tests.skills._reflection import reflection_section
 

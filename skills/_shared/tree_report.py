@@ -30,12 +30,7 @@ from skills._shared.theme_report import (
     render_report,
 )
 from skills._shared.tree_check import CitedEvent, check_cited, current_cites, reported
-from skills._shared.tree_read import (
-    cited_events,
-    load_tree,
-    load_tree_model,
-    note_of,
-)
+from skills._shared.tree_read import cited_events, load_tree, load_tree_model, note_of
 
 
 class ReportStop(StrEnum):

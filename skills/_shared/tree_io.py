@@ -96,10 +96,7 @@ from skills._shared.tree_read import (
     statement_changes_of,
     tree_path,
 )
-from skills._shared.tree_report import (
-    ReportStop,
-    report,
-)
+from skills._shared.tree_report import ReportStop, report
 
 
 def dump_model(model: BaseModel) -> dict:

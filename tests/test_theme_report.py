@@ -31,9 +31,7 @@ from skills._shared.design_note import (
     NoteVerdict,
 )
 from skills._shared.design_note_read import load_design_note
-from skills._shared.design_note_words import (
-    FORM_WORDS,
-)
+from skills._shared.design_note_words import FORM_WORDS
 from skills._shared.theme_report import (
     READER_WORDS,
     ReportDesign,

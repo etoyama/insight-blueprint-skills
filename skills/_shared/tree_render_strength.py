@@ -10,9 +10,7 @@ from __future__ import annotations
 
 from insight_blueprint.models.proposal import StrengthChoice
 from skills._shared._html import Html, el, join
-from skills._shared.design_note import (
-    note_anchor,
-)
+from skills._shared.design_note import note_anchor
 from skills._shared.strength_screen import (
     BELOW_ONLY,
     AnalysisShown,
