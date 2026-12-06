@@ -35,9 +35,11 @@ identify remaining gaps, or decide to branch.
 ### Step 0: Pick the reflection
 
 - The argument is a design id (`{theme_id}-H{nn}`, e.g. `LIB-H01`): reflect on that one
-  design. Go to [Design Reflection](references/design-reflection.md).
-- The argument is a theme id (e.g. `LIB`): reflect across the designs of the theme. Go to
-  [Theme Reflection](references/theme-reflection.md).
+  design. Read [Design Reflection](references/design-reflection.md) when the argument is a
+  design id, and follow its Steps 1 to 5 there.
+- The argument is a theme id (e.g. `LIB`): reflect across the designs of the theme. Read
+  [Theme Reflection](references/theme-reflection.md) when the argument is a theme id, and
+  follow its Steps T1 to T7 there.
 - No argument: ask which design or theme to reflect on, in these words, and wait:
 
   ```
@@ -46,17 +48,7 @@ identify remaining gaps, or decide to branch.
   どれを振り返りますか。
   ```
 
-## Design Reflection
-
-Read [references/design-reflection.md](references/design-reflection.md) when the
-argument is a design id (Step 0), and follow its Steps 1 to 5 there. The `design_io` and
-`tree_io` references below hold for it as well.
-
-## Theme Reflection
-
-Read [references/theme-reflection.md](references/theme-reflection.md) when the argument is a
-theme id (Step 0), and follow its Steps T1 to T7 there. The `design_io` and `tree_io`
-references below hold for it as well.
+The `design_io` and `tree_io` references below hold for both reflections.
 
 ## design_io Reference
 

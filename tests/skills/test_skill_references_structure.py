@@ -172,8 +172,6 @@ ENTRY_HEADINGS = [
     "## When NOT to Use",
     "## Workflow",
     "### Step 0: Pick the reflection",
-    "## Design Reflection",
-    "## Theme Reflection",
     "## design_io Reference",
     "## tree_io / tree_check Reference",
     "## Chaining",

@@ -29,8 +29,9 @@ def skill_text(skill: str) -> str:
 MOVED = [
     ("analysis-auto", "handover.md", "SKILL.md", "### Step 3H:"),
     ("analysis-auto", "execution-brief.md", "SKILL.md", "### Step 3H:"),
-    ("analysis-reflection", "design-reflection.md", "SKILL.md", "## Design Reflection"),
-    ("analysis-reflection", "theme-reflection.md", "SKILL.md", "## Theme Reflection"),
+    # Step 0 routes a design and a theme, each to its reference, from inside its own text.
+    ("analysis-reflection", "design-reflection.md", "SKILL.md", "### Step 0:"),
+    ("analysis-reflection", "theme-reflection.md", "SKILL.md", "### Step 0:"),
     (
         "analysis-reflection",
         "computation-check.md",
@@ -69,6 +70,8 @@ MOVED = [
 IN_STEP = {
     ("analysis-auto", "execution-brief.md"),
     ("analysis-reflection", "computation-check.md"),
+    ("analysis-reflection", "design-reflection.md"),
+    ("analysis-reflection", "theme-reflection.md"),
 }
 
 
