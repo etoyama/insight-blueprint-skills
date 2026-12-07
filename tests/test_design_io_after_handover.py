@@ -446,7 +446,10 @@ class TestJournalAppend:
     def test_a_mark_is_still_written_only_by_its_command(self, insight: Path) -> None:
         design_id = _design(insight)
 
-        with pytest.raises(ValueError, match="answer-analyst, stop and not-used-yet"):
+        with pytest.raises(
+            ValueError,
+            match="answer-analyst, stop, not-used-yet and conclude-delegated",
+        ):
             design_journal.append_journal_events(
                 design_id,
                 [{"type": "decide", "content": "x", "metadata": {"stopped": True}}],

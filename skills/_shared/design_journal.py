@@ -1,18 +1,22 @@
 """The journal of a design and the stage read from it (Epic 39).
 
 Owns journal I/O, ``stage_reading``, and the only writers of the journal marks
-(ADR-0064 8, ADR-0067, ADR-0080): ``ask_analyst``, ``answer_analyst``,
-``stop_analysis`` and ``not_used_yet``. ``design_io`` runs its commands, so the
-dependency runs one way: design_io -> design_journal -> design_files.
+(ADR-0064 8, ADR-0067, ADR-0080, ADR-0086 5): ``ask_analyst``, ``answer_analyst``,
+``stop_analysis``, ``not_used_yet`` and ``conclude_delegated``. ``design_io`` runs
+its commands, so the dependency runs one way: design_io -> design_journal ->
+design_files. The mark of a delegated judgment needs the delegation record of
+the theme, which sits above this module: it is imported where it is used.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from pathlib import Path
 
 from insight_blueprint.models.analysis_stage import (
     ASKS_FROM,
+    CONCLUDES_DELEGATED_FROM,
     NOT_USED_FROM,
     RECORDS_FROM,
     SETTLED,
@@ -21,6 +25,7 @@ from insight_blueprint.models.analysis_stage import (
     StageReading,
     answer,
     asks_analyst,
+    conclusion,
     confirmation,
     stop,
 )
@@ -35,6 +40,7 @@ from skills._shared.design_files import (
     DEFAULT_BASE_DIR,
     designs_path,
     load_design,
+    theme_of,
     validate_id,
     yaml_loader,
 )
@@ -83,10 +89,11 @@ def append_journal_event(
     set here. A journal that does not exist yet gets the header
     ``/analysis-journal`` writes. A journal that is not a mapping with a list of
     events is refused and left untouched: reading it as empty would overwrite it.
-    The marks of a confirmation, an answer, a stop and a result not used yet are
-    refused here, so a writer through this module goes through ``ask_analyst``,
-    ``answer_analyst``, ``stop_analysis`` or ``not_used_yet``. A journal written by hand is held to the same rule by
-    the skills' own text (analysis-journal, ADR-0064 8).
+    The marks of a confirmation, an answer, a stop, a result not used yet and a
+    delegated judgment are refused here, so a writer through this module goes
+    through ``ask_analyst``, ``answer_analyst``, ``stop_analysis``,
+    ``not_used_yet`` or ``conclude_delegated``. A journal written by hand is held
+    to the same rule by the skills' own text (analysis-journal, ADR-0064 8).
     """
     _refuse_marks(event_fields)
     return _append_event(design_id, event_fields, base_dir)
@@ -309,12 +316,20 @@ def stop_analysis(
 
 
 def not_used_yet(
-    design_id: str, reason: str | None, base_dir: Path = DEFAULT_BASE_DIR
+    design_id: str,
+    reason: str | None,
+    base_dir: Path = DEFAULT_BASE_DIR,
+    *,
+    delegated: str | None = None,
 ) -> dict:
     """Record why the result of *design_id* is not used yet. Its status does not change.
 
     The analysis is not over: it takes more results, and a result written
     after this one waits for its reflection again (ADR-0080 3, 4).
+
+    *delegated* is the id of the judgment of the gate ``endings`` that set the
+    result aside for the analyst (ADR-0089 2, 3): the event then holds that
+    mark too, and is written only if ``tree_io judge`` wrote the judgment.
     """
     reason = _required_text(reason, "the reason")
     with write_lock(base_dir):
@@ -324,4 +339,55 @@ def not_used_yet(
             "only a result on record is set aside as not used yet",
             base_dir,
         )
-        return _append_event(design_id, not_used_yet_event(reason), base_dir)
+        if delegated is not None:
+            _require_endings_judgment(design_id, delegated, base_dir)
+        return _append_event(design_id, not_used_yet_event(reason, delegated), base_dir)
+
+
+def conclude_delegated(
+    design_id: str,
+    content: str | None,
+    *,
+    delegated: str | None,
+    resolves: Sequence[str] = (),
+    base_dir: Path = DEFAULT_BASE_DIR,
+) -> dict:
+    """Record the conclusion the delegated judgment *delegated* came to. The status does not change.
+
+    The only writer of a conclusion that holds the mark (ADR-0086 5):
+    ``design_io transition`` then moves the design, as after any reflection.
+    *resolves* names the questions of the journal the conclusion settles.
+    """
+    content = _required_text(content, "the conclusion")
+    delegated = _required_text(delegated, "delegated (the id of the judgment)")
+    if isinstance(resolves, str) or not all(isinstance(r, str) for r in resolves):
+        raise ValueError("resolves: a list of the ids of the events it resolves")
+    with write_lock(base_dir):
+        _check_stage(
+            design_id,
+            CONCLUDES_DELEGATED_FROM,
+            "a delegated conclusion is written only for a result that waits "
+            "for its reflection; the analyst decides any other",
+            base_dir,
+        )
+        _require_endings_judgment(design_id, delegated, base_dir)
+        return _append_event(
+            design_id, conclusion(content, list(resolves), delegated), base_dir
+        )
+
+
+def _require_endings_judgment(design_id: str, judgment_id: str, base_dir: Path) -> None:
+    """Raise unless *judgment_id* is a judgment of ``endings`` on *design_id* in force."""
+    # Imported here: both sit above this module (they read designs through design_io).
+    from insight_blueprint.models.delegation import DelegatedGate
+    from skills._shared.tree_delegation import require_judgment
+    from skills._shared.tree_read import load_tree_model
+
+    theme_id = theme_of(design_id)
+    if theme_id is None:
+        raise ValueError(
+            f"delegated: {design_id} names no theme, so no judgment was "
+            "delegated for it"
+        )
+    tree = load_tree_model(theme_id, base_dir)
+    require_judgment(tree, judgment_id, DelegatedGate.endings, design_id, base_dir)

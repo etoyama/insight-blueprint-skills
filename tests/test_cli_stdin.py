@@ -82,6 +82,7 @@ WITH_PAYLOAD = [
     (design_io, "answer-analyst"),
     (design_io, "ask-analyst"),
     (design_io, "check"),
+    (design_io, "conclude-delegated"),
     (design_io, "create"),
     (design_io, "journal-append"),
     (design_io, "not-used-yet"),

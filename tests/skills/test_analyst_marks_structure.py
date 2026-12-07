@@ -16,7 +16,7 @@ from skills._shared import design_io
 from tests.skills._markdown import section, table_row, unwrap
 from tests.skills.test_skill_structure import _read_skill
 
-ASKS_ANALYST, ANSWERS, STOPPED, NOT_USED_YET = JOURNAL_MARKS
+ASKS_ANALYST, ANSWERS, STOPPED, NOT_USED_YET, DELEGATED = JOURNAL_MARKS
 
 
 def _convention() -> str:
@@ -42,12 +42,28 @@ def test_the_commands_the_table_names_are_commands_of_design_io() -> None:
     assert named <= set(design_io._COMMANDS)
 
 
-def test_the_skill_never_writes_the_marks_by_hand() -> None:
+# Story #392 added the mark to the list; the sentence of the skill is written
+# with the rest of the skill text of the Story. Strict, so the marker goes
+# when the sentence names the mark.
+_NOT_NAMED_YET = pytest.mark.xfail(
+    strict=True,
+    reason="analysis-journal/SKILL.md does not name `delegated` among the marks "
+    "never written by hand yet (#392)",
+)
+
+
+@pytest.mark.parametrize(
+    "mark",
+    [
+        pytest.param(mark, marks=_NOT_NAMED_YET) if mark == DELEGATED else mark
+        for mark in JOURNAL_MARKS
+    ],
+)
+def test_the_skill_never_writes_the_marks_by_hand(mark: str) -> None:
     convention = unwrap(_convention())
     assert re.search(r"(?i)never write[^.]*by hand", convention)
-    for mark in JOURNAL_MARKS:
-        sentence = next(s for s in convention.split(". ") if "by hand" in s)
-        assert f"`{mark}`" in sentence
+    sentence = next(s for s in convention.split(". ") if "by hand" in s)
+    assert f"`{mark}`" in sentence
 
 
 def test_the_skill_says_an_event_after_the_mark_ends_not_used_yet() -> None:

@@ -10,6 +10,7 @@ from pathlib import Path
 from skills._shared import design_io, tree_io
 
 ROOT_QUESTION = "取り置き期限を延ばす試行をするか"
+ALL_GATES = ["handover_check", "endings", "strength", "next_question"]
 
 
 AIM = {
@@ -77,3 +78,21 @@ def _entry(node_id: str, text: str, cite: str = "LIB-H01-E01") -> dict:
         "node_id": node_id,
         "statements": [{"kind": "claim", "text": text, "cites": [cite]}],
     }
+
+
+def _judged(base: Path, gate: str, targets: list[str]) -> str:
+    """The id of a judgment of *gate* on *targets*, written with a reason that passes."""
+    from skills._shared.delegation_io import judge
+
+    written = judge(
+        "LIB",
+        gate=gate,
+        targets=targets,
+        reason={
+            "problem": "どちらにするか決める",
+            "options": ["進める", "止める"],
+            "deciding_criterion": "記録が支えるほうを採る",
+        },
+        base_dir=base,
+    )
+    return written["id"]

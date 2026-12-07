@@ -16,9 +16,7 @@ from ruamel.yaml import YAML
 from skills._shared import tree_io
 from skills._shared.delegation_io import delegate, end_delegation, judge
 from skills._shared.tree_delegation import delegation_path, load_delegation
-from tests.tree_io._support import _run_cli
-
-ALL_GATES = ["handover_check", "endings", "strength", "next_question"]
+from tests.tree_io._support import ALL_GATES, _run_cli
 
 
 def _reason(**over: object) -> dict:
@@ -39,21 +37,6 @@ def _judge(base: Path, gate: str, targets: list[str], **over: object) -> dict:
         reason=_reason(**over),
         base_dir=base,
     )
-
-
-@pytest.fixture
-def delegated(world: Path) -> Path:
-    """LIB-H01 on LIB-Q02 and LIB-H02 on LIB-Q03, every gate delegated for 5 rounds."""
-    tree_io.decide(
-        "LIB", kind="start", node_id="LIB-Q02", reason="最初に", base_dir=world
-    )
-    delegate(
-        "LIB",
-        gates=ALL_GATES,
-        until={"kind": "rounds", "rounds": 5},
-        base_dir=world,
-    )
-    return world
 
 
 def _bytes(base: Path) -> bytes:

@@ -8,15 +8,20 @@ from __future__ import annotations
 import pytest
 
 from insight_blueprint.models.analysis_stage import (
+    CONCLUDES_DELEGATED_FROM,
     AnalysisStage,
     answer,
     answers_of,
     asks_analyst,
+    conclusion,
     confirmation,
+    marks_not_used_yet,
+    not_used_yet,
     stop,
     stops,
 )
 from insight_blueprint.models.design import TERMINAL_STATUSES, DesignStatus
+from insight_blueprint.models.journal import delegated_of
 from tests._stages import (
     ANALYZING,
     ASKS_ANALYST,
@@ -130,6 +135,40 @@ class TestTheBuildersMakeWhatTheReadersRead:
 
     def test_a_built_stop_stops(self) -> None:
         assert stops(stop("先に別の論点を見る"))
+
+    def test_a_built_conclusion_names_its_judgment_and_what_it_resolves(self) -> None:
+        event = conclusion("延長の試行を支持する", ["LIB-H01-E02"], "LIB-J01")
+
+        assert event == {
+            "type": "conclude",
+            "content": "延長の試行を支持する",
+            "metadata": {"resolves": ["LIB-H01-E02"], "delegated": "LIB-J01"},
+        }
+        assert delegated_of(event) == "LIB-J01"
+
+    def test_a_built_not_used_yet_may_name_its_judgment(self) -> None:
+        event = not_used_yet("分母に指摘が出た", delegated="LIB-J01")
+
+        assert marks_not_used_yet(event)
+        assert delegated_of(event) == "LIB-J01"
+
+    def test_a_built_not_used_yet_of_the_analyst_names_no_judgment(self) -> None:
+        assert "delegated" not in not_used_yet("季節の偏り")["metadata"]
+
+
+def test_a_delegated_conclusion_is_written_only_while_the_reflection_is_awaited() -> (
+    None
+):
+    # An analysis not used yet is the analyst's to decide (ADR-0089 4).
+    assert CONCLUDES_DELEGATED_FROM == {AnalysisStage.awaiting_reflection}
+
+
+def test_a_delegated_conclusion_is_a_result_like_any_conclusion() -> None:
+    events = [
+        event_at("observe", MARK),
+        {**conclusion("支持する", [], "LIB-J01"), "id": "FP-H01-E02"},
+    ]
+    assert _of(ANALYZING, events, MARK) is AnalysisStage.awaiting_reflection
 
 
 class TestOnlyEventsAfterTheMarkAreResults:

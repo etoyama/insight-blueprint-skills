@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from insight_blueprint.models.journal import JOURNAL_MARKS, marks_held
+from insight_blueprint.models.journal import JOURNAL_MARKS, delegated_of, marks_held
 
-ASKS_ANALYST, ANSWERS, STOPPED, NOT_USED_YET = JOURNAL_MARKS
+ASKS_ANALYST, ANSWERS, STOPPED, NOT_USED_YET, DELEGATED = JOURNAL_MARKS
 
 
 class TestMarksHeld:
@@ -28,3 +28,28 @@ class TestMarksHeld:
         self, event: object
     ) -> None:
         assert marks_held(event) == []
+
+
+class TestDelegatedOf:
+    """Epic 39 US-4: the mark of a delegated judgment names the judgment (ADR-0086 5)."""
+
+    def test_the_mark_is_the_last_of_the_list(self) -> None:
+        assert JOURNAL_MARKS[-1] == DELEGATED == "delegated"
+
+    @pytest.mark.parametrize("kind", ["conclude", "decide", "observe"])
+    def test_it_is_the_judgment_id_on_any_type_of_event(self, kind: str) -> None:
+        event = {"type": kind, "metadata": {DELEGATED: "LIB-J01"}}
+        assert delegated_of(event) == "LIB-J01"
+
+    @pytest.mark.parametrize(
+        "event",
+        [
+            {},
+            {"metadata": None},
+            {"metadata": {"direction": "supports"}},
+            {"metadata": {"delegated": True}},
+            {"metadata": {"delegated": ""}},
+        ],
+    )
+    def test_an_event_without_a_judgment_id_has_none(self, event: dict) -> None:
+        assert delegated_of(event) is None

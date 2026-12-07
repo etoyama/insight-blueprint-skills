@@ -495,7 +495,19 @@ _COMMANDS: dict[str, tuple[_Handler, bool]] = {
     ),
     "not-used-yet": (
         lambda a, base, p: design_journal.not_used_yet(
-            a.id, p.get("content"), base_dir=base
+            a.id, p.get("content"), base_dir=base, delegated=p.get("delegated")
+        ),
+        True,
+    ),
+    # The conclusion of a delegated judgment (ADR-0086 5): the only writer of
+    # a conclusion that holds the mark.
+    "conclude-delegated": (
+        lambda a, base, p: design_journal.conclude_delegated(
+            a.id,
+            p.get("content"),
+            delegated=p.get("delegated"),
+            resolves=p.get("resolves") or (),
+            base_dir=base,
         ),
         True,
     ),

@@ -8,6 +8,8 @@ The marks of a confirmation, of its answer, of a stop and of a result not used
 yet are written only by the commands ADR-0064 8 and ADR-0080 2 name, from the
 events built here. A mark counts only on the kind of
 event its builder makes, so reading and writing a mark sit side by side.
+The mark of a delegated judgment (ADR-0086 5) decides no stage: it is built
+here beside the others and read with ``journal.delegated_of``.
 """
 
 from __future__ import annotations
@@ -19,9 +21,15 @@ from enum import StrEnum
 from typing import NamedTuple
 
 from insight_blueprint.models.design import TERMINAL_STATUSES, DesignStatus
-from insight_blueprint.models.journal import DECIDE, HEARING, JOURNAL_MARKS, QUESTION
+from insight_blueprint.models.journal import (
+    CONCLUDE,
+    DECIDE,
+    HEARING,
+    JOURNAL_MARKS,
+    QUESTION,
+)
 
-_ASKS_ANALYST, _ANSWERS, _STOPPED, _NOT_USED_YET = JOURNAL_MARKS
+_ASKS_ANALYST, _ANSWERS, _STOPPED, _NOT_USED_YET, _DELEGATED = JOURNAL_MARKS
 
 
 def confirmation(content: str) -> dict:
@@ -39,9 +47,28 @@ def stop(reason: str) -> dict:
     return {"type": DECIDE, "content": reason, "metadata": {_STOPPED: True}}
 
 
-def not_used_yet(reason: str) -> dict:
-    """The fields of the reason the result of the analysis is not used yet."""
-    return {"type": DECIDE, "content": reason, "metadata": {_NOT_USED_YET: True}}
+def not_used_yet(reason: str, delegated: str | None = None) -> dict:
+    """The fields of the reason the result of the analysis is not used yet.
+
+    *delegated* is the id of the judgment that set it aside for the analyst
+    (ADR-0089 3); None when the analyst chose.
+    """
+    metadata: dict = {_NOT_USED_YET: True}
+    if delegated is not None:
+        metadata[_DELEGATED] = delegated
+    return {"type": DECIDE, "content": reason, "metadata": metadata}
+
+
+def conclusion(content: str, resolves: list[str], judgment_id: str) -> dict:
+    """The fields of a conclusion the delegated judgment *judgment_id* came to.
+
+    *resolves* names the questions of the journal the conclusion settles.
+    """
+    return {
+        "type": CONCLUDE,
+        "content": content,
+        "metadata": {"resolves": list(resolves), _DELEGATED: judgment_id},
+    }
 
 
 def _metadata(event: dict) -> dict:
@@ -254,6 +281,12 @@ RECORDS_FROM = frozenset(
 NOT_USED_FROM = frozenset(
     {AnalysisStage.awaiting_reflection, AnalysisStage.not_used_yet}
 )
+
+# The stage a delegated conclusion is written from: a result waits for its
+# reflection, which the dialogue agent was delegated to give. One not used yet
+# has a result too, but whether to use it is the analyst's to decide
+# (ADR-0089 4), so it is not in the set.
+CONCLUDES_DELEGATED_FROM = frozenset({AnalysisStage.awaiting_reflection})
 
 # The stages that are over: a finished analysis has its end, and a stopped one is
 # never resumed (ADR-0064). Neither holds the walk, and a node whose analyses are
