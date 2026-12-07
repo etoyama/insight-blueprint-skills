@@ -357,3 +357,4 @@ sequenceDiagram
 - 2026-12-07 — ADR-0085〜0089 を書き、Story #391〜#396 を起票した。
 - 2026-12-06 — 見本: 範囲を聞く問いと、戻ったときの論点ツリーの節を作った（本番の論点ツリー HTML に節を足した形。コミットしない）。
 - 2026-12-08 — Story 39.1 completed: 任せる範囲を `tree_io delegate` が任せた記録に書き、`tree_io position` が `delegation` で返す。`tree_io end-delegation` でやめる。hook は任せた記録の手書きを全部止める。
+- 2026-12-08 — 人間が Domain Model 図の変更を承認した: 任せた記録（`Delegation`）が任せる範囲（`DelegationScope`）を始めた順に複数持ち、`DelegatedGate` は4つ（Decision: the-record-holds-every-scope）。
