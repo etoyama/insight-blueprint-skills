@@ -1,8 +1,9 @@
 """The writers of the delegation record of a theme (ADR-0085, ADR-0086).
 
 ``delegate`` writes the scope the analyst delegated and ``end_delegation`` takes
-it back. The record is appended to: a scope that ended stays, and only the last
-one is ever in force. The CLI of ``tree_io`` runs both.
+it back. ``judge`` writes a judgment answered under the scope in force, with its
+reason. The record is appended to: a scope that ended stays, and only the last
+one is ever in force. The CLI of ``tree_io`` runs all three.
 """
 
 from __future__ import annotations
@@ -14,11 +15,15 @@ from typing import Any
 from insight_blueprint.models.common import now_jst
 from insight_blueprint.models.delegation import (
     DelegatedGate,
+    DelegatedJudgment,
     Delegation,
     DelegationScope,
+    DelegationState,
 )
+from insight_blueprint.models.tree import QuestionTree
 from skills._shared._atomic import atomic_write_yaml, write_lock
 from skills._shared.design_io import DEFAULT_BASE_DIR
+from skills._shared.tree_check import check_reason, reported
 from skills._shared.tree_delegation import (
     delegation_path,
     delegation_reading,
@@ -105,3 +110,89 @@ def end_delegation(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str
             record.current().ended_at = _moment(record)
             _write(record, base_dir)
         return delegation_reading(tree, base_dir)
+
+
+def _active_scope(
+    record: Delegation | None, tree: QuestionTree, gate: DelegatedGate
+) -> tuple[Delegation, DelegationScope]:
+    """The record and the scope in force, if it delegates *gate*.
+
+    ValueError says the gate is not delegated now and the analyst is asked.
+    """
+    if record is not None:
+        state = record.current().state(tree, now_jst())
+        if state is DelegationState.active and gate in record.current().gates:
+            return record, record.current()
+    else:
+        state = DelegationState.none
+    raise ValueError(
+        f"the gate {gate.value} is not delegated now (delegation: "
+        f"{state.value}): the analyst is asked instead"
+    )
+
+
+def _check_targets(tree: QuestionTree, gate: DelegatedGate, targets: list[str]) -> None:
+    """Each target is what the gate names (``DelegatedJudgment`` holds the table)."""
+    if gate is DelegatedGate.strength:
+        valid = {str(tree.current_round() + 1)}
+        what = "the round the confirmation writes"
+    elif gate is DelegatedGate.next_question:
+        valid = {node.id for node in tree.nodes}
+        what = "a node id of the tree"
+    else:
+        valid = tree.linked_designs()
+        what = "a design id linked in the tree"
+    for target in targets:
+        if target not in valid:
+            raise ValueError(
+                f"targets: '{target}' is not {what}, which the gate {gate.value} takes"
+            )
+
+
+def _next_judgment_id(record: Delegation) -> str:
+    # One past the highest, so an id is never reused.
+    numbers = [int(j.id.rpartition("-J")[2]) for j in record.judgments()]
+    return f"{record.theme_id}-J{max(numbers, default=0) + 1:02d}"
+
+
+def judge(
+    theme_id: str,
+    *,
+    gate: str,
+    targets: list[str],
+    reason: dict[str, Any],
+    base_dir: Path = DEFAULT_BASE_DIR,
+) -> dict[str, Any]:
+    """Write a judgment answered for the analyst, with its reason, and give it back.
+
+    The judgment lands in the scope in force. *targets* are what the gate
+    names (see ``DelegatedJudgment``). The reason is checked like a tree
+    decision that cites (``tree_check.check_reason``): with any violation
+    nothing is written and the result is ``{"violations": [...]}``.
+
+    Raises ValueError when the gate is not delegated now (nothing delegated,
+    the scope stopped or finished, or the gate not in it), when the judgment
+    or its reason does not read, and when a target does not fit the gate.
+    """
+    with write_lock(base_dir):
+        tree = load_tree_model(theme_id, base_dir)
+        record = load_delegation(theme_id, base_dir)
+        record, scope = _active_scope(record, tree, DelegatedGate(gate))
+        judgment = DelegatedJudgment.model_validate(
+            {
+                "id": _next_judgment_id(record),
+                "gate": gate,
+                "targets": targets,
+                "reason": reason,
+                "created_at": _moment(record),
+            }
+        )
+        _check_targets(tree, judgment.gate, judgment.targets)
+        scope.judgments.append(judgment)
+        # Read back before any journal is read, so a malformed cite never reaches a path.
+        record = Delegation.model_validate(record.model_dump(mode="json"))
+        found = check_reason(tree, judgment.reason, base_dir)
+        if found:
+            return {"violations": [reported(v) for v in found]}
+        _write(record, base_dir)
+        return judgment.model_dump(mode="json")

@@ -576,8 +576,9 @@ def validate_delegation_write() -> list[str]:
     which the hook does not see.
     """
     return [
-        "the delegation record is written only by tree_io delegate and "
-        "tree_io end-delegation, never by hand: ask the analyst and run the command"
+        "the delegation record is written only by tree_io delegate, "
+        "tree_io end-delegation and tree_io judge, never by hand: ask the "
+        "analyst and run the command"
     ]
 
 

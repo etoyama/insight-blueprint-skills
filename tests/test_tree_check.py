@@ -12,12 +12,14 @@ from pathlib import Path
 
 import pytest
 
+from insight_blueprint.models.delegation import JudgmentReason
 from insight_blueprint.models.design import AnalysisDesign
 from insight_blueprint.models.tree import QuestionTree
 from skills._shared import design_journal, tree_check
 from skills._shared._atomic import atomic_write_yaml
 from skills._shared.tree_check import (
     DecisionViolation,
+    ReasonViolation,
     Violation,
     find_violations,
     numbers_in,
@@ -1145,3 +1147,110 @@ class TestTheVerdictIsReadFromTheDesign:
         unmarked = claim("期限切れは減った", "LIB-H01-E01")
 
         assert self.checked(tmp_path, unmarked) == []
+
+
+class TestCheckReason:
+    """Epic 39 US-3 (ADR-0086): the reason of a judgment is held to what it cites."""
+
+    @staticmethod
+    def _reason(*cites: str, problem: str = "数え方を決める") -> JudgmentReason:
+        return JudgmentReason(
+            problem=problem,
+            options=["含める", "除く"],
+            deciding_criterion="取消は延長で変わらない",
+            cites=list(cites),
+        )
+
+    def test_a_reason_whose_numbers_are_all_cited_passes(self, tmp_path: Path) -> None:
+        write_journal(tmp_path, "LIB-H01", (1, "期限切れは152件、取消を除くと34.6%"))
+        reason = self._reason("LIB-H01-E01", problem="期限切れ152件を34.6%で見る")
+
+        assert tree_check.check_reason(decided_tree(), reason, tmp_path) == []
+
+    def test_a_number_no_cited_event_holds_is_not_cited(self, tmp_path: Path) -> None:
+        write_journal(tmp_path, "LIB-H01", (1, "期限切れは152件"))
+        reason = self._reason("LIB-H01-E01", problem="期限切れは153件")
+
+        found = tree_check.check_reason(decided_tree(), reason, tmp_path)
+
+        assert found == [ReasonViolation("number-not-cited", "153")]
+
+    def test_a_number_in_an_option_or_the_criterion_is_held_too(
+        self, tmp_path: Path
+    ) -> None:
+        write_journal(tmp_path, "LIB-H01", (1, "期限切れは152件"))
+        reason = JudgmentReason(
+            problem="数え方を決める",
+            options=["含める", "77件に絞る"],
+            deciding_criterion="88件を超えるか",
+            cites=["LIB-H01-E01"],
+        )
+
+        found = tree_check.check_reason(decided_tree(), reason, tmp_path)
+
+        assert [v.text for v in found] == ["77", "88"]
+
+    def test_the_names_of_the_tree_are_not_numbers(self, tmp_path: Path) -> None:
+        write_journal(tmp_path, "LIB-H01", (1, "期限切れは152件"))
+        reason = self._reason("LIB-H01-E01", problem="LIB-Q03 と LIB-H02-E01 を比べる")
+
+        assert tree_check.check_reason(decided_tree(), reason, tmp_path) == []
+
+    def test_a_cite_the_journal_does_not_hold_is_a_missing_event(
+        self, tmp_path: Path
+    ) -> None:
+        write_journal(tmp_path, "LIB-H01", (1, "期限切れは152件"))
+
+        found = tree_check.check_reason(
+            decided_tree(), self._reason("LIB-H01-E09"), tmp_path
+        )
+
+        assert found == [ReasonViolation("missing-event", "LIB-H01-E09")]
+
+    def test_a_cite_of_a_design_on_no_node_is_an_unlinked_design(
+        self, tmp_path: Path
+    ) -> None:
+        write_journal(tmp_path, "LIB-H03", (1, "無関係"))
+
+        found = tree_check.check_reason(
+            decided_tree(), self._reason("LIB-H03-E01"), tmp_path
+        )
+
+        assert found == [ReasonViolation("unlinked-design", "LIB-H03-E01")]
+
+    def test_a_cite_in_another_branch_is_fine(self, tmp_path: Path) -> None:
+        write_journal(tmp_path, "LIB-H02", (1, "通知は2日前"))
+        reason = self._reason("LIB-H02-E01", problem="通知は2日前")
+
+        assert tree_check.check_reason(decided_tree(), reason, tmp_path) == []
+
+    def test_a_reason_that_cites_nothing_is_not_checked(self, tmp_path: Path) -> None:
+        # The same as a decision: no cite, no journal read, no number held.
+        assert (
+            tree_check.check_reason(
+                decided_tree(), self._reason(problem="999件"), tmp_path
+            )
+            == []
+        )
+
+    def test_a_cited_id_two_events_share_stops_the_check(self, tmp_path: Path) -> None:
+        write_journal(tmp_path, "LIB-H01", (1, "一つ目"), (1, "二つ目"))
+
+        with pytest.raises(ValueError, match="twice"):
+            tree_check.check_reason(
+                decided_tree(), self._reason("LIB-H01-E01"), tmp_path
+            )
+
+    def test_a_violation_is_reported_with_its_fix_like_a_decision(
+        self, tmp_path: Path
+    ) -> None:
+        write_journal(tmp_path, "LIB-H01", (1, "期限切れは152件"))
+        (found,) = tree_check.check_reason(
+            decided_tree(), self._reason("LIB-H01-E01", problem="153件"), tmp_path
+        )
+
+        assert tree_check.reported(found) == {
+            "kind": "number-not-cited",
+            "text": "153",
+            "fix": tree_check.NUMBER_FIX,
+        }

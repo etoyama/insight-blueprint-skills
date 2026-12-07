@@ -23,6 +23,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
+from insight_blueprint.models.delegation import JudgmentReason
 from insight_blueprint.models.design import AnalysisDesign, DesignStatus
 from insight_blueprint.models.tree import (
     AnswerStatement,
@@ -268,7 +269,13 @@ _FIXES: dict[ViolationKind, str] = {
 }
 
 
-def reported(violation: Violation | DecisionViolation) -> dict:
+@dataclass(frozen=True)
+class ReasonViolation:
+    kind: ViolationKind
+    text: str
+
+
+def reported(violation: Violation | DecisionViolation | ReasonViolation) -> dict:
     """A violation as a caller reads it: one with a way out carries its ``fix``.
 
     Every command that prints violations goes through here, so the same
@@ -402,6 +409,37 @@ def check_last_decision(tree: QuestionTree, base_dir: Path) -> list[DecisionViol
     _refuse_shared_ids(cited, duplicated)
     contents = {i: e.content for i, e in events.items()}
     return _decision_violations(tree, len(tree.decisions), contents)
+
+
+def check_reason(
+    tree: QuestionTree, reason: JudgmentReason, base_dir: Path
+) -> list[ReasonViolation]:
+    """Check the reason of a judgment against the journals under *base_dir*.
+
+    The rule is the one of a decision that cites (ADR-0058): every cite exists
+    and belongs to a design linked somewhere in the tree, and every number of
+    the problem, the options and the criterion is in a cited event. A reason
+    that cites nothing is not checked, as a decision that cites nothing is not.
+    Raises ValueError for a cited event id that two events share.
+    """
+    from skills._shared.tree_read import cited_events  # tree_read imports this
+
+    cited = set(reason.cites)
+    if not cited:
+        return []
+    events, duplicated = cited_events(cited, base_dir)
+    _refuse_shared_ids(cited, duplicated)
+    counted = _counted_in(tree)
+    numbers = [number for text in reason.texts() for number in counted(text)]
+    return [
+        ReasonViolation(kind, text)
+        for kind, text in _cite_problems(
+            numbers,
+            reason.cites,
+            {i: e.content for i, e in events.items()},
+            tree.linked_designs(),
+        )
+    ]
 
 
 def _main(argv: list[str] | None = None) -> int:

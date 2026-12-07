@@ -2,22 +2,27 @@
 
 ``.insight/themes/{theme_id}_delegation.yaml`` holds it, beside the tree and
 never inside it. A scope names the gates the dialogue agent answers for the
-analyst and where that ends; what the chat said delegates nothing.
+analyst and where that ends; what the chat said delegates nothing. A scope
+also holds the judgments answered under it, each with its reason, so the
+analyst can trace later who decided and why.
 """
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import (
     AwareDatetime,
     BaseModel,
     ConfigDict,
     Field,
+    SerializerFunctionWrapHandler,
     StrictInt,
+    model_serializer,
     model_validator,
 )
 
@@ -29,7 +34,8 @@ class DelegatedGate(StrEnum):
     """A judgment the analyst may delegate (ADR-0085 1).
 
     Every other judgment is asked whatever the scope says (ADR-0085 5), so it
-    has no name here and no scope can hold it.
+    has no name here and no scope can hold it. What a judgment of the gate
+    names as its targets is on ``DelegatedJudgment``.
     """
 
     handover_check = "handover_check"
@@ -95,6 +101,82 @@ Until = Annotated[
 ]
 
 
+def _no_blank(where: str, texts: list[str]) -> None:
+    if any(not text.strip() for text in texts):
+        raise ValueError(f"{where}: none may be blank")
+
+
+def _no_repeat(where: str, texts: list[str]) -> None:
+    for text, count in Counter(texts).items():
+        if count > 1:
+            raise ValueError(f"{where}: '{text}' is named twice")
+
+
+class JudgmentReason(BaseModel):
+    """Why a delegated judgment came out as it did (ADR-0086 3).
+
+    A judgment cannot be written without one: the analyst reads the problem,
+    the options weighed and the criterion that decided, and follows the cites
+    to the events behind them. The check that the numbers stated here are in
+    the cited events is ``tree_check.check_reason``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    problem: str = Field(min_length=1)
+    options: list[str] = Field(min_length=2)
+    deciding_criterion: str = Field(min_length=1)
+    # Ids of journal events; their form is checked with the theme (Delegation).
+    cites: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_reason(self) -> Self:
+        _no_blank("problem", [self.problem])
+        _no_blank("deciding_criterion", [self.deciding_criterion])
+        _no_blank("options", self.options)
+        _no_repeat("options", self.options)
+        _no_repeat("cites", self.cites)
+        return self
+
+    def texts(self) -> list[str]:
+        """Every text that may state a number: the problem, the options, the criterion."""
+        return [self.problem, *self.options, self.deciding_criterion]
+
+
+class DelegatedJudgment(BaseModel):
+    """One judgment the dialogue agent answered for the analyst, with its reason.
+
+    ``targets`` name what the one judgment decided, so a bundle is one judgment
+    with several targets. What a target is depends on the gate, and
+    ``tree_io judge`` checks it against the tree:
+
+    ==================  =========================================  =====================
+    gate                a target is                                the mark sits on
+    ==================  =========================================  =====================
+    ``handover_check``  a design id linked in the tree             none
+    ``endings``         a design id linked in the tree             the ``conclude`` or
+                                                                   not-used-yet event
+    ``strength``        the round the confirmation writes ("3"),   the statements written
+                        exactly one past the last round            from the chosen variants
+    ``next_question``   a node id of the tree                      the tree decision
+    ==================  =========================================  =====================
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    gate: DelegatedGate
+    targets: list[str] = Field(min_length=1)
+    reason: JudgmentReason
+    created_at: AwareDatetime
+
+    @model_validator(mode="after")
+    def _check_targets(self) -> Self:
+        _no_blank("targets", self.targets)
+        _no_repeat("targets", self.targets)
+        return self
+
+
 class DelegationState(StrEnum):
     """Whether a judgment is delegated now. Derived, never stored."""
 
@@ -114,6 +196,9 @@ class DelegationScope(BaseModel):
     started_at: AwareDatetime
     # Set when the analyst took the judgments back, or delegated anew.
     ended_at: AwareDatetime | None = None
+    # The judgments answered under this scope, so each one's gate is checked
+    # against the gates delegated in the same go.
+    judgments: list[DelegatedJudgment] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _check_scope(self) -> Self:
@@ -122,7 +207,23 @@ class DelegationScope(BaseModel):
                 raise ValueError(f"gates: {gate.value} is named twice")
         if self.ended_at is not None and self.ended_at < self.started_at:
             raise ValueError("ended_at: a scope does not end before it started")
+        for judgment in self.judgments:
+            if judgment.gate not in self.gates:
+                raise ValueError(
+                    f"judgments: {judgment.id} is of the gate {judgment.gate.value}, "
+                    "which this scope did not delegate"
+                )
         return self
+
+    @model_serializer(mode="wrap")
+    def _leave_out_no_judgments(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, Any]:
+        # A scope that holds none is saved as it was before judgments existed.
+        saved = handler(self)
+        if not saved.get("judgments"):
+            saved.pop("judgments", None)
+        return saved
 
     def state(self, tree: QuestionTree, now: datetime) -> DelegationState:
         """Where the scope stands for *tree* at *now*."""
@@ -150,8 +251,33 @@ class Delegation(BaseModel):
                 raise ValueError(
                     "scopes: a scope starts before the scope ahead of it ended"
                 )
+        self._check_judgments()
         return self
+
+    def _check_judgments(self) -> None:
+        id_pattern = re.compile(rf"{re.escape(self.theme_id)}-J\d{{2,}}")
+        cite_pattern = re.compile(rf"{re.escape(self.theme_id)}-H\d+-E\d+")
+        judgments = self.judgments()
+        for judgment in judgments:
+            if not id_pattern.fullmatch(judgment.id):
+                raise ValueError(
+                    f"judgments: id '{judgment.id}' must be {self.theme_id}-J{{nn}}"
+                )
+            for cite in judgment.reason.cites:
+                if not cite_pattern.fullmatch(cite):
+                    raise ValueError(
+                        f"judgments: {judgment.id} cite '{cite}' must be "
+                        f"{self.theme_id}-H{{nn}}-E{{nn}}"
+                    )
+        _no_repeat("judgments", [j.id for j in judgments])
 
     def current(self) -> DelegationScope:
         """The scope last delegated: the only one that can be in force."""
         return self.scopes[-1]
+
+    def judgments(self) -> list[DelegatedJudgment]:
+        """Every judgment of every scope, in the order they were written."""
+        return [j for scope in self.scopes for j in scope.judgments]
+
+    def judgment(self, judgment_id: str) -> DelegatedJudgment | None:
+        return next((j for j in self.judgments() if j.id == judgment_id), None)

@@ -13,9 +13,11 @@ from pydantic import TypeAdapter, ValidationError
 from insight_blueprint.models.common import JST
 from insight_blueprint.models.delegation import (
     DelegatedGate,
+    DelegatedJudgment,
     Delegation,
     DelegationScope,
     DelegationState,
+    JudgmentReason,
     Until,
 )
 from insight_blueprint.models.tree import QuestionTree
@@ -244,3 +246,143 @@ class TestTheRecordKeepsEveryScope:
             Delegation.model_validate({"theme_id": "lib", "scopes": [_scope()]})
         with pytest.raises(ValidationError):
             self._record([])
+
+
+def _reason(**over: object) -> dict:
+    data: dict = {
+        "problem": "取消を含めるか決める",
+        "options": ["含める", "除く"],
+        "deciding_criterion": "取消は延長で変わらない",
+        "cites": ["LIB-H01-E01"],
+    }
+    return data | over
+
+
+def _judgment(**over: object) -> dict:
+    data: dict = {
+        "id": "LIB-J01",
+        "gate": "endings",
+        "targets": ["LIB-H01"],
+        "reason": _reason(),
+        "created_at": LATER,
+    }
+    return data | over
+
+
+def _judged(*judgments: dict, gates: list[str] | None = None) -> Delegation:
+    scope = _scope(gates=gates or ["endings", "strength"], judgments=list(judgments))
+    return Delegation.model_validate(
+        {"theme_id": "LIB", "scopes": [scope.model_dump()]}
+    )
+
+
+class TestAJudgmentCannotBeWrittenWithoutItsReason:
+    """US-3 AC: who decided and why is on record."""
+
+    def test_a_judgment_without_a_reason_is_refused(self) -> None:
+        data = _judgment()
+        del data["reason"]
+        with pytest.raises(ValidationError, match="reason"):
+            DelegatedJudgment.model_validate(data)
+
+    @pytest.mark.parametrize("field", ["problem", "deciding_criterion"])
+    @pytest.mark.parametrize("blank", ["", "  "])
+    def test_a_reason_needs_its_problem_and_its_criterion(
+        self, field: str, blank: str
+    ) -> None:
+        with pytest.raises(ValidationError, match=field):
+            JudgmentReason.model_validate(_reason(**{field: blank}))
+
+    def test_a_reason_without_options_is_refused(self) -> None:
+        with pytest.raises(ValidationError, match="options"):
+            JudgmentReason.model_validate({**_reason(), "options": None})
+
+    def test_a_reason_with_fewer_than_two_options_is_refused(self) -> None:
+        with pytest.raises(ValidationError, match="options"):
+            JudgmentReason.model_validate(_reason(options=["含める"]))
+
+    def test_an_option_may_not_be_blank_or_named_twice(self) -> None:
+        with pytest.raises(ValidationError, match="options"):
+            JudgmentReason.model_validate(_reason(options=["含める", " "]))
+        with pytest.raises(ValidationError, match="twice"):
+            JudgmentReason.model_validate(_reason(options=["含める", "含める"]))
+
+    def test_a_cite_named_twice_is_refused(self) -> None:
+        with pytest.raises(ValidationError, match="twice"):
+            JudgmentReason.model_validate(_reason(cites=["LIB-H01-E01"] * 2))
+
+    def test_the_texts_that_may_state_a_number(self) -> None:
+        reason = JudgmentReason.model_validate(_reason())
+
+        assert reason.texts() == [
+            "取消を含めるか決める",
+            "含める",
+            "除く",
+            "取消は延長で変わらない",
+        ]
+
+    def test_a_judgment_names_at_least_one_target(self) -> None:
+        with pytest.raises(ValidationError, match="targets"):
+            DelegatedJudgment.model_validate(_judgment(targets=[]))
+
+    def test_a_target_may_not_be_blank_or_named_twice(self) -> None:
+        with pytest.raises(ValidationError, match="targets"):
+            DelegatedJudgment.model_validate(_judgment(targets=[" "]))
+        with pytest.raises(ValidationError, match="twice"):
+            DelegatedJudgment.model_validate(_judgment(targets=["LIB-H01"] * 2))
+
+    def test_a_judgment_has_a_time_with_a_zone(self) -> None:
+        with pytest.raises(ValidationError, match="created_at"):
+            DelegatedJudgment.model_validate(
+                _judgment(created_at="2026-12-08T10:00:00")
+            )
+
+
+class TestAJudgmentLivesUnderItsScope:
+    def test_a_judgment_of_a_gate_the_scope_does_not_hold_is_refused(self) -> None:
+        with pytest.raises(ValidationError, match="gate"):
+            _judged(_judgment(gate="next_question"))
+
+    def test_the_judgments_are_listed_across_scopes_in_order(self) -> None:
+        first = _scope(ended_at=LATER, judgments=[_judgment(id="LIB-J01")]).model_dump()
+        second = _scope(
+            started_at=LATER,
+            judgments=[_judgment(id="LIB-J02", created_at=LATER)],
+        ).model_dump()
+        record = Delegation.model_validate(
+            {"theme_id": "LIB", "scopes": [first, second]}
+        )
+
+        assert [j.id for j in record.judgments()] == ["LIB-J01", "LIB-J02"]
+        assert record.judgment("LIB-J02") is not None
+        assert record.judgment("LIB-J03") is None
+
+    def test_a_judgment_id_names_the_theme_and_a_number(self) -> None:
+        for bad in ("LIB-J1", "GYM-J01", "LIB-H01", "J01"):
+            with pytest.raises(ValidationError, match="id"):
+                _judged(_judgment(id=bad))
+
+    def test_a_judgment_id_is_not_used_twice_across_scopes(self) -> None:
+        first = _scope(ended_at=LATER, judgments=[_judgment()]).model_dump()
+        second = _scope(started_at=LATER, judgments=[_judgment()]).model_dump()
+        with pytest.raises(ValidationError, match="twice"):
+            Delegation.model_validate({"theme_id": "LIB", "scopes": [first, second]})
+
+    def test_a_cite_of_another_theme_is_refused(self) -> None:
+        with pytest.raises(ValidationError, match="cite"):
+            _judged(_judgment(reason=_reason(cites=["GYM-H01-E01"])))
+
+    def test_a_cite_that_is_not_an_event_id_is_refused(self) -> None:
+        with pytest.raises(ValidationError, match="cite"):
+            _judged(_judgment(reason=_reason(cites=["LIB-H01"])))
+
+    def test_a_scope_without_judgments_is_written_as_it_always_was(self) -> None:
+        written = _judged().model_dump(mode="json", exclude_none=True)
+
+        assert "judgments" not in written["scopes"][0]
+
+    def test_a_scope_with_judgments_is_written_with_them(self) -> None:
+        written = _judged(_judgment()).model_dump(mode="json", exclude_none=True)
+
+        assert written["scopes"][0]["judgments"][0]["id"] == "LIB-J01"
+        assert Delegation.model_validate(written) == _judged(_judgment())

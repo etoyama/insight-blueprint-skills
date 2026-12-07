@@ -69,6 +69,17 @@ def test_taking_the_end_off_a_scope_is_blocked(tmp_path: Path) -> None:
     assert "tree_io end-delegation" in result.stderr
 
 
+def test_the_message_names_every_command_that_writes_the_record(
+    tmp_path: Path,
+) -> None:
+    path = _path(tmp_path)
+    path.write_text("theme_id: LIB\nscopes: []\n", encoding="utf-8")
+
+    result = edit(path, "scopes: []", "scopes: [1]")
+
+    assert "tree_io judge" in result.stderr
+
+
 def test_adding_a_gate_is_blocked(tmp_path: Path) -> None:
     path = _path(tmp_path)
     path.write_text("theme_id: LIB\nscopes:\n- gates: [endings]\n", encoding="utf-8")

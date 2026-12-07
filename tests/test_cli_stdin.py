@@ -100,6 +100,7 @@ WITH_PAYLOAD = [
     (tree_io, "delegate"),
     (tree_io, "hear"),
     (tree_io, "join"),
+    (tree_io, "judge"),
     (tree_io, "propose"),
     (tree_io, "revise-root"),
 ]

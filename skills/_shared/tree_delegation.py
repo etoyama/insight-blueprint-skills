@@ -1,9 +1,9 @@
 """The delegation record of a theme on disk, and what is delegated now (ADR-0086).
 
-``.insight/themes/{theme_id}_delegation.yaml`` is written by ``tree_io delegate``
-and ``tree_io end-delegation`` only (``delegation_io``). Nothing here writes: the
+``.insight/themes/{theme_id}_delegation.yaml`` is written by ``tree_io delegate``,
+``tree_io end-delegation`` and ``tree_io judge`` only (``delegation_io``). Nothing here writes: the
 position of the walk and both commands read the record through these functions,
-so all three say the same of it.
+so every one of them says the same of it.
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ def load_delegation(
     except ValidationError as exc:
         raise ValueError(
             f"the delegation record {path.name} does not read; only tree_io "
-            f"delegate and tree_io end-delegation write it: {exc}"
+            f"delegate, end-delegation and judge write it: {exc}"
         ) from exc
     if record.theme_id != theme_id:
         raise ValueError(

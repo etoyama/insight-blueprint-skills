@@ -32,10 +32,13 @@ Usage from a skill (CLI):
     echo '{"gates": ["endings"], "until": {"kind": "rounds", "rounds": 2}}' | python -m \\
         skills._shared.tree_io delegate --theme LIB   # the judgments the analyst delegated
     python -m skills._shared.tree_io end-delegation --theme LIB   # the analyst takes them back
+    echo '{"gate": "endings", "targets": ["LIB-H01"], "reason": {"problem": "...", \\
+        "options": ["...", "..."], "deciding_criterion": "...", "cites": ["LIB-H01-E01"]}}' | \\
+        python -m skills._shared.tree_io judge --theme LIB   # a judgment answered, with its reason
 
 Exit 0: done. Exit 1: error (message on stderr). Exit 3 (answer, propose, confirm,
-join, decide and report only): nothing was written, and why is in the JSON on stdout: the
-check found violations (answer, propose, confirm, join, decide), or no report can be
+join, decide, judge and report only): nothing was written, and why is in the JSON on stdout: the
+check found violations (answer, propose, confirm, join, decide, judge), or no report can be
 trusted (report, its ``reasons``).
 ``answer --dry-run`` never writes: it exits 3 when the check found violations and
 0 when it found none.
@@ -70,7 +73,7 @@ from insight_blueprint.models.tree import (
 from insight_blueprint.validate import validate_tree_schema
 from skills._shared._atomic import atomic_write_yaml, write_lock
 from skills._shared._stdin import read_payload
-from skills._shared.delegation_io import delegate, end_delegation
+from skills._shared.delegation_io import delegate, end_delegation, judge
 from skills._shared.design_io import DEFAULT_BASE_DIR, resolve_base_dir
 from skills._shared.design_journal import (
     append_journal_event,
@@ -785,6 +788,7 @@ _COMMANDS: dict[str, tuple[_Handler, bool]] = {
     ),
     "decide": (lambda a, base, p: decide(a.theme, base_dir=base, **p), True),
     "delegate": (lambda a, base, p: delegate(a.theme, base_dir=base, **p), True),
+    "judge": (lambda a, base, p: judge(a.theme, base_dir=base, **p), True),
     "end-delegation": (
         lambda a, base, p: end_delegation(a.theme, base_dir=base),
         False,
@@ -832,6 +836,7 @@ _NOTHING_WRITTEN: dict[str, Callable[[dict], bool]] = {
     "confirm": lambda result: bool(result["violations"]),
     "join": lambda result: not result["written"],
     "decide": lambda result: "violations" in result,
+    "judge": lambda result: "violations" in result,
     "report": lambda result: not result["written"],
 }
 

@@ -1,0 +1,313 @@
+"""Tests of ``tree_io judge``: the reason of a delegated judgment is written with it.
+
+Epic 39 US-3 (ADR-0086): a judgment the dialogue agent answers for the analyst is
+a record with its reason, so the analyst can trace who decided and why. A reason
+that states a number no cited event holds is refused. Synthetic data only.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from ruamel.yaml import YAML
+
+from skills._shared import tree_io
+from skills._shared.delegation_io import delegate, end_delegation, judge
+from skills._shared.tree_delegation import delegation_path, load_delegation
+from tests.tree_io._support import _run_cli
+
+ALL_GATES = ["handover_check", "endings", "strength", "next_question"]
+
+
+def _reason(**over: object) -> dict:
+    data: dict = {
+        "problem": "取消を含めるか決める",
+        "options": ["含める", "除く"],
+        "deciding_criterion": "取消後の34.6%で見る",
+        "cites": ["LIB-H01-E01"],
+    }
+    return data | over
+
+
+def _judge(base: Path, gate: str, targets: list[str], **over: object) -> dict:
+    return judge(
+        "LIB",
+        gate=gate,
+        targets=targets,
+        reason=_reason(**over),
+        base_dir=base,
+    )
+
+
+@pytest.fixture
+def delegated(world: Path) -> Path:
+    """LIB-H01 on LIB-Q02 and LIB-H02 on LIB-Q03, every gate delegated for 5 rounds."""
+    tree_io.decide(
+        "LIB", kind="start", node_id="LIB-Q02", reason="最初に", base_dir=world
+    )
+    delegate(
+        "LIB",
+        gates=ALL_GATES,
+        until={"kind": "rounds", "rounds": 5},
+        base_dir=world,
+    )
+    return world
+
+
+def _bytes(base: Path) -> bytes:
+    return delegation_path("LIB", base).read_bytes()
+
+
+class TestAJudgmentIsWrittenWithItsReason:
+    def test_the_judgment_is_written_with_the_next_id_and_its_reason(
+        self, delegated: Path
+    ) -> None:
+        written = _judge(delegated, "endings", ["LIB-H01", "LIB-H02"])
+
+        assert written["id"] == "LIB-J01"
+        assert (written["gate"], written["targets"]) == (
+            "endings",
+            ["LIB-H01", "LIB-H02"],
+        )
+        assert written["reason"] == _reason()
+
+    def test_it_lands_in_the_current_scope_and_reads_back(
+        self, delegated: Path
+    ) -> None:
+        written = _judge(delegated, "endings", ["LIB-H01"])
+
+        record = load_delegation("LIB", delegated)
+        assert record is not None
+        assert record.current().judgments[0].model_dump(mode="json") == written
+        assert (
+            written["created_at"]
+            == record.current().judgments[0].created_at.isoformat()
+        )
+
+    def test_ids_count_on_across_scopes(self, delegated: Path) -> None:
+        _judge(delegated, "endings", ["LIB-H01"])
+        delegate(
+            "LIB",
+            gates=ALL_GATES,
+            until={"kind": "rounds", "rounds": 5},
+            base_dir=delegated,
+        )
+
+        assert _judge(delegated, "endings", ["LIB-H02"])["id"] == "LIB-J02"
+
+        record = load_delegation("LIB", delegated)
+        assert record is not None
+        assert [len(s.judgments) for s in record.scopes] == [1, 1]
+
+    def test_a_scope_without_a_judgment_is_saved_as_it_was(
+        self, delegated: Path
+    ) -> None:
+        saved = YAML(typ="safe").load(_bytes(delegated).decode("utf-8"))
+
+        assert "judgments" not in saved["scopes"][0]
+
+    def test_a_reason_whose_numbers_are_all_cited_is_written(
+        self, delegated: Path
+    ) -> None:
+        written = _judge(
+            delegated, "endings", ["LIB-H01"], problem="期限切れ152件をどう見るか"
+        )
+
+        assert written["id"] == "LIB-J01"
+
+
+class TestAJudgmentThatIsNotDelegatedIsRefused:
+    def test_nothing_delegated(self, world: Path) -> None:
+        with pytest.raises(ValueError, match="not delegated"):
+            _judge(world, "endings", ["LIB-H01"])
+        assert not delegation_path("LIB", world).exists()
+
+    def test_the_analyst_took_the_judgments_back(self, delegated: Path) -> None:
+        end_delegation("LIB", base_dir=delegated)
+        before = _bytes(delegated)
+
+        with pytest.raises(ValueError, match="asked instead"):
+            _judge(delegated, "endings", ["LIB-H01"])
+        assert _bytes(delegated) == before
+
+    def test_the_scope_finished(self, world: Path) -> None:
+        tree_io.decide(
+            "LIB", kind="start", node_id="LIB-Q02", reason="最初に", base_dir=world
+        )
+        delegate(
+            "LIB",
+            gates=ALL_GATES,
+            until={"kind": "rounds", "rounds": 1},
+            base_dir=world,
+        )
+        tree_io.decide(
+            "LIB", kind="deepen", node_id="LIB-Q02", reason="続ける", base_dir=world
+        )
+
+        with pytest.raises(ValueError, match="not delegated"):
+            _judge(world, "endings", ["LIB-H01"])
+
+    def test_a_gate_the_scope_does_not_hold(self, world: Path) -> None:
+        tree_io.decide(
+            "LIB", kind="start", node_id="LIB-Q02", reason="最初に", base_dir=world
+        )
+        delegate(
+            "LIB",
+            gates=["strength"],
+            until={"kind": "rounds", "rounds": 5},
+            base_dir=world,
+        )
+
+        with pytest.raises(ValueError, match="not delegated"):
+            _judge(world, "endings", ["LIB-H01"])
+
+    def test_a_gate_that_is_never_delegated(self, delegated: Path) -> None:
+        with pytest.raises(ValueError, match="external_send"):
+            _judge(delegated, "external_send", ["LIB-H01"])
+
+
+class TestTheTargetsFitTheGate:
+    @pytest.mark.parametrize("gate", ["handover_check", "endings"])
+    def test_a_design_linked_in_the_tree_is_a_target(
+        self, delegated: Path, gate: str
+    ) -> None:
+        assert _judge(delegated, gate, ["LIB-H02"])["targets"] == ["LIB-H02"]
+
+    @pytest.mark.parametrize("gate", ["handover_check", "endings"])
+    @pytest.mark.parametrize("target", ["LIB-H09", "LIB-Q02", "3"])
+    def test_a_design_not_linked_is_refused(
+        self, delegated: Path, gate: str, target: str
+    ) -> None:
+        with pytest.raises(ValueError, match="targets"):
+            _judge(delegated, gate, [target])
+
+    def test_the_round_the_confirmation_writes_is_the_target_of_strength(
+        self, delegated: Path
+    ) -> None:
+        assert _judge(delegated, "strength", ["1"])["targets"] == ["1"]
+
+    @pytest.mark.parametrize("target", ["0", "2", "LIB-Q01", "LIB-H01"])
+    def test_any_other_round_is_refused(self, delegated: Path, target: str) -> None:
+        with pytest.raises(ValueError, match="targets"):
+            _judge(delegated, "strength", [target])
+
+    def test_a_node_of_the_tree_is_the_target_of_next_question(
+        self, delegated: Path
+    ) -> None:
+        assert _judge(delegated, "next_question", ["LIB-Q03"])["targets"] == ["LIB-Q03"]
+
+    @pytest.mark.parametrize("target", ["LIB-Q09", "LIB-H01", "1"])
+    def test_a_name_that_is_no_node_is_refused(
+        self, delegated: Path, target: str
+    ) -> None:
+        with pytest.raises(ValueError, match="targets"):
+            _judge(delegated, "next_question", [target])
+
+    def test_targets_named_twice_are_refused(self, delegated: Path) -> None:
+        with pytest.raises(ValueError, match="twice"):
+            _judge(delegated, "endings", ["LIB-H01", "LIB-H01"])
+
+
+class TestTheReasonIsRequiredAndChecked:
+    def test_no_reason_is_refused_and_nothing_is_written(self, delegated: Path) -> None:
+        before = _bytes(delegated)
+
+        with pytest.raises(ValueError, match="reason"):
+            judge(
+                "LIB",
+                gate="endings",
+                targets=["LIB-H01"],
+                reason={},
+                base_dir=delegated,
+            )
+        assert _bytes(delegated) == before
+
+    def test_one_option_is_refused(self, delegated: Path) -> None:
+        with pytest.raises(ValueError, match="options"):
+            _judge(delegated, "endings", ["LIB-H01"], options=["含める"])
+
+    def test_a_cite_of_another_theme_is_refused_before_any_journal_is_read(
+        self, delegated: Path
+    ) -> None:
+        with pytest.raises(ValueError, match="cite"):
+            _judge(delegated, "endings", ["LIB-H01"], cites=["../GYM-H01-E01"])
+
+    def test_a_number_no_cited_event_holds_gives_violations_and_writes_nothing(
+        self, delegated: Path
+    ) -> None:
+        before = _bytes(delegated)
+
+        result = _judge(
+            delegated, "endings", ["LIB-H01"], problem="期限切れ999件をどう見るか"
+        )
+
+        assert [(v["kind"], v["text"]) for v in result["violations"]] == [
+            ("number-not-cited", "999")
+        ]
+        assert "fix" in result["violations"][0]
+        assert _bytes(delegated) == before
+
+    def test_a_cited_event_that_does_not_exist_gives_violations(
+        self, delegated: Path
+    ) -> None:
+        result = _judge(delegated, "endings", ["LIB-H01"], cites=["LIB-H01-E09"])
+
+        # A cite that does not exist holds no number, so the criterion's 34.6 follows.
+        assert [(v["kind"], v["text"]) for v in result["violations"]] == [
+            ("missing-event", "LIB-H01-E09"),
+            ("number-not-cited", "34.6"),
+        ]
+
+    def test_a_number_in_an_option_is_held_to_the_cites_too(
+        self, delegated: Path
+    ) -> None:
+        result = _judge(
+            delegated, "endings", ["LIB-H01"], options=["含める", "77件に絞る"]
+        )
+
+        assert [v["text"] for v in result["violations"]] == ["77"]
+
+
+class TestTheCommand:
+    def _run(self, base: Path, payload: dict):
+        return _run_cli(base, "judge", "--theme", "LIB", payload=payload)
+
+    def _payload(self, **over: object) -> dict:
+        return {
+            "gate": "endings",
+            "targets": ["LIB-H01"],
+            "reason": _reason(),
+        } | over
+
+    def test_it_prints_the_judgment_written(self, delegated: Path) -> None:
+        run = self._run(delegated, self._payload())
+
+        assert run.returncode == 0, run.stderr
+        assert json.loads(run.stdout)["id"] == "LIB-J01"
+
+    def test_violations_exit_3_and_write_nothing(self, delegated: Path) -> None:
+        before = _bytes(delegated)
+
+        run = self._run(
+            delegated,
+            self._payload(reason=_reason(problem="期限切れ999件")),
+        )
+
+        assert run.returncode == 3
+        assert json.loads(run.stdout)["violations"]
+        assert _bytes(delegated) == before
+
+    def test_a_judgment_not_delegated_exits_1(self, delegated: Path) -> None:
+        end_delegation("LIB", base_dir=delegated)
+
+        run = self._run(delegated, self._payload())
+
+        assert run.returncode == 1
+        assert "not delegated" in run.stderr
+
+    def test_a_payload_without_a_reason_exits_1(self, delegated: Path) -> None:
+        run = self._run(delegated, {"gate": "endings", "targets": ["LIB-H01"]})
+
+        assert run.returncode == 1

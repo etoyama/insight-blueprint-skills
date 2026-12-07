@@ -97,7 +97,7 @@ flowchart TD
   この回の案（`.insight/themes/*_proposal.yaml`）も、`RoundProposal` の形とファイル名のテーマを確かめる（#367）。
   守るファイルかどうかは、`..` をたたんだパスとリンクの先のパスを、大文字と小文字を区別せずに照らして決める（#316）。
   `.insight/designs/*_journal.yaml` では、分析者への確認・答え・止めた理由の印を持つ出来事が変わらないことだけを確かめる。印は `design_io` の命令が Python から書き、hook を通らない（[ADR-0067](adr/0067-the-hook-keeps-the-journal-marks-of-design-io.md)）。
-  `.insight/themes/*_delegation.yaml`（任せた記録）への Write/Edit/MultiEdit も、中身を読まずにすべて止める。記録は `tree_io delegate` と `tree_io end-delegation` だけが Python から書く（[ADR-0086](adr/0086-delegation-and-reasons-are-kept-in-one-file-per-theme.md)）。
+  `.insight/themes/*_delegation.yaml`（任せた記録）への Write/Edit/MultiEdit も、中身を読まずにすべて止める。記録は `tree_io delegate`・`tree_io end-delegation`・`tree_io judge` だけが Python から書く（[ADR-0086](adr/0086-delegation-and-reasons-are-kept-in-one-file-per-theme.md)）。
   `.insight/designs/*_check.yaml`（計算の点検の記録）への Write/Edit/MultiEdit は、中身を読まずにすべて止める。記録は `design_io check` だけが Python から書く（[ADR-0070](adr/0070-the-computation-is-checked-against-the-design-before-the-analyst-reads.md)）。利用者の install 先プロジェクトでも効く
   （この repo の `.claude/settings.json` は dev 用に同スクリプトを配線）。
 - **Skill-managed YAML（`.insight/`）** — designs / journals / themes / catalog / knowledge。skill が直接管理する。
@@ -197,7 +197,7 @@ insight-blueprint-skills/          ← リポジトリルート（＝ plugin 配
 ├── themes/
 │   ├── {theme_id}_tree.yaml        # 論点ツリーの正本。tree_io が書く（pre-write hook が検証）
 │   ├── {theme_id}_proposal.yaml    # この回の案。tree_io propose が書く（pre-write hook が検証）
-│   ├── {theme_id}_delegation.yaml  # 任せた記録。tree_io delegate / end-delegation だけが書く（pre-write hook が手の書き込みを止める）
+│   ├── {theme_id}_delegation.yaml  # 任せた記録。tree_io delegate / end-delegation / judge だけが書く（pre-write hook が手の書き込みを止める）
 │   ├── {theme_id}_tree.html        # 論点ツリーの表示。下にテーマの分析設計ごとの分析ノートを並べた1ファイル。tree_io render が作る生成物
 │   └── {theme_id}_tree_upload.html # /tree-upload が送るページ。話す言葉・想定問答・まだ言えないことを持たない。tree_io render --upload が作る生成物
 ├── notes/
@@ -869,6 +869,22 @@ classDiagram
         until
         started_at
         ended_at
+        judgments
+    }
+    class DelegatedJudgment {
+        <<Entity>>
+        id
+        gate
+        targets
+        reason
+        created_at
+    }
+    class JudgmentReason {
+        <<Value Object>>
+        problem
+        options
+        deciding_criterion
+        cites
     }
     class DelegatedGate {
         <<enumeration>>
@@ -1017,6 +1033,9 @@ classDiagram
     RoundProposal ..> QuestionTree : 次の回の下書き
     Delegation "1" *-- "1..*" DelegationScope : 最後の1つだけが効く
     DelegationScope --> DelegatedGate : gates（1つ以上）
+    DelegationScope "1" *-- "0..*" DelegatedJudgment : 任せた範囲の中で答えた判断
+    DelegatedJudgment --> DelegatedGate : gate（範囲の gates のどれか）
+    DelegatedJudgment "1" *-- "1" JudgmentReason : 理由なしには書けない
     DelegationScope --> UntilSubjectAnswered : until（3つのうち1つ）
     DelegationScope --> UntilRounds : until
     DelegationScope --> UntilTime : until
@@ -1047,7 +1066,9 @@ classDiagram
 | `DataSource` | 集約ルート | `type` は空でない open string（[ADR-0004](adr/0004-open-string-catalog-taxonomy.md)） |
 | `DomainKnowledge` | 集約ルート | 1つの `source_id` に属する。`category` は空でない open string |
 | `QuestionTree` | 集約ルート | 1テーマに1つ。主題（親を持たない論点）はちょうど1つで、その文は今の主題の版の問いと同じ。論点の親は同じツリーにあり、循環しない。主題の版は1から1ずつ増え、今の版より前の版は書き換えも削除もできない。結ぶ分析設計と発見元は同じテーマのもの。論点ツリーの決定は追記だけで、最初の決定は `start`。決定は次に調べる論点（`node_id`）に加えて、一緒に任せた論点（`with_node_ids`）を持てる。一緒に任せた論点はツリーにあり、互いにも `node_id` とも重ならず、`close` は持てない。種類は直前の決定が指した全部の論点を基準にし、`deepen` はそのどれかの中、`return` はそのどれの外、`close` はそのどれかを指す（[ADR-0061](adr/0061-a-tree-decision-may-hand-over-several-questions-and-the-stage-is-derived.md)）。論点ツリーの決定の引用（`cites`）は0個以上で、id の形は `{theme}-H{nn}-E{nn}`。引用を持たない保存済みの決定は空として読む（[ADR-0058](adr/0058-a-tree-decision-may-cite-the-events-behind-its-reason.md)）。モデルに無い項目を持てない（[epic-18](design/epic-18-question-tree.md)） |
-| `Delegation` | 集約ルート | 1テーマに0か1つ。`tree_io delegate` と `tree_io end-delegation` だけが書く。任せる範囲（`DelegationScope`）を1つ以上、始めた時刻の順に持ち、終わっていないのは最後の1つだけ。範囲は任せる判断（`DelegatedGate`）を1つ以上、重ねずに持ち、終わりの条件をちょうど1つ持つ。任せられない判断は `DelegatedGate` に無いので、範囲に入らない。論点ツリーには入らず、最初の決定の無いテーマには書けない（[ADR-0085](adr/0085-the-agent-answers-the-gates-the-analyst-delegated.md)、[ADR-0086](adr/0086-delegation-and-reasons-are-kept-in-one-file-per-theme.md)） |
+| `Delegation` | 集約ルート | 1テーマに0か1つ。`tree_io delegate` と `tree_io end-delegation` と `tree_io judge` だけが書く。任せる範囲（`DelegationScope`）を1つ以上、始めた時刻の順に持ち、終わっていないのは最後の1つだけ。範囲は任せる判断（`DelegatedGate`）を1つ以上、重ねずに持ち、終わりの条件をちょうど1つ持つ。範囲はその中で答えた任された判断（`DelegatedJudgment`）を持てる。判断の id は `{theme}-J{nn}` で、記録全体で重ならない。判断の gate は、それを持つ範囲の gates のどれか。任せられない判断は `DelegatedGate` に無いので、範囲に入らない。論点ツリーには入らず、最初の決定の無いテーマには書けない（[ADR-0085](adr/0085-the-agent-answers-the-gates-the-analyst-delegated.md)、[ADR-0086](adr/0086-delegation-and-reasons-are-kept-in-one-file-per-theme.md)） |
+| `DelegatedJudgment` | エンティティ | 任せた範囲の中で、対話の agent が分析者に代わって答えた判断1つ。`tree_io judge` だけが書く。対象（`targets`）を1つ以上、空でも重なりもなく持ち、理由（`reason`）を必ず持つ。理由なしの判断は書けない。何が対象になるかは gate ごとに決まり、`judge` が論点ツリーに照らして確かめる |
+| `JudgmentReason` | 値オブジェクト | 判断の理由。問題（`problem`）と決め手の基準（`deciding_criterion`）は空でなく、選択肢（`options`）は2つ以上で、空も重なりもない。引用（`cites`）は `{theme}-H{nn}-E{nn}` の形で重ならない。理由が述べる数は、引用した journal の出来事にあるものに限る（`tree_check.check_reason`） |
 | `StageReading` | 値オブジェクト | 保存しない。`stage` は `AnalysisStage.of` と同じ規則で決まる。`asks` は確認待ちのときだけ、`stop_reason` は止めたときだけ、`not_used_reason` はまだ使わないときだけ持つ。`result_on_record` は段階に従わず、結果のレビューが分析設計を `in_review` に戻している間も真のままで、分析に入っていない分析設計では偽。`takes_a_result` は進行中か、振り返り待ちか、まだ使わないで、かつ `analyzing` のときだけ真 |
 | `Ask` | 値オブジェクト | 答えの付いていない分析者への確認1つ。`id` は答えが指す出来事の id |
 
