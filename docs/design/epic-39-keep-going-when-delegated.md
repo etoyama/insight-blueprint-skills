@@ -106,7 +106,7 @@ AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
 
 ## Ubiquitous Language
 
-- 追加（案）: 任せた記録（`Delegation`）、任せる範囲、任された判断（`DelegatedJudgment`）、判断の理由（`JudgmentReason`）、判断の確かめ（`JudgmentCheck`）、任せられない判断
+- 追加: 任せる範囲、任せられない判断、任せた記録、任された判断、判断の理由、判断の確かめ（コード上の名前は Story 39.1・39.2 で入れる）
 
 ## Scope
 
@@ -125,14 +125,11 @@ AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
 
 ### Cross-epic decisions (links to ADR)
 
-初版の承認までに書く ADR の候補。
-
-- 分析者が任せた範囲の KEEP ゲートでは、対話エージェントが答えてよい（[ADR-0005](../adr/0005-selective-autonomous-chaining.md) と
-  [ADR-0071](../adr/0071-a-difference-is-shown-before-reading-and-the-review-of-a-result-is-narrowed.md) を改める）。
-- 任せる範囲と任された判断の理由は、テーマに1つの任せた記録に置き、各記録は理由の id を指す印だけを持つ。
-- 任せる前の確認は、書いていないエージェントのレビューつきで任せられる。分母・粒度・主指標に触れる指摘があれば止まる（[ADR-0007](../adr/0007-upstream-judgment-gates.md) を改める）。
-- 任された分析で結果のレビューが分母・粒度・主指標に触れる指摘を出したら、エージェントが任されて「まだ使わない」にする（[ADR-0080](../adr/0080-an-analysis-not-used-yet-keeps-its-reason-and-does-not-hold-the-walk.md) を改める）。
-- 任されたエージェントは強さを「言える」まで選べる（[ADR-0079](../adr/0079-an-answer-statement-holds-the-strength-the-analyst-chose.md) を改める）。
+- [ADR-0085](../adr/0085-the-agent-answers-the-gates-the-analyst-delegated.md): 分析者が任せた範囲の KEEP ゲートでは、対話エージェントが答えて巡回を続ける。任せられない判断の線を引く。
+- [ADR-0086](../adr/0086-delegation-and-reasons-are-kept-in-one-file-per-theme.md): 任せた範囲と任された判断の理由は、テーマに1つの任せた記録に置き、各記録は理由の id を指す印だけを持つ。
+- [ADR-0087](../adr/0087-a-delegated-agent-may-choose-stated.md): 任されたエージェントは強さを「言える」まで選べる。外へ送る前に先頭に出す。
+- [ADR-0088](../adr/0088-the-check-before-handing-over-is-delegated-after-a-review.md): 任せる前の確認は、書いていないエージェントのレビューを通して任せられる。指摘が出た分析設計は残す。
+- [ADR-0089](../adr/0089-a-delegated-analysis-with-a-flagged-result-is-not-used-yet.md): 任された分析で結果のレビューが分母・粒度・主指標に触れたら、任されて「まだ使わない」にする。
 
 ## Architecture
 

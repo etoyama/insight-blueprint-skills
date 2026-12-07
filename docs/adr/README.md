@@ -84,6 +84,11 @@ cross-epic な設計判断・長期制約・`docs/ARCHITECTURE.md` への変更�
 | [0082](0082-existing-questions-take-the-shape-in-the-epic-that-rewrites-them.md) | 今ある問いは、その問いを書き換える Epic で形を揃える（ADR-0077 の Decision 4 を決め直す） | Accepted |
 | [0083](0083-the-glossary-holds-the-words-shown-to-the-analyst-for-every-term.md) | 分析者に見せる言葉は、用語集が用語ごとに持つ | Accepted |
 | [0084](0084-run-the-whole-test-suite-in-parallel-with-pytest-xdist.md) | テスト全体は pytest-xdist で並列に走らせる | Accepted |
+| [0085](0085-the-agent-answers-the-gates-the-analyst-delegated.md) | 分析者が任せた範囲の KEEP ゲートでは、対話エージェントが答えて巡回を続ける（ADR-0005 と ADR-0071 の 2・3 を改める） | Accepted |
+| [0086](0086-delegation-and-reasons-are-kept-in-one-file-per-theme.md) | 任せた範囲と任された判断の理由は、テーマに1つの任せた記録に置く | Accepted |
+| [0087](0087-a-delegated-agent-may-choose-stated.md) | 任されたエージェントは強さを「言える」まで選べる（ADR-0079 を改める） | Accepted |
+| [0088](0088-the-check-before-handing-over-is-delegated-after-a-review.md) | 任せる前の確認は、書いていないエージェントのレビューを通して任せられる（ADR-0007 を改める） | Accepted |
+| [0089](0089-a-delegated-analysis-with-a-flagged-result-is-not-used-yet.md) | 任された分析で結果のレビューが分母・粒度・主指標に触れたら、任されて「まだ使わない」にする（ADR-0080 を改める） | Accepted |
 
 - ADR-0001〜0008 は旧形式のまま残す。ADR-0009 からは新形式（Problem と Decision Analysis の節を持つ）で書く。
 - 開発フローの決定の出典は [flow/](flow/README.md) にある。repo-template の ADR のコピーで、`FLOW-000N` と表記する。
