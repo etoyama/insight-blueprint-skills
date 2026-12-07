@@ -127,6 +127,9 @@ class TestTheScopeSaysWhereItEnds:
         [
             {"kind": "rounds"},
             {"kind": "rounds", "rounds": 0},
+            {"kind": "rounds", "rounds": True},
+            {"kind": "rounds", "rounds": "2"},
+            {"kind": "rounds", "rounds": 1.0},
             {"kind": "time"},
             {"kind": "time", "at": "2026-12-08T18:00:00"},
             {"kind": "subject_answered", "rounds": 2},
@@ -155,6 +158,21 @@ class TestTheScopeSaysWhereItEnds:
         assert until.reached(
             _tree([_decision("start", "LIB-Q02", 0, None)]), START, LATER
         )
+
+    def test_a_decision_with_a_time_of_no_zone_counts_as_made_since(self) -> None:
+        """A tree written by hand may hold one: it is not compared, and not a crash."""
+        until = _until({"kind": "rounds", "rounds": 1})
+        no_zone = datetime(2026, 12, 1, 9, 0)
+
+        assert until.reached(
+            _tree([_decision("start", "LIB-Q02", 0, no_zone)]), START, LATER
+        )
+
+    def test_an_answer_with_a_time_of_no_zone_counts_as_written_since(self) -> None:
+        until = _until({"kind": "subject_answered"})
+        no_zone = _answer(1, ["claim"], datetime(2026, 12, 1, 9, 0))
+
+        assert until.reached(_tree(root_answers=[no_zone]), START, LATER)
 
     def test_a_time_ends_when_it_comes(self) -> None:
         until = _until({"kind": "time", "at": LATER})

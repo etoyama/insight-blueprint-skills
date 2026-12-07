@@ -111,7 +111,7 @@ The analyst may leave some judgments to the driver and step away
 ([ADR-0085](../../docs/adr/0085-the-agent-answers-the-gates-the-analyst-delegated.md)).
 Read [references/delegation.md](references/delegation.md) when the analyst says they leave
 judgments to you, before the walk goes on; when they take the judgments back; and when
-`delegation.state` of `tree_io position` is not `none`.
+`tree_io position` prints a `delegation` whose `state` is not `none`.
 
 - What the analyst said in the chat delegates nothing. A judgment is delegated only while
   `delegation.gates` of `tree_io position` holds it: the record `tree_io delegate` wrote, and

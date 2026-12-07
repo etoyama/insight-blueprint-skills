@@ -285,3 +285,36 @@ def test_the_writers_hold_the_write_lock(
     end_delegation("LIB", base_dir=started)
 
     assert held == [started, started]
+
+
+class TestAClockThatWentBack:
+    """The record a command writes always reads again: nothing else can repair it."""
+
+    @pytest.fixture
+    def earlier(self, started: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        delegate("LIB", gates=["endings"], until=TWO_ROUNDS, base_dir=started)
+        before = datetime.now(tz=JST) - timedelta(minutes=5)
+        monkeypatch.setattr(delegation_io, "now_jst", lambda: before)
+        return started
+
+    def test_ending_leaves_a_record_that_reads(self, earlier: Path) -> None:
+        assert end_delegation("LIB", base_dir=earlier)["state"] == "stopped"
+        assert _delegation(earlier)["state"] == "stopped"
+
+    def test_delegating_after_an_end_leaves_a_record_that_reads(
+        self, started: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        delegate("LIB", gates=["endings"], until=TWO_ROUNDS, base_dir=started)
+        end_delegation("LIB", base_dir=started)
+        before = datetime.now(tz=JST) - timedelta(minutes=5)
+        monkeypatch.setattr(delegation_io, "now_jst", lambda: before)
+
+        delegate("LIB", gates=["strength"], until=TWO_ROUNDS, base_dir=started)
+
+        assert _delegation(started)["gates"] == ["strength"]
+
+    def test_delegating_anew_leaves_a_record_that_reads(self, earlier: Path) -> None:
+        delegate("LIB", gates=["strength"], until=TWO_ROUNDS, base_dir=earlier)
+
+        assert _delegation(earlier)["gates"] == ["strength"]
+        assert len(_saved(earlier)["scopes"]) == 2

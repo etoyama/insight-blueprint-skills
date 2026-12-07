@@ -125,6 +125,18 @@ class TestTheScopeSaysWhereItEnds:
 
         assert "どこまで任せるか" in question
 
+    def test_a_finished_scope_is_said_once_because_it_is_then_ended(self) -> None:
+        """Whether it was said is in no output, so the record is ended instead."""
+        rows = {row[0].strip("`"): row for row in table_rows(handover_part(READING))}
+
+        assert "`tree_io end-delegation`" in rows["finished"][2]
+
+    def test_a_time_is_written_and_said_in_one_form(self) -> None:
+        ends = unwrap(handover_part("#### Where it ends"))
+
+        assert "12月8日 18:00 まで" in ends
+        assert "today" in ends
+
     def test_an_ended_scope_leaves_every_gate_to_the_analyst(self) -> None:
         rows = {row[0].strip("`"): row for row in table_rows(handover_part(READING))}
 
@@ -165,6 +177,8 @@ class TestTheScopeIsReadFromTheRecord:
         asking = unwrap(handover_part(ASKING))
 
         assert "Never write the delegation record yourself" in asking
+        # hooks.json matches Write, Edit and MultiEdit only.
+        assert "a script is not seen by the hook" in asking
 
     def test_the_round_of_several_nodes_reads_the_same_record(self) -> None:
         handed = unwrap(auto_step("### Step 3H: Hand several nodes over together"))
@@ -199,6 +213,22 @@ class TestTheAnalystTakesTheJudgmentsBack:
         (question,) = questions_in(handover_part(ASKING))
 
         assert "いつでもやめられます" in question
+
+    def test_the_question_names_every_judgment_that_is_never_delegated(self) -> None:
+        """ADR-0085 5."""
+        (question,) = questions_in(handover_part(ASKING))
+
+        for words in (
+            "外へ送ること",
+            "コストやリスクが高いときの判定",
+            "宣言したデータソースの外への通信",
+            "許可していないパッケージ",
+            "データソースの登録",
+            "論点を区切ること",
+            "主題そのものを見直すこと",
+            "任せた分析からの確認",
+        ):
+            assert words in question
 
     def test_what_is_said_after_a_command_asks_nothing(self) -> None:
         """The reports are templates too, so their words are read with the glossary."""

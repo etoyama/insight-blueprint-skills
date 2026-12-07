@@ -27,7 +27,7 @@ and in a round of several nodes alike.
   2. 分析の終え方（戻った分析を、どの結論で終えるか）
   3. 主題への答えをどこまで言い切るか
   4. 次に調べる論点
-  任せると答えると、選んだ判断では止まらずに私が決めて、巡回を続けます。選ばなかった判断では、今までどおり止まって聞きます。外へ送ること、コストやリスクが高いときの判定、データソースの登録、論点を区切ること、主題そのものを見直すこと、任せた分析からの確認は、任せられないので、いつも止まって聞きます。
+  任せると答えると、選んだ判断では止まらずに私が決めて、巡回を続けます。選ばなかった判断では、今までどおり止まって聞きます。外へ送ること、コストやリスクが高いときの判定、宣言したデータソースの外への通信、許可していないパッケージを使うこと、データソースの登録、論点を区切ること、主題そのものを見直すこと、任せた分析からの確認は、任せられないので、いつも止まって聞きます。
   任せるのは、いつでもやめられます。
   どの判断を任せますか。あわせて、どこまで任せるかを、次のどれかで答えてください。主題への答えに「まだ決められないこと」が無くなるまで、巡回を何回か終えるまで、決めた時刻まで。
   ```
@@ -51,8 +51,9 @@ echo '{"gates": ["endings", "strength"], "until": {"kind": "rounds", "rounds": 2
   任せる判断を記録しました。任せたのは {gates の言葉} で、{until の言葉} です。任せるのは、いつでもやめられます。
   ```
 
-- Never write the delegation record yourself, with Write, Edit or a script: the hook refuses
-  it, and a scope the analyst did not give is not a scope.
+- Never write the delegation record yourself, with Write, Edit or a script. The hook refuses
+  Write and Edit; a script is not seen by the hook, and is forbidden all the same: a scope
+  the analyst did not give is not a scope.
 
 #### The judgments
 
@@ -72,7 +73,11 @@ record says.
 |---|---|---|---|
 | `subject_answered` | `{"kind": "subject_answered"}` | the answer to the subject written since holds no 「まだ決められないこと」 | 主題への答えに「まだ決められないこと」が無くなるまで |
 | `rounds` | `{"kind": "rounds", "rounds": 2}` | that many tree decisions were written since | 巡回を {rounds} 回終えるまで |
-| `time` | `{"kind": "time", "at": "2026-12-08T18:00:00+09:00"}` | that time has come; write it with its offset | {at} まで |
+| `time` | `{"kind": "time", "at": "2026-12-08T18:00:00+09:00"}` | that time has come | {at} を月日と時刻で言う。例: 12月8日 18:00 まで |
+
+Write `at` with its date and its offset. A reply that names a time and no date means today,
+and the offset is that of the analyst's clock. The sentence after the command says the time
+back, so the analyst sees what was written.
 
 ### Reading what is delegated
 
@@ -85,17 +90,21 @@ decisions, the answers or the clock.
 | `none` | The analyst never delegated a judgment in this theme | every gate is the analyst's |
 | `active` | The judgments of `gates` are delegated until `until` | a gate of `gates` is delegated; every other gate is the analyst's |
 | `stopped` | The analyst took the judgments back | every gate is the analyst's |
-| `finished` | The scope reached its `until` | every gate is the analyst's; tell them once, at the first gate you stop at |
+| `finished` | The scope reached its `until` | every gate is the analyst's; say so and run `tree_io end-delegation` |
 
 `gates` is empty unless the `state` is `active`, so a gate is delegated exactly when
-`gates` holds it. For `finished`, say before the question of that gate:
+`gates` holds it. A position without a decision prints no `delegation`: nothing is
+delegated there. For `finished`, say before the question of the gate you stop at:
 
 ```
 任せる判断は、「{until の言葉}」に着いたので終わりました。ここからの判断は、今までどおり聞きます。
 ```
 
-When a run resumes with an `active` state, name the delegated judgments and their end in the
-plan of Step 1, in the words of the tables.
+Then end the scope (*Taking the judgments back*, without its sentence): the `state` is
+`stopped` from then on, so this is said once.
+
+Whenever you tell the plan of Step 1 and the `state` is `active`, name the delegated
+judgments and their end in it, in the words of the tables.
 
 ### Taking the judgments back
 

@@ -17,6 +17,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictInt,
     model_validator,
 )
 
@@ -40,10 +41,11 @@ class DelegatedGate(StrEnum):
 def _since(written_at: datetime | None, started_at: datetime) -> bool:
     """Whether a record written at *written_at* came after the scope started.
 
-    A record without a time was written by hand: it counts as later, so the
-    scope ends and the analyst is asked sooner instead of never.
+    A record without a time, or with a time of no zone, was written by hand
+    and cannot be compared: it counts as later, so the scope ends and the
+    analyst is asked sooner instead of never.
     """
-    return written_at is None or written_at > started_at
+    return written_at is None or written_at.tzinfo is None or written_at > started_at
 
 
 class UntilSubjectAnswered(BaseModel):
@@ -68,7 +70,8 @@ class UntilRounds(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     kind: Literal["rounds"]
-    rounds: int = Field(ge=1)
+    # Strict: `true` or "2" would write a number of rounds the analyst never said.
+    rounds: StrictInt = Field(ge=1)
 
     def reached(self, tree: QuestionTree, started_at: datetime, now: datetime) -> bool:
         made = [d for d in tree.decisions if _since(d.created_at, started_at)]
