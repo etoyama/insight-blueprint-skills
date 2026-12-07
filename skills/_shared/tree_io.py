@@ -29,6 +29,9 @@ Usage from a skill (CLI):
     echo '{"text": "..."}' | python -m skills._shared.tree_io join --theme LIB \\
         # the answer to the subject said in one go, once the round is confirmed
     python -m skills._shared.tree_io report --theme LIB   # .insight/reports/LIB.md
+    echo '{"gates": ["endings"], "until": {"kind": "rounds", "rounds": 2}}' | python -m \\
+        skills._shared.tree_io delegate --theme LIB   # the judgments the analyst delegated
+    python -m skills._shared.tree_io end-delegation --theme LIB   # the analyst takes them back
 
 Exit 0: done. Exit 1: error (message on stderr). Exit 3 (answer, propose, confirm,
 join, decide and report only): nothing was written, and why is in the JSON on stdout: the
@@ -67,6 +70,7 @@ from insight_blueprint.models.tree import (
 from insight_blueprint.validate import validate_tree_schema
 from skills._shared._atomic import atomic_write_yaml, write_lock
 from skills._shared._stdin import read_payload
+from skills._shared.delegation_io import delegate, end_delegation
 from skills._shared.design_io import (
     DEFAULT_BASE_DIR,
     append_journal_event,
@@ -781,6 +785,11 @@ _COMMANDS: dict[str, tuple[_Handler, bool]] = {
         False,
     ),
     "decide": (lambda a, base, p: decide(a.theme, base_dir=base, **p), True),
+    "delegate": (lambda a, base, p: delegate(a.theme, base_dir=base, **p), True),
+    "end-delegation": (
+        lambda a, base, p: end_delegation(a.theme, base_dir=base),
+        False,
+    ),
     "candidates": (lambda a, base, p: candidates(a.theme, base_dir=base), False),
     "candidate": (
         lambda a, base, p: candidate(a.theme, _required(a, "node"), base_dir=base, **p),

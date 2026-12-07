@@ -856,6 +856,46 @@ classDiagram
         suggested
         undetermined
     }
+    class Delegation {
+        <<Aggregate Root>>
+        theme_id
+        scopes
+    }
+    class DelegationScope {
+        <<Value Object>>
+        gates
+        until
+        started_at
+        ended_at
+    }
+    class DelegatedGate {
+        <<enumeration>>
+        handover_check
+        endings
+        strength
+        next_question
+    }
+    class UntilSubjectAnswered {
+        <<Value Object>>
+        kind
+    }
+    class UntilRounds {
+        <<Value Object>>
+        kind
+        rounds
+    }
+    class UntilTime {
+        <<Value Object>>
+        kind
+        at
+    }
+    class DelegationState {
+        <<enumeration>>
+        none
+        active
+        stopped
+        finished
+    }
     class AimKind {
         <<enumeration>>
         business
@@ -973,6 +1013,13 @@ classDiagram
     ExpectedQuestion --> ProposedSentence : bears_on（1つ）
     NotYet --> ProposedSentence : bears_on（1つ以上）
     RoundProposal ..> QuestionTree : 次の回の下書き
+    Delegation "1" *-- "1..*" DelegationScope : 最後の1つだけが効く
+    DelegationScope --> DelegatedGate : gates（1つ以上）
+    DelegationScope --> UntilSubjectAnswered : until（3つのうち1つ）
+    DelegationScope --> UntilRounds : until
+    DelegationScope --> UntilTime : until
+    DelegationScope ..> DelegationState : 論点ツリーと時刻から導く
+    Delegation ..> QuestionTree : theme_id
     QuestionTree "1" *-- "*" TreeDecision
     TreeDecision --> TreeDecisionKind
     TreeDecision ..> QuestionNode : node_id、with_node_ids

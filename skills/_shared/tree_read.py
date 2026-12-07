@@ -67,6 +67,7 @@ from skills._shared.tree_check import (
     check_cited,
     designs_without_verdict,
 )
+from skills._shared.tree_delegation import delegation_reading
 from skills._shared.tree_proposal import load_proposal
 from skills._shared.tree_render import (
     CheckFailed,
@@ -373,7 +374,9 @@ def position(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
     ``nodes``, for each of
     them in that order, every design linked there with its analysis stage;
     ``ask_first``, the analyses asked how they end before the strength screen,
-    and ``screen``, whether the screen is shown now (ADR-0078 9, 10).
+    and ``screen``, whether the screen is shown now (ADR-0078 9, 10);
+    ``delegation``, the judgments the analyst delegated that are in force now,
+    read from the delegation record and from nothing else (ADR-0085 3).
     """
     if not load_tree(theme_id, base_dir):
         return {"state": WalkState.no_tree}
@@ -428,6 +431,7 @@ def position(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
         "closed_with_node_ids": tree.closed_with(decision),
         "ask_first": ask_first,
         "screen": screen,
+        "delegation": delegation_reading(tree, base_dir),
         "nodes": [
             {"node_id": node.id, "designs": _with_stages(node.design_ids, stages)}
             for node in named

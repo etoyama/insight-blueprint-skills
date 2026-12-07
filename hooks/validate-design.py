@@ -12,7 +12,8 @@ Contract:
 - Only acts on writes to ``.insight/designs/*_hypothesis.yaml``,
   ``.insight/themes/*_tree.yaml`` (ADR-0024),
   ``.insight/designs/*_journal.yaml`` (ADR-0067: only the marks of design_io
-  are checked) and ``.insight/designs/*_check.yaml`` (ADR-0070: every write is
+  are checked), ``.insight/designs/*_check.yaml`` (ADR-0070: every write is
+  refused) and ``.insight/themes/*_delegation.yaml`` (ADR-0086: every write is
   refused); anything else exits 0 (allow).
 - On a schema or state-transition violation: prints details to stderr and exits
   2 (block the write).
@@ -47,6 +48,7 @@ TREE_SUFFIX = "_tree.yaml"
 JOURNAL_SUFFIX = "_journal.yaml"
 CHECK_SUFFIX = "_check.yaml"
 PROPOSAL_SUFFIX = "_proposal.yaml"
+DELEGATION_SUFFIX = "_delegation.yaml"
 
 
 def _yaml():  # returns a ruamel YAML instance
@@ -117,6 +119,11 @@ def is_check_file(file_path: str | None) -> bool:
     return _is_insight_file(file_path, "designs", CHECK_SUFFIX)
 
 
+def is_delegation_file(file_path: str | None) -> bool:
+    """True if *file_path* is a ``.insight/themes/*_delegation.yaml`` record."""
+    return _is_insight_file(file_path, "themes", DELEGATION_SUFFIX)
+
+
 def is_guarded_file(file_path: str | None) -> bool:
     return (
         is_design_file(file_path)
@@ -124,6 +131,7 @@ def is_guarded_file(file_path: str | None) -> bool:
         or proposal_theme_id(file_path) is not None
         or is_journal_file(file_path)
         or is_check_file(file_path)
+        or is_delegation_file(file_path)
     )
 
 
@@ -206,6 +214,7 @@ def evaluate(tool_name: str, tool_input: dict) -> list[str]:
     """
     from insight_blueprint.validate import (
         validate_check_write,
+        validate_delegation_write,
         validate_design_change,
         validate_journal_change,
         validate_proposal,
@@ -218,6 +227,10 @@ def evaluate(tool_name: str, tool_input: dict) -> list[str]:
     if is_check_file(file_path):
         # Refused whatever it holds, so nothing is read or parsed.
         return validate_check_write()
+    if is_delegation_file(file_path):
+        # Refused as well: the hook cannot tell a scope the analyst gave from one
+        # written for them.
+        return validate_delegation_write()
 
     path = Path(file_path)  # type: ignore[arg-type]
     current_text = path.read_text(encoding="utf-8") if path.exists() else None

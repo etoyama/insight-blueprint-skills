@@ -568,6 +568,19 @@ def validate_check_write() -> list[str]:
     ]
 
 
+def validate_delegation_write() -> list[str]:
+    """The error for a hand write of the delegation record of a theme (ADR-0086 5).
+
+    There is always one: the record says which judgments the analyst gave away,
+    and a file cannot show who chose them. The commands write from Python,
+    which the hook does not see.
+    """
+    return [
+        "the delegation record is written only by tree_io delegate and "
+        "tree_io end-delegation, never by hand: ask the analyst and run the command"
+    ]
+
+
 def validate_tree_schema(data: dict) -> QuestionTree:
     """Validate a raw question tree dict against the QuestionTree schema.
 
