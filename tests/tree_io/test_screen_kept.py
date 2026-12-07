@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import design_io, proposal_io, tree_io
+from skills._shared import design_journal, proposal_io, tree_io
 from skills._shared.strength_screen import StrengthScreen
 from skills._shared.strength_words import (
     KEPT_MARK,
@@ -141,7 +141,7 @@ class TestResultsShownInAnEarlierRound:
         insight = tmp_path / ".insight"
         gym.build_with_proposal(insight)
         proposal_io.confirm(gym.THEME, round=2, choices=CHOICES, base_dir=insight)
-        design_io.append_journal_event(
+        design_journal.append_journal_event(
             "GYM-H04",
             {"type": "evidence", "content": "休会の後に戻る会員がいた"},
             insight,

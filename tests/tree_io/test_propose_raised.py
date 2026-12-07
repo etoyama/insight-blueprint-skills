@@ -14,7 +14,7 @@ import pytest
 from pydantic import ValidationError
 
 from insight_blueprint.models.proposal import ProposedSentence
-from skills._shared import design_io, proposal_io, tree_io
+from skills._shared import design_journal, proposal_io, tree_io
 from tests.tree_io._support import _finish
 from tests.tree_io.test_propose import E1, _sentence
 
@@ -34,7 +34,7 @@ def _claim(text: str, **more: object) -> dict:
 @pytest.fixture
 def answered(world: Path) -> Path:
     """The subject answered once: a plain claim, a marked one, a view, an open point."""
-    design_io.append_journal_event(
+    design_journal.append_journal_event(
         "LIB-H01", {"type": "question", "content": "取消は LIB-Q03 で数える"}, world
     )
     done = tree_io.answer(

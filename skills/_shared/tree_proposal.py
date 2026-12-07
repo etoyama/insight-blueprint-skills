@@ -26,7 +26,8 @@ from insight_blueprint.models.tree import (
     QuestionTree,
     design_id_of,
 )
-from skills._shared.design_io import DEFAULT_BASE_DIR, read_yaml, stage_reading
+from skills._shared.design_io import DEFAULT_BASE_DIR, read_yaml
+from skills._shared.design_journal import stage_reading
 from skills._shared.tree_changes import UncitedBelow, uncited_below
 
 

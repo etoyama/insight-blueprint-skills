@@ -16,7 +16,7 @@ import pytest
 
 from insight_blueprint.models.analysis_stage import OFF_THE_WALK, AnalysisStage
 from scripts.handoff_trial import build, load_scenario
-from skills._shared import design_io, tree_io
+from skills._shared import design_io, design_journal, tree_io
 from skills._shared.tree_words import HANDOVER_HEADING, STAGE_WORDS
 from tests.skills._auto import (
     auto,
@@ -65,7 +65,7 @@ def staged(tmp_path: Path) -> Path:
 
 
 def _stage(insight: Path, design_id: str) -> str:
-    return design_io.stage_reading(design_id, insight).stage.value
+    return design_journal.stage_reading(design_id, insight).stage.value
 
 
 def _brief_line(label: str) -> str:
@@ -146,7 +146,7 @@ class TestAnAnalysisAsksBeforeChangingWhatWasRead:
         )
 
         assert _stage(staged, RUNNING) == "awaiting_confirmation"
-        assert design_io.stage_report(RUNNING, staged)["asks"] == [
+        assert design_journal.stage_report(RUNNING, staged)["asks"] == [
             {"id": asked["id"], "content": asked["content"]}
         ]
 

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import catalog_io, design_io, tree_io, tree_read
+from skills._shared import catalog_io, design_io, design_journal, tree_io, tree_read
 from skills._shared.tree_words import reflection
 from tests.tree_io._support import _add, _entry, _finish, _run_cli
 from tests.tree_io.test_render_design import (
@@ -34,7 +34,7 @@ def answered(world: Path) -> Path:
 
 def _blank_the_number(base: Path) -> None:
     """Rewrite the journal an answer cites so the number it states is gone."""
-    design_io.write_journal(
+    design_journal.write_journal(
         "LIB-H01",
         {"events": [{"id": "LIB-H01-E01", "type": "observe", "content": "件数なし"}]},
         base_dir=base,
@@ -130,7 +130,9 @@ class TestReportWritten:
     ) -> None:
         # The analyst asked on the real page (35.5) that a stopped design is not
         # read as one still waiting for its conclusion; the stage tells them apart.
-        design_io.stop_analysis("LIB-H02", "通知の時刻が無かった", base_dir=answered)
+        design_journal.stop_analysis(
+            "LIB-H02", "通知の時刻が無かった", base_dir=answered
+        )
 
         result = tree_io.report("LIB", base_dir=answered)
 
@@ -184,7 +186,7 @@ class TestReportWritten:
 
 def _concluded(base: Path, design_id: str = "LIB-H01") -> None:
     """*design_id* concluded: supported, with a conclude event and evidence against it."""
-    design_io.write_journal(
+    design_journal.write_journal(
         design_id,
         {
             "events": [
@@ -395,9 +397,9 @@ class TestReportRecordsOfTheDesigns:
         self, answered: Path
     ) -> None:
         _concluded(answered)
-        journal = design_io.load_journal("LIB-H01", base_dir=answered)
+        journal = design_journal.load_journal("LIB-H01", base_dir=answered)
         journal["events"][3]["id"] = "LIB-H09-E05"
-        design_io.write_journal("LIB-H01", journal, base_dir=answered)
+        design_journal.write_journal("LIB-H01", journal, base_dir=answered)
         tree_io.answer(
             "LIB", answers=[_entry("LIB-Q02", "期限切れは152件")], base_dir=answered
         )
@@ -410,7 +412,7 @@ class TestReportRecordsOfTheDesigns:
         self, answered: Path
     ) -> None:
         _concluded(answered)
-        journal = design_io.load_journal("LIB-H02", base_dir=answered)
+        journal = design_journal.load_journal("LIB-H02", base_dir=answered)
         journal["events"].append(
             {
                 "id": "LIB-H01-E01",
@@ -419,7 +421,7 @@ class TestReportRecordsOfTheDesigns:
                 "metadata": {"direction": "contradicts"},
             }
         )
-        design_io.write_journal("LIB-H02", journal, base_dir=answered)
+        design_journal.write_journal("LIB-H02", journal, base_dir=answered)
 
         with pytest.raises(ValueError, match="LIB-H01-E01"):
             tree_io.report("LIB", base_dir=answered)
@@ -430,9 +432,9 @@ class TestReportRecordsOfTheDesigns:
         self, answered: Path
     ) -> None:
         _concluded(answered)
-        journal = design_io.load_journal("LIB-H01", base_dir=answered)
+        journal = design_journal.load_journal("LIB-H01", base_dir=answered)
         del journal["events"][3]["id"]
-        design_io.write_journal("LIB-H01", journal, base_dir=answered)
+        design_journal.write_journal("LIB-H01", journal, base_dir=answered)
 
         with pytest.raises(
             ValueError, match="journal of 'LIB-H01': a 'conclude' event has no id"
@@ -445,11 +447,11 @@ class TestReportRecordsOfTheDesigns:
         self, answered: Path
     ) -> None:
         _concluded(answered)
-        journal = design_io.load_journal("LIB-H01", base_dir=answered)
+        journal = design_journal.load_journal("LIB-H01", base_dir=answered)
         against = journal["events"][1]
         del against["id"]
         journal["events"].append({**against, "content": "土曜も16%のまま"})
-        design_io.write_journal("LIB-H01", journal, base_dir=answered)
+        design_journal.write_journal("LIB-H01", journal, base_dir=answered)
 
         done = _run_cli(answered, "report", "--theme", "LIB")
 
@@ -607,7 +609,7 @@ class TestReportSourceText:
     def test_texts_from_the_tree_and_the_journal_are_escaped_in_the_file(
         self, answered: Path
     ) -> None:
-        design_io.write_journal(
+        design_journal.write_journal(
             "LIB-H01",
             {"events": [{"id": "LIB-H01-E01", "type": "conclude", "content": _MARKS}]},
             base_dir=answered,

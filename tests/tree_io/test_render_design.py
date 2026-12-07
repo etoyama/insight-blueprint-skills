@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import catalog_io, design_io
+from skills._shared import catalog_io, design_io, design_journal
 from skills._shared._atomic import atomic_write_yaml
 from skills._shared.design_note_read import load_design_note, render_design_note
 from tests.tree_io._support import _design, _finish, _run_cli
@@ -162,7 +162,7 @@ class TestRenderDesignNote:
         self, insight: Path
     ) -> None:
         design_id = _design(insight)
-        design_io.write_journal(
+        design_journal.write_journal(
             design_id,
             {
                 "events": [
@@ -693,7 +693,7 @@ class TestCodeAndProgress:
     ) -> None:
         design_id = _design(insight)
         for type_, content in (("observe", "1520 件"), ("question", "季節は?")):
-            design_io.append_journal_event(
+            design_journal.append_journal_event(
                 design_id, {"type": type_, "content": content}, base_dir=insight
             )
 
@@ -727,7 +727,7 @@ def _say(
     event = {"type": type_, "content": content}
     if meta:
         event["metadata"] = meta
-    return design_io.append_journal_event(design_id, event, base_dir=insight)["id"]
+    return design_journal.append_journal_event(design_id, event, base_dir=insight)["id"]
 
 
 def _conclusion_section(html: str, design_id: str) -> str:

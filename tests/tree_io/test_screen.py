@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from insight_blueprint.models.proposal import RoundProposal
-from skills._shared import design_check, design_io, tree_io
+from skills._shared import design_check, design_io, design_journal, tree_io
 from skills._shared._atomic import atomic_write_yaml
 from skills._shared.tree_io import load_tree_model
 from skills._shared.tree_proposal import proposal_path
@@ -54,7 +54,7 @@ def _confirmation(base: Path, node_id: str = "LIB-Q02") -> str:
 
 
 def _result(base: Path, design_id: str) -> None:
-    design_io.append_journal_event(
+    design_journal.append_journal_event(
         design_id, {"type": "evidence", "content": "期限切れは月に34件"}, base
     )
 
@@ -111,7 +111,7 @@ class TestTheScreenIsShownOnceEveryAnalysisHasRun:
         self, started: Path
     ) -> None:
         design_id = _exploration(started)
-        design_io.stop_analysis(design_id, "先に数え方を決める", started)
+        design_journal.stop_analysis(design_id, "先に数え方を決める", started)
 
         assert _screen(started) == (False, [])
 

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import design_io, tree_io
+from skills._shared import design_journal, tree_io
 from tests.tree_io._support import (
     AIM,
     ROOT_QUESTION,
@@ -115,7 +115,7 @@ class TestPromoteJournalQuestion:
     """US-2 AC 2: a journal ``question`` becomes a node that keeps its origin."""
 
     def _journal(self, insight: Path, design_id: str) -> None:
-        design_io.write_journal(
+        design_journal.write_journal(
             design_id,
             {
                 "events": [
@@ -551,7 +551,7 @@ class TestDecideWithCites:
         self, started: Path
     ) -> None:
         loose = _design(started)
-        design_io.write_journal(
+        design_journal.write_journal(
             loose,
             {
                 "events": [
@@ -577,7 +577,7 @@ class TestDecideWithCites:
         self, started: Path
     ) -> None:
         self._go_to_q03(started, "LIB-H01-E01")
-        design_io.write_journal("LIB-H01", {"events": []}, base_dir=started)
+        design_journal.write_journal("LIB-H01", {"events": []}, base_dir=started)
 
         decision = tree_io.decide(
             "LIB", kind="return", node_id="LIB-Q02", reason="戻る", base_dir=started
@@ -591,7 +591,9 @@ class TestDecideWithCites:
     ) -> None:
         self._go_to_q03(started, "LIB-H01-E01")
         twice = {"id": "LIB-H01-E01", "type": "observe", "content": "152件"}
-        design_io.write_journal("LIB-H01", {"events": [twice, twice]}, base_dir=started)
+        design_journal.write_journal(
+            "LIB-H01", {"events": [twice, twice]}, base_dir=started
+        )
 
         decision = tree_io.decide(
             "LIB", kind="return", node_id="LIB-Q02", reason="戻る", base_dir=started

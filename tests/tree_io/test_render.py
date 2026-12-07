@@ -12,7 +12,7 @@ import pytest
 from pydantic import BaseModel
 
 from insight_blueprint.models.tree import AnswerStatement, StatementKind
-from skills._shared import design_io, tree_io, tree_read, tree_words
+from skills._shared import design_io, design_journal, tree_io, tree_read, tree_words
 from skills._shared._atomic import atomic_write_yaml
 from skills._shared.tree_changes import ChangeKind
 from skills._shared.tree_words import SUBJECT, Mark, changes_title, reflection
@@ -53,7 +53,7 @@ class TestRender:
             }
         ]
         atomic_write_yaml(insight / "themes" / "LIB_tree.yaml", stored)
-        design_io.write_journal(
+        design_journal.write_journal(
             design_id,
             {
                 "events": [
@@ -102,7 +102,7 @@ class TestRender:
         self, tree: Path
     ) -> None:
         design_id = self._answered(tree)
-        design_io.write_journal(
+        design_journal.write_journal(
             design_id,
             {
                 "events": [
@@ -148,7 +148,9 @@ class TestRender:
     ) -> None:
         design_id = self._answered(tree)
         event = {"id": f"{design_id}-E01", "type": "evidence", "content": "346 件"}
-        design_io.write_journal(design_id, {"events": [event, event]}, base_dir=tree)
+        design_journal.write_journal(
+            design_id, {"events": [event, event]}, base_dir=tree
+        )
 
         shown = _rendered(tree)
 
@@ -194,7 +196,7 @@ class TestRender:
     def test_an_event_counts_only_in_the_journal_its_id_names(self, tree: Path) -> None:
         design_id = self._answered(tree)
         other = _design(tree)
-        design_io.write_journal(
+        design_journal.write_journal(
             other,
             {
                 "events": [
@@ -207,7 +209,7 @@ class TestRender:
             },
             base_dir=tree,
         )
-        design_io.write_journal(design_id, {"events": []}, base_dir=tree)
+        design_journal.write_journal(design_id, {"events": []}, base_dir=tree)
 
         tree_io.render("LIB", base_dir=tree)
 
@@ -218,9 +220,9 @@ class TestRender:
     def test_an_event_id_written_twice_keeps_the_first(self, tree: Path) -> None:
         design_id = self._answered(tree)
         event = {"id": f"{design_id}-E01", "type": "evidence", "content": "二つ目"}
-        journal = design_io.load_journal(design_id, base_dir=tree)
+        journal = design_journal.load_journal(design_id, base_dir=tree)
         journal["events"].append(event)
-        design_io.write_journal(design_id, journal, base_dir=tree)
+        design_journal.write_journal(design_id, journal, base_dir=tree)
 
         tree_io.render("LIB", base_dir=tree)
 
@@ -230,7 +232,7 @@ class TestRender:
 
     def test_a_non_text_content_is_shown_as_text(self, tree: Path) -> None:
         design_id = self._answered(tree)
-        design_io.write_journal(
+        design_journal.write_journal(
             design_id,
             {
                 "events": [
@@ -665,9 +667,9 @@ class TestWhatADecisionRestsOn:
     ) -> None:
         self._decided(world)
         event = {"id": "LIB-H01-E01", "type": "observe", "content": "別の本文"}
-        journal = design_io.load_journal("LIB-H01", base_dir=world)
+        journal = design_journal.load_journal("LIB-H01", base_dir=world)
         journal["events"].append(event)
-        design_io.write_journal("LIB-H01", journal, base_dir=world)
+        design_journal.write_journal("LIB-H01", journal, base_dir=world)
 
         page = parse(_rendered(world))
 
@@ -692,7 +694,7 @@ class TestChangesWithTheAnswersAboutToBeWritten:
     ]
 
     def _second_event(self, world: Path) -> None:
-        design_io.append_journal_event(
+        design_journal.append_journal_event(
             "LIB-H01", {"type": "observe", "content": "金曜に多い"}, base_dir=world
         )
 

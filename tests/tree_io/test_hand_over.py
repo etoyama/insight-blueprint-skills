@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import design_io, tree_io
+from skills._shared import design_io, design_journal, tree_io
 from tests import _concurrent_writers
 from tests.tree_io._support import _add, _design, _finish
 
@@ -144,7 +144,7 @@ class TestPosition:
         finished = _designed(handed_over, "LIB-Q02")
         _finish(handed_over, finished)
         stopped = _running(handed_over, "LIB-Q03")
-        design_io.stop_analysis(stopped, "分母が合わない", base_dir=handed_over)
+        design_journal.stop_analysis(stopped, "分母が合わない", base_dir=handed_over)
 
         position = tree_io.position("LIB", base_dir=handed_over)
 
@@ -214,7 +214,7 @@ class TestProgress:
         self, handed_over: Path
     ) -> None:
         stopped = _designed(handed_over, "LIB-Q02")
-        design_io.stop_analysis(stopped, "任せない", base_dir=handed_over)
+        design_journal.stop_analysis(stopped, "任せない", base_dir=handed_over)
 
         progress = tree_io.progress("LIB", base_dir=handed_over)
 
@@ -229,7 +229,7 @@ class TestProgress:
     ) -> None:
         _finish(handed_over, _designed(handed_over, "LIB-Q02"))
         stopped = _designed(handed_over, "LIB-Q02")
-        design_io.stop_analysis(stopped, "任せない", base_dir=handed_over)
+        design_journal.stop_analysis(stopped, "任せない", base_dir=handed_over)
 
         assert tree_io.progress("LIB", base_dir=handed_over)["LIB-Q02"]["progress"] == (
             "analyzed"
@@ -288,5 +288,5 @@ class TestConcurrentWrites:
             copied = [c for run in runs for c in run.get(timeout=60)]
 
         assert copied.count(True) == 1
-        events = design_io.journal_events(design_id, tree)
+        events = design_journal.journal_events(design_id, tree)
         assert [e["type"] for e in events] == ["hearing"]

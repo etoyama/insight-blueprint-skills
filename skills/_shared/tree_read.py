@@ -40,12 +40,11 @@ from skills._shared.design_check import check_reading
 from skills._shared.design_io import (
     DEFAULT_BASE_DIR,
     designs_of_theme,
-    journal_events,
     load_design,
     read_yaml,
-    stage_reading,
     theme_of,
 )
+from skills._shared.design_journal import journal_events, stage_reading
 from skills._shared.design_note import DesignNote, note_anchor, render_note
 from skills._shared.design_note_read import load_design_note, render_design_note
 from skills._shared.handover import HandoverDesign, differing_rows, to_hand_over

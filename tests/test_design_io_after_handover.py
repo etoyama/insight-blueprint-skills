@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import design_io
+from skills._shared import design_io, design_journal
 from tests import _concurrent_writers
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -66,19 +66,19 @@ class TestAStoppedAnalysisKeepsItsStatus:
         self, insight: Path
     ) -> None:
         design_id = _design(insight)
-        design_io.stop_analysis(design_id, "先に別の論点を見る", insight)
+        design_journal.stop_analysis(design_id, "先に別の論点を見る", insight)
 
         with pytest.raises(ValueError, match=STOPPED_REFUSAL):
             design_io.transition_status(design_id, "explored", insight)
 
         assert _status(insight, design_id) == "analyzing"
-        assert design_io.stage_reading(design_id, insight).stage.value == "stopped"
+        assert design_journal.stage_reading(design_id, insight).stage.value == "stopped"
 
     def test_a_design_stopped_before_its_run_is_not_moved_into_the_analysis(
         self, insight: Path
     ) -> None:
         design_id = _design(insight, "in_review")
-        design_io.stop_analysis(design_id, "今回は任せない", insight)
+        design_journal.stop_analysis(design_id, "今回は任せない", insight)
 
         with pytest.raises(ValueError, match=STOPPED_REFUSAL):
             design_io.transition_status(design_id, "analyzing", insight)
@@ -87,7 +87,7 @@ class TestAStoppedAnalysisKeepsItsStatus:
 
     def test_the_refusal_says_to_derive_another_design(self, insight: Path) -> None:
         design_id = _design(insight)
-        design_io.stop_analysis(design_id, "先に別の論点を見る", insight)
+        design_journal.stop_analysis(design_id, "先に別の論点を見る", insight)
 
         with pytest.raises(ValueError, match="derive another design"):
             design_io.transition_status(design_id, "explored", insight)
@@ -96,7 +96,7 @@ class TestAStoppedAnalysisKeepsItsStatus:
         self, insight: Path
     ) -> None:
         design_id = _design(insight)
-        design_io.stop_analysis(design_id, "先に別の論点を見る", insight)
+        design_journal.stop_analysis(design_id, "先に別の論点を見る", insight)
 
         with pytest.raises(ValueError, match=STOPPED_REFUSAL):
             design_io.update_design(design_id, {"status": "explored"}, insight)
@@ -107,7 +107,7 @@ class TestAStoppedAnalysisKeepsItsStatus:
         self, insight: Path
     ) -> None:
         design_id = _design(insight)
-        design_io.stop_analysis(design_id, "先に別の論点を見る", insight)
+        design_journal.stop_analysis(design_id, "先に別の論点を見る", insight)
 
         design_io.update_design(design_id, {"title": "Renamed"}, insight)
 
@@ -115,7 +115,7 @@ class TestAStoppedAnalysisKeepsItsStatus:
 
     def test_a_review_does_not_move_a_stopped_design(self, insight: Path) -> None:
         design_id = _design(insight, "in_review")
-        design_io.stop_analysis(design_id, "今回は任せない", insight)
+        design_journal.stop_analysis(design_id, "今回は任せない", insight)
 
         with pytest.raises(ValueError, match=STOPPED_REFUSAL):
             design_io.append_review_batch(
@@ -141,20 +141,20 @@ class TestAnAnalysisWaitingForTheAnalystIsNotEnded:
 
     def test_a_transition_to_an_end_is_refused(self, insight: Path) -> None:
         design_id = _design(insight)
-        design_io.ask_analyst(design_id, "分母を変えないと進めない", insight)
+        design_journal.ask_analyst(design_id, "分母を変えないと進めない", insight)
 
         with pytest.raises(ValueError, match=WAITING_REFUSAL):
             design_io.transition_status(design_id, "explored", insight)
 
         assert _status(insight, design_id) == "analyzing"
         assert (
-            design_io.stage_reading(design_id, insight).stage.value
+            design_journal.stage_reading(design_id, insight).stage.value
             == "awaiting_confirmation"
         )
 
     def test_an_update_to_an_end_is_refused(self, insight: Path) -> None:
         design_id = _design(insight)
-        design_io.ask_analyst(design_id, "分母を変えないと進めない", insight)
+        design_journal.ask_analyst(design_id, "分母を変えないと進めない", insight)
 
         with pytest.raises(ValueError, match=WAITING_REFUSAL):
             design_io.update_design(design_id, {"status": "explored"}, insight)
@@ -163,7 +163,7 @@ class TestAnAnalysisWaitingForTheAnalystIsNotEnded:
 
     def test_a_review_that_ends_it_is_refused(self, insight: Path) -> None:
         design_id = _design(insight)
-        design_io.ask_analyst(design_id, "分母を変えないと進めない", insight)
+        design_journal.ask_analyst(design_id, "分母を変えないと進めない", insight)
         design_io.transition_status(design_id, "in_review", insight)
 
         with pytest.raises(ValueError, match=WAITING_REFUSAL):
@@ -176,7 +176,7 @@ class TestAnAnalysisWaitingForTheAnalystIsNotEnded:
 
     def test_a_move_that_does_not_end_it_goes_through(self, insight: Path) -> None:
         design_id = _design(insight)
-        design_io.ask_analyst(design_id, "分母を変えないと進めない", insight)
+        design_journal.ask_analyst(design_id, "分母を変えないと進めない", insight)
 
         design_io.transition_status(design_id, "in_review", insight)
 
@@ -184,8 +184,10 @@ class TestAnAnalysisWaitingForTheAnalystIsNotEnded:
 
     def test_an_answered_analysis_may_end(self, insight: Path) -> None:
         design_id = _design(insight)
-        asked = design_io.ask_analyst(design_id, "分母を変えないと進めない", insight)
-        design_io.answer_analyst(design_id, asked["id"], "そのまま", insight)
+        asked = design_journal.ask_analyst(
+            design_id, "分母を変えないと進めない", insight
+        )
+        design_journal.answer_analyst(design_id, asked["id"], "そのまま", insight)
 
         design_io.transition_status(design_id, "explored", insight)
 
@@ -198,7 +200,7 @@ class TestStageCommand:
     def test_it_names_the_stage(self, insight: Path) -> None:
         design_id = _design(insight)
 
-        report = design_io.stage_report(design_id, insight)
+        report = design_journal.stage_report(design_id, insight)
 
         assert report["design_id"] == design_id
         assert report["stage"] == "running"
@@ -206,15 +208,17 @@ class TestStageCommand:
     def test_a_running_analysis_has_no_result_on_record(self, insight: Path) -> None:
         design_id = _design(insight)
 
-        assert design_io.stage_report(design_id, insight)["result_on_record"] is False
+        assert (
+            design_journal.stage_report(design_id, insight)["result_on_record"] is False
+        )
 
     def test_a_result_is_on_record_once_the_run_wrote_one(self, insight: Path) -> None:
         design_id = _design(insight)
-        design_io.append_journal_event(
+        design_journal.append_journal_event(
             design_id, {"type": "observe", "content": "seen"}, insight
         )
 
-        report = design_io.stage_report(design_id, insight)
+        report = design_journal.stage_report(design_id, insight)
 
         assert report["stage"] == "awaiting_reflection"
         assert report["result_on_record"] is True
@@ -224,12 +228,12 @@ class TestStageCommand:
     ) -> None:
         """A review of the result takes the design back to in_review (ADR-0054)."""
         design_id = _design(insight)
-        design_io.append_journal_event(
+        design_journal.append_journal_event(
             design_id, {"type": "evidence", "content": "measured"}, insight
         )
         design_io.transition_status(design_id, "in_review", insight)
 
-        report = design_io.stage_report(design_id, insight)
+        report = design_journal.stage_report(design_id, insight)
 
         assert report["stage"] == "awaiting_reflection"
         assert report["result_on_record"] is True
@@ -239,43 +243,45 @@ class TestStageCommand:
     ) -> None:
         """Its ending is asked at the reflection, as for one still analyzing."""
         design_id = _design(insight)
-        design_io.append_journal_events(
+        design_journal.append_journal_events(
             design_id, [{"type": "observe", "content": "seen"}], insight
         )
         design_io.transition_status(design_id, "in_review", insight)
 
         with pytest.raises(ValueError, match="awaiting_reflection"):
-            design_io.stop_analysis(design_id, "やめる", insight)
+            design_journal.stop_analysis(design_id, "やめる", insight)
 
     def test_an_analysis_whose_result_is_under_review_takes_no_new_result(
         self, insight: Path
     ) -> None:
         """The run is over while the review holds the design: nothing is recorded into it."""
         design_id = _design(insight)
-        design_io.append_journal_events(
+        design_journal.append_journal_events(
             design_id, [{"type": "observe", "content": "seen"}], insight
         )
         design_io.transition_status(design_id, "in_review", insight)
 
         with pytest.raises(ValueError, match="takes no new result"):
-            design_io.append_journal_events(
+            design_journal.append_journal_events(
                 design_id, [{"type": "observe", "content": "more"}], insight
             )
 
     def test_a_hearing_and_a_confirmation_are_not_results(self, insight: Path) -> None:
         design_id = _design(insight)
-        design_io.append_journal_event(
+        design_journal.append_journal_event(
             design_id, {"type": "hearing", "content": "聞いた答え"}, insight
         )
-        design_io.ask_analyst(design_id, "分母を変えないと進めない", insight)
+        design_journal.ask_analyst(design_id, "分母を変えないと進めない", insight)
 
-        assert design_io.stage_report(design_id, insight)["result_on_record"] is False
+        assert (
+            design_journal.stage_report(design_id, insight)["result_on_record"] is False
+        )
 
     def test_the_reason_of_a_stop_is_not_a_result(self, insight: Path) -> None:
         design_id = _design(insight)
-        design_io.stop_analysis(design_id, "先に別の論点を見る", insight)
+        design_journal.stop_analysis(design_id, "先に別の論点を見る", insight)
 
-        report = design_io.stage_report(design_id, insight)
+        report = design_journal.stage_report(design_id, insight)
 
         assert report["stage"] == "stopped"
         assert report["result_on_record"] is False
@@ -284,11 +290,11 @@ class TestStageCommand:
         self, insight: Path
     ) -> None:
         design_id = _design(insight, "in_review")
-        design_io.append_journal_event(
+        design_journal.append_journal_event(
             design_id, {"type": "hypothesize", "content": "分館で多いはず"}, insight
         )
 
-        report = design_io.stage_report(design_id, insight)
+        report = design_journal.stage_report(design_id, insight)
 
         assert report["stage"] == "before_run"
         assert report["result_on_record"] is False
@@ -297,9 +303,11 @@ class TestStageCommand:
         self, insight: Path
     ) -> None:
         design_id = _design(insight)
-        asked = design_io.ask_analyst(design_id, "分母を変えないと進めない", insight)
+        asked = design_journal.ask_analyst(
+            design_id, "分母を変えないと進めない", insight
+        )
 
-        report = design_io.stage_report(design_id, insight)
+        report = design_journal.stage_report(design_id, insight)
 
         assert report["stage"] == "awaiting_confirmation"
         assert report["asks"] == [
@@ -308,10 +316,12 @@ class TestStageCommand:
 
     def test_an_answered_confirmation_is_no_longer_asked(self, insight: Path) -> None:
         design_id = _design(insight)
-        asked = design_io.ask_analyst(design_id, "分母を変えないと進めない", insight)
-        design_io.answer_analyst(design_id, asked["id"], "そのまま", insight)
+        asked = design_journal.ask_analyst(
+            design_id, "分母を変えないと進めない", insight
+        )
+        design_journal.answer_analyst(design_id, asked["id"], "そのまま", insight)
 
-        report = design_io.stage_report(design_id, insight)
+        report = design_journal.stage_report(design_id, insight)
 
         assert report["stage"] == "running"
         assert report["asks"] == []
@@ -334,19 +344,19 @@ class TestStageCommand:
     def test_it_gives_the_reason_of_a_stop(self, insight: Path) -> None:
         """A skill shows why an analysis was stopped without reading the journal."""
         design_id = _design(insight)
-        design_io.stop_analysis(design_id, "先に別の論点を見る", insight)
+        design_journal.stop_analysis(design_id, "先に別の論点を見る", insight)
 
-        report = design_io.stage_report(design_id, insight)
+        report = design_journal.stage_report(design_id, insight)
 
         assert report["stage"] == "stopped"
         assert report["stop_reason"] == "先に別の論点を見る"
 
     def test_a_stopped_analysis_asks_nothing(self, insight: Path) -> None:
         design_id = _design(insight)
-        design_io.ask_analyst(design_id, "分母を変えないと進めない", insight)
-        design_io.stop_analysis(design_id, "先に別の論点を見る", insight)
+        design_journal.ask_analyst(design_id, "分母を変えないと進めない", insight)
+        design_journal.stop_analysis(design_id, "先に別の論点を見る", insight)
 
-        assert design_io.stage_report(design_id, insight)["asks"] == []
+        assert design_journal.stage_report(design_id, insight)["asks"] == []
 
 
 class TestJournalAppend:
@@ -357,7 +367,7 @@ class TestJournalAppend:
     ) -> None:
         design_id = _design(insight)
 
-        written = design_io.append_journal_events(
+        written = design_journal.append_journal_events(
             design_id,
             [
                 {"type": "observe", "content": "12か月ぶんある"},
@@ -373,31 +383,31 @@ class TestJournalAppend:
         assert [e["id"] for e in written] == [f"{design_id}-E01", f"{design_id}-E02"]
         assert all(e["created_at"] for e in written)
         assert written[1]["metadata"] == {"direction": "supports"}
-        assert design_io.journal_events(design_id, insight) == written
+        assert design_journal.journal_events(design_id, insight) == written
 
     def test_the_events_already_in_the_journal_stay(self, insight: Path) -> None:
         design_id = _design(insight)
-        first = design_io.append_journal_event(
+        first = design_journal.append_journal_event(
             design_id, {"type": "hearing", "content": "聞いた答え"}, insight
         )
 
-        written = design_io.append_journal_events(
+        written = design_journal.append_journal_events(
             design_id, [{"type": "observe", "content": "seen"}], insight
         )
 
-        assert design_io.journal_events(design_id, insight) == [first, *written]
+        assert design_journal.journal_events(design_id, insight) == [first, *written]
         assert written[0]["id"] == f"{design_id}-E02"
 
     def test_a_stopped_analysis_takes_no_new_result(self, insight: Path) -> None:
         design_id = _design(insight)
-        stop = design_io.stop_analysis(design_id, "先に別の論点を見る", insight)
+        stop = design_journal.stop_analysis(design_id, "先に別の論点を見る", insight)
 
         with pytest.raises(ValueError, match=STOPPED_REFUSAL):
-            design_io.append_journal_events(
+            design_journal.append_journal_events(
                 design_id, [{"type": "observe", "content": "seen"}], insight
             )
 
-        assert design_io.journal_events(design_id, insight) == [stop]
+        assert design_journal.journal_events(design_id, insight) == [stop]
 
     @pytest.mark.parametrize(
         "events",
@@ -417,47 +427,49 @@ class TestJournalAppend:
         design_id = _design(insight)
 
         with pytest.raises(ValueError):
-            design_io.append_journal_events(design_id, events, insight)  # type: ignore[arg-type]
+            design_journal.append_journal_events(design_id, events, insight)  # type: ignore[arg-type]
 
-        assert design_io.journal_events(design_id, insight) == []
+        assert design_journal.journal_events(design_id, insight) == []
 
     def test_one_bad_event_leaves_the_journal_as_it_was(self, insight: Path) -> None:
         design_id = _design(insight)
 
         with pytest.raises(ValueError):
-            design_io.append_journal_events(
+            design_journal.append_journal_events(
                 design_id,
                 [{"type": "observe", "content": "seen"}, {"type": "evidence"}],
                 insight,
             )
 
-        assert design_io.journal_events(design_id, insight) == []
+        assert design_journal.journal_events(design_id, insight) == []
 
     def test_a_mark_is_still_written_only_by_its_command(self, insight: Path) -> None:
         design_id = _design(insight)
 
         with pytest.raises(ValueError, match="answer-analyst, stop and not-used-yet"):
-            design_io.append_journal_events(
+            design_journal.append_journal_events(
                 design_id,
                 [{"type": "decide", "content": "x", "metadata": {"stopped": True}}],
                 insight,
             )
 
-        assert design_io.journal_events(design_id, insight) == []
+        assert design_journal.journal_events(design_id, insight) == []
 
     def test_an_analysis_waiting_for_the_analyst_takes_no_result(
         self, insight: Path
     ) -> None:
         """It asked before touching the data, so what it would record is not what was read."""
         design_id = _design(insight)
-        asked = design_io.ask_analyst(design_id, "分母を変えないと進めない", insight)
+        asked = design_journal.ask_analyst(
+            design_id, "分母を変えないと進めない", insight
+        )
 
         with pytest.raises(ValueError, match="awaiting_confirmation"):
-            design_io.append_journal_events(
+            design_journal.append_journal_events(
                 design_id, [{"type": "observe", "content": "seen"}], insight
             )
 
-        assert design_io.journal_events(design_id, insight) == [asked]
+        assert design_journal.journal_events(design_id, insight) == [asked]
 
     @pytest.mark.parametrize("status", ["in_review", "explored"])
     def test_only_an_analysis_that_is_under_way_takes_a_result(
@@ -470,32 +482,32 @@ class TestJournalAppend:
             design_id = _design(insight, "in_review")
 
         with pytest.raises(ValueError, match="takes no new result"):
-            design_io.append_journal_events(
+            design_journal.append_journal_events(
                 design_id, [{"type": "observe", "content": "seen"}], insight
             )
 
     def test_a_second_run_adds_to_the_results_of_the_first(self, insight: Path) -> None:
         design_id = _design(insight)
-        design_io.append_journal_events(
+        design_journal.append_journal_events(
             design_id, [{"type": "observe", "content": "seen"}], insight
         )
 
-        design_io.append_journal_events(
+        design_journal.append_journal_events(
             design_id, [{"type": "evidence", "content": "measured"}], insight
         )
 
-        kinds = [e["type"] for e in design_io.journal_events(design_id, insight)]
+        kinds = [e["type"] for e in design_journal.journal_events(design_id, insight)]
         assert kinds == ["observe", "evidence"]
 
     def test_the_command_gives_the_id_and_the_time_whatever_the_event_says(
         self, insight: Path
     ) -> None:
         design_id = _design(insight)
-        first = design_io.append_journal_events(
+        first = design_journal.append_journal_events(
             design_id, [{"type": "observe", "content": "seen"}], insight
         )
 
-        (second,) = design_io.append_journal_events(
+        (second,) = design_journal.append_journal_events(
             design_id,
             [
                 {
@@ -513,7 +525,7 @@ class TestJournalAppend:
 
     def test_a_missing_design_is_refused(self, insight: Path) -> None:
         with pytest.raises(ValueError, match="not found"):
-            design_io.append_journal_events(
+            design_journal.append_journal_events(
                 "FP-H09", [{"type": "observe", "content": "seen"}], insight
             )
 
@@ -554,6 +566,8 @@ class TestJournalAppend:
             stopped = dict(stopping.get(timeout=60))
 
         for design_id in design_ids:
-            kinds = [e["type"] for e in design_io.journal_events(design_id, insight)]
+            kinds = [
+                e["type"] for e in design_journal.journal_events(design_id, insight)
+            ]
             assert recorded[design_id] != stopped[design_id], design_id
             assert kinds == (["observe"] if recorded[design_id] else ["decide"])

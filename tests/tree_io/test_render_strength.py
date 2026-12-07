@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import design_io, proposal_io, tree_io
+from skills._shared import design_journal, proposal_io, tree_io
 from skills._shared.strength_words import (
     ASK_STRENGTH,
     BELOW_NOTE,
@@ -625,13 +625,13 @@ class TestTheScreenReadsTheProposal:
     ) -> None:
         proposal = proposal_path(gym.THEME, base).read_bytes()
         tree = (base / "themes" / "GYM_tree.yaml").read_bytes()
-        journal = design_io.journal_events("GYM-H01", base)
+        journal = design_journal.journal_events("GYM-H01", base)
 
         gym.page(base)
 
         assert proposal_path(gym.THEME, base).read_bytes() == proposal
         assert (base / "themes" / "GYM_tree.yaml").read_bytes() == tree
-        assert design_io.journal_events("GYM-H01", base) == journal
+        assert design_journal.journal_events("GYM-H01", base) == journal
 
     def test_text_of_the_proposal_is_never_markup(self, tmp_path: Path) -> None:
         base = tmp_path / ".insight"

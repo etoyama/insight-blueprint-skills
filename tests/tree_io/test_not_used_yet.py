@@ -13,7 +13,7 @@ import pytest
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
 from insight_blueprint.models.tree import Progress
-from skills._shared import design_io, tree_io
+from skills._shared import design_io, design_journal, tree_io
 from skills._shared.tree_words import NOT_USED_REASON, STAGE_WORDS, note_stage_line
 from tests._stages import NOT_USED_WHY
 from tests._tree_page import branch_cards, card_text, parse
@@ -26,7 +26,7 @@ def _with_result(base: Path, node_id: str) -> str:
     design_id = _design(base)
     tree_io.link_design("LIB", node_id, design_id, base_dir=base)
     design_io.transition_status(design_id, "analyzing", base_dir=base)
-    design_io.append_journal_events(
+    design_journal.append_journal_events(
         design_id, [{"type": "observe", "content": "seen"}], base
     )
     return design_id
@@ -54,7 +54,7 @@ class TestTheWalk:
     ) -> None:
         base, used, set_aside = round_of_two
         _finish(base, used)
-        design_io.not_used_yet(set_aside, NOT_USED_WHY, base)
+        design_journal.not_used_yet(set_aside, NOT_USED_WHY, base)
 
         position = tree_io.position("LIB", base_dir=base)
 
@@ -65,7 +65,7 @@ class TestTheWalk:
     ) -> None:
         base, used, set_aside = round_of_two
         _finish(base, used)
-        design_io.not_used_yet(set_aside, NOT_USED_WHY, base)
+        design_journal.not_used_yet(set_aside, NOT_USED_WHY, base)
 
         position = tree_io.position("LIB", base_dir=base)
 
@@ -78,7 +78,7 @@ class TestTheWalk:
         self, round_of_two: tuple[Path, str, str]
     ) -> None:
         base, waiting, set_aside = round_of_two
-        design_io.not_used_yet(set_aside, NOT_USED_WHY, base)
+        design_journal.not_used_yet(set_aside, NOT_USED_WHY, base)
 
         position = tree_io.position("LIB", base_dir=base)
 
@@ -89,8 +89,8 @@ class TestTheWalk:
     ) -> None:
         base, used, set_aside = round_of_two
         _finish(base, used)
-        design_io.not_used_yet(set_aside, NOT_USED_WHY, base)
-        design_io.append_journal_events(
+        design_journal.not_used_yet(set_aside, NOT_USED_WHY, base)
+        design_journal.append_journal_events(
             set_aside, [{"type": "observe", "content": "季節ごとに数えた"}], base
         )
 
@@ -106,7 +106,7 @@ class TestTheWalk:
     ) -> None:
         base, used, set_aside = round_of_two
         _finish(base, used)
-        design_io.not_used_yet(set_aside, NOT_USED_WHY, base)
+        design_journal.not_used_yet(set_aside, NOT_USED_WHY, base)
 
         tree_io.decide(
             "LIB", kind="deepen", node_id="LIB-Q02", reason="もう一本", base_dir=base
@@ -121,7 +121,7 @@ class TestTheProgressOfItsQuestion:
     ) -> None:
         base, used, set_aside = round_of_two
         _finish(base, used)
-        design_io.not_used_yet(set_aside, NOT_USED_WHY, base)
+        design_journal.not_used_yet(set_aside, NOT_USED_WHY, base)
 
         progress = tree_io.progress("LIB", base_dir=base)
 
@@ -133,7 +133,7 @@ class TestThePages:
     @pytest.fixture
     def html(self, round_of_two: tuple[Path, str, str]) -> str:
         base, _, set_aside = round_of_two
-        design_io.not_used_yet(set_aside, NOT_USED_WHY, base)
+        design_journal.not_used_yet(set_aside, NOT_USED_WHY, base)
         return _rendered(base)
 
     def test_the_card_says_the_stage_and_the_reason(self, html: str) -> None:
@@ -166,7 +166,7 @@ def test_a_reason_with_markup_is_shown_as_text(
     round_of_two: tuple[Path, str, str],
 ) -> None:
     base, _, set_aside = round_of_two
-    design_io.not_used_yet(set_aside, "<script>x</script>", base)
+    design_journal.not_used_yet(set_aside, "<script>x</script>", base)
 
     html = _rendered(base)
 

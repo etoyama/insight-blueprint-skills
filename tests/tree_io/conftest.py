@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import design_io, tree_io
+from skills._shared import design_journal, tree_io
 from tests.tree_io._support import (
     AIM,
     ROOT_QUESTION,
@@ -36,7 +36,7 @@ def world(tree: Path) -> Path:
         _add(tree, question=f"{node_id} の問い")
         design_id = _design(tree)
         tree_io.link_design("LIB", node_id, design_id, base_dir=tree)
-        design_io.write_journal(
+        design_journal.write_journal(
             design_id,
             {
                 "events": [

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import design_io, tree_io
+from skills._shared import design_io, design_journal, tree_io
 from skills._shared._atomic import atomic_write_yaml
 from tests.tree_io._support import _add, _design, _entry, _finish
 
@@ -417,7 +417,7 @@ class TestCopyHearing:
             "answered_by": "窓口の職員",
             "answered_at": "2026-11-21",
         }
-        events = design_io.load_journal(design_id, base_dir=heard)["events"]
+        events = design_journal.load_journal(design_id, base_dir=heard)["events"]
         assert [e["id"] for e in events] == [f"{design_id}-E01", f"{design_id}-E02"]
         assert events[1]["content"] == self.ANSWER
 
@@ -428,7 +428,7 @@ class TestCopyHearing:
 
         assert again["copied"] is False
         assert "already" in again["reason"]
-        events = design_io.load_journal(design_id, base_dir=heard)["events"]
+        events = design_journal.load_journal(design_id, base_dir=heard)["events"]
         assert len(events) == 2
 
     def test_a_changed_answer_is_copied_as_a_new_event(self, heard: Path) -> None:
@@ -443,7 +443,7 @@ class TestCopyHearing:
             base_dir=heard,
         )
         tree_io.copy_hearing("LIB", "LIB-Q03", design_id, base_dir=heard)
-        events = design_io.load_journal(design_id, base_dir=heard)["events"]
+        events = design_journal.load_journal(design_id, base_dir=heard)["events"]
         assert [e["id"][-3:] for e in events] == ["E01", "E02", "E03"]
 
     def test_a_journal_that_does_not_exist_is_created_with_its_header(
@@ -463,7 +463,7 @@ class TestCopyHearing:
         )
         tree_io.copy_hearing("LIB", "LIB-Q02", design_id, base_dir=tree)
 
-        journal = design_io.load_journal(design_id, base_dir=tree)
+        journal = design_journal.load_journal(design_id, base_dir=tree)
         assert journal["metadata"]["design_id"] == design_id
         assert journal["metadata"]["created_at"] and journal["metadata"]["updated_at"]
         assert [e["id"] for e in journal["events"]] == [f"{design_id}-E01"]
@@ -498,7 +498,7 @@ class TestCopyHearing:
     ) -> None:
         """Story 35.7: a stopped analysis is not resumed, so nothing more is copied in."""
         design_id = self._design_of(heard)
-        design_io.stop_analysis(design_id, "今回は任せない", base_dir=heard)
+        design_journal.stop_analysis(design_id, "今回は任せない", base_dir=heard)
         before = self._journal_path(heard).read_bytes()
 
         with pytest.raises(ValueError, match=f"{design_id} is stopped.*next design"):
@@ -610,7 +610,7 @@ class TestCopyHearing:
 
         assert result["copied"] is True
         assert result["event"]["id"] == f"{design_id}-E02"
-        events = design_io.load_journal(design_id, base_dir=heard)["events"]
+        events = design_journal.load_journal(design_id, base_dir=heard)["events"]
         assert len(events) == 3
 
     def test_a_copied_hearing_can_back_an_answer_as_a_journal_event(

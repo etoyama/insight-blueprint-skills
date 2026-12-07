@@ -34,10 +34,10 @@ from skills._shared.catalog_io import describe
 from skills._shared.design_check import check_reading
 from skills._shared.design_io import (
     DEFAULT_BASE_DIR,
-    journal_events,
     load_design,
     read_yaml,
 )
+from skills._shared.design_journal import journal_events
 from skills._shared.design_note import (
     Conclusion,
     DesignNote,

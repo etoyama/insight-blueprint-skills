@@ -14,7 +14,7 @@ import pytest
 
 from insight_blueprint.models.design import AnalysisDesign
 from insight_blueprint.models.tree import QuestionTree
-from skills._shared import design_io, tree_check
+from skills._shared import design_journal, tree_check
 from skills._shared._atomic import atomic_write_yaml
 from skills._shared.tree_check import (
     DecisionViolation,
@@ -531,7 +531,7 @@ def write_tree(base: Path, tree: QuestionTree) -> Path:
 
 
 def write_journal(base: Path, design_id: str, *events: tuple[int, object]) -> None:
-    design_io.write_journal(
+    design_journal.write_journal(
         design_id,
         {
             "events": [
@@ -626,7 +626,7 @@ class TestCheckTheme:
             )
         )
         write_tree(tmp_path, tree)
-        design_io.write_journal(
+        design_journal.write_journal(
             "LIB-H01",
             {
                 "events": [
@@ -646,7 +646,7 @@ class TestCheckTheme:
 
     def test_an_event_whose_id_is_not_text_is_skipped(self, tmp_path: Path) -> None:
         write_tree(tmp_path, answered_tree("記録", "LIB-H01-E01"))
-        design_io.write_journal(
+        design_journal.write_journal(
             "LIB-H01", {"events": [{"id": ["x"], "content": "記録"}]}, base_dir=tmp_path
         )
 
@@ -658,7 +658,7 @@ class TestCheckTheme:
         self, tmp_path: Path
     ) -> None:
         write_tree(tmp_path, answered_tree("152件", "LIB-H01-E01"))
-        design_io.write_journal(
+        design_journal.write_journal(
             "LIB-H01",
             {
                 "events": [
@@ -699,7 +699,7 @@ class TestCheckTheme:
         self, tmp_path: Path
     ) -> None:
         write_tree(tmp_path, answered_tree("記録", "LIB-H01-E01"))
-        design_io.write_journal("LIB-H01", {"events": "none"}, base_dir=tmp_path)
+        design_journal.write_journal("LIB-H01", {"events": "none"}, base_dir=tmp_path)
 
         found = tree_check.check_theme("LIB", tmp_path)
 
@@ -864,7 +864,7 @@ class TestCheckLastDecision:
     def test_a_cited_id_that_two_events_share_cannot_be_checked(
         self, tmp_path: Path
     ) -> None:
-        design_io.write_journal(
+        design_journal.write_journal(
             "LIB-H01",
             {
                 "events": [

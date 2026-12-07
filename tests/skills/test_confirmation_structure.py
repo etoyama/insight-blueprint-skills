@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from skills._shared import design_io, strength_words, tree_io
+from skills._shared import design_io, design_journal, strength_words, tree_io
 from skills._shared.tree_proposal import load_proposal
 from tests import _strength_tree as gym
 from tests.skills._auto import auto_step, step_item
@@ -233,9 +233,12 @@ class TestTheShownCommandsRun:
         assert load_proposal(gym.THEME, proposed).chosen is not None
         assert load_proposal(gym.THEME, proposed).joined is not None
         assert tree.decisions[-1].kind.value == "return"
-        assert design_io.stage_reading("GYM-H01", proposed).stage.value == "finished"
         assert (
-            design_io.stage_reading("GYM-H02", proposed).stage.value == "not_used_yet"
+            design_journal.stage_reading("GYM-H01", proposed).stage.value == "finished"
+        )
+        assert (
+            design_journal.stage_reading("GYM-H02", proposed).stage.value
+            == "not_used_yet"
         )
 
     def test_the_reply_shown_is_the_text_the_page_gathers(self) -> None:

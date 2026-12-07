@@ -29,7 +29,7 @@ from typing import Any, Literal, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from skills._shared import design_io, tree_io
+from skills._shared import design_io, design_journal, tree_io
 
 FIXTURES = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "handoff"
 QUESTIONS = ("q1", "q2", "q3", "q4", "q5", "q6")
@@ -63,11 +63,11 @@ STEPS: dict[str, tuple[Callable[..., object], bool]] = {
     "candidate": (tree_io.candidate, True),
     "hear": (tree_io.hear, True),
     "create_design": (design_io.create_design, True),
-    "append_journal_event": (design_io.append_journal_event, False),
+    "append_journal_event": (design_journal.append_journal_event, False),
     "transition_status": (design_io.transition_status, False),
-    "ask_analyst": (design_io.ask_analyst, False),
-    "stop_analysis": (design_io.stop_analysis, False),
-    "not_used_yet": (design_io.not_used_yet, False),
+    "ask_analyst": (design_journal.ask_analyst, False),
+    "stop_analysis": (design_journal.stop_analysis, False),
+    "not_used_yet": (design_journal.not_used_yet, False),
 }
 
 

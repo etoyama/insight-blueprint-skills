@@ -71,11 +71,10 @@ from insight_blueprint.validate import validate_tree_schema
 from skills._shared._atomic import atomic_write_yaml, write_lock
 from skills._shared._stdin import read_payload
 from skills._shared.delegation_io import delegate, end_delegation
-from skills._shared.design_io import (
-    DEFAULT_BASE_DIR,
+from skills._shared.design_io import DEFAULT_BASE_DIR, resolve_base_dir
+from skills._shared.design_journal import (
     append_journal_event,
     journal_events,
-    resolve_base_dir,
     stage_reading,
 )
 from skills._shared.strength_read import chat

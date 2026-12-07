@@ -13,7 +13,7 @@ import pytest
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
 from insight_blueprint.models.tree import Progress
-from skills._shared import design_io, tree_io
+from skills._shared import design_io, design_journal, tree_io
 from skills._shared.tree_words import (
     PROGRESS_WORDS,
     STAGE_WORDS,
@@ -57,8 +57,8 @@ def staged(tree: Path) -> Path:
         design_id = _design(tree)
         tree_io.link_design("LIB", node_id, design_id, base_dir=tree)
         design_io.transition_status(design_id, "analyzing", base_dir=tree)
-    design_io.ask_analyst("LIB-H01", ASKED, base_dir=tree)
-    design_io.stop_analysis("LIB-H02", WHY, base_dir=tree)
+    design_journal.ask_analyst("LIB-H01", ASKED, base_dir=tree)
+    design_journal.stop_analysis("LIB-H02", WHY, base_dir=tree)
     return tree
 
 
@@ -91,10 +91,10 @@ def test_the_confirmation_leads_the_page_until_it_is_answered(staged: Path) -> N
 
     (question,) = [
         e
-        for e in design_io.journal_events("LIB-H01", staged)
+        for e in design_journal.journal_events("LIB-H01", staged)
         if e["type"] == "question"
     ]
-    design_io.answer_analyst(
+    design_journal.answer_analyst(
         "LIB-H01", question["id"], "対象を変えてよい", base_dir=staged
     )
 

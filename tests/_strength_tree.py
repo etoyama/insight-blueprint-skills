@@ -28,7 +28,7 @@ import sys
 import zlib
 from pathlib import Path
 
-from skills._shared import design_io, proposal_io, tree_io
+from skills._shared import design_io, design_journal, proposal_io, tree_io
 from skills._shared.strength_read import strength_screen_of
 from skills._shared.strength_screen import StrengthScreen
 from tests._tree_page import Element, by_id, parse
@@ -81,7 +81,7 @@ def _png() -> bytes:
 
 def _record(base_dir: Path, design_id: str, contents: list[str]) -> None:
     for content in contents:
-        design_io.append_journal_event(
+        design_journal.append_journal_event(
             design_id,
             {"type": "evidence", "content": content}
             # The confirmation expected a gap: a small gap goes against it.
@@ -173,7 +173,7 @@ def build(
         assert asked["id"] == ASKED_IN, asked["id"]
         tree_io.link_design(THEME, "GYM-Q02", ASKED_IN, base_dir=base_dir)
         design_io.transition_status(ASKED_IN, "analyzing", base_dir=base_dir)
-        design_io.append_journal_event(
+        design_journal.append_journal_event(
             ASKED_IN,
             {"type": "question", "content": "料金プランの影響は GYM-Q04 で調べる"},
             base_dir,

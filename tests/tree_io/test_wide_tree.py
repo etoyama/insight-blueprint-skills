@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import design_io, tree_check, tree_io
+from skills._shared import design_journal, tree_check, tree_io
 from tests import _wide_tree as wide
 
 
@@ -29,7 +29,7 @@ def _type_of(base: Path, event_id: str) -> str:
     design_id = event_id.rsplit("-", 1)[0]
     return next(
         e["type"]
-        for e in design_io.journal_events(design_id, base)
+        for e in design_journal.journal_events(design_id, base)
         if e["id"] == event_id
     )
 

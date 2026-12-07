@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import design_io, proposal_io
+from skills._shared import design_journal, proposal_io
 from tests import _strength_tree as gym
 from tests._tree_page import Element
 
@@ -26,7 +26,7 @@ _LINE = (
 def _set_aside_then_propose(base: Path, *reasons: str) -> None:
     gym.build(base)
     for reason in reasons:
-        design_io.not_used_yet("GYM-H02", reason, base_dir=base)
+        design_journal.not_used_yet("GYM-H02", reason, base_dir=base)
     assert proposal_io.propose(gym.THEME, base_dir=base, **gym.proposal())["written"]
 
 
