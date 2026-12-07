@@ -260,6 +260,31 @@ class TestTheReasonIsRequiredAndChecked:
             ("number-not-cited", "34.6"),
         ]
 
+    def test_a_number_in_a_reason_that_cites_nothing_gives_violations(
+        self, delegated: Path
+    ) -> None:
+        before = _bytes(delegated)
+
+        result = _judge(delegated, "endings", ["LIB-H01"], cites=[])
+
+        assert [(v["kind"], v["text"]) for v in result["violations"]] == [
+            ("number-not-cited", "34.6")
+        ]
+        assert _bytes(delegated) == before
+
+    def test_a_reason_without_a_number_is_written_without_a_cite(
+        self, delegated: Path
+    ) -> None:
+        written = _judge(
+            delegated,
+            "endings",
+            ["LIB-H01"],
+            deciding_criterion="取消は延長で変わらない",
+            cites=[],
+        )
+
+        assert written["reason"]["cites"] == []
+
     def test_a_number_in_an_option_is_held_to_the_cites_too(
         self, delegated: Path
     ) -> None:

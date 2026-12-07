@@ -1224,14 +1224,18 @@ class TestCheckReason:
 
         assert tree_check.check_reason(decided_tree(), reason, tmp_path) == []
 
-    def test_a_reason_that_cites_nothing_is_not_checked(self, tmp_path: Path) -> None:
-        # The same as a decision: no cite, no journal read, no number held.
-        assert (
-            tree_check.check_reason(
-                decided_tree(), self._reason(problem="999件"), tmp_path
-            )
-            == []
+    def test_a_number_in_a_reason_that_cites_nothing_is_not_cited(
+        self, tmp_path: Path
+    ) -> None:
+        # Unlike a decision (ADR-0058): a reason states only numbers on record.
+        found = tree_check.check_reason(
+            decided_tree(), self._reason(problem="999件"), tmp_path
         )
+
+        assert found == [ReasonViolation("number-not-cited", "999")]
+
+    def test_a_reason_without_a_number_may_cite_nothing(self, tmp_path: Path) -> None:
+        assert tree_check.check_reason(decided_tree(), self._reason(), tmp_path) == []
 
     def test_a_cited_id_two_events_share_stops_the_check(self, tmp_path: Path) -> None:
         write_journal(tmp_path, "LIB-H01", (1, "一つ目"), (1, "二つ目"))

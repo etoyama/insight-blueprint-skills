@@ -418,15 +418,14 @@ def check_reason(
 
     The rule is the one of a decision that cites (ADR-0058): every cite exists
     and belongs to a design linked somewhere in the tree, and every number of
-    the problem, the options and the criterion is in a cited event. A reason
-    that cites nothing is not checked, as a decision that cites nothing is not.
-    Raises ValueError for a cited event id that two events share.
+    the problem, the options and the criterion is in a cited event. Unlike a
+    decision, a reason is checked even when it cites nothing: the numbers it
+    states are those on record (Epic 39 US-4), so a number without a cite is
+    not cited. Raises ValueError for a cited event id that two events share.
     """
     from skills._shared.tree_read import cited_events  # tree_read imports this
 
     cited = set(reason.cites)
-    if not cited:
-        return []
     events, duplicated = cited_events(cited, base_dir)
     _refuse_shared_ids(cited, duplicated)
     counted = _counted_in(tree)
