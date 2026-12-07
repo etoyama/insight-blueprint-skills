@@ -8,10 +8,12 @@ module, so the dependency runs one way: design_io -> design_check -> design_file
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 from ruamel.yaml import YAML
 
+from insight_blueprint.models.common import THEME_ID_PATTERN
 from skills._shared.ids import SAFE_ID_PATTERN
 
 
@@ -25,6 +27,29 @@ DEFAULT_BASE_DIR = default_base_dir()
 def validate_id(design_id: str) -> None:
     if not SAFE_ID_PATTERN.fullmatch(design_id):
         raise ValueError(f"Invalid design_id '{design_id}': must match [a-zA-Z0-9_-]+")
+
+
+# A design id is ``{theme_id}-H{nn}``: the theme is read from it, as from a file name.
+_DESIGN_ID = re.compile(r"(.+)-H(\d+)")
+
+
+def _design_id_parts(design_id: str) -> tuple[str, int] | None:
+    found = _DESIGN_ID.fullmatch(design_id)
+    if not found or not THEME_ID_PATTERN.fullmatch(found[1]):
+        return None
+    return found[1], int(found[2])
+
+
+def theme_of(design_id: str) -> str | None:
+    """The theme of *design_id*, or None when the id is not ``{theme_id}-H{nn}``."""
+    parts = _design_id_parts(design_id)
+    return parts[0] if parts else None
+
+
+def design_number(design_id: str) -> int | None:
+    """The number after ``-H`` in *design_id*, or None when the id is not ``{theme_id}-H{nn}``."""
+    parts = _design_id_parts(design_id)
+    return parts[1] if parts else None
 
 
 def yaml_loader() -> YAML:

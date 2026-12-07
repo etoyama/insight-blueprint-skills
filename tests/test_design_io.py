@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from skills._shared import design_io, design_journal
+from skills._shared import design_files, design_io, design_journal
 from skills._shared._atomic import atomic_write_yaml
 
 
@@ -166,15 +166,15 @@ class TestDesignIdGrammar:
     def test_a_design_id_names_its_theme_and_number(
         self, design_id: str, theme: str, number: int
     ) -> None:
-        assert design_io.theme_of(design_id) == theme
-        assert design_io.design_number(design_id) == number
+        assert design_files.theme_of(design_id) == theme
+        assert design_files.design_number(design_id) == number
 
     @pytest.mark.parametrize(
         "design_id", ["LIB-H", "LIB-01", "lib-H01", "LIB-H01x", "-H01", "LIB-H01-H02"]
     )
     def test_an_id_outside_the_grammar_has_neither(self, design_id: str) -> None:
-        assert design_io.theme_of(design_id) is None
-        assert design_io.design_number(design_id) is None
+        assert design_files.theme_of(design_id) is None
+        assert design_files.design_number(design_id) is None
 
 
 # ---------------------------------------------------------------------------

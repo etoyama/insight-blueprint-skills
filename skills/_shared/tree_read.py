@@ -37,12 +37,12 @@ from insight_blueprint.models.tree import (
 from insight_blueprint.validate import validate_tree_schema
 from skills._shared._atomic import atomic_write_text
 from skills._shared.design_check import check_reading
+from skills._shared.design_files import theme_of
 from skills._shared.design_io import (
     DEFAULT_BASE_DIR,
     designs_of_theme,
     load_design,
     read_yaml,
-    theme_of,
 )
 from skills._shared.design_journal import journal_events, stage_reading
 from skills._shared.design_note import DesignNote, note_anchor, render_note

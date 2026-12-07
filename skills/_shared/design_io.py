@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 import uuid
 from collections.abc import Callable, Mapping
@@ -49,9 +48,11 @@ from skills._shared._atomic import atomic_write_yaml, write_lock
 from skills._shared._stdin import read_payload
 from skills._shared.design_files import (
     default_base_dir,
+    design_number,
     designs_path,
     load_design,
     read_yaml,
+    theme_of,
     validate_id,
 )
 from skills._shared.ids import SAFE_ID_PATTERN as SAFE_ID_PATTERN
@@ -130,29 +131,6 @@ def list_designs(
         if status is None or data.get("status") == status:
             out.append(data)
     return out
-
-
-# A design id is ``{theme_id}-H{nn}``: the theme is read from it, as from a file name.
-_DESIGN_ID = re.compile(r"(.+)-H(\d+)")
-
-
-def _design_id_parts(design_id: str) -> tuple[str, int] | None:
-    found = _DESIGN_ID.fullmatch(design_id)
-    if not found or not THEME_ID_PATTERN.fullmatch(found[1]):
-        return None
-    return found[1], int(found[2])
-
-
-def theme_of(design_id: str) -> str | None:
-    """The theme of *design_id*, or None when the id is not ``{theme_id}-H{nn}``."""
-    parts = _design_id_parts(design_id)
-    return parts[0] if parts else None
-
-
-def design_number(design_id: str) -> int | None:
-    """The number after ``-H`` in *design_id*, or None when the id is not ``{theme_id}-H{nn}``."""
-    parts = _design_id_parts(design_id)
-    return parts[1] if parts else None
 
 
 def designs_of_theme(

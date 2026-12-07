@@ -26,7 +26,7 @@ from insight_blueprint.models.tree import (
     design_id_of,
 )
 from skills._shared._html import Html, el, join
-from skills._shared.design_io import design_number
+from skills._shared.design_files import design_number
 from skills._shared.design_note import DesignNote
 from skills._shared.design_note_check import NoteCheck
 from skills._shared.design_note_reviews import comments_after_analysis
