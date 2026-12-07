@@ -92,6 +92,7 @@ SHOWN_FILES = (
     "skills/_shared/strength_words.py",
     "skills/_shared/tree_words.py",
     "skills/analysis-auto/SKILL.md#Gate policy",
+    "skills/analysis-auto/references/delegation.md",
     "skills/analysis-auto/references/handover.md",
     "skills/analysis-reflection/SKILL.md",
     "skills/analysis-reflection/references/computation-check.md",

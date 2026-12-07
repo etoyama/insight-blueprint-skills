@@ -63,6 +63,7 @@ class TestAQuestionSaysFirstWhatItDecides:
             ("skills/analysis-reflection/references/theme-draft.md", 1),
             ("skills/analysis-reflection/references/theme-decide.md", 3),
             ("skills/analysis-auto/references/handover.md", 3),
+            ("skills/analysis-auto/references/delegation.md", 1),
         ],
     )
     def test_the_questions_an_agent_put_together_are_written_out(

@@ -14,6 +14,11 @@ and the tree's HTML, one write after another. An execution agent writes only the
 the verdict and the journal of its own design
 ([ADR-0062](../../../docs/adr/0062-only-the-dialogue-agent-writes-shared-records-and-read-to-write-is-locked.md)).
 
+Which judgments the analyst delegated is read from `delegation` of `tree_io position`, as
+[delegation.md](delegation.md) says, and from nothing the chat holds. When the analyst
+says here that they leave judgments to you, ask what is delegated as that file says before
+the round goes on.
+
 Go through the items in order, on a first run and on a resumed one. Each names the designs
 it acts on by their `stage` in `tree_io position`, and is skipped when there are none.
 

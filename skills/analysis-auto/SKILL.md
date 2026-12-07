@@ -9,7 +9,7 @@ description: |
   one check of all of them. Progresses automatically through low-friction steps and
   pauses only at genuine decision points (root question and aim, the node to investigate,
   intent and the question to explore or the hypothesis, the designs to hand over together,
-  what a handed-over analysis cannot go on without changing, source registration, cost/risk, code with external effects, conclusion, the results
+  the judgments to delegate, what a handed-over analysis cannot go on without changing, source registration, cost/risk, code with external effects, conclusion, the results
   the theme's answers rest on, the tree decision, sending anything outside this machine).
   Triggers: "オートで進めて", "自動で分析を回して", "autopilot", "guided auto",
   "最後まで進めて", "analysis auto", "論点を順に調べて".
@@ -46,6 +46,7 @@ The whole point is *reduce friction, keep judgment*. The driver enforces:
 | Step | KEEP — pause for the user | AUTO — proceed without asking |
 |------|---------------------------|-------------------------------|
 | entry: a design without a tree | **whether to build a tree for the theme and walk it, or to carry only this design** — asked once, and only for a `design_id` whose theme has no tree | reading the position (`tree_io position`) |
+| delegation | **which judgments the analyst delegates, and where that ends** — asked once, when the analyst says they leave judgments to the driver (*Delegated judgments*) | writing the reply (`tree_io delegate`), reading what is delegated (`delegation` of `tree_io position`), ending it when the analyst says so (`tree_io end-delegation`) |
 | rq-problematization | **whether to review the list of assumptions, and the review when chosen** — asked by `/rq-problematization` itself | collecting prior research, extracting and testing assumptions, the RQ Brief |
 | framing ① root question and aim | **`/analysis-framing` 4a** | — |
 | framing ② first node | **`/analysis-framing` 4b** | — |
@@ -104,6 +105,21 @@ is intended: outside this run the skills stay explicit. Inside this run, the ana
 - `design_io`, `catalog_io`, `tree_io` and `tree_check` are on PATH: call them
   by name, from the project directory.
 
+## Delegated judgments
+
+The analyst may leave some judgments to the driver and step away
+([ADR-0085](../../docs/adr/0085-the-agent-answers-the-gates-the-analyst-delegated.md)).
+Read [references/delegation.md](references/delegation.md) when the analyst says they leave
+judgments to you, before the walk goes on; when they take the judgments back; and when
+`delegation.state` of `tree_io position` is not `none`.
+
+- What the analyst said in the chat delegates nothing. A judgment is delegated only while
+  `delegation.gates` of `tree_io position` holds it: the record `tree_io delegate` wrote, and
+  that neither ended nor was taken back.
+- Only four judgments can be delegated: the check before handing over, how an analysis
+  ends, how far the answer to the subject is said, and the next node. Every other KEEP gate
+  is the analyst's whatever was delegated.
+
 ## Workflow
 
 ### Step 1: Locate the position
@@ -129,6 +145,8 @@ tree_io position --theme LIB
    whose check of the computation found a difference), and `screen`, whether the theme
    reflection shows its one question now. Never work out yourself which analysis is asked
    first, or whether the screen is due.
+   It prints `delegation` as well: the judgments the analyst delegated that are in force now
+   (*Delegated judgments*). Never take a judgment as delegated from anything else.
    If it exits non-zero, show stderr and stop: a linked design is missing or unreadable, and
    the analyst has to fix it before the walk can go on.
 
@@ -319,7 +337,8 @@ to Claude Docs. Never start it, and do not ask whether to export
 `/rq-problematization`, `/analysis-framing`, `/analysis-design`, `/analysis-review`, `/premortem`,
 `/analysis-notebook`, `/analysis-journal`, `/analysis-reflection`, `/tree-upload`, `/catalog-register` — each remains explicit-invocable on its own; `/analysis-auto` only
 sequences them and enforces the gate policy. It never writes the question tree itself: the skills do,
-through `tree_io`. In Step 3H it writes the designs' review comments, their changes, their
+through `tree_io`. It writes the delegation record through `tree_io delegate` and
+`tree_io end-delegation`. In Step 3H it writes the designs' review comments, their changes, their
 stops, the analyst's answers and the checks of the computation through `design_io`, and
 rebuilds the page.
 
