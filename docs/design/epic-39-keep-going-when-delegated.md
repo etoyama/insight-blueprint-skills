@@ -41,11 +41,11 @@ AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
 
 分析者として、席を外す前に、どの判断を任せるかを1回で決めたい。席にいない間に、任せていない判断で止まらないようにするためである。
 
-- [ ] AC 1: 分析者が判断を任せると言ったら、対話エージェントは巡回を進める前に、任せる範囲を1回で聞く。
+- [x] AC 1: 分析者が判断を任せると言ったら、対話エージェントは巡回を進める前に、任せる範囲を1回で聞く。
   選べる判断は任せる前の確認、分析の終え方、主題への答えの強さ、次に調べる論点の4つである。
-- [ ] AC 2: 任せる範囲は、どこで任せるのを終えるか（例: 主題への答えを出すまで、回の数）を持つ。終わったら巡回は分析者の判断で止まる。
-- [ ] AC 3: 任せる範囲は記録に残り、巡回の現在地が読む。チャットの言葉だけでは任せたことにならない。
-- [ ] AC 4: 分析者はいつでも任せるのをやめられる。やめた後の判断は今までどおり分析者に聞く。
+- [x] AC 2: 任せる範囲は、どこで任せるのを終えるか（例: 主題への答えを出すまで、回の数）を持つ。終わったら巡回は分析者の判断で止まる。
+- [x] AC 3: 任せる範囲は記録に残り、巡回の現在地が読む。チャットの言葉だけでは任せたことにならない。
+- [x] AC 4: 分析者はいつでも任せるのをやめられる。やめた後の判断は今までどおり分析者に聞く。
 
 ### US-2: 任せた範囲の中では、巡回が分析者を待たない
 
@@ -109,6 +109,8 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
 ## Ubiquitous Language
 
 - 追加: 任せる範囲、任せられない判断、任せた記録、任された判断、判断の理由、判断の確かめ（コード上の名前は Story 39.1・39.2 で入れる）
+- Story 39.1 で入れたコード上の名前: 任せる範囲（`DelegationScope`、`DelegatedGate`、`tree_io delegate`、`tree_io end-delegation`）、任せた記録（`Delegation`、`{theme_id}_delegation.yaml`）
+- Story 39.1 で足した分析者に見せる言葉: 任せる判断を聞く問い、任せる判断を記録した後の文、任せる判断が終わったときの文、任せるのをやめた後の文
 
 ## Scope
 
@@ -133,15 +135,58 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
 - [ADR-0088](../adr/0088-the-check-before-handing-over-is-delegated-after-a-review.md): 任せる前の確認は、書いていないエージェントのレビューを通して任せられる。指摘が出た分析設計は残す。
 - [ADR-0089](../adr/0089-a-delegated-analysis-with-a-flagged-result-is-not-used-yet.md): 任された分析で結果のレビューが分母・粒度・主指標に触れたら、任されて「まだ使わない」にする。
 
+### Decision: the-record-holds-every-scope
+
+- What: 任せた記録（`Delegation`）は、任せる範囲（`DelegationScope`）を1つ以上、始めた順に持つ。効くのは最後の1つだけである。
+  `tree_io delegate` は、終わっていない範囲があれば同じ時刻で終わらせてから、新しい範囲を足す。
+  初版の図は `Delegation` が範囲を1つだけ持つ形だったので、図を直した（人間の承認: Story Timeline）。
+- Why: 分析者は、やめた後や終わりの条件に着いた後に、同じテーマでもう一度任せる。範囲が1つだと、任せ直すときに前の範囲を書き換えることになり、
+  ADR-0086 の「追記だけ」に反する。前の範囲で任された判断（Story 39.2）が、今の範囲に入らないゲートを持つことにもなる。
+- Criteria: 追記だけで任せ直せる（ADR-0086 1）。任された判断が、任されたときの範囲に入る（Domain Model の不変条件）。決め手は前者。
+- Affected modules: `models/delegation.py`、`skills/_shared/delegation_io.py`
+- Alternatives considered: 範囲を1つだけ持ち、任せ直すと書き換える（追記だけにならず、いつ何を任せていたかが消える）。
+  テーマに任せるのは1回だけにする（複数日のテーマで、2日目に任せられない）。
+- Consequences: Story 39.2 は、任された判断がどの範囲で書かれたかを、範囲の並びから決められる。任された判断を範囲の下に置くか、
+  記録の直下に置くかは 39.2 で決める。
+
+### Decision: the-end-of-a-scope-is-derived-and-leans-toward-asking
+
+- What: 終わりの条件は3つ（ADR-0085 2）で、`until.kind` で分ける。着いたかは保存せず、`tree_io position` が読むたびに導く。
+  - `rounds`: 範囲を始めた後に書いた論点ツリーの決定が、その数に達したら終わる（1つの決定が1回を閉じる）。
+  - `subject_answered`: 範囲を始めた後に書いた主題の答えに、「まだ決められないこと」（`undetermined`）の文が無ければ終わる。
+  - `time`: その時刻（時差つき）になったら終わる。
+  - 時刻を持たない決定と答え（手で書いた論点ツリー）は、範囲を始めた後のものとして数える。
+  - 最初の決定の無いテーマと、書く時点でもう着いている終わりの条件は、`delegate` が断る。
+- Why: 着いたかを保存すると、決定や答えを書く命令の全部が任せた記録も書くことになる。導けば、任せた記録を書くのは2つの命令だけで済む。
+  迷う場合を「終わった」に倒すのは、任せていない判断にエージェントが答えるより、分析者に1回多く聞くほうが害が小さいからである。
+- Criteria: 終わったら巡回は分析者の判断で止まる（US-1 AC 2）。任せた記録を書く所が少ない（ADR-0086 M2）。決め手は前者。
+- Affected modules: `models/delegation.py`、`skills/_shared/tree_delegation.py`
+- Alternatives considered: 始めた時点の決定の数を範囲に覚える（時刻の無い決定でも数えられるが、導ける値を保存する）。
+  「主題への答えを出すまで」を、主題の答えを1回書くまでと読む（回の数1と同じになり、選ぶ意味が無い）。
+- Consequences: 手で書いた、時刻の無い決定を持つ論点ツリーでは、`rounds` の範囲がすぐ終わる。`tree_io` が書いた決定は必ず時刻を持つ。
+  最初の決定の前（主題と最初の論点を決める所）では任せられない。そこにあるゲートは、どれも任せられない判断である。
+
+### Decision: every-hand-write-of-the-record-is-refused
+
+- What: 検証 hook は、`.insight/themes/*_delegation.yaml` への Write/Edit/MultiEdit を、中身を読まずに全部止める（計算の点検の記録と同じ、ADR-0070 6）。
+  巡回の現在地は、`delegation` に `state`（`none`・`active`・`stopped`・`finished`）、いま効いている `gates`、`until` を返す。
+  `gates` は `active` のときだけ中身を持つ。2つの命令も同じ形を返す。
+- Why: ファイルの中身からは、その範囲を分析者が選んだのか、エージェントが書いたのかを見分けられない。形が正しくても通せない。
+  手順の文が「効いているか」を自分で組み立てないように、効いている判断だけを `gates` に出す。
+- Criteria: チャットの言葉だけでは任せたことにならない（US-1 AC 3）。文がコードの出力に無い条件で出し分けない（ADR-0072）。
+- Affected modules: `hooks/validate-design.py`、`src/insight_blueprint/validate.py`、`skills/_shared/tree_read.py`
+- Alternatives considered: 形とテーマだけを確かめて通す（この回の案と同じ。エージェントが範囲を広げる手書きを通す）。
+- Consequences: Bash からの書き込みは hook を通らない（既存の穴と同じ）。壊れた任せた記録は、命令で書き直すか、人間がファイルを消して直す。
+
 ## Architecture
 
 任せる範囲と任された判断の理由は、テーマに1つの「任せた記録」に置く（人間が選んだ、2026-12-06）。各記録は理由の id を指す印だけを持つ。
 
 ```mermaid
 flowchart TD
-    A[analysis-auto<br/>skills/analysis-auto/SKILL.md] -->|範囲を書く・やめる| TD[tree_io delegate]
+    A[analysis-auto<br/>skills/analysis-auto/SKILL.md<br/>references/delegation.md] -->|範囲を書く・やめる| TD[tree_io delegate / end-delegation<br/>skills/_shared/delegation_io.py]
     A -->|現在地を読む| TP[tree_io position]
-    TP -->|任せた範囲を読む| DL[(themes/&#123;theme&#125;_delegation.yaml)]
+    TP -->|任せた範囲を読む<br/>skills/_shared/tree_delegation.py| DL[(themes/&#123;theme&#125;_delegation.yaml)]
     TD --> DL
     A -->|任された判断と理由を書く| TJ[tree_io judge]
     TJ --> DL
@@ -164,10 +209,25 @@ classDiagram
     class Delegation {
         <<Aggregate Root>>
         +theme_id
-        +scope: DelegatedGate[]
-        +until
+        +scopes: DelegationScope[]
+        +current()
+    }
+    class DelegationScope {
+        <<Value Object>>
+        +gates: DelegatedGate[]
+        +until: Until
         +started_at
         +ended_at
+        +state(tree, now)
+    }
+    class Until {
+        <<Value Object>>
+        subject_answered / rounds(rounds) / time(at)
+        +reached(tree, started_at, now)
+    }
+    class DelegationState {
+        <<Value Object>>
+        none / active / stopped / finished
     }
     class DelegatedJudgment {
         <<Entity>>
@@ -192,7 +252,7 @@ classDiagram
     }
     class DelegatedGate {
         <<Value Object>>
-        handover_check / endings / not_used_yet / strength / next_question
+        handover_check / endings / strength / next_question
     }
     class AnswerStatement {
         +delegated: judgment id
@@ -203,6 +263,10 @@ classDiagram
     class JournalEvent {
         +metadata.delegated: judgment id
     }
+    Delegation "1" *-- "1..*" DelegationScope : 最後の1つだけが効く
+    DelegationScope --> DelegatedGate : 1つ以上
+    DelegationScope --> Until
+    DelegationScope ..> DelegationState : 導く。保存しない
     Delegation "1" *-- "0..*" DelegatedJudgment
     DelegatedJudgment --> JudgmentReason
     DelegatedJudgment "1" *-- "0..*" JudgmentCheck
@@ -214,10 +278,26 @@ classDiagram
 
 | 型 | 種類 | 不変条件 |
 |---|---|---|
-| `Delegation` | 集約ルート | 任せた判断は範囲に入るゲートだけ。やめた後は判断を足せない。任せられない判断（US-2 AC 2）は範囲に入らない |
+| `Delegation` | 集約ルート | 任せた判断は範囲に入るゲートだけ。やめた後は判断を足せない。任せられない判断（US-2 AC 2）は範囲に入らない。任せる範囲を1つ以上、始めた時刻の順に持ち、終わっていないのは最後の1つだけ |
+| `DelegationScope` | 値オブジェクト | 任せる判断を1つ以上持ち、同じ判断を2回持たない。終わりの条件をちょうど1つ持つ。やめた時刻は始めた時刻より前にならない。任せた判断が効いているか（`DelegationState`）は保存せず、やめた時刻、終わりの条件、論点ツリー、いまの時刻から導く |
+| `Until` | 値オブジェクト | 主題への答えを出すまで（値なし）、回の数（1以上）、時刻（時差つき）のどれか1つ |
 | `DelegatedJudgment` | エンティティ | 理由を必ず持つ。束の判断は1つの理由に複数の対象を持つ |
 | `JudgmentReason` | 値オブジェクト | 引く数は記録にあるものに限る |
 | `JudgmentCheck` | 値オブジェクト | 判断を書いていないエージェントが付ける |
+
+図は Story 39.1 で直した（Decision: the-record-holds-every-scope）。`DelegatedGate` の `not_used_yet` は任せる範囲に選べる判断ではないので、
+39.1 の型には入れていない。任された判断（`DelegatedJudgment`）の `gate` がこれを持つかは Story 39.2 で決める。
+
+## Module Responsibilities
+
+| モジュール / 関数 | 責務（する） | 境界（しない → 委譲先） |
+|---|---|---|
+| `src/insight_blueprint/models/delegation.py` | 任せた記録の型。任せる範囲の形、終わりの条件に着いたか（`reached`）、任せた判断が効いているか（`state`） | ファイルを読まない、書かない → `tree_delegation`、`delegation_io`。任された判断と理由の型は持たない → Story 39.2 |
+| `skills/_shared/tree_delegation.py` | 任せた記録を読む。巡回の現在地と2つの命令が返す `delegation`（`state`・`gates`・`until`）を1か所で組む | 書かない → `delegation_io` |
+| `skills/_shared/delegation_io.py`（`delegate`、`end_delegation`） | 任せる範囲を書く、やめる。`write_lock` を、論点ツリーを読むところから書くところまで持つ | 何を任せるかを決めない → 分析者に聞く（`references/delegation.md`）。CLI を持たない → `tree_io` |
+| `skills/_shared/tree_read.py::position` | 決定のある現在地に `delegation` を足す | 任せた判断にどう答えるかを決めない → Story 39.3 |
+| `hooks/validate-design.py`、`validate.py::validate_delegation_write` | `.insight/themes/*_delegation.yaml` への Write/Edit/MultiEdit を、中身を読まずに止める | Python から書く命令は見ない（ADR-0070 と同じ） |
+| `skills/analysis-auto/references/delegation.md` | 任せる判断を聞く問い、書く命令、`delegation` の読み方、やめる命令 | 任せた判断にどう答えるかを書かない → Story 39.3。画面・分析ノート・レポートの印 → Story 39.4 |
 
 ## Sequence Diagram
 
@@ -232,6 +312,7 @@ sequenceDiagram
     A->>U: 任せる範囲を1回で聞く
     U-->>A: 範囲と終わりの条件
     A->>T: delegate（範囲を書く）
+    T-->>A: delegation（state・gates・until）
     Note over U: 席を外す
     A->>T: position（ask_first と任せた範囲）
     A->>R: 結果のレビュー
@@ -251,7 +332,18 @@ sequenceDiagram
     Note over A: 終わりの条件か、任せられない判断で止まる
     U->>A: 戻る
     A->>U: 通らなかった判断だけを上に、通ったものはたたんで出す
+    opt 分析者が任せるのをやめる（いつでも）
+        U->>A: 任せるのをやめる
+        A->>T: end-delegation
+        T-->>A: delegation（state: stopped、gates は空）
+    end
 ```
+
+## Test Design Matrix
+
+| Story \ Layer | Unit | Integration | E2E |
+|---|---|---|---|
+| 39.1 任せる範囲を聞いて、テーマの任せた記録に残す | ✓ | ✓ | —（対話エージェントに手順を読ませては通していない。一時フォルダのテーマで、plugin の `bin/tree_io` から `delegate` → `position` → 決定を1つ → `position` → `delegate` → `end-delegation` を2回、の順に通し、hook に手書きの Edit を渡して止まることを確かめた。構造テストが手順の命令を実際に走らせる） |
 
 ## Story Timeline
 
@@ -261,3 +353,4 @@ sequenceDiagram
 - 2026-12-07 — 初版を人間が承認した。Epic issue #390 を起票した。
 - 2026-12-07 — ADR-0085〜0089 を書き、Story #391〜#396 を起票した。
 - 2026-12-06 — 見本: 範囲を聞く問いと、戻ったときの論点ツリーの節を作った（本番の論点ツリー HTML に節を足した形。コミットしない）。
+- 2026-12-08 — Story 39.1 completed: 任せる範囲を `tree_io delegate` が任せた記録に書き、`tree_io position` が `delegation` で返す。`tree_io end-delegation` でやめる。hook は任せた記録の手書きを全部止める。
