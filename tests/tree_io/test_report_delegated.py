@@ -18,6 +18,7 @@ from skills._shared.delegated_words import (
     DELEGATED_MARK,
     DELEGATED_WORD,
     JUDGMENTS_HEADING,
+    REPORT_JUDGMENTS_LEAD,
 )
 from skills._shared.tree_read import load_tree_model
 from tests import _strength_tree as gym
@@ -56,31 +57,37 @@ def _delegated_stated(base: Path) -> list[dict[str, str]]:
     ]
 
 
-class TestTheMarksAreSaidInTheReport:
-    def test_a_delegated_stated_sentence_says_the_strength_and_the_mark(
+def _body(base: Path) -> str:
+    return _text(base).split("## Appendix", 1)[0]
+
+
+def _appendix(base: Path) -> str:
+    return _text(base).split("## Appendix", 1)[1]
+
+
+class TestTheMarksStayInTheAppendix:
+    """The human chose it on the sample: the report goes to the customer."""
+
+    def test_the_body_holds_no_mark(self, marked: Path) -> None:
+        body = _body(marked)
+
+        assert DELEGATED_WORD not in body
+        for statement in _delegated_stated(marked):
+            assert f"{statement['text']}（言える）" in body
+        assert f"理由: {theme.NEXT_REASON}" in body
+
+    def test_the_appendix_row_of_a_delegated_conclusion_holds_the_mark(
         self, marked: Path
     ) -> None:
-        text = _text(marked)
-        stated = _delegated_stated(marked)
-        assert stated
-
-        for statement in stated:
-            assert f"{statement['text']}（言える）{DELEGATED_MARK}" in text
-
-    def test_a_delegated_conclusion_holds_the_mark(self, marked: Path) -> None:
-        assert f"{theme.CONCLUSION}{DELEGATED_MARK}" in _text(marked)
-
-    def test_the_reason_of_a_delegated_decision_holds_the_mark(
-        self, marked: Path
-    ) -> None:
-        assert f"理由: {theme.NEXT_REASON}{DELEGATED_MARK}" in _text(marked)
+        assert f"{theme.CONCLUSION}{DELEGATED_MARK}" in _appendix(marked)
 
     def test_the_appendix_lists_each_judgment_with_its_reason(
         self, marked: Path
     ) -> None:
-        appendix = _text(marked).split("## Appendix", 1)[1]
+        appendix = _appendix(marked)
 
         assert f"### {JUDGMENTS_HEADING}" in appendix
+        assert REPORT_JUDGMENTS_LEAD in appendix
         for judgment_id in ("GYM-J01", "GYM-J02", "GYM-J03", "GYM-J04"):
             assert judgment_id in appendix
         assert "各文をどこまで言うか決める" in appendix

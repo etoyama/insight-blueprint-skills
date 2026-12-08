@@ -17,7 +17,6 @@ from insight_blueprint.models.tree import (
     design_id_of,
 )
 from skills._shared._html import Html, el, join
-from skills._shared.delegated_words import delegated_mark
 from skills._shared.design_note import note_anchor
 from skills._shared.design_note_reviews import AFTER_ANALYSIS
 from skills._shared.design_note_words import FORM_WORDS, direction_gloss
@@ -244,7 +243,10 @@ def _node_card(context: Context, node: QuestionNode) -> Html:
             ]
         case Shown.sound:
             assert answer is not None  # an answered node
-            parts += answer_lines(context, node, answer, heading=CURRENT_ANSWER_HEADING)
+            # The subject's answer above holds the marks (tree_render._subject_answer).
+            parts += answer_lines(
+                context, node, answer, heading=CURRENT_ANSWER_HEADING, marked=False
+            )
             if not subject:
                 parts.append(changes_section(context, node, "h4"))
             parts.append(used_above_section(context, node, answer))
@@ -306,7 +308,11 @@ def _cited_statements(context: Context, answer: Answer) -> Html:
     return el(
         "ul",
         join(
-            statement_item(s, el("ul", join(_cited_event(context, c) for c in s.cites)))
+            statement_item(
+                s,
+                el("ul", join(_cited_event(context, c) for c in s.cites)),
+                marked=False,
+            )
             for s in answer.statements
         ),
     )
@@ -332,7 +338,7 @@ def _cited_event(context: Context, event_id: str) -> Html:
         parts.append(
             f" direction: {event.direction}" + (f"（{gloss}）" if gloss else "")
         )
-    parts.append(el("blockquote", f"{event.content}{delegated_mark(event.delegated)}"))
+    parts.append(el("blockquote", event.content))
     return el("li", *parts)
 
 
@@ -350,7 +356,7 @@ def _earlier_answer(tree: QuestionTree, answer: Answer) -> Html:
         el(
             "ul",
             join(
-                statement_item(s, f"（引用: {', '.join(s.cites)}）")
+                statement_item(s, f"（引用: {', '.join(s.cites)}）", marked=False)
                 for s in answer.statements
             ),
         ),

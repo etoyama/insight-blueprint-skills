@@ -16,7 +16,12 @@ import yaml
 
 from insight_blueprint.models.tree import Strength
 from skills._shared import tree_io
-from skills._shared.delegated_words import DELEGATED_MARK, DELEGATED_WORD
+from skills._shared.delegated_words import (
+    DELEGATED_MARK,
+    DELEGATED_WORD,
+    JUDGMENTS_HEADING,
+    NOTE_JUDGMENTS_POINTER,
+)
 from skills._shared.tree_read import load_tree_model
 from tests import _strength_tree as gym
 from tests.tree_io import _delegated_theme as theme
@@ -40,6 +45,33 @@ def _page(base: Path, *, upload: bool = False) -> str:
     return Path(
         tree_io.render(gym.THEME, base_dir=base, upload=upload)["path"]
     ).read_text("utf-8")
+
+
+def theme_stated(base: Path) -> list[str]:
+    answer = load_tree_model(gym.THEME, base).root().current_answer()
+    assert answer is not None
+    return [
+        s.text
+        for s in answer.statements
+        if s.strength is Strength.stated and s.delegated
+    ]
+
+
+def theme_unstrengthened(base: Path) -> list[str]:
+    answer = load_tree_model(gym.THEME, base).root().current_answer()
+    assert answer is not None
+    found = [s.text for s in answer.statements if s.strength is None and s.delegated]
+    assert found
+    return found
+
+
+def _strength_screens(page: str) -> str:
+    """Every screen where the analyst chooses how far to say: their marks stay."""
+    return "".join(
+        re.findall(
+            r'<section[^>]* class="[^"]*strength[^"]*"[^>]*>.*?</section>', page, re.S
+        )
+    )
 
 
 def _section(page: str, section_id: str) -> str:
@@ -100,14 +132,17 @@ class TestTheReasonsAreListedOnce:
         assert "各文をどこまで言うか決める" in listed
         assert "次に調べる論点: GYM-Q05" in listed
 
-    def test_each_note_lists_the_judgments_its_journal_marks(
+    def test_a_note_holds_no_list_of_its_own_and_points_to_the_page(
         self, marked: Path
     ) -> None:
-        note = _section(_page(marked), "note-GYM-H01-judgments")
+        page = _page(marked)
 
-        assert "GYM-J01" in note
-        assert "分析の終え方: GYM-H01" in note
-        assert "GYM-J02" not in note
+        assert page.count(f">{JUDGMENTS_HEADING}<") == 1
+        assert NOTE_JUDGMENTS_POINTER in _section(page, "note-GYM-H01")
+        assert 'href="#judgments"' in _section(page, "note-GYM-H01")
+
+    def test_a_note_without_marks_points_nowhere(self, marked: Path) -> None:
+        assert NOTE_JUDGMENTS_POINTER not in _section(_page(marked), "note-GYM-H03")
 
     def test_a_mark_whose_judgment_was_removed_says_so(
         self, marked: Path, tmp_path: Path
@@ -147,24 +182,44 @@ class TestAThemeWithoutMarksIsAsBefore:
         assert DELEGATED_WORD not in _page(unmarked, upload=True)
 
 
-class TestACitedEventKeepsItsMark:
-    def test_the_evidence_of_a_sentence_quotes_the_conclusion_with_the_mark(
+class TestTheMarkIsSaidWhereTheRecordFirstAppears:
+    """The human chose it on the sample: a mark on every repeat was too many."""
+
+    def test_a_stated_sentence_holds_the_mark_once_outside_the_strength_screen(
         self, marked: Path
     ) -> None:
         page = _page(marked)
-        quoted = f"{theme.CONCLUSION}{DELEGATED_MARK}</blockquote>"
-        decisions = _section(page, "decisions")
+        stated = theme_stated(marked)
 
-        # The decision quotes it once; the evidence of the sentence quotes it too.
-        assert page.count(quoted) > decisions.count(quoted)
-        assert f"{theme.CONCLUSION}</blockquote>" not in page
+        for text in stated:
+            said = f"{text}（言える）{DELEGATED_MARK}"
+            assert said in _section(page, "subject-answer")
+            assert page.count(said) == 1 + _strength_screens(page).count(said)
 
-    def test_the_quote_of_a_delegated_conclusion_holds_the_mark(
+    def test_the_quote_of_a_delegated_conclusion_holds_no_mark(
         self, marked: Path
     ) -> None:
-        decisions = _section(_page(marked), "decisions")
+        page = _page(marked)
 
-        assert f"{theme.CONCLUSION}{DELEGATED_MARK}</blockquote>" in decisions
+        assert f"{theme.CONCLUSION}{DELEGATED_MARK}</blockquote>" not in page
+        assert f"{theme.CONCLUSION}</blockquote>" in _section(page, "decisions")
+
+    def test_the_journal_of_the_note_repeats_the_conclusion_without_the_mark(
+        self, marked: Path
+    ) -> None:
+        page = _page(marked)
+
+        assert f"{theme.CONCLUSION}{DELEGATED_MARK}" in _section(
+            page, "note-GYM-H01-conclusion"
+        )
+        assert DELEGATED_MARK not in _section(page, "note-GYM-H01-progress")
+
+    def test_a_sentence_without_strength_holds_no_mark(self, marked: Path) -> None:
+        page = _page(marked)
+
+        for text in theme_unstrengthened(marked):
+            assert text in page
+            assert f"{text}{DELEGATED_MARK}" not in page
 
 
 class TestTheRenderNamesTheStatedSentencesChosenWhenDelegated:

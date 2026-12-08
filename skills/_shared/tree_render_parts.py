@@ -26,7 +26,6 @@ from insight_blueprint.models.tree import (
     design_id_of,
 )
 from skills._shared._html import Html, el, join
-from skills._shared.delegated_words import delegated_mark
 from skills._shared.design_files import design_number
 from skills._shared.design_note import DesignNote
 from skills._shared.design_note_check import NoteCheck
@@ -237,13 +236,18 @@ def mark_line(context: Context, node: QuestionNode, answer: Answer) -> Html | No
 
 
 def answer_lines(
-    context: Context, node: QuestionNode, answer: Answer, heading: str | None = None
+    context: Context,
+    node: QuestionNode,
+    answer: Answer,
+    heading: str | None = None,
+    *,
+    marked: bool = True,
 ) -> list[Html | None]:
     """An answer that passed the check: its marks, statements and round."""
     return [
         mark_line(context, node, answer),
         el("p", heading, class_="answer-heading") if heading else None,
-        statement_list(context, answer.statements),
+        statement_list(context, answer.statements, marked=marked),
         current_round_meta(context, answer),
     ]
 
@@ -267,12 +271,15 @@ def result_lines(context: Context, event_id: str) -> list[Html | str]:
         el("strong", f"{word} {event_id}"),
         " ",
         el("span", *source, class_="meta"),
-        el("blockquote", f"{event.content}{delegated_mark(event.delegated)}"),
+        # A quote repeats a record the page says where it first appears.
+        el("blockquote", event.content),
     ]
 
 
-def statement_item(statement: AnswerStatement, *tail: str) -> Html:
-    kind, mark, said = statement_text(statement)
+def statement_item(
+    statement: AnswerStatement, *tail: str | Html, marked: bool = True
+) -> Html:
+    kind, mark, said = statement_text(statement, marked=marked)
     return el(
         "li",
         el("span", kind, class_="kind"),
@@ -326,10 +333,15 @@ def id_key(design_id: str) -> tuple[int, str]:
     return (-1 if number is None else number, design_id)
 
 
-def statement_list(context: Context, statements: Sequence[AnswerStatement]) -> Html:
+def statement_list(
+    context: Context, statements: Sequence[AnswerStatement], *, marked: bool = True
+) -> Html:
     return el(
         "ul",
-        join(statement_item(s, *_heard_word(context, s)) for s in statements),
+        join(
+            statement_item(s, *_heard_word(context, s), marked=marked)
+            for s in statements
+        ),
         class_="statements",
     )
 

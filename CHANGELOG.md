@@ -26,11 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tree_io decide` write the mark, the hook refuses a hand write that adds, removes or changes one, and
   `tree_check --theme` reports a mark whose judgment the record does not hold (#392).
 
-- **The tree page, the analysis notes, the report and the chat say what was decided for you.** A statement,
-  a tree decision, a conclusion and a result set aside that hold the mark end with 「（任されて決めた）」, so a
-  strength chosen for you reads 「（言える）（任されて決めた）」. A section 「任されて決めたこと」 lists each
-  judgment with what it decided, the problem, the options and the deciding criterion (in the report, at the
-  end of the Appendix). `tree_io report` and `tree_io render` return `delegated_stated`, and `/report-export`
+- **The tree page, the analysis notes, the report and the chat say what was decided for you.** A statement
+  with a strength, a tree decision, a conclusion and a result set aside that hold the mark end with
+  「（任されて決めた）」 where the page first says them, so a strength chosen for you reads
+  「（言える）（任されて決めた）」. A section 「任されて決めたこと」 on the tree page lists each judgment with what
+  it decided, the problem, the options and the deciding criterion; an analysis note points to it. The report
+  keeps its body free of the mark and says it only in the Appendix. `tree_io report` and `tree_io render` return `delegated_stated`, and `/report-export`
   and `/tree-upload` list those sentences first at the gate before sending. A theme without marks gets the
   same pages and report as before (#394).
 

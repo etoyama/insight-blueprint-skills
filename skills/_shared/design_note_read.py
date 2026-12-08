@@ -30,9 +30,7 @@ from insight_blueprint.models.design import (
 from insight_blueprint.models.journal import CONCLUDE, QUESTION, delegated_of
 from skills._shared._atomic import atomic_write_text
 from skills._shared.catalog_io import describe
-from skills._shared.delegated_words import JudgmentRow
 from skills._shared.design_check import check_reading
-from skills._shared.design_files import theme_of
 from skills._shared.design_io import (
     DEFAULT_BASE_DIR,
     list_review_batches,
@@ -68,8 +66,7 @@ from skills._shared.notebook_files import (
     verdict_metrics,
     verdict_path,
 )
-from skills._shared.tree_delegation import load_delegation
-from skills._shared.tree_words import judgment_rows, note_stage_line
+from skills._shared.tree_words import note_stage_line
 from skills._shared.verdict_table import (
     CONFIDENCE,
     MetricGroup,
@@ -367,22 +364,6 @@ def _read_reviews(
     return tuple(map(_note_batch, batches))
 
 
-def _judgments(
-    design_id: str, events: tuple[NoteEvent, ...], base_dir: Path
-) -> tuple[JudgmentRow, ...]:
-    """A row for each judgment a mark of the journal names, in journal order.
-
-    The delegation record is read only when the journal holds a mark, so a
-    theme that never delegated reads no further file. A record that does not
-    read stops the note, as it stops ``tree_check --theme``.
-    """
-    marked = [e.delegated for e in events if e.delegated]
-    theme_id = theme_of(design_id)
-    if not marked or theme_id is None:
-        return judgment_rows(None, marked)
-    return judgment_rows(load_delegation(theme_id, base_dir), marked)
-
-
 def load_design_note(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> DesignNote:
     """The note of *design_id*, read from the files of the design.
 
@@ -442,7 +423,6 @@ def load_design_note(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> Desig
         stop_reason=reading.stop_reason,
         not_used_reason=reading.not_used_reason,
         not_used_delegated=reading.not_used_delegated,
-        judgments=_judgments(design_id, events, base),
         # At most one of the two is held, by the stage (StageReading).
         stage_line=note_stage_line(
             reading.stage,

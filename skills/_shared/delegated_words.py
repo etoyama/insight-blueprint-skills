@@ -25,8 +25,18 @@ JUDGMENTS_HEADING = "任されて決めたこと"
 JUDGMENTS_LEAD = (
     f"「{DELEGATED_MARK}」は、分析者が判断を任せていた間に、エージェントが分析者の代わりに"
     "決めたことに付ける。答えの文の「（言える）」「（示唆まで）」に続くときは、どこまで言い切るかも"
-    "分析者でなくエージェントが選んだ。"
+    "分析者でなくエージェントが選んだ。印は、記録が最初に出る所と、どこまで言い切るかを選ぶ画面に付け、"
+    "同じ文を繰り返す欄には付けない。"
     "判断ごとに、何を決めたか、課題、比べた案、決め手を並べる。"
+)
+# The report goes to the customer: its body holds no mark, only the appendix does.
+REPORT_JUDGMENTS_LEAD = (
+    "分析者が判断を任せていた間に、エージェントが分析者の代わりに決めたことを、判断ごとに並べる。"
+    f"上の表で「{DELEGATED_MARK}」を付けた記録は、ここに並べた判断のどれかで決めた。"
+)
+# Where a note of the tree page would list its judgments: the page lists them once.
+NOTE_JUDGMENTS_POINTER = (
+    f"この分析で任されて決めたことは、ページの「{JUDGMENTS_HEADING}」にある。"
 )
 JUDGMENT_HEADERS = ("判断", "何を決めたか", "課題", "比べた案", "決め手")
 # A mark whose judgment the record does not hold: someone removed it by hand.

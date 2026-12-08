@@ -92,11 +92,16 @@ class TestAStrengthChosenWhenDelegatedIsToldApart:
         _, _, said = statement_text(statement)
         assert said == "入会から間もない月の退会が多い（言える）（任されて決めた）"
 
-    def test_a_delegated_statement_without_a_strength_still_holds_the_mark(
-        self,
-    ) -> None:
+    def test_a_delegated_statement_without_a_strength_holds_no_mark(self) -> None:
+        # The mark says the agent chose how far to say it; the human read it as
+        # meaningless on a statement no one chose a strength for.
         _, _, said = statement_text(_claim(strength=None, delegated="GYM-J01"))
-        assert said.endswith("（任されて決めた）")
+        assert said == "入会から間もない月の退会が多い"
+
+    def test_a_repeated_statement_holds_no_mark(self) -> None:
+        statement = _claim(strength=Strength.stated, delegated="GYM-J01")
+        _, _, said = statement_text(statement, marked=False)
+        assert said == "入会から間もない月の退会が多い（言える）"
 
     def test_the_lead_of_the_judgments_says_who_chose_a_marked_strength(self) -> None:
         assert DELEGATED_MARK in JUDGMENTS_LEAD
