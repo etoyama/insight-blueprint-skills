@@ -24,6 +24,10 @@ Usage from a skill (CLI):
     echo '{"round": 2, "choices": {"1": "stated"}}' | python -m skills._shared.tree_io \\
         chat --theme LIB --with-reply   # the proposal, once the analyst has chosen
     python -m skills._shared.tree_io changes --theme LIB   # what each answer changed
+    echo '{"kind": "deepen", "node_id": "LIB-Q02", "reason": "...", "delegated": "LIB-J01"}' | \\
+        python -m skills._shared.tree_io decide --theme LIB   # a decision the judgment of the agent made
+    echo '{"round": 2, "choices": {"1": "stated"}, "delegated": "LIB-J01"}' | python -m \\
+        skills._shared.tree_io confirm --theme LIB   # the answers the judgment of the agent chose
     echo '{"answers": [...]}' | python -m skills._shared.tree_io changes --theme LIB \\
         --with-answers   # the same, as if those answers were written
     echo '{"text": "..."}' | python -m skills._shared.tree_io join --theme LIB \\

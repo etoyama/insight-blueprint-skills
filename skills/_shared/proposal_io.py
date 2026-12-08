@@ -159,7 +159,9 @@ def confirm(
     a statement no sentence rewrites keeps what it has. The reply is taken only
     if ``tree_io judge`` wrote that judgment for *round* under the scope in
     force, and it brings no *view*: the analyst's own words are not the
-    agent's to write.
+    agent's to write. Once the round is written the judgment is not asked for
+    again, and the reply is taken only if the round holds exactly its answers,
+    marks included.
     """
     set_aside = set_aside or []
     stated_view = None if view is None else AnswerStatement.model_validate(view)
@@ -184,7 +186,11 @@ def confirm(
                 f"round {proposal.writes_round}: show the screen again and take the "
                 "reply to it"
             )
-        if delegated is not None:
+        # A round already written was checked when it was written, and the
+        # marks it holds are compared with this reply below. The confirm that
+        # answers the subject can end its own scope, so asking again would
+        # trap the same reply after a stop.
+        if delegated is not None and tree.current_round() != round:
             # Before any write of the reply, and before the check without one.
             require_judgment(
                 tree, delegated, DelegatedGate.strength, str(round), base_dir

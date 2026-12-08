@@ -11,8 +11,10 @@ from pathlib import Path
 
 import pytest
 
+from insight_blueprint.models.delegation import DelegationState
 from skills._shared import proposal_io, tree_io
 from skills._shared.delegation_io import delegate, end_delegation, judge
+from skills._shared.tree_delegation import delegation_reading
 from skills._shared.tree_proposal import load_proposal
 from tests import _strength_tree as gym
 from tests.tree_io._support import _run_cli
@@ -38,9 +40,7 @@ def _judge_strength(base: Path, round_: int = 2) -> str:
     return written["id"]
 
 
-@pytest.fixture
-def proposed(tmp_path: Path) -> Path:
-    """GYM after round 1, the strength delegated, and the proposal of round 2 on file."""
+def _proposed(tmp_path: Path, until: dict) -> Path:
     base = tmp_path / ".insight"
     gym.build(base)
     tree_io.decide(
@@ -49,12 +49,24 @@ def proposed(tmp_path: Path) -> Path:
     delegate(
         gym.THEME,
         gates=["strength", "next_question"],
-        until={"kind": "rounds", "rounds": 5},
+        until=until,
         base_dir=base,
     )
     written = proposal_io.propose(gym.THEME, base_dir=base, **gym.proposal())
     assert written["written"], written
     return base
+
+
+@pytest.fixture
+def proposed(tmp_path: Path) -> Path:
+    """GYM after round 1, the strength delegated, and the proposal of round 2 on file."""
+    return _proposed(tmp_path, {"kind": "rounds", "rounds": 5})
+
+
+@pytest.fixture
+def proposed_until_answered(tmp_path: Path) -> Path:
+    """The same, under a scope that ends once the subject is answered."""
+    return _proposed(tmp_path, {"kind": "subject_answered"})
 
 
 def _confirm(base: Path, **over: object) -> dict:
@@ -199,6 +211,70 @@ class TestTheSameReplyAgain:
 
         with pytest.raises(ValueError, match="other answers"):
             _confirm(proposed)
+
+
+ANSWERING = {"1": "stated", "2": "stated", "3": "suggested"}
+
+
+class TestTheSameReplyAfterTheScopeEnded:
+    """The confirm that answers the subject ends its own scope; a stop must not trap it."""
+
+    @pytest.fixture
+    def stopped(self, proposed_until_answered: Path) -> tuple[Path, str, str]:
+        """The first confirm wrote the round and ended the scope; the proposal lost its choices."""
+        base = proposed_until_answered
+        judgment_id = _judge_strength(base)
+        another = _judge_strength(base)
+        path = base / "themes" / "GYM_proposal.yaml"
+        before = path.read_bytes()
+        _confirm(base, choices=ANSWERING, delegated=judgment_id)
+        path.write_bytes(before)
+        assert load_proposal(gym.THEME, base).chosen is None
+        reading = delegation_reading(tree_io.load_tree_model(gym.THEME, base), base)
+        assert reading["state"] is DelegationState.finished
+        return base, judgment_id, another
+
+    def test_the_same_reply_records_the_choices_and_writes_no_other_round(
+        self, stopped: tuple[Path, str, str]
+    ) -> None:
+        base, judgment_id, _ = stopped
+        tree_before = _tree_bytes(base)
+
+        again = _confirm(base, choices=ANSWERING, delegated=judgment_id)
+
+        assert again["written"] == []
+        assert _tree_bytes(base) == tree_before
+        assert load_proposal(gym.THEME, base).chosen is not None
+
+    def test_another_judgment_is_refused_as_other_answers(
+        self, stopped: tuple[Path, str, str]
+    ) -> None:
+        base, _, another = stopped
+
+        with pytest.raises(ValueError, match="other answers"):
+            _confirm(base, choices=ANSWERING, delegated=another)
+        assert load_proposal(gym.THEME, base).chosen is None
+
+    def test_without_the_judgment_it_is_refused_as_other_answers(
+        self, stopped: tuple[Path, str, str]
+    ) -> None:
+        base, _, _ = stopped
+
+        with pytest.raises(ValueError, match="other answers"):
+            _confirm(base, choices=ANSWERING)
+        assert load_proposal(gym.THEME, base).chosen is None
+
+    def test_a_first_confirm_under_a_stopped_scope_is_still_refused(
+        self, proposed_until_answered: Path
+    ) -> None:
+        base = proposed_until_answered
+        judgment_id = _judge_strength(base)
+        end_delegation(gym.THEME, base_dir=base)
+        before = _tree_bytes(base)
+
+        with pytest.raises(ValueError, match="asked instead"):
+            _confirm(base, choices=ANSWERING, delegated=judgment_id)
+        assert _tree_bytes(base) == before
 
 
 class TestAStatementThatStaysKeepsWhatItHad:
