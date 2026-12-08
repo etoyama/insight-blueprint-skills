@@ -5,9 +5,11 @@ A journal event, a statement of an answer and a tree decision that hold the mark
 tree page, the analysis note, the report and the chat say so in these words, and
 only from the mark: no reader works out who decided from anything else.
 
-This module is a leaf: ``design_note`` and ``tree_words`` both read it. What a
-judgment decided is said by ``tree_words.judgment_rows``, which knows how the
-analyst counts a round; the rows it gives are rendered here.
+This module is a leaf that every rendering module reads: the tree page, the
+analysis note, the report, the strength screen and the chat. It also holds
+where a mark is said (``first_said``): a renderer does not decide that itself.
+What a judgment decided is said by ``tree_words.judgment_rows``, which knows how
+the analyst counts a round; the rows it gives are rendered here.
 """
 
 from __future__ import annotations
