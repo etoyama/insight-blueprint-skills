@@ -12,7 +12,6 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from insight_blueprint.models.delegation import DelegatedGate
 from insight_blueprint.models.design import TERMINAL_STATUSES, DesignStatus
 from insight_blueprint.models.proposal import (
     ProposedSentence,
@@ -24,7 +23,7 @@ from insight_blueprint.models.tree import AnswerStatement, QuestionTree, Stateme
 from skills._shared._atomic import atomic_write_yaml, write_lock
 from skills._shared.design_io import DEFAULT_BASE_DIR, load_design
 from skills._shared.tree_check import designs_without_verdict
-from skills._shared.tree_delegation import require_judgment
+from skills._shared.tree_delegation import require_strength_mark
 from skills._shared.tree_io import (
     DraftCheck,
     RoundCheck,
@@ -170,17 +169,6 @@ def confirm(
             "view: it holds delegated, and the view of the analyst is no "
             "delegated judgment"
         )
-    if delegated is not None and view is not None:
-        raise ValueError(
-            "view: a round confirmed under a delegated judgment takes no view; "
-            "the analyst writes it once back"
-        )
-    if delegated is not None and removed:
-        raise ValueError(
-            "removed: a round confirmed under a delegated judgment removes no "
-            "statement; the judgment chooses how strongly a sentence is said, "
-            "and the analyst removes one once back"
-        )
     with write_lock(base_dir):
         tree = load_tree_model(theme_id, base_dir)
         proposal = load_proposal(theme_id, base_dir)
@@ -192,14 +180,11 @@ def confirm(
                 f"round {proposal.writes_round}: show the screen again and take the "
                 "reply to it"
             )
-        # A round already written was checked when it was written, and the
-        # marks it holds are compared with this reply below. The confirm that
-        # answers the subject can end its own scope, so asking again would
-        # trap the same reply after a stop.
-        if delegated is not None and tree.current_round() != round:
-            # Before any write of the reply, and before the check without one.
-            require_judgment(
-                tree, delegated, DelegatedGate.strength, str(round), base_dir
+        # Before any write of the reply, and before the check without one. A
+        # round already written holds marks compared with this reply below.
+        if delegated is not None:
+            require_strength_mark(
+                tree, delegated, round, view=view, removed=removed, base_dir=base_dir
             )
         chosen = chosen_of(
             proposal, choices, set_aside, set_aside_offered(proposal, base_dir)

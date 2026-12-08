@@ -13,6 +13,7 @@ runs their checks first: design_io -> tree_delegation -> design_journal.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -27,7 +28,7 @@ from insight_blueprint.models.delegation import (
     DelegationState,
 )
 from insight_blueprint.models.journal import RESULT_TYPES, delegated_of
-from insight_blueprint.models.tree import QuestionTree
+from insight_blueprint.models.tree import QuestionTree, TreeDecisionKind
 from skills._shared.design_files import (
     DEFAULT_BASE_DIR,
     load_design,
@@ -235,3 +236,80 @@ def _written_after(event: dict, moment: datetime) -> bool:
     except ValueError:
         return True
     return written.tzinfo is None or written > moment
+
+
+def require_decision_mark(
+    tree: QuestionTree,
+    judgment_id: str,
+    kind: TreeDecisionKind,
+    node_id: str,
+    with_node_ids: Sequence[str],
+    base_dir: Path,
+) -> DelegatedJudgment:
+    """The judgment of ``next_question`` *judgment_id*, if a decision on *node_id* may name it; raise otherwise.
+
+    *node_id* and every question of *with_node_ids* are targets of the
+    judgment. A ``close`` is never delegated (ADR-0085 5), and one judgment
+    gives one decision.
+    """
+    if kind is TreeDecisionKind.close:
+        # ADR-0085 5: closing a question is the analyst's under any scope.
+        raise ValueError(
+            "delegated: a decision of kind close is never delegated: "
+            "the analyst is asked instead"
+        )
+    gate = DelegatedGate.next_question
+    judgment = require_judgment(tree, judgment_id, gate, node_id, base_dir)
+    for handed in with_node_ids:
+        require_judgment(tree, judgment_id, gate, handed, base_dir)
+    made = next((d for d in tree.decisions if d.delegated == judgment_id), None)
+    # One judgment gives one decision: a second one would rest on a reason
+    # written for the first.
+    if made is not None and made.node_id == node_id:
+        raise ValueError(
+            f"delegated: a decision on {node_id} already names "
+            f"{judgment_id}: write the next judgment with tree_io judge first"
+        )
+    if made is not None:
+        raise ValueError(
+            f"delegated: the decision on {made.node_id} already names "
+            f"{judgment_id}, and one judgment gives one decision: the "
+            "questions handed over together go in its with_node_ids. "
+            "Ask the analyst, or write a new judgment with tree_io judge"
+        )
+    return judgment
+
+
+def require_strength_mark(
+    tree: QuestionTree,
+    judgment_id: str,
+    round: int,  # noqa: A002 - the word of the reply's first line
+    *,
+    view: object,
+    removed: Sequence[str] | None,
+    base_dir: Path,
+) -> None:
+    """Raise unless a reply of round *round* may be confirmed under the judgment of ``strength`` *judgment_id*.
+
+    The analyst's own words are not the agent's to write, nor a statement of
+    the answer the agent's to drop: the reply brings no *view* and no
+    *removed*. A round already written was checked when it was written, so
+    the judgment is not asked for again: the confirm that answers the
+    subject can end its own scope, and asking again would trap the same
+    reply after a stop.
+    """
+    if view is not None:
+        raise ValueError(
+            "view: a round confirmed under a delegated judgment takes no view; "
+            "the analyst writes it once back"
+        )
+    if removed:
+        raise ValueError(
+            "removed: a round confirmed under a delegated judgment removes no "
+            "statement; the judgment chooses how strongly a sentence is said, "
+            "and the analyst removes one once back"
+        )
+    if tree.current_round() != round:
+        require_judgment(
+            tree, judgment_id, DelegatedGate.strength, str(round), base_dir
+        )

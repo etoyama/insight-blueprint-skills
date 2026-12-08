@@ -62,7 +62,6 @@ from ruamel.yaml import YAMLError
 
 from insight_blueprint.models.analysis_stage import SETTLED, AnalysisStage
 from insight_blueprint.models.common import now_jst
-from insight_blueprint.models.delegation import DelegatedGate
 from insight_blueprint.models.journal import HEARING, QUESTION
 from insight_blueprint.models.tree import (
     Answer,
@@ -91,7 +90,7 @@ from skills._shared.tree_check import (
     check_tree,
     reported,
 )
-from skills._shared.tree_delegation import require_judgment
+from skills._shared.tree_delegation import require_decision_mark
 from skills._shared.tree_read import (
     WalkState,
     analysed_since_as_json,
@@ -336,40 +335,23 @@ def decide(
 
     *delegated* is the id of the judgment of the gate ``next_question`` the
     dialogue agent answered for the analyst (ADR-0086 5). The decision then
-    names it, and is written only if ``tree_io judge`` wrote that judgment for
-    *node_id* and every question of *with_node_ids* under the scope in force,
-    and no decision names it yet: one judgment gives one decision. A ``close`` is never delegated
-    (ADR-0085 5).
+    names it, and is written only if ``tree_delegation.require_decision_mark``
+    passes it: ``tree_io judge`` wrote it for *node_id* and every question of
+    *with_node_ids* under the scope in force, no decision names it yet (one
+    judgment gives one decision), and the kind is not ``close`` (ADR-0085 5).
     """
     with write_lock(base_dir):
         is_start = TreeDecisionKind(kind) is TreeDecisionKind.start
         tree = load_tree_model(theme_id, base_dir)
         if delegated is not None:
-            if TreeDecisionKind(kind) is TreeDecisionKind.close:
-                # ADR-0085 5: closing a question is the analyst's under any scope.
-                raise ValueError(
-                    "delegated: a decision of kind close is never delegated: "
-                    "the analyst is asked instead"
-                )
-            for handed in (node_id, *(with_node_ids or ())):
-                require_judgment(
-                    tree, delegated, DelegatedGate.next_question, handed, base_dir
-                )
-            made = next((d for d in tree.decisions if d.delegated == delegated), None)
-            # One judgment gives one decision: a second one would rest on a
-            # reason written for the first.
-            if made is not None and made.node_id == node_id:
-                raise ValueError(
-                    f"delegated: a decision on {node_id} already names "
-                    f"{delegated}: write the next judgment with tree_io judge first"
-                )
-            if made is not None:
-                raise ValueError(
-                    f"delegated: the decision on {made.node_id} already names "
-                    f"{delegated}, and one judgment gives one decision: the "
-                    "questions handed over together go in its with_node_ids. "
-                    "Ask the analyst, or write a new judgment with tree_io judge"
-                )
+            require_decision_mark(
+                tree,
+                delegated,
+                TreeDecisionKind(kind),
+                node_id,
+                with_node_ids or (),
+                base_dir,
+            )
         tree.decisions.append(
             TreeDecision.model_validate(
                 {
