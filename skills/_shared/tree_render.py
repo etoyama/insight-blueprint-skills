@@ -212,7 +212,7 @@ def render_tree_html(
             _next_question(context),
             # What a check held back on a delegated judgment is read on return,
             # before the tree (US-5 AC 3).
-            judgments_html(judgments, id_="judgments"),
+            judgments_html(judgments),
             legend(),
             _counts(context),
             _decisions(context),

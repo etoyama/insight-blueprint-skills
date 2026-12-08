@@ -19,6 +19,7 @@ from skills._shared import tree_io
 from skills._shared.delegated_words import (
     DELEGATED_MARK,
     DELEGATED_WORD,
+    JUDGMENTS_ANCHOR,
     JUDGMENTS_HEADING,
     NONE_HELD,
     NOTE_JUDGMENTS_POINTER,
@@ -142,7 +143,8 @@ class TestTheReasonsAreListedOnce:
 
         assert page.count(f">{JUDGMENTS_HEADING}<") == 1
         assert NOTE_JUDGMENTS_POINTER in _section(page, "note-GYM-H01")
-        assert 'href="#judgments"' in _section(page, "note-GYM-H01")
+        assert f'href="#{JUDGMENTS_ANCHOR}"' in _section(page, "note-GYM-H01")
+        assert f'id="{JUDGMENTS_ANCHOR}"' in page
 
     def test_a_note_without_marks_points_nowhere(self, marked: Path) -> None:
         assert NOTE_JUDGMENTS_POINTER not in _section(_page(marked), "note-GYM-H03")

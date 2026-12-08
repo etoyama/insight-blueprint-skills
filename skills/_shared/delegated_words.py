@@ -24,6 +24,8 @@ DELEGATED_WORD = "任されて決めた"
 DELEGATED_MARK = f"（{DELEGATED_WORD}）"
 
 JUDGMENTS_HEADING = "任されて決めたこと"
+# The tree page's section of the judgments, which every note of it links to.
+JUDGMENTS_ANCHOR = "judgments"
 JUDGMENTS_LEAD = (
     f"「{DELEGATED_MARK}」は、分析者が判断を任せていた間に、エージェントが分析者の代わりに"
     "決めたことに付ける。答えの文の「（言える）」「（示唆まで）」に続くときは、どこまで言い切るかも"
@@ -140,7 +142,7 @@ def _rows_table(rows: Sequence[JudgmentRow]) -> Html:
     )
 
 
-def judgments_html(rows: Sequence[JudgmentRow], *, id_: str) -> Html | None:
+def judgments_html(rows: Sequence[JudgmentRow]) -> Html | None:
     """The section that lists *rows*; none when nothing was decided when delegated.
 
     What the analyst reads first comes before the fold, in the order written;
@@ -166,5 +168,5 @@ def judgments_html(rows: Sequence[JudgmentRow], *, id_: str) -> Html | None:
         )
         if folded
         else None,
-        id=id_,
+        id=JUDGMENTS_ANCHOR,
     )

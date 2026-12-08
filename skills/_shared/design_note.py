@@ -26,7 +26,11 @@ from insight_blueprint.models.design import (
     DesignStatus,
 )
 from skills._shared._html import BASE_CSS, Html, el, join, page, table
-from skills._shared.delegated_words import NOTE_JUDGMENTS_POINTER, first_said
+from skills._shared.delegated_words import (
+    JUDGMENTS_ANCHOR,
+    NOTE_JUDGMENTS_POINTER,
+    first_said,
+)
 from skills._shared.design_note_check import (
     CHECK_HEADING,
     CHECK_SUBJECT_WORDS,
@@ -265,7 +269,7 @@ def _judgments_pointer(note: DesignNote) -> Html | None:
     """
     if not note.not_used_delegated and not any(e.delegated for e in note.events):
         return None
-    return el("p", el("a", NOTE_JUDGMENTS_POINTER, href="#judgments"))
+    return el("p", el("a", NOTE_JUDGMENTS_POINTER, href=f"#{JUDGMENTS_ANCHOR}"))
 
 
 def _status(note: DesignNote, anchor: str) -> Html:

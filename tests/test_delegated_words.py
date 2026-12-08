@@ -12,6 +12,7 @@ from insight_blueprint.models.tree import AnswerStatement, StatementKind, Streng
 from skills._shared.delegated_words import (
     DELEGATED_MARK,
     JUDGMENT_HEADERS,
+    JUDGMENTS_ANCHOR,
     JUDGMENTS_LEAD,
     JudgmentRow,
     delegated_mark,
@@ -197,7 +198,7 @@ class TestTheRowsOfTheJudgments:
 
 class TestTheSectionOfTheJudgments:
     def test_no_rows_give_no_section(self) -> None:
-        assert judgments_html((), id_="judgments") is None
+        assert judgments_html(()) is None
 
     def test_the_section_lists_each_row_under_the_headers(self) -> None:
         row = JudgmentRow(
@@ -206,10 +207,10 @@ class TestTheSectionOfTheJudgments:
             _judgment("GYM-J01", "endings", ["GYM-H01"]),
         )
 
-        html = judgments_html((row,), id_="judgments")
+        html = judgments_html((row,))
 
         assert html is not None
-        assert 'id="judgments"' in html
+        assert f'id="{JUDGMENTS_ANCHOR}"' in html
         assert "任されて決めたこと" in html
         for header in JUDGMENT_HEADERS:
             assert header in html
@@ -223,7 +224,7 @@ class TestTheSectionOfTheJudgments:
                 ).reason.model_copy(update={"problem": "<script>alert(1)</script>"})
             }
         )
-        html = judgments_html((JudgmentRow("GYM-J01", "x", judgment),), id_="j")
+        html = judgments_html((JudgmentRow("GYM-J01", "x", judgment),))
 
         assert html is not None
         assert "<script>" not in html
