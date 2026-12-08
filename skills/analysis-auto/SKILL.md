@@ -83,8 +83,11 @@ handing over in their place (Step 3H). The **reflection** row is that of a round
 as well: a round of several nodes asks the **endings** in its place.
 
 A KEEP gate whose judgment `delegation.gates` holds is answered by the driver without asking:
-**reflection** and **endings** (`endings`), and the screen and the decision of the **theme
-reflection** (`strength`, `next_question`), as *Delegated judgments* says. Every other KEEP
+**check before handing over** (`handover_check`), **reflection** and **endings** (`endings`),
+and the screen and the decision of the **theme reflection** (`strength`, `next_question`), as
+*Delegated judgments* says. An agent that did not write them reviews the designs before they
+are handed over, and the result before its ending; a design the review held back waits for the
+analyst. Every other KEEP
 cell stops whatever was delegated.
 
 Ask the analyst nothing outside the KEEP column. If in doubt whether something is a genuine
@@ -125,8 +128,9 @@ judgments to you, before the walk goes on; when they take the judgments back; an
 - Only four judgments can be delegated: the check before handing over, how an analysis
   ends, how far the answer to the subject is said, and the next node. Every other KEEP gate
   is the analyst's whatever was delegated.
-- At a gate of `endings`, `strength` or `next_question` that `delegation.gates` holds,
-  never ask: write the judgment with `tree_io judge`,
+- At a gate of `handover_check`, `endings`, `strength` or `next_question` that
+  `delegation.gates` holds, never ask: have it reviewed first where the reference says,
+  write the judgment with `tree_io judge`,
   then the answer with its mark, and go on, as *Answering a delegated gate* of the reference
   says. A judgment that is never delegated stops the walk for the one analysis it concerns
   only, and the others go on (*Judgments never delegated*).

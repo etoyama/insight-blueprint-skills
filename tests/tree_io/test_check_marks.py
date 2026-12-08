@@ -91,6 +91,10 @@ class TestEveryMarkNamesAJudgmentOnRecord:
     ) -> None:
         def to_handover(judgments: list[dict]) -> None:
             judgments[0]["gate"] = "handover_check"
+            judgments[0]["checks"] = [
+                {"kind": "design_review", "target": t, "points": []}
+                for t in judgments[0]["targets"]
+            ]
 
         _rewrite_record(marked, to_handover)
 
@@ -101,6 +105,8 @@ class TestEveryMarkNamesAJudgmentOnRecord:
     ) -> None:
         def to_h02(judgments: list[dict]) -> None:
             judgments[0]["targets"] = ["LIB-H02"]
+            for check in judgments[0].get("checks", []):
+                check["target"] = "LIB-H02"
 
         _rewrite_record(marked, to_h02)
 

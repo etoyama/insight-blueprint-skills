@@ -16,7 +16,7 @@ from ruamel.yaml import YAML
 from skills._shared import tree_io
 from skills._shared.delegation_io import delegate, end_delegation, judge
 from skills._shared.tree_delegation import delegation_path, load_delegation
-from tests.tree_io._support import ALL_GATES, _run_cli
+from tests.tree_io._support import ALL_GATES, _run_cli, passing_checks
 
 
 def _reason(**over: object) -> dict:
@@ -35,6 +35,7 @@ def _judge(base: Path, gate: str, targets: list[str], **over: object) -> dict:
         gate=gate,
         targets=targets,
         reason=_reason(**over),
+        checks=passing_checks(gate, targets) if gate == "handover_check" else [],
         base_dir=base,
     )
 
@@ -63,7 +64,10 @@ class TestAJudgmentIsWrittenWithItsReason:
 
         record = load_delegation("LIB", delegated)
         assert record is not None
-        assert record.current().judgments[0].model_dump(mode="json") == written
+        assert (
+            record.current().judgments[0].model_dump(mode="json") | {"held_back": []}
+            == written
+        )
         assert (
             written["created_at"]
             == record.current().judgments[0].created_at.isoformat()
@@ -319,3 +323,85 @@ class TestTheCommand:
         run = self._run(delegated, {"gate": "endings", "targets": ["LIB-H01"]})
 
         assert run.returncode == 1
+
+
+class TestTheChecksAreWrittenWithTheJudgment:
+    """ADR-0088 5: a review by an agent that did not write the designs is kept on the judgment."""
+
+    _ON_THE_DENOMINATOR = {
+        "text": "分母に取消した予約が入っている",
+        "touches": ["denominator"],
+    }
+
+    def _checks(self, kind: str, flagged: list[str]) -> list[dict]:
+        return [
+            {
+                "kind": kind,
+                "target": t,
+                "points": [self._ON_THE_DENOMINATOR] if t in flagged else [],
+            }
+            for t in ["LIB-H01", "LIB-H02"]
+        ]
+
+    @pytest.mark.parametrize(
+        ("gate", "kind"),
+        [("handover_check", "design_review"), ("endings", "result_review")],
+    )
+    def test_the_targets_a_check_held_back_are_printed(
+        self, delegated: Path, gate: str, kind: str
+    ) -> None:
+        written = judge(
+            "LIB",
+            gate=gate,
+            targets=["LIB-H01", "LIB-H02"],
+            reason=_reason(),
+            checks=self._checks(kind, ["LIB-H02"]),
+            base_dir=delegated,
+        )
+
+        assert written["held_back"] == ["LIB-H02"]
+        stored = load_delegation("LIB", delegated).judgment(written["id"])
+        assert (
+            stored.check_of("LIB-H02").points[0].text
+            == "分母に取消した予約が入っている"
+        )
+
+    def test_nothing_is_held_back_when_every_check_passed(
+        self, delegated: Path
+    ) -> None:
+        written = judge(
+            "LIB",
+            gate="endings",
+            targets=["LIB-H01"],
+            reason=_reason(),
+            checks=[],
+            base_dir=delegated,
+        )
+
+        assert written["held_back"] == []
+
+    def test_the_check_before_handing_over_without_a_review_is_refused(
+        self, delegated: Path
+    ) -> None:
+        with pytest.raises(ValueError, match="design_review"):
+            judge(
+                "LIB",
+                gate="handover_check",
+                targets=["LIB-H01"],
+                reason=_reason(),
+                base_dir=delegated,
+            )
+        assert load_delegation("LIB", delegated).judgments() == []
+
+    def test_checks_run_from_the_command_line(self, delegated: Path) -> None:
+        payload = {
+            "gate": "handover_check",
+            "targets": ["LIB-H01", "LIB-H02"],
+            "reason": _reason(),
+            "checks": self._checks("design_review", ["LIB-H01"]),
+        }
+
+        result = _run_cli(delegated, "judge", "--theme", "LIB", payload=payload)
+
+        assert result.returncode == 0, result.stderr
+        assert json.loads(result.stdout)["held_back"] == ["LIB-H01"]

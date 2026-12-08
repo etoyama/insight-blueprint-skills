@@ -143,6 +143,66 @@ class JudgmentReason(BaseModel):
         return [self.problem, *self.options, self.deciding_criterion]
 
 
+class CheckKind(StrEnum):
+    """What an agent that did not write it reviewed, before a judgment was written."""
+
+    # The designs, before they are handed over (ADR-0088).
+    design_review = "design_review"
+    # The result of an analysis, before it ends (ADR-0089).
+    result_review = "result_review"
+
+
+class Counted(StrEnum):
+    """What an analysis counts: a point on one of these holds the judgment back.
+
+    Only these were chosen (ADR-0088 2, ADR-0089 2): a wrong one changes what
+    every number of the analysis means, so the analyst reads it on return.
+    """
+
+    denominator = "denominator"
+    grain = "grain"
+    primary_metric = "primary_metric"
+
+
+# The kind of check each gate takes; a gate missing here takes none.
+_CHECK_OF_GATE: dict[DelegatedGate, CheckKind] = {
+    DelegatedGate.handover_check: CheckKind.design_review,
+    DelegatedGate.endings: CheckKind.result_review,
+}
+
+
+class CheckPoint(BaseModel):
+    """One point a review found, and what of the counting it touches (none: empty)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(min_length=1)
+    touches: list[Counted] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_point(self) -> Self:
+        _no_blank("text", [self.text])
+        return self
+
+
+class JudgmentCheck(BaseModel):
+    """The review of one target of a judgment, by an agent that did not write it.
+
+    The reviewer writes the points and what each touches; whether the check
+    passed is read from them, never written, so no sentence decides it.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: CheckKind
+    target: str = Field(min_length=1)
+    points: list[CheckPoint] = Field(default_factory=list)
+
+    @property
+    def passed(self) -> bool:
+        return not any(point.touches for point in self.points)
+
+
 class DelegatedJudgment(BaseModel):
     """One judgment the dialogue agent answered for the analyst, with its reason.
 
@@ -169,12 +229,48 @@ class DelegatedJudgment(BaseModel):
     targets: list[str] = Field(min_length=1)
     reason: JudgmentReason
     created_at: AwareDatetime
+    # The reviews of the targets, written with the judgment (ADR-0088 5).
+    checks: list[JudgmentCheck] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _check_targets(self) -> Self:
         _no_blank("targets", self.targets)
         _no_repeat("targets", self.targets)
+        self._check_checks()
         return self
+
+    def _check_checks(self) -> None:
+        kind = _CHECK_OF_GATE.get(self.gate)
+        for check in self.checks:
+            if check.kind is not kind:
+                raise ValueError(
+                    f"checks: a {check.kind.value} is not a check of the gate "
+                    f"{self.gate.value}"
+                )
+            if check.target not in self.targets:
+                raise ValueError(f"checks: {check.target} is not a target of {self.id}")
+        _no_repeat("checks", [check.target for check in self.checks])
+        if self.gate is DelegatedGate.handover_check:
+            # ADR-0088 1: a design is handed over only after a review.
+            for target in self.targets:
+                if self.check_of(target) is None:
+                    raise ValueError(
+                        f"checks: {target} is handed over only after a design_review"
+                    )
+
+    def check_of(self, target: str) -> JudgmentCheck | None:
+        """The check of *target*; None when it was not reviewed."""
+        return next((c for c in self.checks if c.target == target), None)
+
+    @model_serializer(mode="wrap")
+    def _leave_out_no_checks(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, Any]:
+        # A judgment that holds none is saved as it was before checks existed.
+        saved = handler(self)
+        if not saved.get("checks"):
+            saved.pop("checks", None)
+        return saved
 
 
 class DelegationState(StrEnum):
@@ -281,3 +377,17 @@ class Delegation(BaseModel):
 
     def judgment(self, judgment_id: str) -> DelegatedJudgment | None:
         return next((j for j in self.judgments() if j.id == judgment_id), None)
+
+    def left_for_analyst(self, design_id: str) -> bool:
+        """Whether the last check before handing over *design_id* held it back (ADR-0088 2).
+
+        Whatever is delegated now: the analyst reads what an agent's review
+        held back before it is handed over.
+        """
+        checks = [
+            check
+            for judgment in self.judgments()
+            if judgment.gate is DelegatedGate.handover_check
+            and (check := judgment.check_of(design_id)) is not None
+        ]
+        return bool(checks) and not checks[-1].passed

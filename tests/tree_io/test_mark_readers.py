@@ -18,13 +18,18 @@ from skills._shared.delegation_io import delegate, judge
 from skills._shared.tree_check import check_marks
 from skills._shared.tree_read import load_tree_model
 from tests import _strength_tree as gym
-from tests.tree_io._support import ALL_GATES
+from tests.tree_io._support import ALL_GATES, passing_checks
 from tests.tree_io.test_confirm_delegated import CHOICES, REASON
 
 
 def _judge(base: Path, gate: str, target: str) -> str:
     written = judge(
-        gym.THEME, gate=gate, targets=[target], reason=REASON, base_dir=base
+        gym.THEME,
+        gate=gate,
+        targets=[target],
+        reason=REASON,
+        checks=passing_checks(gate, [target]),
+        base_dir=base,
     )
     return written["id"]
 

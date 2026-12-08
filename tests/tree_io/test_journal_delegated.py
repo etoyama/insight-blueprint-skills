@@ -360,3 +360,62 @@ class TestTheCommands:
 
         assert done.returncode == 1
         assert "tree_io judge" in done.stderr
+
+
+def _reviewed(points: list[dict], design_id: str = "LIB-H01") -> list[dict]:
+    return [{"kind": "result_review", "target": design_id, "points": points}]
+
+
+_ON_THE_DENOMINATOR = {
+    "text": "分母に取消した予約が入っている",
+    "touches": ["denominator"],
+}
+
+
+class TestAConclusionRestsOnAReviewThatPassed:
+    """ADR-0089 1, 2: a delegated ending is answered after a review of the result."""
+
+    def test_a_judgment_without_a_review_of_the_result_concludes_nothing(
+        self, awaiting: Path
+    ) -> None:
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"], checks=[])
+        before = _events(awaiting)
+
+        with pytest.raises(ValueError, match="result_review"):
+            _conclude(awaiting, judgment_id)
+        assert _events(awaiting) == before
+
+    def test_a_review_that_touched_what_is_counted_concludes_nothing(
+        self, awaiting: Path
+    ) -> None:
+        judgment_id = _judged(
+            awaiting, "endings", ["LIB-H01"], checks=_reviewed([_ON_THE_DENOMINATOR])
+        )
+
+        with pytest.raises(ValueError, match="not-used-yet"):
+            _conclude(awaiting, judgment_id)
+
+    def test_a_point_on_anything_else_lets_it_conclude(self, awaiting: Path) -> None:
+        points = [{"text": "図の縦軸に単位が無い", "touches": []}]
+        judgment_id = _judged(
+            awaiting, "endings", ["LIB-H01"], checks=_reviewed(points)
+        )
+
+        assert _conclude(awaiting, judgment_id)["metadata"]["delegated"] == judgment_id
+
+    def test_a_flagged_result_is_set_aside_on_the_same_judgment(
+        self, awaiting: Path
+    ) -> None:
+        judgment_id = _judged(
+            awaiting, "endings", ["LIB-H01"], checks=_reviewed([_ON_THE_DENOMINATOR])
+        )
+
+        design_journal.not_used_yet(
+            "LIB-H01",
+            "結果のレビューの指摘: 分母に取消した予約が入っている",
+            awaiting,
+            delegated=judgment_id,
+        )
+
+        reading = design_journal.stage_reading("LIB-H01", awaiting)
+        assert reading.stage is AnalysisStage.not_used_yet

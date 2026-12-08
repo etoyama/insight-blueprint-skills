@@ -29,7 +29,9 @@ and in a round of several nodes alike.
   2. 分析の終え方（戻った分析を、どの結論で終えるか）
   3. 主題への答えをどこまで言い切るか
   4. 次に調べる論点
-  任せると答えると、選んだ判断では止まらずに私が決めて、巡回を続けます。選ばなかった判断では、今までどおり止まって聞きます。外へ送ること、コストやリスクが高いときの判定、宣言したデータソースの外への通信、許可していないパッケージを使うこと、データソースの登録、論点を区切ること、主題そのものを見直すこと、任せた分析からの確認は、任せられないので、いつも止まって聞きます。
+  任せると答えると、選んだ判断では止まらずに私が決めて、巡回を続けます。選ばなかった判断では、今までどおり止まって聞きます。
+  分析を任せる前の確認を任せると、分析設計を書いていない別のエージェントが、任せる分析設計を並べてレビューしてから任せます。分母・粒度・主指標に触れる指摘が出た分析設計は任せずに残すので、その回は終わらず、次の回へは進みません。
+  分析の終え方を任せると、結果も書いていない別のエージェントがレビューしてから決めます。分母・粒度・主指標に触れる指摘が出た分析は、結論を書かずに「まだ使わない」にします。外へ送ること、コストやリスクが高いときの判定、宣言したデータソースの外への通信、許可していないパッケージを使うこと、データソースの登録、論点を区切ること、主題そのものを見直すこと、任せた分析からの確認は、任せられないので、いつも止まって聞きます。
   任せるのは、いつでもやめられます。
   どの判断を任せますか。あわせて、どこまで任せるかを、次のどれかで答えてください。主題への答えに「まだ決められないこと」が無くなるまで、巡回を何回か終えるまで、決めた時刻まで。
   ```
@@ -110,10 +112,12 @@ judgments and their end in it, in the words of the tables.
 
 ### Answering a delegated gate
 
-At a gate of `endings`, `strength` or `next_question` that `delegation.gates` holds, never
-ask the analyst at the delegated gate and never wait there: answer it yourself, write the
-answer, and the walk goes on
+At a gate of `handover_check`, `endings`, `strength` or `next_question` that
+`delegation.gates` holds, never ask the analyst at the delegated gate and never wait there:
+answer it yourself, write the answer, and the walk goes on
 ([ADR-0085](../../../docs/adr/0085-the-agent-answers-the-gates-the-analyst-delegated.md) 4).
+A design that a review held back before it was handed over is the exception: it waits for
+the analyst (*The check before handing over*).
 Read `delegation` of the `tree_io position` you read last before the gate; never take a
 gate as delegated from anything else.
 
@@ -144,27 +148,74 @@ the answer, which writes the mark on the record of the answer
 
 | `gates` | The gate | What you answer |
 |---|---|---|
-| `handover_check` | **check before handing over** (Step 3H) | Nothing: ask the analyst as when it is not delegated (never write `tree_io judge` for it), since it is answered only after an agent that did not write the designs has reviewed them ([ADR-0088](../../../docs/adr/0088-the-check-before-handing-over-is-delegated-after-a-review.md)), and this walk runs no such review |
+| `handover_check` | **check before handing over** (Step 3H) | Which designs are handed over, answered after an agent that did not write them reviewed them; a design the review held back stays for the analyst (*The check before handing over*) |
 | `endings` | **reflection** (Step 3), **endings** (Step 3H) | How each analysis of `ask_first` ends (*How an analysis ends*) |
 | `strength` | the screen of the **theme reflection** (`/analysis-reflection` T3) | How far each sentence of the subject is said (*How far the answer to the subject is said*) |
 | `next_question` | the decision of the **theme reflection** (`/analysis-reflection` T7) | Which node comes next, and why (*The next node*) |
 
+#### The check before handing over
+
+At **check before handing over** of Step 3H, with `handover_check` in `delegation.gates`,
+ask the analyst nothing about the designs of `design_ids` that `left_for_analyst` of
+`tree_io handover` does not name: have them reviewed, and hand over the ones the review did
+not hold back
+([ADR-0088](../../../docs/adr/0088-the-check-before-handing-over-is-delegated-after-a-review.md)).
+
+1. Start one review agent for a `design_review`: a subagent that did not write the
+   designs, never yourself and never an execution agent. Give it the brief of
+   [delegated-review.md](../../analysis-review/references/delegated-review.md) with those
+   designs. It reads them side by side, writes nothing and returns
+   the points of each design.
+2. Write the judgment with what the agent returned as its `checks`, one `design_review` for
+   each design, unchanged: never add, drop or judge points yourself.
+
+```bash
+echo '{"gate": "handover_check", "targets": ["LIB-H01", "LIB-H02"], "reason": {"problem": "LIB-H01 と LIB-H02 を任せるか", "options": ["任せる", "任せずに残す"], "deciding_criterion": "書いていないエージェントのレビューが、分母・粒度・主指標に触れる点を挙げたか"}, "checks": [{"kind": "design_review", "target": "LIB-H01", "points": [{"text": "図の縦軸に単位が書かれていない", "touches": []}]}, {"kind": "design_review", "target": "LIB-H02", "points": [{"text": "粒度が予約と本で混ざっている", "touches": ["grain"]}]}]}' | tree_io judge --theme LIB
+```
+
+3. Its output names in `held_back` the designs whose review touched the denominator, the
+   grain or the primary metric. Hand over every other design of the judgment: move it into
+   the analysis as **premortem** of Step 3H says. Never hand over a design of `held_back`:
+   it stays before its run, as it is.
+
+```bash
+design_io transition --id LIB-H01 --target analyzing
+```
+
+4. From then on `tree_io handover` names those designs in `left_for_analyst`, whatever is
+   delegated. A design of `left_for_analyst` is the analyst's: ask the analyst the check
+   before handing over for those designs alone, as item 3 of Step 3H does when nothing is
+   delegated, saying the `text` of each point the review found, and never review it again
+   on a delegated judgment. Until the analyst answers, the designs handed over go on, and
+   the round does not end: `tree_io position` shows no screen while a design of the round
+   is before its run, so the walk never reaches the next round.
+
 #### How an analysis ends
 
-For each design of `ask_first`, run `/analysis-reflection {design_id}` through its Step 2,
-then answer its Step 3 yourself, from the summary and the check of the computation it
-showed. Its answer is one of three, and only these:
+For each design of `ask_first`, run `/analysis-reflection {design_id}` through its Step 2.
+Before you answer, have the result reviewed as a `result_review` by an agent that did not
+write it: one review agent for each design, a subagent that is never yourself and never its
+execution agent, with the brief of
+[delegated-review.md](../../analysis-review/references/delegated-review.md). Start them in
+the background, side by side, when the host lets you. Then answer its Step 3 yourself, from
+the summary, the check of the computation and the review, and write the judgment with what
+each agent returned as the `result_review` of its design in `checks`, unchanged. Its answer
+is one of three, and only these:
 
 - End it on a conclusion: a verdict of a confirmation against the criterion written in its
   design, or 探索を終えた for an exploration. Write the conclusion with
   `design_io conclude-delegated`, then the terminal transition, one design after another.
-  Ask no review of the result: no one is there to take it.
+  `design_io conclude-delegated` refuses a design whose judgment holds no `result_review` of
+  it, and one that `held_back` names
+  ([ADR-0089](../../../docs/adr/0089-a-delegated-analysis-with-a-flagged-result-is-not-used-yet.md)).
 - Compute it again, for a design whose check found a difference, in a round of several
   nodes only: hand it over again as **endings** of Step 3H says. Nothing is marked: the
   judgment keeps the reason, and how it then ends is a judgment of its own. A round of one
   node has no execution agent to hand it to, so never compute again there: set it aside.
 - Set it aside with `design_io not-used-yet`, with the reason, when its result cannot carry
-  the answers yet.
+  the answers yet. A design that `held_back` of the judgment names is always set aside with
+  `design_io not-used-yet`, with the `text` of each of its points as the reason, after
+  結果のレビューの指摘:. It is not used until the analyst returns, and the walk goes on.
 
 When `design_io conclude-delegated` refuses a design because a review of its result holds
 it, the review the analyst asked for has not passed: write a new judgment and set the design
@@ -175,10 +226,10 @@ either adds a design no one checked. Where you would, set the analysis aside and
 why in the reason; the next node (`next_question`) is where the walk goes further.
 
 ```bash
-echo '{"gate": "endings", "targets": ["LIB-H01"], "reason": {"problem": "LIB-H01 をどの結論で終えるか", "options": ["支持する", "判断を保留する"], "deciding_criterion": "分析設計の判定の基準を満たした", "cites": ["LIB-H01-E01"]}}' | tree_io judge --theme LIB
-echo '{"gate": "endings", "targets": ["LIB-H02"], "reason": {"problem": "LIB-H02 の結果を答えに使うか", "options": ["結論を書く", "まだ使わない"], "deciding_criterion": "計算の点検の食い違いが残っている", "cites": ["LIB-H02-E01"]}}' | tree_io judge --theme LIB
+echo '{"gate": "endings", "targets": ["LIB-H01"], "reason": {"problem": "LIB-H01 をどの結論で終えるか", "options": ["支持する", "判断を保留する"], "deciding_criterion": "分析設計の判定の基準を満たした", "cites": ["LIB-H01-E01"]}, "checks": [{"kind": "result_review", "target": "LIB-H01", "points": []}]}' | tree_io judge --theme LIB
+echo '{"gate": "endings", "targets": ["LIB-H02"], "reason": {"problem": "LIB-H02 の結果を答えに使うか", "options": ["結論を書く", "まだ使わない"], "deciding_criterion": "結果のレビューが分母に触れる点を挙げた", "cites": ["LIB-H02-E01"]}, "checks": [{"kind": "result_review", "target": "LIB-H02", "points": [{"text": "分母に取消した予約が入っている", "touches": ["denominator"]}]}]}' | tree_io judge --theme LIB
 echo '{"content": "期限切れの割合が下がったので、延長の試行を支持する", "resolves": [], "delegated": "LIB-J01"}' | design_io conclude-delegated --id LIB-H01
-echo '{"content": "計算の点検の食い違いが残っている", "delegated": "LIB-J02"}' | design_io not-used-yet --id LIB-H02
+echo '{"content": "結果のレビューの指摘: 分母に取消した予約が入っている", "delegated": "LIB-J02"}' | design_io not-used-yet --id LIB-H02
 ```
 
 ```bash

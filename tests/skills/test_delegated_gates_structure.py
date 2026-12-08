@@ -21,7 +21,6 @@ from skills._shared.delegation_io import delegate
 from tests import _strength_tree as gym
 from tests.skills._auto import (
     auto_gates,
-    auto_step,
     gate_row,
     handover_item,
     handover_part,
@@ -255,32 +254,6 @@ class TestADelegatedGateIsAnsweredWithoutWaiting:
 
         assert said_together(nxt, "`close`", "ask the analyst")
         assert said_together(nxt, "`with_node_ids`", "`targets`")
-
-    def test_the_check_before_handing_over_is_still_asked(self) -> None:
-        """ADR-0088: it is answered only after a review of the designs."""
-        row = next(
-            r for r in table_rows(handover_part(GATES)) if r[0] == "`handover_check`"
-        )
-
-        assert said_together(row[2], "ask", "ADR-0088")
-
-
-class TestOnlyTheThreeGatesAreAnsweredWithoutAsking:
-    """The check before handing over is asked even when delegated (ADR-0088)."""
-
-    @pytest.mark.parametrize(
-        "text",
-        [
-            lambda: auto_step("## Delegated judgments"),
-            lambda: handover_part("### Step 3H: Hand several nodes over together"),
-            lambda: handover_part(ANSWERING),
-        ],
-        ids=["SKILL.md", "handover.md", "delegation.md"],
-    )
-    def test_never_ask_names_the_three_gates(self, text) -> None:
-        assert said_together(
-            text(), "never ask", "`endings`", "`strength`", "`next_question`"
-        )
 
 
 class TestAJudgmentNeverDelegatedStops:

@@ -105,6 +105,7 @@ SHOWN_FILES = (
     "skills/analysis-reflection/references/theme-present.md",
     "skills/analysis-reflection/references/theme-reflection.md",
     "skills/analysis-reflection/references/theme-write.md",
+    "skills/analysis-review/references/delegated-review.md",
 )
 
 _JAPANESE = re.compile(r"[ぁ-んァ-ヶ一-鿿]")

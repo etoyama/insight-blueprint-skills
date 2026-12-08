@@ -697,12 +697,15 @@ def handover(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, Any]
     (ADR-0063 4, 5). ``no_data_scope`` are the designs among them that state no
     data scope: a design handed over with others states one (ADR-0066 3), so
     the driver has it written before it asks for the check.
+    ``left_for_analyst`` are the designs among them that a delegated check held
+    back for the analyst: a review touched what they count (ADR-0088 2).
     """
     tree = load_tree_model(theme_id, base_dir)
     # Read as render reads them, so the command and the page cannot disagree.
     notes = design_notes_of(theme_id, base_dir)
     require_linked_designs_exist(tree, notes)
     designs = _handover_designs(tree, notes)
+    record = load_delegation(theme_id, base_dir)
     return {
         "design_ids": [d.id for d in designs],
         "differing": [
@@ -714,6 +717,11 @@ def handover(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, Any]
             for row in differing_rows(designs)
         ],
         "no_data_scope": [d.id for d in designs if not d.states_scope],
+        "left_for_analyst": [
+            d.id
+            for d in designs
+            if record is not None and record.left_for_analyst(d.id)
+        ],
     }
 
 

@@ -33,6 +33,7 @@ from insight_blueprint.models.analysis_stage import (
     not_used_yet as not_used_yet_event,
 )
 from insight_blueprint.models.common import now_jst
+from insight_blueprint.models.delegation import DelegatedJudgment
 from insight_blueprint.models.design import DesignStatus
 from insight_blueprint.models.journal import MARK_COMMANDS, delegated_of, marks_held
 from skills._shared._atomic import atomic_write_yaml, write_lock
@@ -387,7 +388,8 @@ def conclude_delegated(
                 "conclusion waits for the review; set it aside with design_io "
                 "not-used-yet under a judgment of its own, or ask the analyst"
             )
-        _require_endings_judgment(design_id, delegated, base_dir)
+        judgment = _require_endings_judgment(design_id, delegated, base_dir)
+        _require_a_review_that_passed(judgment, design_id)
         return _append_event(
             design_id, conclusion(content, list(resolves), delegated), base_dir
         )
@@ -396,11 +398,31 @@ def conclude_delegated(
 _HELD_BY_REVIEW = frozenset({"in_review", "revision_requested"})
 
 
-def _require_endings_judgment(design_id: str, judgment_id: str, base_dir: Path) -> None:
-    """Raise unless *judgment_id* is a judgment of ``endings`` on *design_id* in force, not yet used."""
+def _require_a_review_that_passed(judgment: DelegatedJudgment, design_id: str) -> None:
+    """Raise unless an agent that did not write the result reviewed it and nothing held it (ADR-0089)."""
+    check = judgment.check_of(design_id)
+    if check is None:
+        raise ValueError(
+            f"delegated: {judgment.id} holds no result_review of {design_id}: a "
+            "delegated conclusion is written only after an agent that did not "
+            "write the result reviewed it; write the judgment again with its check"
+        )
+    if not check.passed:
+        raise ValueError(
+            f"delegated: the result_review of {design_id} in {judgment.id} has a "
+            "point on the denominator, the grain or the primary metric, so it is "
+            "not concluded: set it aside with design_io not-used-yet, with the "
+            "points as the reason"
+        )
+
+
+def _require_endings_judgment(
+    design_id: str, judgment_id: str, base_dir: Path
+) -> DelegatedJudgment:
+    """The judgment of ``endings`` *judgment_id* on *design_id*, in force and not yet used; raise otherwise."""
     # Imported here: both sit above this module (they read designs through design_io).
     from insight_blueprint.models.delegation import DelegatedGate
-    from skills._shared.tree_delegation import require_judgment
+    from skills._shared.tree_delegation import load_delegation, require_judgment
     from skills._shared.tree_read import load_tree_model
 
     theme_id = theme_of(design_id)
@@ -421,3 +443,8 @@ def _require_endings_judgment(design_id: str, judgment_id: str, base_dir: Path) 
             f"delegated: an ending of {design_id} already names {judgment_id}: "
             "write the next judgment with tree_io judge first"
         )
+    record = load_delegation(theme_id, base_dir)
+    assert record is not None  # require_judgment found the judgment in it
+    judgment = record.judgment(judgment_id)
+    assert judgment is not None
+    return judgment

@@ -80,8 +80,25 @@ def _entry(node_id: str, text: str, cite: str = "LIB-H01-E01") -> dict:
     }
 
 
-def _judged(base: Path, gate: str, targets: list[str]) -> str:
-    """The id of a judgment of *gate* on *targets*, written with a reason that passes."""
+# The review each gate takes before its judgment (ADR-0088, ADR-0089).
+_REVIEW_OF_GATE = {"handover_check": "design_review", "endings": "result_review"}
+
+
+def passing_checks(gate: str, targets: list[str]) -> list[dict]:
+    """A review of each target that found nothing, for a gate that takes one."""
+    kind = _REVIEW_OF_GATE.get(gate)
+    if kind is None:
+        return []
+    return [{"kind": kind, "target": t, "points": []} for t in targets]
+
+
+def _judged(
+    base: Path, gate: str, targets: list[str], checks: list[dict] | None = None
+) -> str:
+    """The id of a judgment of *gate* on *targets*, written with a reason that passes.
+
+    Each target holds a review that found nothing unless *checks* are given.
+    """
     from skills._shared.delegation_io import judge
 
     written = judge(
@@ -93,6 +110,7 @@ def _judged(base: Path, gate: str, targets: list[str]) -> str:
             "options": ["進める", "止める"],
             "deciding_criterion": "記録が支えるほうを採る",
         },
+        checks=passing_checks(gate, targets) if checks is None else checks,
         base_dir=base,
     )
     return written["id"]

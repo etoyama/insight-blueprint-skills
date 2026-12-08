@@ -501,9 +501,15 @@ classDiagram
     }
     class JudgmentCheck {
         <<Value Object>>
-        +kind: design_review / result_review / hole_hunt
-        +passed
-        +points
+        +kind: design_review / result_review
+        +target
+        +points: CheckPoint[]
+        +passed() 点から読む。書かない
+    }
+    class CheckPoint {
+        <<Value Object>>
+        +text
+        +touches: denominator / grain / primary_metric（0個以上）
     }
     class DelegatedGate {
         <<Value Object>>
@@ -524,7 +530,8 @@ classDiagram
     DelegationScope ..> DelegationState : 導く。保存しない
     DelegationScope "1" *-- "0..*" DelegatedJudgment : 書かれたときの範囲
     DelegatedJudgment --> JudgmentReason
-    DelegatedJudgment "1" *-- "0..*" JudgmentCheck
+    DelegatedJudgment "1" *-- "0..*" JudgmentCheck : 対象ごとに0か1つ
+    JudgmentCheck "1" *-- "0..*" CheckPoint
     DelegatedJudgment --> DelegatedGate
     AnswerStatement ..> DelegatedJudgment : 指す
     TreeDecision ..> DelegatedJudgment : 指す
@@ -538,12 +545,15 @@ classDiagram
 | `Until` | 値オブジェクト | 主題への答えを出すまで（値なし）、回の数（1以上）、時刻（時差つき）のどれか1つ |
 | `DelegatedJudgment` | エンティティ | 理由を必ず持つ。束の判断は1つの理由に複数の対象を持つ。ゲートは、自分を持つ任せる範囲のゲートのどれか。id は `{theme_id}-J{nn}` で、記録の全体で重ならない |
 | `JudgmentReason` | 値オブジェクト | 課題と決め手は空でない。比べた案は2つ以上で、重ならない。引く数は、引用した journal の出来事にあるものに限る（書く命令が確かめる） |
-| `JudgmentCheck` | 値オブジェクト | 判断を書いていないエージェントが付ける |
+| `JudgmentCheck` | 値オブジェクト | 判断の対象を書いていないエージェントが付ける。対象は判断の対象のどれかで、種類は gate で決まる（`handover_check` は `design_review`、`endings` は `result_review`）。任せる前の確認の判断は対象の全部に持つ。通ったかは、分母・粒度・主指標に触れる点が無いことから読み、書かない |
+| `CheckPoint` | 値オブジェクト | 文は空でない。触れるものは分母・粒度・主指標のうち0個以上で、確かめたエージェントが書く |
 
 図は Story 39.1 で直した（Decision: the-record-holds-every-scope）。`DelegatedGate` の `not_used_yet` は任せる範囲に選べる判断ではないので、
 39.1 の型には入れていない。Story 39.2 でも足さず、任された「まだ使わない」は `endings` の判断として書く（Decision: not-used-yet-is-a-judgment-of-endings）。
 図は Story 39.2 でも直した。任された判断は、書かれたときの任せる範囲の下に置く（Decision: a-judgment-lives-under-the-scope-it-was-made-in）。
 `JudgmentCheck` と `checks` は Story 39.5 で入れる。Story 39.2 の型は持たない。
+図は Story 39.5 で直した。`JudgmentCheck` に対象（`target`）を足し、点を `CheckPoint` にして、通ったか（`passed`）を書かずに点から読む形にした。
+答えの下書きの穴探し（`hole_hunt`）は Story 39.6 で足す（Decision: a-check-passes-unless-a-point-touches-what-is-counted）。
 
 ## Module Responsibilities
 

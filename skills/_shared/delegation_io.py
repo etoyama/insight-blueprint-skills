@@ -161,12 +161,17 @@ def judge(
     gate: str,
     targets: list[str],
     reason: dict[str, Any],
+    checks: list[dict[str, Any]] | None = None,
     base_dir: Path = DEFAULT_BASE_DIR,
 ) -> dict[str, Any]:
     """Write a judgment answered for the analyst, with its reason, and give it back.
 
     The judgment lands in the scope in force. *targets* are what the gate
-    names (see ``DelegatedJudgment``). The reason is checked like a tree
+    names (see ``DelegatedJudgment``). *checks* are the reviews of the targets
+    by an agent that did not write them, as it returned them (ADR-0088 5):
+    the check before handing over is written only with one for each design.
+    The output adds ``held_back``: the targets whose check did not pass.
+    The reason is checked like a tree
     decision that cites (``tree_check.check_reason``): with any violation
     nothing is written and the result is ``{"violations": [...]}``.
 
@@ -184,6 +189,7 @@ def judge(
                 "gate": gate,
                 "targets": targets,
                 "reason": reason,
+                "checks": checks or [],
                 "created_at": _moment(record),
             }
         )
@@ -195,4 +201,7 @@ def judge(
         if found:
             return {"violations": [reported(v) for v in found]}
         _write(record, base_dir)
-        return judgment.model_dump(mode="json")
+        # Which targets a check held back is read here, so the procedure goes
+        # by this output and never by the reviewer's words (ADR-0088 2, ADR-0089 2).
+        held_back = [c.target for c in judgment.checks if not c.passed]
+        return judgment.model_dump(mode="json") | {"held_back": held_back}

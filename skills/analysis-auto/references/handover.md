@@ -17,8 +17,8 @@ the verdict and the journal of its own design
 Which judgments the analyst delegated is read from `delegation` of `tree_io position`, as
 [delegation.md](delegation.md) says, and from nothing the chat holds. When the analyst
 says here that they leave judgments to you, ask what is delegated as that file says before
-the round goes on. At a gate of `endings`, `strength` or `next_question` they delegated,
-never ask: answer it as its *Answering a delegated gate* says.
+the round goes on. At a gate of `handover_check`, `endings`, `strength` or `next_question`
+they delegated, never ask: answer it as its *Answering a delegated gate* says.
 
 Go through the items in order, on a first run and on a resumed one. Each names the designs
 it acts on by their `stage` in `tree_io position`, and is skipped when there are none.
@@ -45,6 +45,11 @@ tree_io handover --theme LIB
      those that state no `data_scope`. When `no_data_scope` is not empty, do not ask for
      the check yet: write the `data_scope` of each with `design_io update`, then run both
      commands again.
+   - When `handover_check` is in `delegation.gates`, ask nothing about the designs that
+     `left_for_analyst` does not name: have them reviewed and hand them over as
+     *The check before handing over* of [delegation.md](delegation.md) says. The designs of
+     `left_for_analyst` were held back by a review: ask the analyst about them alone, with
+     the question below, whatever is delegated. With none, ask nothing here.
    - Show the `path` that `render` printed on a line of its own, right before the question,
      in a form the host opens: a code block `open {path}`, with the full path. A path inside
      a sentence is missed.
