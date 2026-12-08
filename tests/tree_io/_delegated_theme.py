@@ -13,7 +13,7 @@ from pathlib import Path
 from skills._shared import design_io, design_journal, proposal_io, tree_io
 from skills._shared.delegation_io import delegate, judge
 from tests import _strength_tree as gym
-from tests.tree_io._support import ALL_GATES
+from tests.tree_io._support import ALL_GATES, passing_checks
 from tests.tree_io.test_confirm_delegated import CHOICES, REASON
 
 CONCLUSION = "入会から間もない月の退会が多い"
@@ -23,7 +23,12 @@ NEXT_REASON = "休会の制度を見る"
 
 def _judge(base: Path, gate: str, target: str) -> str:
     written = judge(
-        gym.THEME, gate=gate, targets=[target], reason=REASON, base_dir=base
+        gym.THEME,
+        gate=gate,
+        targets=[target],
+        reason=REASON,
+        checks=passing_checks(gate, [target]),
+        base_dir=base,
     )
     return written["id"]
 

@@ -23,6 +23,7 @@ from skills._shared.tree_words import (
     judgment_rows,
     statement_text,
 )
+from tests.tree_io._support import passing_checks
 
 REASON = {
     "problem": "退会の多い月を言い切るか",
@@ -40,6 +41,7 @@ def _judgment(judgment_id: str, gate: str, targets: list[str]) -> DelegatedJudgm
             "targets": targets,
             "reason": REASON,
             "created_at": "2026-12-08T10:00:00+09:00",
+            "checks": passing_checks(gate, targets),
         }
     )
 
