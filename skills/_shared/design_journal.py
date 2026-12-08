@@ -28,7 +28,6 @@ from insight_blueprint.models.analysis_stage import (
     asks_analyst,
     conclusion,
     confirmation,
-    records_a_result,
     stop,
 )
 from insight_blueprint.models.analysis_stage import (
@@ -37,7 +36,12 @@ from insight_blueprint.models.analysis_stage import (
 from insight_blueprint.models.common import now_jst
 from insight_blueprint.models.delegation import DelegatedJudgment
 from insight_blueprint.models.design import DesignStatus
-from insight_blueprint.models.journal import MARK_COMMANDS, delegated_of, marks_held
+from insight_blueprint.models.journal import (
+    MARK_COMMANDS,
+    RESULT_TYPES,
+    delegated_of,
+    marks_held,
+)
 from skills._shared._atomic import atomic_write_yaml, write_lock
 from skills._shared.design_files import (
     DEFAULT_BASE_DIR,
@@ -411,21 +415,24 @@ _HELD_BY_REVIEW = frozenset({"in_review", "revision_requested"})
 def _a_result_after(events: list[dict], moment: datetime) -> bool:
     """Whether *events* hold a result written after *moment*.
 
-    An event whose time does not read is not counted: it cannot be shown to
-    be newer, and the journal writer always stamps one.
+    Only what a run writes from its verdict is a result (``RESULT_TYPES``):
+    the answers of Step 3 come after the judgment by design. A result whose
+    time does not compare with *moment* (none, unreadable, or without a zone,
+    as a hand-written one may be) counts as newer, the side that asks for a
+    new review, as ``models/delegation.py::_since`` does.
     """
-    for event in events:
-        try:
-            written = datetime.fromisoformat(str(event.get("created_at")))
-        except ValueError:
-            continue
-        if (
-            written.tzinfo is not None
-            and written > moment
-            and records_a_result([event], None)
-        ):
-            return True
-    return False
+    return any(
+        event.get("type") in RESULT_TYPES and _written_after(event, moment)
+        for event in events
+    )
+
+
+def _written_after(event: dict, moment: datetime) -> bool:
+    try:
+        written = datetime.fromisoformat(str(event.get("created_at")))
+    except ValueError:
+        return True
+    return written.tzinfo is None or written > moment
 
 
 def _require_a_review_that_passed(judgment: DelegatedJudgment, design_id: str) -> None:

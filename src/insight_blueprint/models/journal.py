@@ -57,3 +57,9 @@ CONCLUDE = "conclude"
 # What /analysis-design copies in before premortem: an answer the analyst heard,
 # which does not mean the analysis ran.
 HEARING = "hearing"
+# What a run of the notebook writes from its verdict (notebook-contract.md): a
+# result review reads these, so one written after its judgment is a result the
+# review never read. A reflection, a question or a guess is no result.
+OBSERVE = "observe"
+EVIDENCE = "evidence"
+RESULT_TYPES = frozenset({OBSERVE, EVIDENCE})

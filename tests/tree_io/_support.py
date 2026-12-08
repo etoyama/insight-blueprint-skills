@@ -7,7 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from skills._shared import design_io, tree_io
+from insight_blueprint.models.common import now_jst
+from skills._shared import design_io, design_journal, tree_io
 
 ROOT_QUESTION = "取り置き期限を延ばす試行をするか"
 ALL_GATES = ["handover_check", "endings", "strength", "next_question"]
@@ -118,3 +119,16 @@ def _judged(
         base_dir=base,
     )
     return written["id"]
+
+
+def _stamped(base: Path, design_ids: list[str]) -> None:
+    """Stamp each event of their journals that holds no time with now.
+
+    As ``design_io journal-append`` stamps a run's results: a result with no
+    time cannot be shown to be older than a judgment, so it counts as newer.
+    """
+    for design_id in design_ids:
+        journal = design_journal.load_journal(design_id, base)
+        for event in journal["events"]:
+            event.setdefault("created_at", now_jst().isoformat())
+        design_journal.write_journal(design_id, journal, base_dir=base)

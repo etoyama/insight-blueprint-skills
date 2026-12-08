@@ -16,8 +16,9 @@ import pytest
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
 from skills._shared import design_io, design_journal
+from skills._shared._atomic import atomic_write_yaml
 from skills._shared.delegation_io import end_delegation
-from tests.tree_io._support import _judged
+from tests.tree_io._support import _judged, _stamped
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -27,6 +28,7 @@ def awaiting(delegated: Path) -> Path:
     """The delegated world with LIB-H01 and LIB-H02 awaiting their reflection."""
     for design_id in ("LIB-H01", "LIB-H02"):
         design_io.transition_status(design_id, "analyzing", delegated)
+    _stamped(delegated, ["LIB-H01", "LIB-H02"])
     return delegated
 
 
@@ -433,6 +435,51 @@ class TestAReviewCoversOnlyTheResultItRead:
             {"type": "observe", "content": "計算し直した割合"},
             awaiting,
         )
+
+        with pytest.raises(ValueError, match="newer"):
+            _conclude(awaiting, judgment_id)
+
+    @pytest.mark.parametrize("kind", ["observe", "evidence"])
+    def test_each_kind_of_result_newer_than_the_judgment_concludes_nothing(
+        self, awaiting: Path, kind: str
+    ) -> None:
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+        design_journal.append_journal_event(
+            "LIB-H01", {"type": kind, "content": "計算し直した割合"}, awaiting
+        )
+
+        with pytest.raises(ValueError, match="newer"):
+            _conclude(awaiting, judgment_id)
+
+    @pytest.mark.parametrize("kind", ["reflect", "question", "hypothesize", "decide"])
+    def test_an_event_that_records_no_result_lets_the_conclusion_through(
+        self, awaiting: Path, kind: str
+    ) -> None:
+        # delegation.md writes the judgment first, then answers Step 3, whose
+        # answers are reflect events: they are no result the review missed.
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+        design_journal.append_journal_event(
+            "LIB-H01", {"type": kind, "content": "Step 3 の答え"}, awaiting
+        )
+
+        event = _conclude(awaiting, judgment_id)
+
+        assert event["metadata"]["delegated"] == judgment_id
+
+    @pytest.mark.parametrize("written", ["2099-01-01T00:00:00", "いつか", None])
+    def test_a_result_whose_time_does_not_compare_counts_as_newer(
+        self, awaiting: Path, written: str | None
+    ) -> None:
+        # Written by hand without a zone, it cannot be shown to be older:
+        # the safe side refuses, as models/delegation.py::_since does.
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+        path = awaiting / "designs" / "LIB-H01_journal.yaml"
+        journal = design_journal.load_journal("LIB-H01", awaiting)
+        journal["events"].append(
+            {"id": "LIB-H01-E99", "type": "observe", "content": "手で書いた結果"}
+            | ({} if written is None else {"created_at": written})
+        )
+        atomic_write_yaml(path, journal)
 
         with pytest.raises(ValueError, match="newer"):
             _conclude(awaiting, judgment_id)

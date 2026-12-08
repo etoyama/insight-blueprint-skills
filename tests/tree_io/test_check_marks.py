@@ -23,7 +23,7 @@ from skills._shared._atomic import atomic_write_yaml
 from skills._shared.tree_check import MarkViolation, check_marks
 from skills._shared.tree_delegation import delegation_path
 from skills._shared.tree_read import load_tree_model
-from tests.tree_io._support import _entry, _judged, passing_checks
+from tests.tree_io._support import _entry, _judged, _stamped, passing_checks
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -32,6 +32,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 def marked(delegated: Path) -> Path:
     """A conclusion of LIB-H01 (J01) and a decision on LIB-Q03 (J02), both delegated."""
     design_io.transition_status("LIB-H01", "analyzing", delegated)
+    _stamped(delegated, ["LIB-H01"])
     design_journal.conclude_delegated(
         "LIB-H01",
         "延長を支持する",

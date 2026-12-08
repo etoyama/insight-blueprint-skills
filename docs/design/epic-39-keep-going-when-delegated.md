@@ -502,6 +502,20 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
 - Consequences: 手順が結果のレビューを飛ばしても、結論は書けず、「まだ使わない」になる。
   判断より後に書かれた結果（計算し直させた後の結果）があれば、`conclude-delegated` は断る。レビューが読んだのは判断を書いたときの結果だからである（Story 39.5 のレビュー）。
 
+### Decision: only-a-result-after-the-judgment-holds-a-delegated-conclusion
+
+- What: `design_io conclude-delegated` が「判断より後の結果」として数えるのは、`observe` と `evidence` だけとする（`models/journal.py::RESULT_TYPES`）。
+  `reflect`、`question`、`hypothesize`、`decide` は数えない。時刻が無い、読めない、タイムゾーンの無い結果は、判断より後に書かれたものとして数える。
+- Why: `references/delegation.md` は、判断を書いてから Step 3 に答えさせる。Step 3 の答えは `reflect` として残る（`design-ask.md`）。
+  以前は判断の後の出来事を全部結果と数えたので、手順どおりに進めると、任された結論は毎回断られていた（Epic のゲート）。
+  逆に、手で書いた結果の時刻にタイムゾーンが無いと飛ばしていたので、レビューが読んでいない結果で結論が書けた。
+- Criteria: 結果のレビューが読んだ結果だけで結論を書く（US-5 AC 1、ADR-0089 1）。巡回を止めない（US-2 AC 1）。
+  比べられない時刻は、聞く側に倒す（`models/delegation.py::_since` と同じ向き）。決め手は1つ目。
+- Affected modules: `src/insight_blueprint/models/journal.py`、`skills/_shared/design_journal.py`（後に `tree_delegation`）
+- Alternatives considered: `records_a_result` の広い読み（段階を決める読み。聞き取りと印のほかは全部結果で、Step 3 の答えも入る）を使い続ける。
+  notebook が書く `question` も結果に入れる（分析者や手順が書く問いと見分けられない。計算し直した run は `observe` と `evidence` を必ず書く: `notebook-contract.md`）。
+- Consequences: 計算し直した run が `question` だけを書いたときは、それを結果と数えない。手書きの出来事に時刻が無いテストの journal は、時刻を付けて書く（`tests/tree_io/_support.py::_stamped`）。
+
 ### Decision: a-draft-is-read-for-holes-before-the-strength
 
 - What: 主題への答えの強さが任されたとき、対話エージェントは答えの下書き（この回の案）を書いた後、画面に返事をする前に、下書きを書いていないサブエージェントに
@@ -776,3 +790,4 @@ sequenceDiagram
 - 2026-12-09 — Story 39.6 のレビュー（バグとセキュリティ、別のエージェント）: 指摘 6 件と情報 1 件。直した 4 件（通らなかった判断を後の判断が収めても先頭に残り、通った任せる前の確認が通らなかった判断と混ざって並ぶ、ブリーフが結果を読めない命令を指していた、段落が記録に無い印に触れていない、確かめの列の回が番号だけ）。Decisions に書いた 2 件（穴に `touches` を付けると判断ごと断られる、穴は外へ送る前の一覧に出ない）。直さなかった 1 件（古い形の記録が読めない。Consequences のとおり）。
 - 2026-12-09 — Story 39.6 の見本: たたむ前（8e90680 のコード）とたたんだ後の論点ツリーの HTML を共有ノート（`396-sample/before`、`396-sample/after`。`held.html` は穴と任せる前の確認を足した記録）に置いた。
 - 2026-12-08 — Story 39.5 のレビュー（バグとセキュリティ、別のエージェント）: 指摘 6 件。直した 3 件（計算し直した後の結果に前の判断で結論が書ける、残した分析設計を新しい `handover_check` で任せ直せる、終え方の理由を `held_back` より先に選ぶ文）。Decisions の Consequences に残した 2 件（任せる遷移は印の命令ではないので断らない、再開で判断が二重に書かれうる）。受け入れた 1 件（`list_review_batches` の並びが時刻の書き方の違いで崩れうる。前からの挙動）。
+- 2026-12-09 — Epic のゲートの指摘を直した: 判断の後の `reflect` で任された結論が毎回断られていた。判断より後の結果に数えるのを `observe` と `evidence` にし、時刻を比べられない結果は後と数える（Decision: only-a-result-after-the-judgment-holds-a-delegated-conclusion）。

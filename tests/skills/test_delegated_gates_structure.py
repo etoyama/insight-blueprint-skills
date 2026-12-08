@@ -33,7 +33,14 @@ from tests.skills._shown import (
     run_shown_design_line,
 )
 from tests.skills._skill_text import references
-from tests.tree_io._support import AIM, ALL_GATES, ROOT_QUESTION, _add, _design
+from tests.tree_io._support import (
+    AIM,
+    ALL_GATES,
+    ROOT_QUESTION,
+    _add,
+    _design,
+    _stamped,
+)
 
 ANSWERING = "### Answering a delegated gate"
 ENDINGS = "#### How an analysis ends"
@@ -90,6 +97,7 @@ def awaiting(tmp_path: Path) -> Path:
             base_dir=base,
         )
         design_io.transition_status(design_id, "analyzing", base)
+        _stamped(base, [design_id])
     tree_io.decide(
         "LIB", kind="start", node_id="LIB-Q02", reason="最初に", base_dir=base
     )
