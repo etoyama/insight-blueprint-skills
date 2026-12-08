@@ -194,6 +194,14 @@ def judge(
             }
         )
         _check_targets(tree, judgment.gate, judgment.targets)
+        if judgment.gate is DelegatedGate.handover_check:
+            # A design a review held back is the analyst's to hand over (ADR-0088 2).
+            left = [t for t in judgment.targets if record.left_for_analyst(t)]
+            if left:
+                raise ValueError(
+                    f"targets: {', '.join(left)} is left_for_analyst: a review held "
+                    "it back, so the analyst is asked before it is handed over"
+                )
         scope.judgments.append(judgment)
         # Read back before any journal is read, so a malformed cite never reaches a path.
         record = Delegation.model_validate(record.model_dump(mode="json"))

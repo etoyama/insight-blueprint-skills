@@ -186,7 +186,7 @@ design_io transition --id LIB-H01 --target analyzing
    delegated. A design of `left_for_analyst` is the analyst's: ask the analyst the check
    before handing over for those designs alone, as item 3 of Step 3H does when nothing is
    delegated, saying the `text` of each point the review found, and never review it again
-   on a delegated judgment. Until the analyst answers, the designs handed over go on, and
+   on a delegated judgment: `tree_io judge` refuses it. Until the analyst answers, the designs handed over go on, and
    the round does not end: `tree_io position` shows no screen while a design of the round
    is before its run, so the walk never reaches the next round.
 
@@ -197,10 +197,12 @@ Before you answer, have the result reviewed as a `result_review` by an agent tha
 write it: one review agent for each design, a subagent that is never yourself and never its
 execution agent, with the brief of
 [delegated-review.md](../../analysis-review/references/delegated-review.md). Start them in
-the background, side by side, when the host lets you. Then answer its Step 3 yourself, from
-the summary, the check of the computation and the review, and write the judgment with what
-each agent returned as the `result_review` of its design in `checks`, unchanged. Its answer
-is one of three, and only these:
+the background, side by side, when the host lets you. Write the judgment before you choose
+the ending, with what each agent returned as the `result_review` of its design in `checks`,
+unchanged, and a reason that weighs the review: `held_back` of its output decides for each
+design whether it is set aside. Never choose from the points yourself. Then answer its Step 3
+yourself for each design `held_back` does not name, from the summary, the check of the
+computation and the review. Its answer is one of three, and only these:
 
 - End it on a conclusion: a verdict of a confirmation against the criterion written in its
   design, or 探索を終えた for an exploration. Write the conclusion with

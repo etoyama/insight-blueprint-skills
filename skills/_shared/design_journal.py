@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 
 from insight_blueprint.models.analysis_stage import (
@@ -27,6 +28,7 @@ from insight_blueprint.models.analysis_stage import (
     asks_analyst,
     conclusion,
     confirmation,
+    records_a_result,
     stop,
 )
 from insight_blueprint.models.analysis_stage import (
@@ -390,12 +392,40 @@ def conclude_delegated(
             )
         judgment = _require_endings_judgment(design_id, delegated, base_dir)
         _require_a_review_that_passed(judgment, design_id)
+        # The review read the result there was when the judgment was written;
+        # a result computed again since is one no agent reviewed.
+        if _a_result_after(journal_events(design_id, base_dir), judgment.created_at):
+            raise ValueError(
+                f"delegated: {design_id} holds a result newer than {judgment.id}, "
+                "which its result_review never read: have it reviewed and write "
+                "a new judgment"
+            )
         return _append_event(
             design_id, conclusion(content, list(resolves), delegated), base_dir
         )
 
 
 _HELD_BY_REVIEW = frozenset({"in_review", "revision_requested"})
+
+
+def _a_result_after(events: list[dict], moment: datetime) -> bool:
+    """Whether *events* hold a result written after *moment*.
+
+    An event whose time does not read is not counted: it cannot be shown to
+    be newer, and the journal writer always stamps one.
+    """
+    for event in events:
+        try:
+            written = datetime.fromisoformat(str(event.get("created_at")))
+        except ValueError:
+            continue
+        if (
+            written.tzinfo is not None
+            and written > moment
+            and records_a_result([event], None)
+        ):
+            return True
+    return False
 
 
 def _require_a_review_that_passed(judgment: DelegatedJudgment, design_id: str) -> None:

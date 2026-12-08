@@ -419,3 +419,20 @@ class TestAConclusionRestsOnAReviewThatPassed:
 
         reading = design_journal.stage_reading("LIB-H01", awaiting)
         assert reading.stage is AnalysisStage.not_used_yet
+
+
+class TestAReviewCoversOnlyTheResultItRead:
+    """A result written after the judgment was never reviewed (computed again)."""
+
+    def test_a_result_newer_than_the_judgment_concludes_nothing(
+        self, awaiting: Path
+    ) -> None:
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+        design_journal.append_journal_event(
+            "LIB-H01",
+            {"type": "observe", "content": "計算し直した割合"},
+            awaiting,
+        )
+
+        with pytest.raises(ValueError, match="newer"):
+            _conclude(awaiting, judgment_id)

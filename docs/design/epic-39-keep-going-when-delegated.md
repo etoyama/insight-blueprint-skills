@@ -467,6 +467,9 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
 - Affected modules: `src/insight_blueprint/models/delegation.py::Delegation.left_for_analyst`、`skills/_shared/tree_read.py::handover`、`skills/analysis-auto/references/handover.md`
 - Alternatives considered: `review-batch` で `revision_requested` にする（上の理由）。`tree_io position` に新しい状態を足す（今の読みで止まるので要らない）。
 - Consequences: 分析者が戻るまで、その回の主題の振り返りは来ない。任せた範囲が時刻で終わっても、残した分析設計は残る。
+  `tree_io judge` は、`left_for_analyst` の分析設計を対象にした `handover_check` を断る（任された判断で任せ直す道を塞ぐ。Story 39.5 のレビュー）。
+  `design_io transition --target analyzing` は印の命令ではないので、残した分析設計も、範囲が終わった後の分析設計も断らない。分析者が任せるときと見分けられないためで、手順の文が禁じる。
+  再開したとき、`judge` の後で遷移が走っていなければ、もう一度レビューして判断を書く（2つ目の判断が別の分析設計を残しうる。受け入れる）。
 
 ### Decision: a-delegated-conclusion-needs-a-result-review-that-passed
 
@@ -477,6 +480,7 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
 - Affected modules: `skills/_shared/design_journal.py::conclude_delegated`
 - Alternatives considered: `judge` で `endings` の判断に必ず確かめを求める（計算し直させる判断にまで、捨てる結果のレビューを求める）。
 - Consequences: 手順が結果のレビューを飛ばしても、結論は書けず、「まだ使わない」になる。
+  判断より後に書かれた結果（計算し直させた後の結果）があれば、`conclude-delegated` は断る。レビューが読んだのは判断を書いたときの結果だからである（Story 39.5 のレビュー）。
 
 ### Decision: review-batches-have-one-reader
 
@@ -706,3 +710,4 @@ sequenceDiagram
 - 2026-12-08 — Story 39.4 のレビュー（バグとセキュリティ、別のエージェント）: 指摘 6 件。直した 3 件（強さを選ぶ画面とチャットの「前に「まだ使わない」を選んでいます」に印が無い、論点のカードと強さを選ぶ画面の根拠の引用に印が無い、手で書いた強さの対象で読み手が落ちる）。Decisions に書いた 3 件（ページに埋めたノートの節が同じ判断を繰り返す、空の印を検査と読み手が違って読む、`render` と `report` の答えの選び方）。
 - 2026-12-08 — 人間が Domain Model 図の変更を承認した: `JudgmentCheck` に対象を足し、点を `CheckPoint`（`text`・`touches`）にして、通ったかを点から読む（Decision: a-check-passes-unless-a-point-touches-what-is-counted）。
 - 2026-12-08 — Story 39.5 completed: 任せる前の確認と分析の終え方は、書いていないエージェントのレビューを `tree_io judge` の `checks` に残してから答える。分母・粒度・主指標に触れた分析設計は実行前に残り（`left_for_analyst`）、その回は終わらない。結果のレビューが触れた分析は任されて「まだ使わない」になり、`conclude-delegated` は通ったレビューの無い結論を断る。`_reviews.yaml` の読み手を1本にした（#254）。ADR は書いていない（ADR-0088 5 と ADR-0089 の範囲。0090〜0091 は使わなかった）。
+- 2026-12-08 — Story 39.5 のレビュー（バグとセキュリティ、別のエージェント）: 指摘 6 件。直した 3 件（計算し直した後の結果に前の判断で結論が書ける、残した分析設計を新しい `handover_check` で任せ直せる、終え方の理由を `held_back` より先に選ぶ文）。Decisions の Consequences に残した 2 件（任せる遷移は印の命令ではないので断らない、再開で判断が二重に書かれうる）。受け入れた 1 件（`list_review_batches` の並びが時刻の書き方の違いで崩れうる。前からの挙動）。

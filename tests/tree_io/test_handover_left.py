@@ -109,3 +109,16 @@ class TestTheDesignsLeftForTheAnalyst:
         assert position["state"] == "in_progress"
         assert "LIB-H02" in position["design_ids"]
         assert position["screen"] is False
+
+
+class TestALeftDesignIsNeverHandedOverOnADelegatedJudgment:
+    def test_a_new_check_before_handing_over_on_it_is_refused(
+        self, two_designed: Path
+    ) -> None:
+        _judged(
+            two_designed, "handover_check", ["LIB-H01", "LIB-H02"], _checks("LIB-H02")
+        )
+
+        with pytest.raises(ValueError, match="left_for_analyst"):
+            _judged(two_designed, "handover_check", ["LIB-H02"])
+        assert _left(two_designed) == ["LIB-H02"]

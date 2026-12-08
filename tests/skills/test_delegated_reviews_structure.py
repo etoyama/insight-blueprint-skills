@@ -156,6 +156,13 @@ class TestAnEndingIsAnsweredAfterAReviewOfTheResult:
         assert said_together(ending, "agent", "did not write", "result_review")
         assert "Ask no review of the result" not in ending
 
+    def test_the_judgment_is_written_before_the_ending_is_chosen(self) -> None:
+        """The ending goes by ``held_back`` of the output, never by the reviewer's points."""
+        ending = handover_part(ENDINGS)
+
+        assert said_together(ending, "judgment", "before you choose", "`held_back`")
+        assert said_together(ending, "never", "choose", "points", "yourself")
+
     def test_a_held_result_is_set_aside_with_the_points(self) -> None:
         ending = handover_part(ENDINGS)
 
