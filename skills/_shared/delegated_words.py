@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from insight_blueprint.models.delegation import DelegatedJudgment
+from insight_blueprint.models.delegation import DelegatedGate, DelegatedJudgment
 from skills._shared._html import Html, el, table
 
 DELEGATED_WORD = "任されて決めた"
@@ -39,6 +39,16 @@ NOTE_JUDGMENTS_POINTER = (
     f"この分析で任されて決めたことは、ページの「{JUDGMENTS_HEADING}」にある。"
 )
 JUDGMENT_HEADERS = ("判断", "何を決めたか", "課題", "比べた案", "決め手")
+# On return the analyst reads first what a check held back (US-5 AC 3, AC 4).
+CHECK_HEADER = "確かめ"
+NOTHING_FOUND = "見つからなかった"
+NOT_PASSED = "（通らなかった）"
+READ_FIRST_LEAD = (
+    "確かめが通らなかった判断と、任されて任せた分析設計を先に並べる。"
+    "任されて任せた分析設計は、確かめが通っていても、分母と粒度を分析者がまだ読んでいないので先に並べる。"
+)
+NONE_HELD = "確かめが通らなかった判断も、任されて任せた分析設計も無い。"
+FOLDED_SUMMARY = "確かめが通った判断と、確かめの無い判断（{count} 件）"
 # A mark whose judgment the record does not hold: someone removed it by hand.
 NOT_IN_RECORD = "この判断の理由は残っていない"
 _DASH = "—"
@@ -56,6 +66,8 @@ class JudgmentRow:
     id: str
     what: str  # what it decided, in the analyst's words (tree_words.judgment_rows)
     judgment: DelegatedJudgment | None
+    # What each check of it found, in the analyst's words (tree_words.judgment_rows).
+    checks: tuple[str, ...] = ()
 
 
 def row_cells(row: JudgmentRow) -> tuple[str, str, str, str, str]:
@@ -73,20 +85,56 @@ def row_cells(row: JudgmentRow) -> tuple[str, str, str, str, str]:
     )
 
 
-def judgments_html(
-    rows: Sequence[JudgmentRow], *, id_: str, heading: str = "h2"
-) -> Html | None:
+def read_first(row: JudgmentRow) -> bool:
+    """Whether the analyst reads *row* before the fold on return (US-5 AC 3, AC 4).
+
+    A check that failed holds it there, and so does a hand-over: the analyst
+    has not read the denominator or the grain of what was handed over. A mark
+    the record lost was never checked. Every other judgment is folded.
+    """
+    judgment = row.judgment
+    return (
+        judgment is None
+        or judgment.held
+        or judgment.gate is DelegatedGate.handover_check
+    )
+
+
+def _check_cell(row: JudgmentRow) -> Html | str:
+    if not row.checks:
+        return _DASH
+    return el("ul", *(el("li", line) for line in row.checks))
+
+
+def _rows_table(rows: Sequence[JudgmentRow]) -> Html:
+    return table(
+        (*JUDGMENT_HEADERS, CHECK_HEADER),
+        ((*row_cells(r), _check_cell(r)) for r in rows),
+    )
+
+
+def judgments_html(rows: Sequence[JudgmentRow], *, id_: str) -> Html | None:
     """The section that lists *rows*; none when nothing was decided when delegated.
 
-    *heading* is the tag of its heading: a note inside the tree page heads its
-    sections one level below the page's.
+    What the analyst reads first comes before the fold, in the order written;
+    the rest is folded (``read_first``).
     """
     if not rows:
         return None
+    first = [r for r in rows if read_first(r)]
+    folded = [r for r in rows if not read_first(r)]
     return el(
         "section",
-        el(heading, JUDGMENTS_HEADING),
+        el("h2", JUDGMENTS_HEADING),
         el("p", JUDGMENTS_LEAD),
-        table(JUDGMENT_HEADERS, (row_cells(r) for r in rows)),
+        el("p", READ_FIRST_LEAD),
+        _rows_table(first) if first else el("p", NONE_HELD),
+        el(
+            "details",
+            el("summary", FOLDED_SUMMARY.format(count=len(folded))),
+            _rows_table(folded),
+        )
+        if folded
+        else None,
         id=id_,
     )

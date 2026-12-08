@@ -21,9 +21,11 @@ from enum import StrEnum
 from insight_blueprint.models.analysis_stage import AnalysisStage
 from insight_blueprint.models.check import CheckSubject
 from insight_blueprint.models.delegation import (
+    CheckKind,
     DelegatedGate,
     DelegatedJudgment,
     Delegation,
+    JudgmentCheck,
 )
 from insight_blueprint.models.design import DesignForm, DesignStatus
 from insight_blueprint.models.proposal import StrengthChoice
@@ -41,6 +43,8 @@ from insight_blueprint.models.tree import (
 from skills._shared._html import Html, el, join
 from skills._shared.delegated_words import (
     NOT_IN_RECORD,
+    NOT_PASSED,
+    NOTHING_FOUND,
     JudgmentRow,
     delegated_mark,
 )
@@ -489,6 +493,20 @@ GATE_WORDS = {
 }
 
 
+# A check as the tree page names it (US-5 AC 2, AC 3).
+CHECK_KIND_WORDS = {
+    CheckKind.design_review: "任せる前のレビュー",
+    CheckKind.result_review: "結果のレビュー",
+    CheckKind.hole_hunt: f"{SUBJECT}への答えを更新する案の穴探し",
+}
+
+
+def _check_line(check: JudgmentCheck) -> str:
+    found = "／".join(p.text for p in check.points) or NOTHING_FOUND
+    failed = "" if check.passed else NOT_PASSED
+    return f"{CHECK_KIND_WORDS[check.kind]} {check.target}{failed}: {found}"
+
+
 def _judged(judgment: DelegatedJudgment) -> str:
     # A strength judgment targets the round its confirmation writes.
     targets = (
@@ -511,8 +529,11 @@ def judgment_rows(
     rows: list[JudgmentRow] = []
     for judgment_id in dict.fromkeys(ids):
         judgment = None if record is None else record.judgment(judgment_id)
-        what = NOT_IN_RECORD if judgment is None else _judged(judgment)
-        rows.append(JudgmentRow(judgment_id, what, judgment))
+        if judgment is None:
+            rows.append(JudgmentRow(judgment_id, NOT_IN_RECORD, None))
+            continue
+        checks = tuple(_check_line(c) for c in judgment.checks)
+        rows.append(JudgmentRow(judgment_id, _judged(judgment), judgment, checks))
     return tuple(rows)
 
 

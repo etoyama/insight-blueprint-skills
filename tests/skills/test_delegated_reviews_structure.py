@@ -256,6 +256,11 @@ class TestTheDraftIsReadForHolesBeforeTheStrength:
             )
         assert said_together(brief, "hole", "no `touches`")
 
+    def test_the_theme_reflection_says_where_the_hunt_runs(self) -> None:
+        reflection = _file("analysis-reflection", "theme-reflection.md")
+
+        assert said_together(reflection, "`strength`", "Step T3", "`hole_hunt`")
+
     def test_a_hunt_that_found_nothing_returns_an_empty_list(self) -> None:
         brief = _file("analysis-review", "delegated-review.md")
 

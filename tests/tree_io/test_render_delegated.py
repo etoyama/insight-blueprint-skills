@@ -20,7 +20,9 @@ from skills._shared.delegated_words import (
     DELEGATED_MARK,
     DELEGATED_WORD,
     JUDGMENTS_HEADING,
+    NONE_HELD,
     NOTE_JUDGMENTS_POINTER,
+    NOTHING_FOUND,
 )
 from skills._shared.tree_read import load_tree_model
 from tests import _strength_tree as gym
@@ -259,3 +261,125 @@ class TestTheChatSaysTheSameWords:
         assert DELEGATED_WORD not in json.dumps(
             tree_io.chat(gym.THEME, base_dir=unmarked), ensure_ascii=False
         )
+
+
+HOLE = "1文目は、引いた結果の期間より広い"
+
+
+def _copied(marked: Path, tmp_path: Path) -> Path:
+    import shutil
+
+    base = tmp_path / ".insight"
+    shutil.copytree(marked, base)
+    return base
+
+
+def _edit_record(base: Path, edit) -> None:
+    """Change the delegation record as a reader would find it (the hook stops this by hand)."""
+    path = base / "themes" / f"{gym.THEME}_delegation.yaml"
+    record = yaml.safe_load(path.read_text("utf-8"))
+    edit(record["scopes"][-1]["judgments"])
+    path.write_text(yaml.safe_dump(record, allow_unicode=True), "utf-8")
+
+
+def _hole_in_the_strength(judgments: list[dict]) -> None:
+    (strength,) = [j for j in judgments if j["gate"] == "strength"]
+    strength["checks"][0]["points"] = [{"text": HOLE}]
+
+
+def _handed_over(judgments: list[dict]) -> None:
+    judgments.append(
+        {
+            "id": "GYM-J05",
+            "gate": "handover_check",
+            "targets": ["GYM-H03"],
+            "reason": {
+                "problem": "GYM-H03 を任せるか",
+                "options": ["任せる", "残す"],
+                "deciding_criterion": "レビューが分母・粒度・主指標に触れなかった",
+            },
+            "created_at": "2026-12-08T10:00:00+09:00",
+            "checks": [
+                {
+                    "kind": "design_review",
+                    "target": "GYM-H03",
+                    "points": [{"text": "図の縦軸に単位が無い", "touches": []}],
+                }
+            ],
+        }
+    )
+
+
+def _read_first(page: str) -> str:
+    """The part of the section the analyst reads first: everything before the fold."""
+    return _section(page, "judgments").split("<details", 1)[0]
+
+
+def _folded(page: str) -> str:
+    found = re.search(r"<details.*?</details>", _section(page, "judgments"), re.S)
+    assert found, "nothing folded"
+    return found[0]
+
+
+class TestOnlyTheJudgmentsHeldBackAreReadFirst:
+    """US-5 AC 3: a judgment whose checks passed is folded on return."""
+
+    def test_judgments_whose_checks_passed_are_folded(self, marked: Path) -> None:
+        page = _page(marked)
+
+        for judgment_id in JUDGMENTS:
+            assert judgment_id in _folded(page)
+            assert judgment_id not in _read_first(page)
+        assert NONE_HELD in _read_first(page)
+
+    def test_a_judgment_whose_hunt_found_a_hole_is_read_first(
+        self, marked: Path, tmp_path: Path
+    ) -> None:
+        base = _copied(marked, tmp_path)
+        _edit_record(base, _hole_in_the_strength)
+
+        page = _page(base)
+
+        assert "GYM-J03" in _read_first(page)
+        assert HOLE in _read_first(page)
+        assert "GYM-J03" not in _folded(page)
+        assert NONE_HELD not in page
+
+    def test_a_judgment_without_a_check_is_folded(self, marked: Path) -> None:
+        """Nothing checked the next node, so nothing held it back."""
+        assert "GYM-J04" in _folded(_page(marked))
+
+    def test_a_mark_whose_judgment_was_removed_is_read_first(
+        self, marked: Path, tmp_path: Path
+    ) -> None:
+        base = _copied(marked, tmp_path)
+        _edit_record(
+            base, lambda js: js.remove(next(j for j in js if j["id"] == "GYM-J04"))
+        )
+
+        assert "GYM-J04" in _read_first(_page(base))
+
+    def test_a_hunt_that_found_nothing_says_so(self, marked: Path) -> None:
+        """US-5 AC 2: the record keeps an empty list; the page says it found none."""
+        assert NOTHING_FOUND in _folded(_page(marked))
+
+    def test_the_section_is_read_before_the_tree(self, marked: Path) -> None:
+        page = _page(marked)
+
+        assert page.index('id="next-question"') < page.index('id="judgments"')
+        assert page.index('id="judgments"') < page.index('id="decisions"')
+
+
+class TestADesignHandedOverOnADelegatedJudgmentIsReadFirst:
+    """US-5 AC 4: the analyst has not read its denominator or grain."""
+
+    def test_it_is_read_first_though_its_review_passed(
+        self, marked: Path, tmp_path: Path
+    ) -> None:
+        base = _copied(marked, tmp_path)
+        _edit_record(base, _handed_over)
+
+        first = _read_first(_page(base))
+
+        assert "GYM-J05" in first
+        assert "図の縦軸に単位が無い" in first
