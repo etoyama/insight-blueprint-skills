@@ -25,7 +25,11 @@ def _convention() -> str:
 
 @pytest.mark.parametrize(
     ("kind", "marks"),
-    [("`question`", [ASKS_ANALYST]), ("`decide`", [ANSWERS, STOPPED, NOT_USED_YET])],
+    [
+        ("`question`", [ASKS_ANALYST]),
+        ("`decide`", [ANSWERS, STOPPED, NOT_USED_YET, DELEGATED]),
+        ("`conclude`", [DELEGATED]),
+    ],
 )
 def test_the_row_of_the_event_names_its_marks(kind: str, marks: list[str]) -> None:
     # An escaped pipe in the metadata cell splits it, so the cells after the
@@ -38,27 +42,17 @@ def test_the_row_of_the_event_names_its_marks(kind: str, marks: list[str]) -> No
 def test_the_commands_the_table_names_are_commands_of_design_io() -> None:
     named = set(re.findall(r"`design_io ([a-z-]+)`", _convention()))
 
-    assert named == {"ask-analyst", "answer-analyst", "stop", "not-used-yet"}
+    assert named == {
+        "ask-analyst",
+        "answer-analyst",
+        "stop",
+        "not-used-yet",
+        "conclude-delegated",
+    }
     assert named <= set(design_io._COMMANDS)
 
 
-# Story #392 added the mark to the list; the sentence of the skill is written
-# with the rest of the skill text of the Story. Strict, so the marker goes
-# when the sentence names the mark.
-_NOT_NAMED_YET = pytest.mark.xfail(
-    strict=True,
-    reason="analysis-journal/SKILL.md does not name `delegated` among the marks "
-    "never written by hand yet (#392)",
-)
-
-
-@pytest.mark.parametrize(
-    "mark",
-    [
-        pytest.param(mark, marks=_NOT_NAMED_YET) if mark == DELEGATED else mark
-        for mark in JOURNAL_MARKS
-    ],
-)
+@pytest.mark.parametrize("mark", JOURNAL_MARKS)
 def test_the_skill_never_writes_the_marks_by_hand(mark: str) -> None:
     convention = unwrap(_convention())
     assert re.search(r"(?i)never write[^.]*by hand", convention)

@@ -17,6 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `tree_io end-delegation` takes the judgments back. The hook refuses a hand write of that file, so
   what the chat said delegates nothing (#391).
 
+- **A judgment made for you is on record with its reason, and what it decided carries a mark.** `tree_io judge`
+  writes a delegated judgment to the delegation record with the problem, the options compared and the
+  deciding criterion; it refuses a judgment without a reason, a gate that is not delegated now, and a
+  reason that states a number none of its cited journal events holds. The journal event, the statement of
+  the answer to the subject and the tree decision that came of the judgment hold `delegated`, the id of
+  the judgment. Only `design_io conclude-delegated`, `design_io not-used-yet`, `tree_io confirm` and
+  `tree_io decide` write the mark, the hook refuses a hand write that adds, removes or changes one, and
+  `tree_check --theme` reports a mark whose judgment the record does not hold. Nothing shows the mark
+  yet (#392).
+
 ### Fixed
 
 - **`catalog_io create` checks its columns as `update` does.** A `columns` list with a column that lacks

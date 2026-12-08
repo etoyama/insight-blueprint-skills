@@ -97,6 +97,7 @@ flowchart TD
   この回の案（`.insight/themes/*_proposal.yaml`）も、`RoundProposal` の形とファイル名のテーマを確かめる（#367）。
   守るファイルかどうかは、`..` をたたんだパスとリンクの先のパスを、大文字と小文字を区別せずに照らして決める（#316）。
   `.insight/designs/*_journal.yaml` では、分析者への確認・答え・止めた理由・まだ使わない理由・任された判断の印を持つ出来事が変わらないことだけを確かめる。印は `design_io` の命令が Python から書き、hook を通らない（[ADR-0067](adr/0067-the-hook-keeps-the-journal-marks-of-design-io.md)）。
+  `.insight/themes/*_tree.yaml` では、答えの文と論点ツリーの決定が持つ任された判断の印（`delegated`）が、書き込みの前と後で同じことも確かめる。印は `tree_io confirm` と `tree_io decide` だけが書く。この回の案（`*_proposal.yaml`）は印を持てない。印が指す判断が任せた記録にあるかは、ツリーの検査（`tree_check --theme`）が照らす（[ADR-0086](adr/0086-delegation-and-reasons-are-kept-in-one-file-per-theme.md)、[epic-39](design/epic-39-keep-going-when-delegated.md)）。
   `.insight/themes/*_delegation.yaml`（任せた記録）への Write/Edit/MultiEdit も、中身を読まずにすべて止める。記録は `tree_io delegate`・`tree_io end-delegation`・`tree_io judge` だけが Python から書く（[ADR-0086](adr/0086-delegation-and-reasons-are-kept-in-one-file-per-theme.md)）。
   `.insight/designs/*_check.yaml`（計算の点検の記録）への Write/Edit/MultiEdit は、中身を読まずにすべて止める。記録は `design_io check` だけが Python から書く（[ADR-0070](adr/0070-the-computation-is-checked-against-the-design-before-the-analyst-reads.md)）。利用者の install 先プロジェクトでも効く
   （この repo の `.claude/settings.json` は dev 用に同スクリプトを配線）。

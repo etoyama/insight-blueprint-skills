@@ -64,7 +64,7 @@ AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
 
 分析者として、戻ったときや顧客に渡す前に、どれを自分が決め、どれをエージェントが任されて決めたかを見分けたい。
 
-- [ ] AC 1: 任されて答えた判断は記録に印を持つ。印は専用の命令だけが書き、手で足す・消す・書き換えることは検証 hook が止める
+- [x] AC 1: 任されて答えた判断は記録に印を持つ。印は専用の命令だけが書き、手で足す・消す・書き換えることは検証 hook が止める
   （ADR-0064、ADR-0067 と同じ仕組み）。
 - [ ] AC 2: 分析ノート、論点ツリーの HTML、レポートは印を読み、任されて決めた判断だと分かる言葉で出す。出すかはコードが印で決める。
 - [ ] AC 3: 任されて選んだ強さの文は、分析者が選んだ強さの文と見分けられる。
@@ -75,9 +75,9 @@ AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
 
 分析者として、任せた判断がなぜそうなったかを、チャットを読み返さずにたどりたい。
 
-- [ ] AC 1: 任されて答えた判断は課題、比べた案、決め手を記録に持つ。理由の無い判断は書けない。
-- [ ] AC 2: 同じ回で同じ形の判断が続くときは、束ごとに1つの理由にまとめられる。束の中の判断はそれぞれ束の理由を指す。
-- [ ] AC 3: 理由が引く数は、記録にあるものに限る（ツリーの検査と同じ規則）。
+- [x] AC 1: 任されて答えた判断は課題、比べた案、決め手を記録に持つ。理由の無い判断は書けない。
+- [x] AC 2: 同じ回で同じ形の判断が続くときは、束ごとに1つの理由にまとめられる。束の中の判断はそれぞれ束の理由を指す。
+- [x] AC 3: 理由が引く数は、記録にあるものに限る（ツリーの検査と同じ規則）。
 
 ### US-5: 任せた判断を別のエージェントが確かめ、通らなかったものだけが分析者に届く
 
@@ -110,6 +110,7 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
 
 - 追加: 任せる範囲、任せられない判断、任せた記録、任された判断、判断の理由、判断の確かめ（コード上の名前は Story 39.1・39.2 で入れる）
 - Story 39.1 で入れたコード上の名前: 任せる範囲（`DelegationScope`、`DelegatedGate`、`tree_io delegate`、`tree_io end-delegation`）、任せた記録（`Delegation`、`{theme_id}_delegation.yaml`）
+- Story 39.2 で入れたコード上の名前: 任された判断（`DelegatedJudgment`、`tree_io judge`）、判断の理由（`JudgmentReason`）、任された判断の印（`delegated`、`design_io conclude-delegated`）
 - Story 39.1 で足した分析者に見せる言葉: 任せる判断を聞く問い、任せる判断を記録した後の文、任せる判断が終わったときの文、任せるのをやめた後の文
 
 ## Scope
@@ -181,6 +182,95 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
   それでも読めなくなった任せた記録は、命令では直せない（命令は先に記録を読む）。人間がファイルを消して直す。
   終わりの条件に着いた範囲は、対話エージェントが分析者に1回伝えてから `end-delegation` で終わらせる。伝えたかを記録の状態で持つためである。
 
+### Decision: a-judgment-lives-under-the-scope-it-was-made-in
+
+- What: 任された判断（`DelegatedJudgment`）は、書かれたときの任せる範囲（`DelegationScope.judgments`）の下に置く。
+  `Delegation.judgments()` が全部の範囲の判断を書いた順に返す。判断の id は `{theme_id}-J{nn}` で、記録の全体で重ならない。
+  判断を持たない範囲は、Story 39.1 が書いた形のまま保存する（`judgments` の項目を書かない）。
+  初版の図は判断を `Delegation` の直下に置いていたので、図を直した（人間の承認: Story Timeline）。
+- Why: 不変条件「任された判断は、任せた範囲に入るゲートだけ」を、書くときだけでなく記録を読むたびに型が確かめるためである。
+  直下に並べると、どの範囲の判断かを時刻から引き当てることになり、時計が戻った記録で外れうる。
+- Criteria: 判断がどの範囲で書かれたかが記録から決まる（Domain Model の不変条件）。読むたびに型が確かめる。一覧を読む側の手間。決め手は2つ目。
+- Affected modules: `models/delegation.py`、`skills/_shared/delegation_io.py`
+- Alternatives considered: `Delegation` の直下に並べ、範囲は `created_at` から導く（上の Why のとおり）。
+- Consequences: 「やめた後は判断を足せない」は型では守れない。`tree_io judge` が、最後の範囲が効いているとき（`active`）だけ書く。
+  判断の確かめ（`JudgmentCheck`、`checks`）は Story 39.5 で入れる。この Story の型は持たない。
+
+### Decision: not-used-yet-is-a-judgment-of-endings
+
+- What: 任されて「まだ使わない」にする判断（ADR-0089）は、ゲート `endings` の判断として書く。`DelegatedGate` に値を足さない。
+  判断が何に行き着いたかは、印の付いた出来事から読む。任された結論は `conclude` の出来事で、任された「まだ使わない」は「まだ使わない理由」の出来事である。
+  判断の対象（`targets`）は、ゲートごとに次のものを指し、`tree_io judge` が論点ツリーと照らす。
+
+  | ゲート | 対象 | 印が付く記録 |
+  |---|---|---|
+  | `handover_check` | 論点ツリーに結んだ分析設計の id | 無い（Story 39.5 が判断そのものを読む） |
+  | `endings` | 論点ツリーに結んだ分析設計の id | その分析設計の `conclude` か「まだ使わない理由」の出来事 |
+  | `strength` | 確定が書く回の番号（いまの回の次。文字列） | 選んだ案から書いた、主題への答えの文 |
+  | `next_question` | 論点ツリーの論点の id | その論点を指す論点ツリーの決定 |
+
+- Why: 「まだ使わない」は、分析者が任せる範囲に選ぶ判断ではなく、分析の終え方を任された対話エージェントが出す答えの1つである。
+  enum に足すと、任せる範囲に選べないことの検査が要り、同じことを2か所（判断のゲートと出来事の印）が言う。
+- Criteria: 任せる範囲に選べる判断と、判断のゲートが同じ一覧である（39.1 の型）。足す検査の数（YAGNI）。決め手は前者。
+- Affected modules: `models/delegation.py`、`skills/_shared/delegation_io.py`、`skills/_shared/design_journal.py`
+- Alternatives considered: `DelegatedGate` に `not_used_yet` を足し、範囲に選べないことを検査する。判断に結果の enum を持たせる（出来事の印と重なる）。
+- Consequences: 任された結論と任された「まだ使わない」は、結果のある振り返り待ちの分析（`awaiting_reflection`）にだけ書ける。
+  分析者が自分で「まだ使わない」にした分析に、任された理由を重ねることはできない（ADR-0089 4。後の理由が読まれるため）。
+  束（1つの理由に複数の対象）は、1つの判断が対象を複数持ち、印の付いた記録がそれぞれ同じ判断の id を指す。
+
+### Decision: the-mark-is-the-judgment-id-and-one-door-lets-it-be-written
+
+- What: 印は、任された判断の id を `delegated` の名前で持つ。journal の出来事は `metadata.delegated`、答えの文は `AnswerStatement.delegated`、
+  論点ツリーの決定は `TreeDecision.delegated` である。
+  - 印を書く命令は4つ（`design_io conclude-delegated`、`design_io not-used-yet`、`tree_io confirm`、`tree_io decide`）で、
+    どれも書く前に `tree_delegation.require_judgment` を通る。通るのは、任せた記録がその id の判断を持ち、その判断が最後の範囲にあって範囲が効いており、
+    ゲートと対象が合うときだけである。
+  - journal の印は `JOURNAL_MARKS` の一覧に足した。ADR-0067 の検査（印を持つ出来事は書き込みの前後で同じ）と、`append_journal_event` の拒否が、そのまま効く。
+  - 論点ツリーの印は、検証 hook が書き込みの前と後で比べる（`validate.validate_tree`）。印の場所と id の並びが同じでなければ止める。
+    新しいファイルは印を持てない。ディスクの論点ツリーが読めないときも比べる。
+  - この回の案（`RoundProposal`）は印を持てない。`tree_io answer` に渡す文も印を持てず、今の答えと同じ文を言い直したときは、その文の印を引き継ぐ。
+  - `tree_io confirm` は、選んだ案から書く文の全部に印を付ける。印なしの確定は、書き換える文が印を持っていても印を付けない。残した文は印を保つ。
+    見立て（`view`）は、任された確定では受けない。
+  - 同じ返事をもう一度送った確定は、その回がもう書いてあれば判断を確かめ直さない。回の答え（印を含む）がこの返事と同じであることは、今までどおり確かめる。
+- Why: 印が指す判断が記録に無いと、誰がなぜ決めたかをたどれない。印を書く道を1つの検査に通せば、4つの命令が同じ条件と同じ文で断る。
+- Criteria: 印は専用の命令だけが書き、手で足す・消す・書き換えることは hook が止める（US-3 AC 1、ADR-0086 5）。
+  印の一覧を1か所に置く（ADR-0067 4）。決め手は前者。
+- Affected modules: `models/journal.py`、`models/analysis_stage.py`、`models/tree.py`、`models/proposal.py`、`skills/_shared/tree_delegation.py`、
+  `skills/_shared/design_journal.py`、`skills/_shared/tree_io.py`、`skills/_shared/proposal_io.py`、`skills/_shared/tree_proposal.py`、`src/insight_blueprint/validate.py`
+- Alternatives considered: 判断と印を1つの命令で書く（束の判断を、分析設計ごとの命令にまたがって書けない）。
+  論点ツリーの印を、追記した決定と答えにだけ禁じる（ディスクの論点ツリーが読めないときに、印を足す手書きが通る）。
+- Consequences: Bash からの書き込みは hook を通らない（既存の穴と同じ）。
+  hook は、印の無い答えを手で追記することを通す。印を持つ文を、印なしで同じ文として追記すると、今の答えからは印が消える（前の回には残る）。
+  `tree_io answer` は印を引き継ぐが、hook は引き継ぎを確かめない。塞がない穴として残す。
+  印を持つ文は、後の回に残すと印ごと運ばれる。そのため、ツリーの検査は文の印について、判断のゲートが `strength` であることだけを確かめ、対象の回は照らさない。
+
+### Decision: the-reason-of-a-judgment-is-always-checked
+
+- What: 判断の理由（課題、比べた案、決め手）が述べる数は、理由が引用した journal の出来事にあるものに限る（`tree_check.check_reason`）。
+  引用の無い理由も検査し、数があれば止める。違反があると `tree_io judge` は何も書かず、違反を返す（exit 3）。
+  ツリーの検査（`tree_check --theme`）は、印が指す判断が任せた記録にあること、ゲートが記録の種類に合うこと、
+  決定と journal の出来事では対象に入ることも照らす（`tree_check.check_marks`、違反の種類は `unknown-judgment`）。
+- Why: US-4 AC 3 は、理由が引く数を記録にあるものに限る。論点ツリーの決定は、引用が無ければ検査しない（ADR-0058）。
+  同じ扱いにすると、引用を書かない理由はどんな数も述べられる。
+- Criteria: 理由が引く数は記録にあるものに限る（US-4 AC 3）。論点ツリーの決定と同じ規則で読める。決め手は前者。
+- Affected modules: `skills/_shared/tree_check.py`、`skills/_shared/delegation_io.py`
+- Alternatives considered: 論点ツリーの決定と同じく、引用の無い理由を検査しない（上の Why のとおり）。
+- Consequences: 理由に「2つの案」のような数を書くと、引用した出来事にその数が無ければ止まる。論点や分析設計の id と回の番号は数に数えない（ADR-0065）。
+  印の違反は書き直しでは直らない。検査は、分析者に伝えるよう言う文を返す。この違反は `tree_check --theme` だけが出し、
+  答えを書く命令、論点ツリーの HTML、レポートは出さない（表示は Story 39.4）。
+
+### Decision: design-io-is-split-at-the-journal
+
+- What: `skills/_shared/design_io.py`（860 行）から、journal の読み書き、分析の段階の読み、journal の印を書く命令を
+  `skills/_shared/design_journal.py` に分けた。`design_io` は分析設計の読み書き、状態の移動、レビューの束、命令の入口を持つ。
+  依存は `design_io` → `design_journal` → `design_files` の一方向である。読む側は移った先から直接 import する（#389 と同じ流儀）。
+  分析設計の id からテーマを読む関数（`theme_of`、`design_number`）は `design_files` に下ろした。
+- Why: 任された判断の印を書く命令を journal の側に足すと、`design_io` が 900 行を超える。印を書く命令は journal と段階の読みに依る。
+- Criteria: 振る舞いを変えない。循環を作らない。決め手は後者（レビューの束は状態を動かすので、`design_io` に残した）。
+- Affected modules: `skills/_shared/design_io.py`、`skills/_shared/design_journal.py`、`skills/_shared/design_files.py`
+- Alternatives considered: レビューの束も分ける（命令の入口が `design_io` にあるので、遅延 import か層がもう1つ要る）。
+- Consequences: `design_journal` は、任せた記録を読む関数を、印を書く命令の中でだけ import する。`tree_io.py` は分けていない（今 900 行前後）。
+
 ## Architecture
 
 任せる範囲と任された判断の理由は、テーマに1つの「任せた記録」に置く（人間が選んだ、2026-12-06）。各記録は理由の id を指す印だけを持つ。
@@ -193,7 +283,7 @@ flowchart TD
     TD --> DL
     A -->|任された判断と理由を書く| TJ[tree_io judge]
     TJ --> DL
-    A -->|任された終え方| DE[design_io の終え方の命令<br/>metadata.delegated]
+    A -->|任された終え方| DE[design_io conclude-delegated / not-used-yet<br/>metadata.delegated]
     DE --> J[(designs/&#123;id&#125;_journal.yaml)]
     A -->|任された強さ・決定| TC[tree_io confirm / decide<br/>delegated]
     TC --> T[(themes/&#123;theme&#125;_tree.yaml)]
@@ -214,6 +304,7 @@ classDiagram
         +theme_id
         +scopes: DelegationScope[]
         +current()
+        +judgments()
     }
     class DelegationScope {
         <<Value Object>>
@@ -221,6 +312,7 @@ classDiagram
         +until: Until
         +started_at
         +ended_at
+        +judgments: DelegatedJudgment[]
         +state(tree, now)
     }
     class Until {
@@ -238,6 +330,7 @@ classDiagram
         +gate: DelegatedGate
         +targets
         +reason: JudgmentReason
+        +created_at
         +checks: JudgmentCheck[]
     }
     class JudgmentReason {
@@ -270,7 +363,7 @@ classDiagram
     DelegationScope --> DelegatedGate : 1つ以上
     DelegationScope --> Until
     DelegationScope ..> DelegationState : 導く。保存しない
-    Delegation "1" *-- "0..*" DelegatedJudgment
+    DelegationScope "1" *-- "0..*" DelegatedJudgment : 書かれたときの範囲
     DelegatedJudgment --> JudgmentReason
     DelegatedJudgment "1" *-- "0..*" JudgmentCheck
     DelegatedJudgment --> DelegatedGate
@@ -284,22 +377,29 @@ classDiagram
 | `Delegation` | 集約ルート | 任せた判断は範囲に入るゲートだけ。やめた後は判断を足せない。任せられない判断（US-2 AC 2）は範囲に入らない。任せる範囲を1つ以上、始めた時刻の順に持ち、終わっていないのは最後の1つだけ |
 | `DelegationScope` | 値オブジェクト | 任せる判断を1つ以上持ち、同じ判断を2回持たない。終わりの条件をちょうど1つ持つ。やめた時刻は始めた時刻より前にならない。任せた判断が効いているか（`DelegationState`）は保存せず、やめた時刻、終わりの条件、論点ツリー、いまの時刻から導く |
 | `Until` | 値オブジェクト | 主題への答えを出すまで（値なし）、回の数（1以上）、時刻（時差つき）のどれか1つ |
-| `DelegatedJudgment` | エンティティ | 理由を必ず持つ。束の判断は1つの理由に複数の対象を持つ |
-| `JudgmentReason` | 値オブジェクト | 引く数は記録にあるものに限る |
+| `DelegatedJudgment` | エンティティ | 理由を必ず持つ。束の判断は1つの理由に複数の対象を持つ。ゲートは、自分を持つ任せる範囲のゲートのどれか。id は `{theme_id}-J{nn}` で、記録の全体で重ならない |
+| `JudgmentReason` | 値オブジェクト | 課題と決め手は空でない。比べた案は2つ以上で、重ならない。引く数は、引用した journal の出来事にあるものに限る（書く命令が確かめる） |
 | `JudgmentCheck` | 値オブジェクト | 判断を書いていないエージェントが付ける |
 
 図は Story 39.1 で直した（Decision: the-record-holds-every-scope）。`DelegatedGate` の `not_used_yet` は任せる範囲に選べる判断ではないので、
-39.1 の型には入れていない。任された判断（`DelegatedJudgment`）の `gate` がこれを持つかは Story 39.2 で決める。
+39.1 の型には入れていない。Story 39.2 でも足さず、任された「まだ使わない」は `endings` の判断として書く（Decision: not-used-yet-is-a-judgment-of-endings）。
+図は Story 39.2 でも直した。任された判断は、書かれたときの任せる範囲の下に置く（Decision: a-judgment-lives-under-the-scope-it-was-made-in）。
+`JudgmentCheck` と `checks` は Story 39.5 で入れる。Story 39.2 の型は持たない。
 
 ## Module Responsibilities
 
 | モジュール / 関数 | 責務（する） | 境界（しない → 委譲先） |
 |---|---|---|
-| `src/insight_blueprint/models/delegation.py` | 任せた記録の型。任せる範囲の形、終わりの条件に着いたか（`reached`）、任せた判断が効いているか（`state`） | ファイルを読まない、書かない → `tree_delegation`、`delegation_io`。任された判断と理由の型は持たない → Story 39.2 |
-| `skills/_shared/tree_delegation.py` | 任せた記録を読む。巡回の現在地と2つの命令が返す `delegation`（`state`・`gates`・`until`）を1か所で組む | 書かない → `delegation_io` |
+| `src/insight_blueprint/models/delegation.py` | 任せた記録の型。任せる範囲の形、終わりの条件に着いたか（`reached`）、任せた判断が効いているか（`state`）、任された判断と理由の形 | ファイルを読まない、書かない → `tree_delegation`、`delegation_io`。理由の数を journal と照らさない → `tree_check.check_reason`。判断の確かめの型は持たない → Story 39.5 |
+| `skills/_shared/tree_delegation.py` | 任せた記録を読む。巡回の現在地と命令が返す `delegation`（`state`・`gates`・`until`）を1か所で組む。印を書いてよいかを確かめる（`require_judgment`） | 書かない → `delegation_io` |
+| `skills/_shared/delegation_io.py::judge` | 任された判断と理由を、効いている範囲に書く。対象を論点ツリーと照らし、理由を `check_reason` に通す | 印を書かない → `design_journal`、`tree_io decide`、`proposal_io.confirm`。どう答えるかを決めない → Story 39.3 |
+| `skills/_shared/design_journal.py` | journal の読み書き、分析の段階の読み、journal の印を書く命令。任された結論（`conclude_delegated`）と任された「まだ使わない」（`not_used_yet` の `delegated`） | 分析設計の状態を動かさない → `design_io transition`。命令の入口を持たない → `design_io` |
+| `skills/_shared/tree_io.py::decide`、`skills/_shared/proposal_io.py::confirm` | `delegated` を受けたとき、`require_judgment` を通ってから、決定と選んだ案の文に印を付ける | 判断と理由を書かない → `tree_io judge` |
+| `skills/_shared/tree_check.py`（`check_reason`、`check_marks`） | 理由が述べる数を引用した出来事と照らす。印が指す判断を任せた記録と照らす | 書かない。印を画面に出さない → Story 39.4 |
 | `skills/_shared/delegation_io.py`（`delegate`、`end_delegation`） | 任せる範囲を書く、やめる。`write_lock` を、論点ツリーを読むところから書くところまで持つ | 何を任せるかを決めない → 分析者に聞く（`references/delegation.md`）。CLI を持たない → `tree_io` |
 | `skills/_shared/tree_read.py::position` | 決定のある現在地に `delegation` を足す | 任せた判断にどう答えるかを決めない → Story 39.3 |
 | `hooks/validate-design.py`、`validate.py::validate_delegation_write` | `.insight/themes/*_delegation.yaml` への Write/Edit/MultiEdit を、中身を読まずに止める | Python から書く命令は見ない（ADR-0070 と同じ） |
+| `validate.py::validate_tree`、`validate_journal_change`、`validate_proposal` | 論点ツリーの印が書き込みの前後で同じことを確かめる。journal の印を持つ出来事が変わらないことを確かめる。この回の案が印を持たないことを確かめる | 印が指す判断が記録にあるかは見ない → `tree_check.check_marks` |
 | `skills/analysis-auto/references/delegation.md` | 任せる判断を聞く問い、書く命令、`delegation` の読み方、やめる命令 | 任せた判断にどう答えるかを書かない → Story 39.3。画面・分析ノート・レポートの印 → Story 39.4 |
 
 ## Sequence Diagram
@@ -347,6 +447,7 @@ sequenceDiagram
 | Story \ Layer | Unit | Integration | E2E |
 |---|---|---|---|
 | 39.1 任せる範囲を聞いて、テーマの任せた記録に残す | ✓ | ✓ | —（対話エージェントに手順を読ませては通していない。一時フォルダのテーマで、plugin の `bin/tree_io` から `delegate` → `position` → 決定を1つ → `position` → `delegate` → `end-delegation` を2回、の順に通し、hook に手書きの Edit を渡して止まることを確かめた。構造テストが手順の命令を実際に走らせる） |
+| 39.2 任された判断と理由を記録し、各記録に印を付ける | ✓ | ✓ | —（対話エージェントに手順を読ませては通していない。一時フォルダのテーマで、plugin の命令を `delegate` → `judge` → `conclude-delegated`・`not-used-yet`・`decide`・`propose`・`confirm` の順に通し、印が journal・答えの文・決定に付くこと、判断の無い id とやめた後の印が断られること、記録に無い数を引く理由が断られることを確かめた。実物の hook に、3つの印を足す・消す・書き換える手書きを渡して止まること、任せた記録を動かすと `tree_check` が印を報告することも確かめた） |
 
 ## Story Timeline
 
@@ -358,3 +459,5 @@ sequenceDiagram
 - 2026-12-06 — 見本: 範囲を聞く問いと、戻ったときの論点ツリーの節を作った（本番の論点ツリー HTML に節を足した形。コミットしない）。
 - 2026-12-08 — Story 39.1 completed: 任せる範囲を `tree_io delegate` が任せた記録に書き、`tree_io position` が `delegation` で返す。`tree_io end-delegation` でやめる。hook は任せた記録の手書きを全部止める。
 - 2026-12-08 — 人間が Domain Model 図の変更を承認した: 任せた記録（`Delegation`）が任せる範囲（`DelegationScope`）を始めた順に複数持ち、`DelegatedGate` は4つ（Decision: the-record-holds-every-scope）。
+- 2026-12-08 — 人間が Domain Model 図の変更を承認した: 任された判断（`DelegatedJudgment`）を、書かれたときの任せる範囲（`DelegationScope`）の下に置く（Decision: a-judgment-lives-under-the-scope-it-was-made-in）。
+- 2026-12-08 — Story 39.2 completed: 任された判断と理由を `tree_io judge` が任せた記録に書き、journal の出来事・答えの文・論点ツリーの決定が判断の id を指す印（`delegated`）を持つ。印は4つの命令だけが書き、hook が手書きを止め、`tree_check` が任せた記録と照らす。`design_io` から journal を `design_journal` に分けた。
