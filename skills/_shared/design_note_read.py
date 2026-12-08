@@ -13,7 +13,6 @@ changes the tree page do not edit one file.
 from __future__ import annotations
 
 import json
-from datetime import datetime
 from pathlib import Path
 from typing import cast
 
@@ -36,8 +35,8 @@ from skills._shared.design_check import check_reading
 from skills._shared.design_files import theme_of
 from skills._shared.design_io import (
     DEFAULT_BASE_DIR,
+    list_review_batches,
     load_design,
-    read_yaml,
 )
 from skills._shared.design_journal import journal_events
 from skills._shared.design_note import (
@@ -316,13 +315,6 @@ def _conclusion(
     )
 
 
-def _review_text(value: object) -> str:
-    # An unquoted timestamp loads as a datetime; its text keeps the ISO form.
-    if isinstance(value, datetime):
-        return value.isoformat()
-    return "" if value is None else str(value)
-
-
 def _target_content(value: object) -> str | None:
     """The target of a comment as text: a string bare, any other JSON value as JSON."""
     if value is None or isinstance(value, str):
@@ -330,67 +322,49 @@ def _target_content(value: object) -> str | None:
     return json.dumps(value, ensure_ascii=False, default=str)
 
 
-def _review_comment(item: object) -> NoteReviewComment | None:
-    if not isinstance(item, dict):
-        return None
-    entry = cast(dict[str, object], item)
-    comment = entry.get("comment")
-    if not isinstance(comment, str) or not comment.strip():
-        return None
-    section = entry.get("target_section")
-    try:
-        content = _target_content(entry.get("target_content"))
-    except ValueError:  # json.dumps refuses a value that holds itself
-        return None
-    return NoteReviewComment(
-        comment=comment,
-        target_section=None if section is None else str(section),
-        target_content=content,
-    )
+def _review_text(value: object) -> str:
+    return "" if value is None else str(value)
 
 
-def _review_batch(item: object) -> NoteReviewBatch | None:
-    """One batch as written; None when it holds no comment the note can read."""
-    if not isinstance(item, dict):
-        return None
-    entry = cast(dict[str, object], item)
-    listed = entry.get("comments")
-    if not isinstance(listed, list):
-        return None
-    comments = tuple(c for c in map(_review_comment, listed) if c is not None)
-    if not comments:
-        return None
-    after = entry.get("after_analysis_started")
+def _note_batch(batch: dict) -> NoteReviewBatch:
+    """One batch of ``list_review_batches``, as the note shows it."""
+    after = batch.get("after_analysis_started")
     return NoteReviewBatch(
-        id=_review_text(entry.get("id")),
-        created_at=_review_text(entry.get("created_at")),
+        id=_review_text(batch.get("id")),
+        created_at=_review_text(batch["created_at"]),
         # Held as written, never derived from the analysis mark (ADR-0054 4).
         after_analysis_started=after if isinstance(after, bool) else None,
-        status_after=_review_text(entry.get("status_after")),
-        reviewer=_review_text(entry.get("reviewer")),
-        comments=comments,
+        status_after=_review_text(batch.get("status_after")),
+        reviewer=_review_text(batch.get("reviewer")),
+        comments=tuple(
+            NoteReviewComment(
+                comment=c["comment"],
+                target_section=None
+                if c.get("target_section") is None
+                else str(c["target_section"]),
+                target_content=_target_content(c.get("target_content")),
+            )
+            for c in batch["comments"]
+        ),
     )
 
 
-def _read_reviews(path: Path) -> tuple[NoteReviewBatch, ...]:
-    """The batches of *path*, newest first; none when the file cannot be read.
+def _read_reviews(
+    design_id: str, path: Path, base: Path
+) -> tuple[NoteReviewBatch, ...]:
+    """The batches ``list_review_batches`` reads (#254); none when the file cannot be read.
 
     Reviews only add to the note, so a broken file leaves the rest of it as it
-    was. Newest first means by the text of ``created_at``, a timestamp YAML read
-    as a date taken as its ISO text; batches of the same time keep the file's
-    order.
+    was.
     """
     if not is_own_file(path):
         return ()
     try:
-        entries = read_yaml(path).get("batches")
+        batches = list_review_batches(design_id, base)
     # ValueError: a timestamp that is no date, such as 2026-02-30.
     except (YAMLError, UnicodeDecodeError, RecursionError, ValueError, OSError):
         return ()
-    if not isinstance(entries, list):
-        return ()
-    batches = [b for b in map(_review_batch, entries) if b is not None]
-    return tuple(sorted(batches, key=lambda b: b.created_at, reverse=True))
+    return tuple(map(_note_batch, batches))
 
 
 def _judgments(
@@ -462,7 +436,9 @@ def load_design_note(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> Desig
         local_files=local_files,
         conclusion=_conclusion(design, raw, events),
         stage=reading.stage,
-        reviews=_read_reviews(base / "designs" / f"{design_id}_reviews.yaml"),
+        reviews=_read_reviews(
+            design_id, base / "designs" / f"{design_id}_reviews.yaml", base
+        ),
         stop_reason=reading.stop_reason,
         not_used_reason=reading.not_used_reason,
         not_used_delegated=reading.not_used_delegated,

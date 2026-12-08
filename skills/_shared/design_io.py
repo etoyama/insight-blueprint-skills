@@ -22,8 +22,9 @@ import json
 import sys
 import uuid
 from collections.abc import Callable, Mapping
+from datetime import date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from pydantic import ValidationError
 from ruamel.yaml import YAMLError
@@ -431,11 +432,61 @@ def append_review_batch(
 def list_review_batches(
     design_id: str, base_dir: Path = DEFAULT_BASE_DIR
 ) -> list[dict]:
-    """List review batches (newest first) from ``{id}_reviews.yaml``."""
+    """The review batches of ``{id}_reviews.yaml``, newest first, each as written.
+
+    The one reader of the file (#254): ``list-reviews`` and the analysis note
+    read the same batches in the same order. A line that is not a batch, and a
+    comment that says nothing, are skipped, and so is a batch left with no
+    comment. Newest first is by the ISO text of ``created_at`` (an unquoted
+    time loads as a datetime); batches of the same time keep the file's order.
+    Raises ValueError for a link in place of the file, which is never read.
+    """
     validate_id(design_id)
-    existing = read_yaml(designs_path(base_dir) / f"{design_id}_reviews.yaml")
-    batches = existing.get("batches", [])
-    return sorted(batches, key=lambda b: b.get("created_at", ""), reverse=True)
+    path = designs_path(base_dir) / f"{design_id}_reviews.yaml"
+    if path.is_symlink():
+        raise ValueError(f"{path.name}: a link is not read")
+    entries = read_yaml(path).get("batches")
+    if not isinstance(entries, list):
+        return []
+    batches = [b for b in map(_review_batch_as_written, entries) if b is not None]
+    return sorted(batches, key=lambda b: b["created_at"], reverse=True)
+
+
+def _review_batch_as_written(entry: object) -> dict | None:
+    """*entry* with its readable comments and its time as text; None when none is left."""
+    if not isinstance(entry, dict):
+        return None
+    batch = cast(dict[str, object], entry)
+    listed = batch.get("comments")
+    if not isinstance(listed, list):
+        return None
+    comments = [dict(cast(dict[str, object], c)) for c in listed if _says_something(c)]
+    if not comments:
+        return None
+    created_at = batch.get("created_at")
+    return {
+        **batch,
+        "created_at": "" if created_at is None else _iso_text(created_at),
+        "comments": comments,
+    }
+
+
+def _says_something(comment: object) -> bool:
+    if not isinstance(comment, dict):
+        return False
+    fields = cast(dict[str, object], comment)
+    text = fields.get("comment")
+    if not isinstance(text, str) or not text.strip():
+        return False
+    try:  # A target that holds itself has no JSON form to print.
+        json.dumps(fields.get("target_content"), default=str)
+    except ValueError:
+        return False
+    return True
+
+
+def _iso_text(value: object) -> str:
+    return value.isoformat() if isinstance(value, datetime | date) else str(value)
 
 
 # ---------------------------------------------------------------------------
