@@ -276,7 +276,7 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
   この違反は `tree_check --theme` だけが出し、
   答えを書く命令、論点ツリーの HTML、レポートは出さない（表示は Story 39.4）。
   検査は結んだ分析設計の journal を全部読むので、journal が1つ壊れていると、任せていないテーマでも `tree_check --theme` は exit 2 で止まる。
-  論点ツリーの HTML は、前から同じ journal で止まっていた（Epic のゲートのレビュー L5）。
+  論点ツリーの HTML は前から同じ journal で止まっていた（Epic のゲートのレビュー L5）。
 
 ### Decision: design-io-is-split-at-the-journal
 
@@ -291,7 +291,7 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
 - Consequences: `design_journal` は、任せた記録を読む関数を、印を書く命令の中でだけ import する。`tree_io.py` は分けていない（今 900 行前後）。
   Epic のゲートで、この遅延 import をやめた。遅延 import は `design_journal` → `tree_delegation` → `design_io` → `design_journal` の循環を隠していた。
   終え方の印の検査（`require_endings_judgment`、`require_conclusion_mark`）は `tree_delegation` に移し、`design_io` が `design_journal` の書き手に `require_mark` として渡す。
-  書き手は、段階を確かめた後、書く前に、同じロックの中でそれを呼ぶ（断る順と文は変わらない）。論点ツリーのファイルを読む関数は `tree_files` に下ろした。
+  書き手は段階を確かめた後、書く前に同じロックの中でそれを呼ぶ（断る順と文は変わらない）。論点ツリーのファイルを読む関数は `tree_files` に下ろした。
   依存は `design_io` → `tree_delegation` → `design_journal`・`tree_files` → `design_files` の一方向である。
 
 ### Decision: a-delegated-gate-is-answered-by-judge-then-the-mark
@@ -447,7 +447,7 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
   繰り返しの欄だけを読むと、任されて決めた文が分析者の判断に見える。主題への答えと節の段落で補う。
   強さを持たない文を任された確定が書いたことは、節の表の行（どの回で決めたか）からだけたどれる。
   強さを選ぶ画面（`tree_render_strength`、`strength_screen`、チャット）は今までどおり印を付ける。
-  Epic のゲートで、印を付けるかの規則を `delegated_words.first_said` 1か所に置いた。共有の部品は印の無い文を返し、記録が最初に出る所だけが `first_said` を呼ぶ。新しく足す欄は、呼ばなければ印を付けない。
+  Epic のゲートで、印を付けるかの規則を `delegated_words.first_said` 1か所に置いた。共通の部品は印の無い文を返し、記録が最初に出る所だけが `first_said` を呼ぶ。新しく足す欄は呼ばなければ印を付けない。
 
 ### Decision: the-strength-screen-issues-stay-open
 
@@ -521,7 +521,7 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
   以前は判断の後の出来事を全部結果と数えたので、手順どおりに進めると、任された結論は毎回断られていた（Epic のゲート）。
   逆に、手で書いた結果の時刻にタイムゾーンが無いと飛ばしていたので、レビューが読んでいない結果で結論が書けた。
 - Criteria: 結果のレビューが読んだ結果だけで結論を書く（US-5 AC 1、ADR-0089 1）。巡回を止めない（US-2 AC 1）。
-  比べられない時刻は、聞く側に倒す（`models/delegation.py::_since` と同じ向き）。決め手は1つ目。
+  比べられない時刻の結果は判断より後と数え、分析者に聞く方を選ぶ（`models/delegation.py::_since` と同じ扱い）。決め手は1つ目。
 - Affected modules: `src/insight_blueprint/models/journal.py`、`skills/_shared/tree_delegation.py::require_conclusion_mark`
 - Alternatives considered: `records_a_result` の広い読み（段階を決める読み。聞き取りと印のほかは全部結果で、Step 3 の答えも入る）を使い続ける。
   notebook が書く `question` も結果に入れる（分析者や手順が書く問いと見分けられない。計算し直した run は `observe` と `evidence` を必ず書く: `notebook-contract.md`）。
@@ -564,7 +564,7 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
   確かめの無い次の論点の判断は論点ツリーの決定の欄（印つき）で読める。印の無いテーマは、取り込んだ時点（8e90680）のコードで描いたものとバイトが同じだった。
   任せる前の確認を任せたまま回を重ねると、先に並ぶ、通った確認の行が回ごとに増える。通らなかった判断はその上に並ぶので埋もれない。
   通らなかった判断は、後の同じ gate の判断が同じ対象の確かめを通すまで先に並ぶ。分析者が手で片付けても（自分で結論を書く、手で任せる）並んだままである。
-  安全な側に倒した（Epic のゲートのレビュー L2）。
+  たたみすぎるより、並べすぎる方を選んだ（Epic のゲートのレビュー L2）。
 
 ### Decision: review-batches-have-one-reader
 
@@ -702,7 +702,7 @@ classDiagram
 図は Story 39.5 で直した。`JudgmentCheck` に対象（`target`）を足し、点を `CheckPoint` にして、通ったか（`passed`）を書かずに点から読む形にした。
 答えの下書きの穴探し（`hole_hunt`）は Story 39.6 で足す（Decision: a-check-passes-unless-a-point-touches-what-is-counted）。
 図は Story 39.6 で直した。`CheckKind` に `hole_hunt` を足し、`DelegatedJudgment` に確かめから読む `held` を足した（Decision: a-draft-is-read-for-holes-before-the-strength）。
-図は Epic のゲートの直しで、コードに合わせて直した。どこからも呼ばれない `DelegatedJudgment.held` を消し、ページが読む `Delegation.still_held` を図に載せた。
+Epic のゲートの指摘を直すときに、図をコードに合わせた。どこからも呼ばれない `DelegatedJudgment.held` を消し、ページが読む `Delegation.still_held` を図に載せた。
 
 ## Module Responsibilities
 
@@ -722,7 +722,7 @@ classDiagram
 | `skills/_shared/tree_words.py`（`statement_text`、`judgment_rows`、`note_stage_line`） | 答えの文の種類、見立て、強さを言う（`statement_text`。印は付けない）。段階の理由の後ろに印を付ける。判断ごとに、ゲートの言葉と対象（強さは回の数え方）で何を決めたかを言い、確かめごとに種類の言葉（`CHECK_KIND_WORDS`）と見つけた点を言う。記録に無い判断を行にする | 記録を読まない → `tree_read.theme_judgments`、`design_note_read`。文に印を付けるか → `delegated_words.first_said` |
 | `skills/_shared/tree_read.py`（`theme_judgments`、`delegated_stated`） | テーマの印を集め、任せた記録の判断と合わせて行にする。主題の今の答えから、任されて「言える」とした文を返す | 外へ送る前の一覧を組まない → `/report-export`、`/tree-upload` |
 | `tree_render.py`、`tree_render_stage.py`、`design_note.py`、`theme_report.py` | 記録が最初に出る所で `first_said` を呼ぶ（主題への答え、決定の理由、分析ノートの結論、レポートの Appendix の行）。id だけを持つ段階の理由には `delegated_mark` を付ける。節「任されて決めたこと」を置く | 印を付けるかの規則を持たない → `delegated_words.first_said`。理由の言葉を持たない → `delegated_words` |
-| `tree_render_parts.py`（`statement_item`、`statement_list`、`answer_lines`）、`design_note.py`（`_event_list`、`_records`） | 文と出来事を並べる共有の部品。印の無い文を返し、呼ぶ側が渡したときだけ `first_said` の印を足す | どこで印を付けるかを決めない → 呼ぶ側 |
+| `tree_render_parts.py`（`statement_item`、`statement_list`、`answer_lines`）、`design_note.py`（`_event_list`、`_records`） | 文と出来事を並べる共通の部品。印の無い文を返し、呼ぶ側が渡したときだけ `first_said` の印を足す | どこで印を付けるかを決めない → 呼ぶ側 |
 | `tree_render_cards.py` | 論点のカード、答えの履歴、根拠の引用。同じ文を繰り返す欄なので、`first_said` を呼ばない | 印を付けない → 主題への答え（`tree_render._subject_answer`） |
 | `tree_render_derived.py` | 変わったことの表、外した文の欄、上で使った答えの欄。繰り返しの欄なので、`first_said` を呼ばない | 印を付けない → 主題への答え（`tree_render._subject_answer`） |
 | `tree_render_strength.py` | 強さを選ぶ画面の文（下の論点で変わった文、書く文、残す文）に `first_said` を呼ぶ | 画面の中身を組まない → `strength_screen`。言葉を持たない → `strength_words` |
@@ -815,8 +815,9 @@ sequenceDiagram
 - 2026-12-09 — Epic のゲートの指摘を直した: 判断の後の `reflect` で任された結論が毎回断られていた。判断より後の結果に数えるのを `observe` と `evidence` にし、時刻を比べられない結果は後と数える（Decision: only-a-result-after-the-judgment-holds-a-delegated-conclusion）。
 - 2026-12-09 — Epic のゲートの指摘を直した: 1つの `next_question` の判断で、別の論点に2つ目の決定が書けた。`tree_io decide` が断る（Decision: the-mark-is-the-judgment-id-and-one-door-lets-it-be-written）。
 - 2026-12-09 — Epic のゲートの構成の指摘を直した: 印の検査を `tree_delegation` に集めた（終え方、決定、強さ）。`design_journal` の遅延 import と隠れた循環をやめ、論点ツリーのファイルの読みを `tree_files` に下ろした。断る文と exit code は変えていない。
-- 2026-12-09 — Epic のゲートの指摘を直し終えた。1回目（06e3d50..b6d40ab）は記録の側で、判断より後の結果の数え方、`next_question` の判断1つに決定1つ、印の検査の `tree_delegation` への集約。
-  2回目（0fe851a..d6eb88f）は表示の側で、印を付けるかの規則を `delegated_words.first_said` に置き、共有の部品から `marked` を外した。節の名前を `JUDGMENTS_ANCHOR` にした。
+- 2026-12-09 — Epic のゲートの指摘を直し終えた。1回目（06e3d50..b6d40ab）は記録の側を直した。判断より後の結果の数え方を変え、`next_question` の判断1つが書く決定を1つにし、印の検査を `tree_delegation` に集めた。
+  2回目（0fe851a..d6eb88f）は表示の側を直した。印を付けるかの規則を `delegated_words.first_said` に置き、共通の部品から `marked` を外し、節の名前を `JUDGMENTS_ANCHOR` にした。
   どこからも呼ばれない `DelegatedJudgment.held` を消し、Domain Model の図を `Delegation.still_held` に直した（呼ばれないメソッドを消すだけなので、承認は取り直さない）。
-  2回目の前後で、論点ツリーの HTML、送るページ、レポート、分析ノート、チャットを描き、時刻を除いてバイトが同じだった（任せたテーマ、任せていないテーマ、確かめが通らなかった記録4通り、強さを選ぶ画面）。
-  レビューの L2〜L5 は、直さずに Decisions の Consequences に書いた。
+  2回目の前と後で、論点ツリーの HTML、送るページ、レポート、分析ノート、チャットを同じ記録から描いて比べた。時刻のほかはバイトが同じだった
+  （比べた記録: 任せたテーマ、任せていないテーマ、任せた記録を手で変えた4通り、強さを選ぶ画面のあるテーマ）。
+  レビューの L2〜L5 は直さずに Decisions の Consequences に書いた。
