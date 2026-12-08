@@ -604,6 +604,8 @@ def validate_tree(
     *current* is the tree on disk, or ``None`` for a new file: its root
     revisions, decisions and answers are history: none may be removed, only the
     last root revision may differ, and decisions and answers may only be appended.
+    The marks of a delegated judgment must be those on disk, also when the tree
+    on disk does not read: only ``tree_io confirm`` and ``tree_io decide`` write one.
     """
     try:
         tree = validate_tree_schema(data)
@@ -614,19 +616,60 @@ def validate_tree(
             f"theme_id: '{tree.theme_id}' does not match the file name "
             f"({expected_theme_id}_tree.yaml)"
         ]
+    marks = _tree_mark_errors(data, current)
     if current is None:
-        return []
+        return marks
     try:
         on_disk = validate_tree_schema(current)
     except ValidationError:
         # The file on disk is already broken; do not block the write that
-        # may be repairing it.
-        return []
+        # may be repairing it. Its marks are still read: a repair plants none.
+        return marks
     return (
-        _revision_errors(on_disk, tree)
+        marks
+        + _revision_errors(on_disk, tree)
         + _decision_errors(on_disk, tree)
         + _answer_errors(on_disk, tree)
     )
+
+
+def _tree_marks(data: Any) -> list[tuple[str, object]]:
+    """Where a tree document holds ``delegated``, and the judgment each names.
+
+    Read from the plain document, never from the model: the tree on disk may
+    not read, and its marks are compared all the same.
+    """
+
+    def items(value: Any, key: str) -> list:
+        held = value.get(key) if isinstance(value, dict) else None
+        return held if isinstance(held, list) else []
+
+    def mark(where: str, record: Any) -> list[tuple[str, object]]:
+        if isinstance(record, dict) and record.get("delegated") is not None:
+            return [(where, record["delegated"])]
+        return []
+
+    found: list[tuple[str, object]] = []
+    for position, decision in enumerate(items(data, "decisions"), start=1):
+        found += mark(f"decision {position}", decision)
+    for node in items(data, "nodes"):
+        node_id = node.get("id") if isinstance(node, dict) else None
+        for answer_at, answer in enumerate(items(node, "answers"), start=1):
+            for position, statement in enumerate(items(answer, "statements"), start=1):
+                found += mark(
+                    f"{node_id} answer {answer_at} statement {position}", statement
+                )
+    return found
+
+
+def _tree_mark_errors(new: dict, current: dict | None) -> list[str]:
+    """The error for a write that adds, changes or removes a mark of a tree (ADR-0086 5)."""
+    if _tree_marks(new) == _tree_marks(current):
+        return []
+    return [
+        "delegated: the mark of a delegated judgment is written only by tree_io "
+        "confirm and tree_io decide, and never added, changed or removed by hand"
+    ]
 
 
 def validate_proposal(data: dict, expected_theme_id: str) -> list[str]:
