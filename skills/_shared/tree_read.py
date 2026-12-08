@@ -36,6 +36,7 @@ from insight_blueprint.models.tree import (
 )
 from insight_blueprint.validate import validate_tree_schema
 from skills._shared._atomic import atomic_write_text
+from skills._shared.delegated_words import JudgmentRow
 from skills._shared.design_check import check_reading
 from skills._shared.design_files import theme_of
 from skills._shared.design_io import (
@@ -66,14 +67,14 @@ from skills._shared.tree_check import (
     check_cited,
     designs_without_verdict,
 )
-from skills._shared.tree_delegation import delegation_reading
+from skills._shared.tree_delegation import delegation_reading, load_delegation
 from skills._shared.tree_proposal import load_proposal
 from skills._shared.tree_render import (
     CheckFailed,
     DesignSummary,
     render_tree_html,
 )
-from skills._shared.tree_words import HANDOVER_ROW_WORDS
+from skills._shared.tree_words import HANDOVER_ROW_WORDS, judgment_rows
 
 
 def tree_path(theme_id: str, base_dir: Path) -> Path:
@@ -515,6 +516,37 @@ def require_linked_designs_exist(tree: QuestionTree, designs: Iterable[str]) -> 
                 raise ValueError(f"design '{design_id}' not found")
 
 
+def tree_marks(tree: QuestionTree) -> Iterator[str]:
+    """The judgment id of every mark the tree holds: statements of every round, then decisions."""
+    for node in tree.nodes:
+        for answer in node.answers:
+            for statement in answer.statements:
+                if statement.delegated:
+                    yield statement.delegated
+    for decision in tree.decisions:
+        if decision.delegated:
+            yield decision.delegated
+
+
+def theme_judgments(
+    tree: QuestionTree, notes: Iterable[DesignNote], base_dir: Path
+) -> tuple[JudgmentRow, ...]:
+    """Every judgment of the theme's delegation record, then each mark it does not hold.
+
+    A judgment no record marks (a check before a hand-over) is listed too. A
+    theme that never delegated and holds no mark gives none, so its pages are
+    as they were. A record that does not read stops the reader, as it stops
+    ``tree_check --theme``.
+    """
+    record = load_delegation(tree.theme_id, base_dir)
+    marked = [
+        *tree_marks(tree),
+        *(e.delegated for note in notes for e in note.events if e.delegated),
+    ]
+    held = [] if record is None else [j.id for j in record.judgments()]
+    return judgment_rows(record, [*held, *marked])
+
+
 def render(
     theme_id: str, base_dir: Path = DEFAULT_BASE_DIR, *, upload: bool = False
 ) -> dict[str, str]:
@@ -584,6 +616,7 @@ def render(
         ),
         confirmed=confirmed_of(tree, proposal),
         upload=upload,
+        judgments=theme_judgments(tree, design_notes.values(), base_dir),
     )
     page = tree_path(theme_id, base_dir)
     path = (

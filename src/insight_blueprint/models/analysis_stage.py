@@ -27,6 +27,7 @@ from insight_blueprint.models.journal import (
     HEARING,
     JOURNAL_MARKS,
     QUESTION,
+    delegated_of,
 )
 
 _ASKS_ANALYST, _ANSWERS, _STOPPED, _NOT_USED_YET, _DELEGATED = JOURNAL_MARKS
@@ -148,24 +149,32 @@ def records_a_result(events: Iterable[dict], started_at: datetime | str | None) 
     return any(_records_a_result(e, start) for e in events)
 
 
-def not_used_reason(
+def _not_used_event(
     events: Iterable[dict], started_at: datetime | str | None
-) -> str | None:
-    """Why the last result among *events* is not used yet; None if it is not set aside.
+) -> dict | None:
+    """The event that set the last result among *events* aside; None if none did.
 
     The journal is read in its order: a mark sets aside the results before it,
     and a result written after the mark is not set aside (ADR-0080 3). A mark
     with no result before it sets nothing aside.
     """
     start = _mark(started_at)
-    reason = None
+    setting_aside = None
     seen_result = False
     for event in events:
         if _records_a_result(event, start):
-            seen_result, reason = True, None
+            seen_result, setting_aside = True, None
         elif seen_result and marks_not_used_yet(event):
-            reason = _text(event.get("content"))
-    return reason
+            setting_aside = event
+    return setting_aside
+
+
+def not_used_reason(
+    events: Iterable[dict], started_at: datetime | str | None
+) -> str | None:
+    """Why the last result among *events* is not used yet; None if it is not set aside."""
+    event = _not_used_event(events, started_at)
+    return None if event is None else _text(event.get("content"))
 
 
 def _moment(value: object) -> datetime:
@@ -330,6 +339,9 @@ class StageReading:
     asks: tuple[Ask, ...]
     stop_reason: str | None
     not_used_reason: str | None
+    not_used_delegated: str | None = (
+        None  # journal.delegated_of the setting-aside event
+    )
 
     @classmethod
     def of(
@@ -344,6 +356,11 @@ class StageReading:
         stage = AnalysisStage.of(status, events, started_at)
         waits = stage is AnalysisStage.awaiting_confirmation
         stopped = stage is AnalysisStage.stopped
+        setting_aside = (
+            _not_used_event(events, started_at)
+            if stage is AnalysisStage.not_used_yet
+            else None
+        )
         return cls(
             stage=stage,
             status=status,
@@ -359,9 +376,13 @@ class StageReading:
             )
             if stopped
             else None,
-            not_used_reason=not_used_reason(events, started_at)
-            if stage is AnalysisStage.not_used_yet
-            else None,
+            not_used_reason=None
+            if setting_aside is None
+            else _text(setting_aside.get("content")),
+            # The judgment that set the result aside, when it was delegated (Epic 39).
+            not_used_delegated=None
+            if setting_aside is None
+            else delegated_of(setting_aside),
         )
 
     @property

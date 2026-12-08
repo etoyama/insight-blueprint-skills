@@ -67,6 +67,7 @@ class DesignSummary:
     comments_after_analysis: int = 0  # review comments of the result review
     stop_reason: str | None = None  # as DesignNote.stop_reason
     not_used_reason: str | None = None  # as DesignNote.not_used_reason
+    not_used_delegated: str | None = None  # as DesignNote.not_used_delegated
     asks: tuple[str, ...] = ()  # as DesignNote.asks
     check: NoteCheck = field(default_factory=NoteCheck)  # as DesignNote.check
 
@@ -87,6 +88,7 @@ class DesignSummary:
             comments_after_analysis=comments_after_analysis(note.reviews),
             stop_reason=note.stop_reason,
             not_used_reason=note.not_used_reason,
+            not_used_delegated=note.not_used_delegated,
             asks=note.asks,
             check=note.check,
         )

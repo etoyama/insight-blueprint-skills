@@ -26,6 +26,11 @@ from insight_blueprint.models.design import (
     DesignStatus,
 )
 from skills._shared._html import BASE_CSS, Html, el, join, page, table
+from skills._shared.delegated_words import (
+    JudgmentRow,
+    delegated_mark,
+    judgments_html,
+)
 from skills._shared.design_note_check import (
     CHECK_HEADING,
     CHECK_SUBJECT_WORDS,
@@ -75,6 +80,8 @@ class NoteEvent:
     direction: str | None
     content: str
     created_at: str  # as written in the journal; "" when absent
+    # The id of the delegated judgment the event was written for (journal.delegated_of).
+    delegated: str | None = None
 
 
 def contradicting_evidence(
@@ -143,6 +150,11 @@ class DesignNote:
     stop_reason: str | None = None
     # The last reason a result was set aside; None unless the stage is not used yet.
     not_used_reason: str | None = None
+    # The judgment that set the result aside when it was delegated (StageReading).
+    not_used_delegated: str | None = None
+    # Each judgment a mark of the journal names, as tree_words.judgment_rows reads
+    # them; the reader of the files hands them over, as it does the stage line.
+    judgments: tuple[JudgmentRow, ...] = ()
     # What each confirmation no answer names yet asks; () unless the stage waits for it.
     asks: tuple[str, ...] = ()
     # The line under the status that says a design stopped or is not used yet
@@ -426,7 +438,14 @@ def _sources(note: DesignNote, anchor: str) -> Html:
 def _event_list(events: Sequence[NoteEvent]) -> Html:
     return el(
         "ul",
-        *(el("li", el("span", f"{e.id} ", class_="meta"), e.content) for e in events),
+        *(
+            el(
+                "li",
+                el("span", f"{e.id} ", class_="meta"),
+                f"{e.content}{delegated_mark(e.delegated)}",
+            )
+            for e in events
+        ),
     )
 
 
@@ -665,7 +684,7 @@ def _event_item(event: NoteEvent) -> Html:
     return el(
         "li",
         el("div", f"{at} {word} {event.id}", class_="meta"),
-        el("div", event.content),
+        el("div", f"{event.content}{delegated_mark(event.delegated)}"),
     )
 
 
@@ -738,6 +757,7 @@ def render_note(note: DesignNote) -> Html:
         _results(note, anchor),
         _reviews(note, anchor),
         _conclusion(note, anchor),
+        judgments_html(note.judgments, id_=f"{anchor}-judgments", heading="h3"),
         _check(note, anchor),
         _code(note, anchor),
         _lineage(note, anchor),

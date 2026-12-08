@@ -88,6 +88,7 @@ _spec.loader.exec_module(_words)
 # A file followed by ``#{heading}`` is read under that ``## `` heading alone, when only
 # that part of the file has been rewritten.
 SHOWN_FILES = (
+    "skills/_shared/delegated_words.py",
     "skills/_shared/strength_screen.py",
     "skills/_shared/strength_words.py",
     "skills/_shared/tree_words.py",

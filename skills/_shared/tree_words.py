@@ -20,6 +20,11 @@ from enum import StrEnum
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
 from insight_blueprint.models.check import CheckSubject
+from insight_blueprint.models.delegation import (
+    DelegatedGate,
+    DelegatedJudgment,
+    Delegation,
+)
 from insight_blueprint.models.design import DesignForm, DesignStatus
 from insight_blueprint.models.proposal import StrengthChoice
 from insight_blueprint.models.tree import (
@@ -34,6 +39,11 @@ from insight_blueprint.models.tree import (
     TreeDecisionKind,
 )
 from skills._shared._html import Html, el, join
+from skills._shared.delegated_words import (
+    NOT_IN_RECORD,
+    JudgmentRow,
+    delegated_mark,
+)
 from skills._shared.design_note import (
     FIGURES_HEADING,
     INTENT_LABEL,
@@ -209,17 +219,21 @@ STAGE_LABEL = "分析の段階"
 STAGES_WITH_REASON = (AnalysisStage.stopped, AnalysisStage.not_used_yet)
 
 
-def note_stage_line(stage: AnalysisStage, reason: str | None) -> str | None:
+def note_stage_line(
+    stage: AnalysisStage, reason: str | None, delegated: str | None = None
+) -> str | None:
     """The line the note adds under the status of a design stopped or not used yet.
 
     None for any other stage. The status line copies the YAML, and such a
     design keeps its status (ADR-0064 7, ADR-0080): read alone, "分析中" would
-    say the analysis still runs. *reason* is the one the stage was given.
+    say the analysis still runs. *reason* is the one the stage was given, and
+    *delegated* the judgment that gave it when it was delegated (Epic 39).
     """
     if stage not in STAGES_WITH_REASON:
         return None
     word = STAGE_WORDS[stage][0]
-    return f"段階: {word}" if reason is None else f"段階: {word}（{reason}）"
+    said = f"段階: {word}" if reason is None else f"段階: {word}（{reason}）"
+    return f"{said}{delegated_mark(delegated)}"
 
 
 STOP_REASON = "止めた理由"
@@ -363,7 +377,7 @@ def statement_text(statement: AnswerStatement) -> tuple[str, str, str]:
     The page puts each in its own element and the chat joins them, so both say
     the same words (``tree_render_parts.statement_item``, ``strength_words.statement_line``).
     """
-    said = f"{statement.text}{strength_mark(statement)}"
+    said = f"{statement.text}{strength_mark(statement)}{delegated_mark(statement.delegated)}"
     return KIND_WORDS[statement.kind][0], view_mark(statement), said
 
 
@@ -458,6 +472,41 @@ DECISION_LABELS = {
     TreeDecisionKind.return_: "親に戻る",
     TreeDecisionKind.close: "区切る",
 }
+
+
+# A gate as the question that delegates it names it (references/delegation.md).
+GATE_WORDS = {
+    DelegatedGate.handover_check: "分析を任せる前の確認",
+    DelegatedGate.endings: "分析の終え方",
+    DelegatedGate.strength: f"{SUBJECT}への答えをどこまで言い切るか",
+    DelegatedGate.next_question: NEXT_QUESTION_HEADING,
+}
+
+
+def _judged(judgment: DelegatedJudgment) -> str:
+    # A strength judgment targets the round its confirmation writes.
+    targets = (
+        [reflection(int(t)) for t in judgment.targets]
+        if judgment.gate is DelegatedGate.strength
+        else judgment.targets
+    )
+    return f"{GATE_WORDS[judgment.gate]}: {'、'.join(targets)}"
+
+
+def judgment_rows(
+    record: Delegation | None, ids: Iterable[str]
+) -> tuple[JudgmentRow, ...]:
+    """A row for each id of *ids*, once, in the order first named.
+
+    An id the record does not hold is a mark whose judgment was removed by
+    hand: it is listed and says so, as ``tree_check.check_marks`` reports it.
+    """
+    rows: list[JudgmentRow] = []
+    for judgment_id in dict.fromkeys(ids):
+        judgment = None if record is None else record.judgment(judgment_id)
+        what = NOT_IN_RECORD if judgment is None else _judged(judgment)
+        rows.append(JudgmentRow(judgment_id, what, judgment))
+    return tuple(rows)
 
 
 def closed_text(decision: TreeDecision, node_id: str) -> str:

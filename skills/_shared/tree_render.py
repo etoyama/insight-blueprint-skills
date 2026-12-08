@@ -30,6 +30,7 @@ from insight_blueprint.models.tree import (
     TreeDecisionKind,
 )
 from skills._shared._html import BASE_CSS, Html, el, join, page
+from skills._shared.delegated_words import JudgmentRow, delegated_mark, judgments_html
 from skills._shared.design_note import NOTE_CSS
 from skills._shared.handover import HandoverDesign
 from skills._shared.strength_screen import ConfirmedScreen, StrengthScreen
@@ -165,6 +166,7 @@ def render_tree_html(
     strength: StrengthScreen | None = None,
     confirmed: ConfirmedScreen | None = None,
     upload: bool = False,
+    judgments: Sequence[JudgmentRow] = (),
 ) -> str:
     """The page. *design_notes* maps a design id to the markup ``render_note`` returned.
 
@@ -175,7 +177,9 @@ def render_tree_html(
     reads it; None when there is nothing to choose (ADR-0081). *confirmed* is
     what ``strength_screen.confirmed_of`` reads once the round is confirmed.
     With *upload*, the page ``/tree-upload`` sends: neither section holds what
-    is said to the customer or asked by them (ADR-0081 7).
+    is said to the customer or asked by them (ADR-0081 7). *judgments* are the
+    rows of every judgment the theme's delegation record holds or a mark names
+    (``tree_words.judgment_rows``); none for a theme that holds no mark.
     """
     context = Context.of(tree, designs, events, violations, design_notes, shared)
     check = handover_section(context, handover)
@@ -202,6 +206,7 @@ def render_tree_html(
             legend(),
             _counts(context),
             _decisions(context),
+            judgments_html(judgments, id_="judgments"),
             _next_candidates(context),
             question_tree_section(context),
             _derivation(context),
@@ -294,7 +299,12 @@ def _decision_head(decision: TreeDecision) -> list[Html | str]:
 
 def _decisions(context: Context) -> Html:
     rows = [
-        el("li", *_decision_head(d), f" {d.reason}", grounds(context, d))
+        el(
+            "li",
+            *_decision_head(d),
+            f" {d.reason}{delegated_mark(d.delegated)}",
+            grounds(context, d),
+        )
         for d in context.tree.decisions
     ]
     body = el("ul", join(rows)) if rows else el("p", "まだ決めていない。")
@@ -321,7 +331,7 @@ def _next_question(context: Context) -> Html:
         )
         lines = [
             el("p", waiting, _decision_kind(decision), *named),
-            el("p", f"理由: {decision.reason}"),
+            el("p", f"理由: {decision.reason}{delegated_mark(decision.delegated)}"),
         ]
         lines.append(grounds(context, decision))
         if decision.kind is TreeDecisionKind.close:

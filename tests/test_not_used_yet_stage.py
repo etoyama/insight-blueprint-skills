@@ -139,6 +139,25 @@ class TestTheReading:
     ) -> None:
         assert StageReading.of(status, events, None).not_used_reason is None
 
+    def test_the_reason_written_when_delegated_holds_the_judgment(self) -> None:
+        """Epic 39 US-3 AC 2: a reader says who set the result aside from the mark."""
+        marked = not_used_event()
+        marked["metadata"] = {**marked["metadata"], "delegated": "FP-J01"}
+        reading = StageReading.of(ANALYZING, [RESULT, marked], None)
+        assert reading.not_used_delegated == "FP-J01"
+
+    def test_the_mark_is_the_one_of_the_last_reason(self) -> None:
+        marked = not_used_event()
+        marked["metadata"] = {**marked["metadata"], "delegated": "FP-J01"}
+        events = [RESULT, marked, not_used_event("FP-H01-E09", "別の理由")]
+        reading = StageReading.of(ANALYZING, events, None)
+        assert reading.not_used_reason == "別の理由"
+        assert reading.not_used_delegated is None
+
+    def test_a_reason_the_analyst_wrote_holds_no_judgment(self) -> None:
+        reading = StageReading.of(ANALYZING, [RESULT, not_used_event()], None)
+        assert reading.not_used_delegated is None
+
     def test_it_takes_a_result_while_the_design_is_analyzing(self) -> None:
         reading = StageReading.of(ANALYZING, [RESULT, not_used_event()], None)
         assert reading.takes_a_result is True

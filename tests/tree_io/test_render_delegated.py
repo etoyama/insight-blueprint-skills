@@ -1,0 +1,147 @@
+"""The tree page and the analysis notes say what was decided when delegated (Epic 39, Story #394).
+
+US-3 AC 2 and AC 3: the page reads the mark ``delegated`` on a statement, a
+decision and a journal event, and says the record was decided by the agent the
+analyst delegated to. The code decides it from the mark; a theme without marks
+gives the page it gave before. Synthetic data (``tests._strength_tree``).
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+import yaml
+
+from insight_blueprint.models.tree import Strength
+from skills._shared import tree_io
+from skills._shared.delegated_words import DELEGATED_MARK, DELEGATED_WORD
+from skills._shared.tree_read import load_tree_model
+from tests import _strength_tree as gym
+from tests.tree_io import _delegated_theme as theme
+
+JUDGMENTS = ("GYM-J01", "GYM-J02", "GYM-J03", "GYM-J04")
+
+
+@pytest.fixture(scope="module")
+def marked(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return theme.build(tmp_path_factory.mktemp("marked") / ".insight", delegated=True)
+
+
+@pytest.fixture(scope="module")
+def unmarked(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return theme.build(
+        tmp_path_factory.mktemp("unmarked") / ".insight", delegated=False
+    )
+
+
+def _page(base: Path, *, upload: bool = False) -> str:
+    return Path(
+        tree_io.render(gym.THEME, base_dir=base, upload=upload)["path"]
+    ).read_text("utf-8")
+
+
+def _section(page: str, section_id: str) -> str:
+    found = re.search(rf'<section[^>]* id="{section_id}">.*?</section>', page, re.S)
+    assert found, f"no section {section_id}"
+    return found[0]
+
+
+class TestTheMarksAreSaidOnThePage:
+    def test_a_delegated_stated_sentence_says_the_strength_and_the_mark(
+        self, marked: Path
+    ) -> None:
+        answer = load_tree_model(gym.THEME, marked).root().current_answer()
+        assert answer is not None
+        stated = [
+            s
+            for s in answer.statements
+            if s.strength is Strength.stated and s.delegated
+        ]
+        assert stated
+
+        page = _page(marked)
+
+        for statement in stated:
+            assert f"{statement.text}（言える）{DELEGATED_MARK}" in page
+
+    def test_a_delegated_decision_holds_the_mark(self, marked: Path) -> None:
+        decisions = _section(_page(marked), "decisions")
+        (last,) = [
+            line for line in decisions.split("<li>") if theme.NEXT_REASON in line
+        ]
+
+        assert DELEGATED_MARK in last
+
+    def test_a_decision_of_the_analyst_holds_no_mark(self, marked: Path) -> None:
+        decisions = _section(_page(marked), "decisions")
+        (first,) = [line for line in decisions.split("<li>") if "最初に" in line]
+
+        assert DELEGATED_MARK not in first
+
+    def test_a_result_not_used_yet_when_delegated_holds_the_mark(
+        self, marked: Path
+    ) -> None:
+        assert f"{theme.NOT_USED}{DELEGATED_MARK}" in _page(marked)
+
+    def test_a_delegated_conclusion_holds_the_mark_in_the_note(
+        self, marked: Path
+    ) -> None:
+        assert f"{theme.CONCLUSION}{DELEGATED_MARK}" in _page(marked)
+
+
+class TestTheReasonsAreListedOnce:
+    def test_the_page_lists_every_judgment_with_its_reason(self, marked: Path) -> None:
+        listed = _section(_page(marked), "judgments")
+
+        for judgment_id in JUDGMENTS:
+            assert judgment_id in listed
+        assert "各文をどこまで言うか決める" in listed
+        assert "次に調べる論点: GYM-Q05" in listed
+
+    def test_each_note_lists_the_judgments_its_journal_marks(
+        self, marked: Path
+    ) -> None:
+        note = _section(_page(marked), "note-GYM-H01-judgments")
+
+        assert "GYM-J02" in note
+        assert "分析の終え方: GYM-H01" in note
+        assert "GYM-J03" not in note
+
+    def test_a_mark_whose_judgment_was_removed_says_so(
+        self, marked: Path, tmp_path: Path
+    ) -> None:
+        import shutil
+
+        base = tmp_path / ".insight"
+        shutil.copytree(marked, base)
+        path = base / "themes" / f"{gym.THEME}_delegation.yaml"
+        record = yaml.safe_load(path.read_text("utf-8"))
+        record["scopes"][-1]["judgments"] = [
+            j for j in record["scopes"][-1]["judgments"] if j["id"] != "GYM-J04"
+        ]
+        path.write_text(yaml.safe_dump(record, allow_unicode=True), "utf-8")
+
+        listed = _section(_page(base), "judgments")
+
+        assert "GYM-J04" in listed
+        assert "この判断の理由は残っていない" in listed
+
+
+class TestTheUploadedPageSaysTheSame:
+    def test_the_uploaded_page_holds_the_marks_and_the_reasons(
+        self, marked: Path
+    ) -> None:
+        page = _page(marked, upload=True)
+
+        assert f"{theme.NOT_USED}{DELEGATED_MARK}" in page
+        assert "GYM-J04" in _section(page, "judgments")
+
+
+class TestAThemeWithoutMarksIsAsBefore:
+    def test_the_page_says_nothing_of_a_delegated_judgment(
+        self, unmarked: Path
+    ) -> None:
+        assert DELEGATED_WORD not in _page(unmarked)
+        assert DELEGATED_WORD not in _page(unmarked, upload=True)

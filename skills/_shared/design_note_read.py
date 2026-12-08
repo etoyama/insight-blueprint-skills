@@ -28,10 +28,12 @@ from insight_blueprint.models.design import (
     AnalysisDesign,
     DesignStatus,
 )
-from insight_blueprint.models.journal import CONCLUDE, QUESTION
+from insight_blueprint.models.journal import CONCLUDE, QUESTION, delegated_of
 from skills._shared._atomic import atomic_write_text
 from skills._shared.catalog_io import describe
+from skills._shared.delegated_words import JudgmentRow
 from skills._shared.design_check import check_reading
+from skills._shared.design_files import theme_of
 from skills._shared.design_io import (
     DEFAULT_BASE_DIR,
     load_design,
@@ -67,7 +69,8 @@ from skills._shared.notebook_files import (
     verdict_metrics,
     verdict_path,
 )
-from skills._shared.tree_words import note_stage_line
+from skills._shared.tree_delegation import load_delegation
+from skills._shared.tree_words import judgment_rows, note_stage_line
 from skills._shared.verdict_table import (
     CONFIDENCE,
     MetricGroup,
@@ -132,6 +135,7 @@ def _note_event(event: dict) -> NoteEvent:
         # A hand-written "content: 34.6" loads as a float, not as text.
         content="" if content is None else str(content),
         created_at="" if created_at is None else str(created_at),
+        delegated=delegated_of(event),
     )
 
 
@@ -389,6 +393,22 @@ def _read_reviews(path: Path) -> tuple[NoteReviewBatch, ...]:
     return tuple(sorted(batches, key=lambda b: b.created_at, reverse=True))
 
 
+def _judgments(
+    design_id: str, events: tuple[NoteEvent, ...], base_dir: Path
+) -> tuple[JudgmentRow, ...]:
+    """A row for each judgment a mark of the journal names, in journal order.
+
+    The delegation record is read only when the journal holds a mark, so a
+    theme that never delegated reads no further file. A record that does not
+    read stops the note, as it stops ``tree_check --theme``.
+    """
+    marked = [e.delegated for e in events if e.delegated]
+    theme_id = theme_of(design_id)
+    if not marked or theme_id is None:
+        return judgment_rows(None, marked)
+    return judgment_rows(load_delegation(theme_id, base_dir), marked)
+
+
 def load_design_note(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> DesignNote:
     """The note of *design_id*, read from the files of the design.
 
@@ -445,9 +465,13 @@ def load_design_note(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> Desig
         reviews=_read_reviews(base / "designs" / f"{design_id}_reviews.yaml"),
         stop_reason=reading.stop_reason,
         not_used_reason=reading.not_used_reason,
+        not_used_delegated=reading.not_used_delegated,
+        judgments=_judgments(design_id, events, base),
         # At most one of the two is held, by the stage (StageReading).
         stage_line=note_stage_line(
-            reading.stage, reading.stop_reason or reading.not_used_reason
+            reading.stage,
+            reading.stop_reason or reading.not_used_reason,
+            reading.not_used_delegated,
         ),
         asks=tuple(ask.content for ask in reading.asks),
         check=NoteCheck.of(check_reading(design_id, base_dir)),
