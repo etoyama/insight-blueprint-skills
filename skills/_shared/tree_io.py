@@ -338,7 +338,7 @@ def decide(
     dialogue agent answered for the analyst (ADR-0086 5). The decision then
     names it, and is written only if ``tree_io judge`` wrote that judgment for
     *node_id* and every question of *with_node_ids* under the scope in force,
-    and no decision names it for *node_id* yet. A ``close`` is never delegated
+    and no decision names it yet: one judgment gives one decision. A ``close`` is never delegated
     (ADR-0085 5).
     """
     with write_lock(base_dir):
@@ -355,15 +355,20 @@ def decide(
                 require_judgment(
                     tree, delegated, DelegatedGate.next_question, handed, base_dir
                 )
-            if any(
-                d.delegated == delegated and d.node_id == node_id
-                for d in tree.decisions
-            ):
-                # One judgment decides once for a question: a second decision
-                # would rest on a reason written for the first.
+            made = next((d for d in tree.decisions if d.delegated == delegated), None)
+            # One judgment gives one decision: a second one would rest on a
+            # reason written for the first.
+            if made is not None and made.node_id == node_id:
                 raise ValueError(
                     f"delegated: a decision on {node_id} already names "
                     f"{delegated}: write the next judgment with tree_io judge first"
+                )
+            if made is not None:
+                raise ValueError(
+                    f"delegated: the decision on {made.node_id} already names "
+                    f"{delegated}, and one judgment gives one decision: the "
+                    "questions handed over together go in its with_node_ids. "
+                    "Ask the analyst, or write a new judgment with tree_io judge"
                 )
         tree.decisions.append(
             TreeDecision.model_validate(

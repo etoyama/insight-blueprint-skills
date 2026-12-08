@@ -77,19 +77,32 @@ class TestADelegatedDecision:
             _decide(delegated, delegated=judgment_id)
         assert _decisions(delegated) == before
 
-    def test_a_bundle_marks_the_decision_of_each_question(
+    def test_a_bundle_is_one_decision_that_names_the_judgment(
         self, delegated: Path
     ) -> None:
         judgment_id = _judged(delegated, "next_question", ["LIB-Q02", "LIB-Q03"])
 
-        _decide(delegated, "LIB-Q02", delegated=judgment_id)
-        _decide(delegated, "LIB-Q03", kind="return", delegated=judgment_id)
+        _decide(delegated, "LIB-Q02", with_node_ids=["LIB-Q03"], delegated=judgment_id)
 
         assert [d.get("delegated") for d in _decisions(delegated)] == [
             None,
             judgment_id,
-            judgment_id,
         ]
+
+    def test_one_judgment_makes_no_second_decision_on_another_question(
+        self, delegated: Path
+    ) -> None:
+        # The questions of a bundle go in with_node_ids: a second decision
+        # would rest on a reason written for the first.
+        judgment_id = _judged(delegated, "next_question", ["LIB-Q02", "LIB-Q03"])
+        _decide(delegated, "LIB-Q02", delegated=judgment_id)
+        before = _decisions(delegated)
+
+        with pytest.raises(ValueError, match="with_node_ids") as refused:
+            _decide(delegated, "LIB-Q03", kind="return", delegated=judgment_id)
+        assert "tree_io judge" in str(refused.value)
+        assert "analyst" in str(refused.value)
+        assert _decisions(delegated) == before
 
     def test_closing_a_question_is_never_delegated(self, delegated: Path) -> None:
         # ADR-0085 5: the agent stops for it under any scope.
