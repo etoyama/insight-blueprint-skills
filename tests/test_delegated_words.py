@@ -15,6 +15,7 @@ from skills._shared.delegated_words import (
     JUDGMENTS_LEAD,
     JudgmentRow,
     delegated_mark,
+    first_said,
     judgments_html,
     row_cells,
 )
@@ -83,24 +84,24 @@ class TestTheMarkIsSaidFromTheRecord:
 class TestAStrengthChosenWhenDelegatedIsToldApart:
     """AC 3."""
 
-    def test_the_analysts_choice_says_only_the_strength(self) -> None:
-        _, _, said = statement_text(_claim(strength=Strength.stated, delegated=None))
-        assert said == "入会から間もない月の退会が多い（言える）"
+    def test_the_analysts_choice_holds_no_mark(self) -> None:
+        assert first_said(_claim(strength=Strength.stated, delegated=None)) == ""
 
-    def test_a_delegated_choice_says_the_strength_and_the_mark(self) -> None:
+    def test_a_delegated_choice_is_marked_where_it_is_said_first(self) -> None:
         statement = _claim(strength=Strength.stated, delegated="GYM-J01")
-        _, _, said = statement_text(statement)
-        assert said == "入会から間もない月の退会が多い（言える）（任されて決めた）"
+        assert first_said(statement) == DELEGATED_MARK
 
     def test_a_delegated_statement_without_a_strength_holds_no_mark(self) -> None:
         # The mark says the agent chose how far to say it; the human read it as
         # meaningless on a statement no one chose a strength for.
-        _, _, said = statement_text(_claim(strength=None, delegated="GYM-J01"))
-        assert said == "入会から間もない月の退会が多い"
+        assert first_said(_claim(strength=None, delegated="GYM-J01")) == ""
 
-    def test_a_repeated_statement_holds_no_mark(self) -> None:
+    def test_a_list_says_the_strength_and_leaves_the_mark_to_the_first_place(
+        self,
+    ) -> None:
+        # A section that repeats a statement holds no mark unless it asks for one.
         statement = _claim(strength=Strength.stated, delegated="GYM-J01")
-        _, _, said = statement_text(statement, marked=False)
+        _, _, said = statement_text(statement)
         assert said == "入会から間もない月の退会が多い（言える）"
 
     def test_the_lead_of_the_judgments_says_who_chose_a_marked_strength(self) -> None:

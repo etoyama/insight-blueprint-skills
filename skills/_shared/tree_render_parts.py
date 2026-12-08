@@ -7,7 +7,7 @@ untrusted and goes through ``_html``.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
@@ -240,14 +240,12 @@ def answer_lines(
     node: QuestionNode,
     answer: Answer,
     heading: str | None = None,
-    *,
-    marked: bool = True,
 ) -> list[Html | None]:
     """An answer that passed the check: its marks, statements and round."""
     return [
         mark_line(context, node, answer),
         el("p", heading, class_="answer-heading") if heading else None,
-        statement_list(context, answer.statements, marked=marked),
+        statement_list(context, answer.statements),
         current_round_meta(context, answer),
     ]
 
@@ -276,10 +274,9 @@ def result_lines(context: Context, event_id: str) -> list[Html | str]:
     ]
 
 
-def statement_item(
-    statement: AnswerStatement, *tail: str | Html, marked: bool = True
-) -> Html:
-    kind, mark, said = statement_text(statement, marked=marked)
+def statement_item(statement: AnswerStatement, *tail: str | Html) -> Html:
+    """*statement* as a list item; where it first appears, the delegated mark leads *tail*."""
+    kind, mark, said = statement_text(statement)
     return el(
         "li",
         el("span", kind, class_="kind"),
@@ -333,13 +330,21 @@ def id_key(design_id: str) -> tuple[int, str]:
     return (-1 if number is None else number, design_id)
 
 
+def _unmarked(statement: AnswerStatement) -> str:
+    return ""
+
+
 def statement_list(
-    context: Context, statements: Sequence[AnswerStatement], *, marked: bool = True
+    context: Context,
+    statements: Sequence[AnswerStatement],
+    *,
+    first_said: Callable[[AnswerStatement], str] = _unmarked,
 ) -> Html:
+    """*statements* as a list; only where they first appear does *first_said* mark them."""
     return el(
         "ul",
         join(
-            statement_item(s, *_heard_word(context, s), marked=marked)
+            statement_item(s, first_said(s), *_heard_word(context, s))
             for s in statements
         ),
         class_="statements",

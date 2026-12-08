@@ -18,7 +18,7 @@ from insight_blueprint.models.tree import (
     StatementKind,
     TreeDecisionKind,
 )
-from skills._shared.delegated_words import delegated_mark
+from skills._shared.delegated_words import delegated_mark, first_said
 from skills._shared.tree_changes import BelowChange
 from skills._shared.tree_words import (
     CHOICE_WORDS,
@@ -387,9 +387,12 @@ def gathered_head(screen: StrengthScreen) -> str:
 
 
 def statement_line(statement: AnswerStatement) -> str:
-    """A statement as the page lists it: its kind, the analyst's mark, the text, its strength."""
+    """A statement as the page lists it: its kind, the analyst's mark, the text, its strength.
+
+    The chat says the statement first, so it holds the delegated mark too.
+    """
     kind, mark, said = statement_text(statement)
-    return f"{kind}{mark} {said}"
+    return f"{kind}{mark} {said}{first_said(statement)}"
 
 
 # The words only the chat says: the page takes the same choices by its buttons

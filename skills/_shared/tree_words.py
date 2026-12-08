@@ -375,19 +375,15 @@ def strength_mark(statement: AnswerStatement) -> str:
     return f"（{STRENGTH_WORDS[statement.strength]}）"
 
 
-def statement_text(
-    statement: AnswerStatement, *, marked: bool = True
-) -> tuple[str, str, str]:
+def statement_text(statement: AnswerStatement) -> tuple[str, str, str]:
     """How a list says *statement*: its kind, the analyst's mark, the text with its strength.
 
     The page puts each in its own element and the chat joins them, so both say
     the same words (``tree_render_parts.statement_item``, ``strength_words.statement_line``).
-    The delegated mark follows the strength only: it says the agent chose how far
-    to say it, which a statement without one never was. *marked* False leaves it
-    out where the page repeats a statement it said above (the human chose it).
+    The delegated mark is said only where the record first appears, which asks
+    ``delegated_words.first_said`` for it.
     """
-    delegated = statement.delegated if marked and statement.strength else None
-    said = f"{statement.text}{strength_mark(statement)}{delegated_mark(delegated)}"
+    said = f"{statement.text}{strength_mark(statement)}"
     return KIND_WORDS[statement.kind][0], view_mark(statement), said
 
 

@@ -157,7 +157,7 @@ def _said_cell(
 ) -> Html:
     if not statements:
         return el("td", none, class_="none")
-    return el("td", statement_list(context, statements, marked=False))
+    return el("td", statement_list(context, statements))
 
 
 def _split_left_out(
@@ -238,7 +238,7 @@ def _left_out_row(context: Context, row: UncitedBelow) -> Html:
                 f"論点 {below.id} の{reflection(row.round)}の答えが、"
                 f"この{word_of(context, row.event_id)}について言っていること:",
             ),
-            statement_list(context, row.statements, marked=False),
+            statement_list(context, row.statements),
         ]
     return el("li", *parts)
 
@@ -277,7 +277,7 @@ def _used_above_row(context: Context, row: CitedAbove, answer: Answer) -> Html:
     if context.shown(upper) is Shown.violating:
         parts.append(_unchecked_elsewhere(upper))
     else:
-        parts.append(statement_list(context, row.statements, marked=False))
+        parts.append(statement_list(context, row.statements))
     if row.reworded_in is not None:
         parts.append(
             el(

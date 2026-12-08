@@ -16,6 +16,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from insight_blueprint.models.delegation import DelegatedGate, DelegatedJudgment
+from insight_blueprint.models.tree import AnswerStatement
 from skills._shared._html import Html, el, table
 
 DELEGATED_WORD = "任されて決めた"
@@ -58,6 +59,17 @@ _DASH = "—"
 def delegated_mark(judgment_id: str | None) -> str:
     """The mark after a record; empty for one the analyst decided."""
     return DELEGATED_MARK if judgment_id else ""
+
+
+def first_said(statement: AnswerStatement) -> str:
+    """The mark after *statement* where a reader says it first; empty elsewhere.
+
+    Only the place where the record first appears calls this, so a section that
+    repeats a statement holds no mark (the human chose it on the sample). The
+    mark follows the strength only: it says the agent chose how far to say it,
+    which a statement without one never was.
+    """
+    return delegated_mark(statement.delegated if statement.strength else None)
 
 
 @dataclass(frozen=True)

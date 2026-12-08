@@ -243,10 +243,7 @@ def _node_card(context: Context, node: QuestionNode) -> Html:
             ]
         case Shown.sound:
             assert answer is not None  # an answered node
-            # The subject's answer above holds the marks (tree_render._subject_answer).
-            parts += answer_lines(
-                context, node, answer, heading=CURRENT_ANSWER_HEADING, marked=False
-            )
+            parts += answer_lines(context, node, answer, heading=CURRENT_ANSWER_HEADING)
             if not subject:
                 parts.append(changes_section(context, node, "h4"))
             parts.append(used_above_section(context, node, answer))
@@ -311,7 +308,6 @@ def _cited_statements(context: Context, answer: Answer) -> Html:
             statement_item(
                 s,
                 el("ul", join(_cited_event(context, c) for c in s.cites)),
-                marked=False,
             )
             for s in answer.statements
         ),
@@ -356,7 +352,7 @@ def _earlier_answer(tree: QuestionTree, answer: Answer) -> Html:
         el(
             "ul",
             join(
-                statement_item(s, f"（引用: {', '.join(s.cites)}）", marked=False)
+                statement_item(s, f"（引用: {', '.join(s.cites)}）")
                 for s in answer.statements
             ),
         ),

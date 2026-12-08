@@ -30,7 +30,12 @@ from insight_blueprint.models.tree import (
     TreeDecisionKind,
 )
 from skills._shared._html import BASE_CSS, Html, el, join, page
-from skills._shared.delegated_words import JudgmentRow, delegated_mark, judgments_html
+from skills._shared.delegated_words import (
+    JudgmentRow,
+    delegated_mark,
+    first_said,
+    judgments_html,
+)
 from skills._shared.design_note import NOTE_CSS
 from skills._shared.handover import HandoverDesign
 from skills._shared.strength_screen import ConfirmedScreen, StrengthScreen
@@ -56,11 +61,13 @@ from skills._shared.tree_render_parts import (
     Context,
     DesignSummary,
     Shown,
-    answer_lines,
+    current_round_meta,
     id_key,
     join_links,
     join_parts,
     link_to,
+    mark_line,
+    statement_list,
 )
 from skills._shared.tree_render_stage import (
     STAGE_CSS,
@@ -369,8 +376,13 @@ def _subject_answer(context: Context) -> Html:
             parts.append(_checked_in_its_card(root))
         case Shown.sound:
             assert answer is not None  # an answered node
-            parts += answer_lines(context, root, answer)
-            parts.append(changes_section(context, root, "h3"))
+            # The page says the subject's answer here first, so only here is it marked.
+            parts += [
+                mark_line(context, root, answer),
+                statement_list(context, answer.statements, first_said=first_said),
+                current_round_meta(context, answer),
+                changes_section(context, root, "h3"),
+            ]
     parts += left_out_sections(context, root, "h3")
     return el("section", join(parts), class_="now", id="subject-answer")
 
