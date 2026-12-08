@@ -897,6 +897,7 @@ classDiagram
         <<enumeration>>
         design_review
         result_review
+        hole_hunt
     }
     class Counted {
         <<enumeration>>

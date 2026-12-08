@@ -150,6 +150,8 @@ class CheckKind(StrEnum):
     design_review = "design_review"
     # The result of an analysis, before it ends (ADR-0089).
     result_review = "result_review"
+    # The draft of the answer to the subject, before its strength is chosen (US-5 AC 2).
+    hole_hunt = "hole_hunt"
 
 
 class Counted(StrEnum):
@@ -168,7 +170,10 @@ class Counted(StrEnum):
 _CHECK_OF_GATE: dict[DelegatedGate, CheckKind] = {
     DelegatedGate.handover_check: CheckKind.design_review,
     DelegatedGate.endings: CheckKind.result_review,
+    DelegatedGate.strength: CheckKind.hole_hunt,
 }
+# The gates whose every target is checked before the judgment is written.
+_CHECKED_FIRST = (DelegatedGate.handover_check, DelegatedGate.strength)
 
 
 class CheckPoint(BaseModel):
@@ -189,7 +194,9 @@ class JudgmentCheck(BaseModel):
     """The review of one target of a judgment, by an agent that did not write it.
 
     The reviewer writes the points and what each touches; whether the check
-    passed is read from them, never written, so no sentence decides it.
+    passed is read from them, never written, so no sentence decides it. A hole
+    in a draft (another reading of the evidence, a sentence past it) touches
+    nothing counted, so any hole fails the hunt; a hunt with no point found none.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -198,8 +205,16 @@ class JudgmentCheck(BaseModel):
     target: str = Field(min_length=1)
     points: list[CheckPoint] = Field(default_factory=list)
 
+    @model_validator(mode="after")
+    def _check_holes(self) -> Self:
+        if self.kind is CheckKind.hole_hunt and any(p.touches for p in self.points):
+            raise ValueError("points: a hole of a hole_hunt touches nothing counted")
+        return self
+
     @property
     def passed(self) -> bool:
+        if self.kind is CheckKind.hole_hunt:
+            return not self.points
         return not any(point.touches for point in self.points)
 
 
@@ -250,17 +265,23 @@ class DelegatedJudgment(BaseModel):
             if check.target not in self.targets:
                 raise ValueError(f"checks: {check.target} is not a target of {self.id}")
         _no_repeat("checks", [check.target for check in self.checks])
-        if self.gate is DelegatedGate.handover_check:
-            # ADR-0088 1: a design is handed over only after a review.
+        if self.gate in _CHECKED_FIRST and kind is not None:
+            # ADR-0088 1: a design is handed over only after a review; US-5 AC 2:
+            # a strength is chosen only after the draft was read for holes.
             for target in self.targets:
                 if self.check_of(target) is None:
                     raise ValueError(
-                        f"checks: {target} is handed over only after a design_review"
+                        f"checks: {target} is judged only after a {kind.value}"
                     )
 
     def check_of(self, target: str) -> JudgmentCheck | None:
         """The check of *target*; None when it was not reviewed."""
         return next((c for c in self.checks if c.target == target), None)
+
+    @property
+    def held(self) -> bool:
+        """Whether a check of it failed: the analyst reads it first on return (US-5 AC 3)."""
+        return not all(check.passed for check in self.checks)
 
     @model_serializer(mode="wrap")
     def _leave_out_no_checks(

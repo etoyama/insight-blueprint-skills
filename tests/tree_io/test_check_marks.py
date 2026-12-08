@@ -23,7 +23,7 @@ from skills._shared._atomic import atomic_write_yaml
 from skills._shared.tree_check import MarkViolation, check_marks
 from skills._shared.tree_delegation import delegation_path
 from skills._shared.tree_read import load_tree_model
-from tests.tree_io._support import _entry, _judged
+from tests.tree_io._support import _entry, _judged, passing_checks
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -177,7 +177,12 @@ class TestTheMarksOfStatements:
         )
         assert proposal_io.propose("GYM", base_dir=base, **gym.proposal())["written"]
         judgment_id = judge(
-            "GYM", gate="strength", targets=["2"], reason=REASON, base_dir=base
+            "GYM",
+            gate="strength",
+            targets=["2"],
+            reason=REASON,
+            checks=passing_checks("strength", ["2"]),
+            base_dir=base,
         )["id"]
         proposal_io.confirm(
             "GYM", round=2, choices=CHOICES, delegated=judgment_id, base_dir=base
@@ -215,6 +220,7 @@ class TestTheMarksOfStatements:
         record["scopes"][-1]["judgments"][0] |= {
             "gate": "endings",
             "targets": ["GYM-H01"],
+            "checks": [],
         }
         atomic_write_yaml(path, record)
 

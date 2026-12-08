@@ -17,7 +17,7 @@ from skills._shared.delegation_io import delegate, end_delegation, judge
 from skills._shared.tree_delegation import delegation_reading
 from skills._shared.tree_proposal import load_proposal
 from tests import _strength_tree as gym
-from tests.tree_io._support import _run_cli
+from tests.tree_io._support import _run_cli, passing_checks
 
 CHOICES = {"1": "suggested", "2": "stated", "3": "undetermined"}
 REASON = {
@@ -35,7 +35,12 @@ VIEW = {
 
 def _judge_strength(base: Path, round_: int = 2) -> str:
     written = judge(
-        gym.THEME, gate="strength", targets=[str(round_)], reason=REASON, base_dir=base
+        gym.THEME,
+        gate="strength",
+        targets=[str(round_)],
+        reason=REASON,
+        checks=passing_checks("strength", [str(round_)]),
+        base_dir=base,
     )
     return written["id"]
 

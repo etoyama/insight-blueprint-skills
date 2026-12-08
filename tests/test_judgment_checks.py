@@ -77,7 +77,11 @@ class TestACheckPassesUnlessAPointTouchesWhatIsCounted:
             JudgmentCheck.model_validate(_check(points=[_point(" ")]))
 
     def test_its_kinds(self) -> None:
-        assert [k.value for k in CheckKind] == ["design_review", "result_review"]
+        assert [k.value for k in CheckKind] == [
+            "design_review",
+            "result_review",
+            "hole_hunt",
+        ]
 
 
 class TestAJudgmentHoldsTheChecksOfItsTargets:
@@ -116,6 +120,8 @@ class TestAJudgmentHoldsTheChecksOfItsTargets:
             ("endings", "design_review"),
             ("strength", "result_review"),
             ("next_question", "design_review"),
+            ("next_question", "hole_hunt"),
+            ("endings", "hole_hunt"),
         ],
     )
     def test_a_check_is_of_the_kind_its_gate_takes(self, gate: str, kind: str) -> None:
@@ -131,3 +137,61 @@ class TestAJudgmentHoldsTheChecksOfItsTargets:
         )
 
         assert judgment.check_of("LIB-H01") is None
+
+
+def _hunt(**over: object) -> dict:
+    return {"kind": "hole_hunt", "target": "2", "points": []} | over
+
+
+def _strength(**over: object) -> dict:
+    return _judgment(gate="strength", targets=["2"], checks=[_hunt()]) | over
+
+
+class TestADraftOfTheAnswerIsReadForHoles:
+    """US-5 AC 2: an agent that did not write the draft looks for holes in it."""
+
+    def test_a_hunt_that_found_nothing_passed(self) -> None:
+        assert JudgmentCheck.model_validate(_hunt()).passed
+
+    def test_a_hole_fails_the_hunt(self) -> None:
+        """A hole is another reading of the evidence, or a sentence past it: never counted."""
+        check = JudgmentCheck.model_validate(
+            _hunt(points=[{"text": "同じ結果は季節の違いとも読める"}])
+        )
+
+        assert not check.passed
+
+    def test_a_hole_touches_nothing_counted(self) -> None:
+        with pytest.raises(ValidationError, match="hole"):
+            JudgmentCheck.model_validate(
+                _hunt(points=[{"text": "分母が違う", "touches": ["denominator"]}])
+            )
+
+    def test_the_strength_is_judged_after_the_hunt(self) -> None:
+        judgment = DelegatedJudgment.model_validate(_strength())
+
+        assert judgment.check_of("2") == JudgmentCheck.model_validate(_hunt())
+
+    def test_the_strength_is_never_judged_without_a_hunt(self) -> None:
+        with pytest.raises(ValidationError, match="hole_hunt"):
+            DelegatedJudgment.model_validate(_strength(checks=[]))
+
+
+class TestAJudgmentIsHeldWhenACheckFailed:
+    def test_a_judgment_whose_checks_passed_is_not_held(self) -> None:
+        assert not DelegatedJudgment.model_validate(_judgment()).held
+
+    def test_a_judgment_with_one_check_that_failed_is_held(self) -> None:
+        judgment = DelegatedJudgment.model_validate(
+            _strength(checks=[_hunt(points=[{"text": "別の読み方がある"}])])
+        )
+
+        assert judgment.held
+
+    def test_a_judgment_without_checks_is_not_held(self) -> None:
+        """Nothing checked it, so nothing held it back (US-5 AC 3)."""
+        judgment = DelegatedJudgment.model_validate(
+            _judgment(gate="next_question", targets=["LIB-Q02"], checks=[])
+        )
+
+        assert not judgment.held

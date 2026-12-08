@@ -208,9 +208,7 @@ class TestTheSectionOfTheJudgments:
 
 def test_a_round_written_by_hand_as_words_is_said_as_written() -> None:
     """The record names a strength target by its number; a hand edit must not stop the page."""
-    judgment = _judgment("GYM-J01", "strength", ["2"]).model_copy(
-        update={"targets": ["3回目"]}
-    )
+    judgment = _judgment("GYM-J01", "strength", ["3回目"])
 
     (row,) = judgment_rows(_record(judgment), ["GYM-J01"])
 

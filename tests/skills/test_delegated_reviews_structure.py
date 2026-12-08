@@ -1,10 +1,11 @@
 """Structure tests: a delegated judgment is answered after an agent that did not write it reviewed it.
 
-Epic 39 US-2 AC 4 (ADR-0088) and US-5 AC 1 (ADR-0089). The check before handing
+Epic 39 US-2 AC 4 (ADR-0088), US-5 AC 1 (ADR-0089) and US-5 AC 2. The check before handing
 over is answered only after a review of the designs, and a design the review
 held back stays for the analyst while the round does not end. An ending is
 answered only after a review of the result, and a result the review held back
-is set aside. What was held back is read from ``held_back`` of ``tree_io judge``
+is set aside. The draft of the answer to the subject is read for holes before
+its strength is chosen, and a hunt that found none says so. What was held back is read from ``held_back`` of ``tree_io judge``
 and ``left_for_analyst`` of ``tree_io handover``, never from the reviewer's words.
 The commands each part shows are run against a synthetic theme, and the rules
 are read by their key words in one sentence (#331).
@@ -19,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from insight_blueprint.models.delegation import CheckPoint
+from insight_blueprint.models.delegation import CheckPoint, JudgmentCheck
 from skills._shared import design_io, tree_io
 from skills._shared.delegation_io import delegate
 from tests.skills._auto import auto_step, handover_item, handover_part
@@ -30,6 +31,7 @@ from tests.tree_io._support import AIM, ALL_GATES, ROOT_QUESTION, _add, _design
 
 CHECK = "#### The check before handing over"
 ENDINGS = "#### How an analysis ends"
+STRENGTH = "#### How far the answer to the subject is said"
 GATES = "#### The delegated gates"
 ASKING = "### Asking what is delegated"
 JUDGE = re.compile(
@@ -199,6 +201,67 @@ class TestAnEndingIsAnsweredAfterAReviewOfTheResult:
         assert said_together(reflection, "`endings`", "Step 2", "result_review")
 
 
+class TestTheDraftIsReadForHolesBeforeTheStrength:
+    """US-5 AC 2: an agent that did not write the draft looks for holes in it."""
+
+    def test_an_agent_that_did_not_write_the_draft_hunts_its_holes(self) -> None:
+        strength = handover_part(STRENGTH)
+
+        assert said_together(strength, "agent", "did not write", "`hole_hunt`")
+        assert "../../analysis-review/references/delegated-review.md" in unwrap(
+            strength
+        )
+
+    def test_the_hunt_comes_before_the_reply(self) -> None:
+        strength = handover_part(STRENGTH)
+
+        assert said_together(strength, "hole_hunt", "before", "reply")
+
+    def test_the_holes_are_kept_unchanged_and_never_judged_yourself(self) -> None:
+        strength = handover_part(STRENGTH)
+
+        assert said_together(strength, "`checks`", "unchanged")
+        assert said_together(strength, "never", "points", "yourself")
+
+    def test_a_hole_stops_nothing(self) -> None:
+        """The judgment is read first on return; the walk goes on (US-2 AC 1)."""
+        strength = handover_part(STRENGTH)
+
+        assert said_together(strength, "hole", "walk goes on")
+
+    def test_the_strength_shown_carries_its_hunt(self) -> None:
+        (payload,) = [
+            json.loads(m["payload"]) for m in JUDGE.finditer(handover_part(STRENGTH))
+        ]
+
+        (check,) = payload["checks"]
+        assert check["kind"] == "hole_hunt"
+        assert check["target"] == payload["targets"][0]
+
+    def test_the_brief_names_the_two_holes(self) -> None:
+        brief = _file("analysis-review", "delegated-review.md")
+
+        assert said_together(brief, "`hole_hunt`", "`tree_io chat")
+        assert said_together(brief, "another reading", "same")
+        assert said_together(brief, "past", "cited")
+
+    def test_the_brief_returns_holes_that_touch_nothing(self) -> None:
+        brief = _file("analysis-review", "delegated-review.md")
+        (_, block) = re.findall(r"```json\n(.*?)```", brief, re.S)
+
+        returned = json.loads(block)
+        for target, points in returned.items():
+            JudgmentCheck.model_validate(
+                {"kind": "hole_hunt", "target": target, "points": points}
+            )
+        assert said_together(brief, "hole", "no `touches`")
+
+    def test_a_hunt_that_found_nothing_returns_an_empty_list(self) -> None:
+        brief = _file("analysis-review", "delegated-review.md")
+
+        assert said_together(brief, "no hole", "empty list")
+
+
 class TestTheReviewSkillBriefsTheAgent:
     def test_the_skill_points_to_the_brief(self) -> None:
         skill = unwrap(skill_text("analysis-review"))
@@ -208,7 +271,7 @@ class TestTheReviewSkillBriefsTheAgent:
 
     def test_the_brief_returns_the_points_a_check_holds(self) -> None:
         brief = _file("analysis-review", "delegated-review.md")
-        (block,) = re.findall(r"```json\n(.*?)```", brief, re.S)
+        (block, _) = re.findall(r"```json\n(.*?)```", brief, re.S)
 
         returned = json.loads(block)
         for points in returned.values():

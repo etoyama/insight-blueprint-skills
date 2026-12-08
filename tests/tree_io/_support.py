@@ -81,7 +81,11 @@ def _entry(node_id: str, text: str, cite: str = "LIB-H01-E01") -> dict:
 
 
 # The review each gate takes before its judgment (ADR-0088, ADR-0089).
-_REVIEW_OF_GATE = {"handover_check": "design_review", "endings": "result_review"}
+_REVIEW_OF_GATE = {
+    "handover_check": "design_review",
+    "endings": "result_review",
+    "strength": "hole_hunt",
+}
 
 
 def passing_checks(gate: str, targets: list[str]) -> list[dict]:

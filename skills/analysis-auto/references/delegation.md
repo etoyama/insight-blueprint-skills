@@ -247,8 +247,12 @@ design_io transition --id LIB-H01 --target supported
 #### How far the answer to the subject is said
 
 At the screen of the theme reflection, write the proposal and rebuild the page as
-`/analysis-reflection` T3 says, then reply to the screen yourself, in place of the
-analyst, and send no question. The reply holds `round` and, for each sentence of the
+`/analysis-reflection` T3 says. Before you reply, have the draft read for holes as a
+`hole_hunt` by an agent that did not write it: one subagent, never yourself and never an
+execution agent, with the brief of
+[delegated-review.md](../../analysis-review/references/delegated-review.md) and the round of
+the screen. It writes nothing and returns the holes it found, or an empty list. Then reply to
+the screen yourself, in place of the analyst, and send no question. The reply holds `round` and, for each sentence of the
 screen, its `proposed_strength` in `choices`: the choice the cited results support, which
 you wrote with the proposal. It never holds `set_aside`, `removed` or a view: setting an
 analysis aside is a judgment of `endings`, taking a statement out is the analyst's, and a
@@ -256,11 +260,17 @@ view is the analyst's own words. It holds no next decision either: that is taken
 answers are sent (*The next node*).
 
 Run `tree_io chat --theme {theme_id} --with-reply` with the reply, then write the judgment,
-with the round of the reply as its target:
+with the round of the reply as its target and what the agent returned as the `hole_hunt` of
+that round in `checks`, unchanged: never add, drop or judge points yourself.
 
 ```bash
-echo '{"gate": "strength", "targets": ["2"], "reason": {"problem": "主題への答えの文を、どこまで言い切るか", "options": ["言える", "示唆まで", "まだ言えない"], "deciding_criterion": "引いた分析結果が支える強さを選ぶ", "cites": ["GYM-H01-E03"]}}' | tree_io judge --theme GYM
+echo '{"gate": "strength", "targets": ["2"], "reason": {"problem": "主題への答えの文を、どこまで言い切るか", "options": ["言える", "示唆まで", "まだ言えない"], "deciding_criterion": "引いた分析結果が支える強さを選ぶ", "cites": ["GYM-H01-E03"]}, "checks": [{"kind": "hole_hunt", "target": "2", "points": [{"text": "1文目の「入会から間もない月」は、引いた結果の期間より広い"}]}]}' | tree_io judge --theme GYM
 ```
+
+- A hole changes neither the reply nor the draft, and the walk goes on. `tree_io judge`
+  refuses a strength judgment without its `hole_hunt`, and the tree page lists a judgment
+  whose hunt found a hole above the judgments whose checks passed, for the analyst to read
+  first on return.
 
 - Then send the answers as *Send the answers* of `/analysis-reflection` says, with
   `delegated` added to `confirm` of the output of `tree_io chat --with-reply`.

@@ -35,7 +35,7 @@ def _judge(base: Path, gate: str, targets: list[str], **over: object) -> dict:
         gate=gate,
         targets=targets,
         reason=_reason(**over),
-        checks=passing_checks(gate, targets) if gate == "handover_check" else [],
+        checks=passing_checks(gate, targets) if gate != "endings" else [],
         base_dir=base,
     )
 
