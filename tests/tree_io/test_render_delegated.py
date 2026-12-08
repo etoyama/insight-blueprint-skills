@@ -179,3 +179,17 @@ class TestTheRenderNamesTheStatedSentencesChosenWhenDelegated:
     def test_a_theme_without_marks_lists_none(self, unmarked: Path) -> None:
         result = tree_io.render(gym.THEME, base_dir=unmarked, upload=True)
         assert result["delegated_stated"] == []
+
+
+class TestTheChatSaysTheSameWords:
+    def test_the_confirmed_answer_in_the_chat_holds_the_mark(
+        self, marked: Path, unmarked: Path
+    ) -> None:
+        import json
+
+        assert DELEGATED_MARK in json.dumps(
+            tree_io.chat(gym.THEME, base_dir=marked), ensure_ascii=False
+        )
+        assert DELEGATED_WORD not in json.dumps(
+            tree_io.chat(gym.THEME, base_dir=unmarked), ensure_ascii=False
+        )
