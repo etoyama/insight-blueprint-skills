@@ -42,7 +42,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   closing the walk, reviewing the subject, a confirmation of a handed-over analysis); while one waits,
   only its analysis waits. A strength chosen for you is offered again on the next screen (#393).
 
+- **An agent that did not write them reviews the designs and the results before a delegated judgment.** With
+  the check before handing over delegated, a review agent reads the designs of the round side by side first;
+  a design with a point on its denominator, grain or primary metric is not handed over, waits for you
+  (`left_for_analyst` of `tree_io handover`), and the round does not end until you answer. With how an
+  analysis ends delegated, the result is reviewed first; a result with such a point is set aside as not
+  used yet, with the points as its reason, and `design_io conclude-delegated` refuses a conclusion without
+  a review that passed. The reviews are kept on the judgment (`checks` of `tree_io judge`, which prints
+  `held_back`) (#395).
+
 ### Fixed
+
+- **`design_io list-reviews` reads `_reviews.yaml` as the analysis note does.** One reader serves both:
+  a line that is not a batch and a comment that says nothing are skipped instead of failing the command,
+  an unquoted time sorts with the quoted ones, and a link in place of the file is not read (#254).
 
 - **`catalog_io create` checks its columns as `update` does.** A `columns` list with a column that lacks
   `name`, `type` or `description`, or that is not an object, is refused and nothing is written; before,
