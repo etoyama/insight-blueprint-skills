@@ -17,6 +17,7 @@ from insight_blueprint.models.tree import (
     design_id_of,
 )
 from skills._shared._html import Html, el, join
+from skills._shared.delegated_words import delegated_mark
 from skills._shared.design_note import note_anchor
 from skills._shared.design_note_reviews import AFTER_ANALYSIS
 from skills._shared.design_note_words import FORM_WORDS, direction_gloss
@@ -331,7 +332,7 @@ def _cited_event(context: Context, event_id: str) -> Html:
         parts.append(
             f" direction: {event.direction}" + (f"（{gloss}）" if gloss else "")
         )
-    parts.append(el("blockquote", event.content))
+    parts.append(el("blockquote", f"{event.content}{delegated_mark(event.delegated)}"))
     return el("li", *parts)
 
 

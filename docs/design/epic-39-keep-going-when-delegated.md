@@ -362,8 +362,8 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
 ### Decision: the-mark-is-one-word-and-the-reasons-are-one-section
 
 - What: 印を持つ記録（答えの文、論点ツリーの決定、任された結論、任された「まだ使わない」）は、後ろに「（任されて決めた）」を付けて出す。
-  論点ツリーの HTML（送るページも）、分析ノート、レポート、チャットで同じ言葉である。判断ごとの理由（何を決めたか、課題、比べた案、決め手）は、
-  節「任されて決めたこと」に表で1回だけ並べる。論点ツリーの HTML とレポート（Appendix の最後）は、任せた記録が持つ判断の全部と、記録に無い印を並べる。
+  論点ツリーの HTML（送るページも）、分析ノート、レポート、チャット、強さを選ぶ画面（前に「まだ使わない」にした分析の行、根拠の引用）で同じ言葉である。
+  判断ごとの理由（何を決めたか、課題、比べた案、決め手）は、読む面ごとに節「任されて決めたこと」の表に1回並べ、記録ごとには出さない。論点ツリーの HTML とレポート（Appendix の最後）は、任せた記録が持つ判断の全部と、記録に無い印を並べる。
   分析ノートは、そのノートの journal の印が指す判断だけを並べる。印も任せた記録も無いテーマでは、節も印も出ない。
   - 言葉は `skills/_shared/delegated_words.py`（葉）が持つ。何を決めたかの言い方（ゲートの言葉、回の数え方）は `tree_words.judgment_rows` が持つ。
     ゲートの言葉は、任せる判断を聞く問い（`references/delegation.md`）と同じにした。
@@ -379,6 +379,9 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
 - Consequences: 印の多いテーマでは、同じ文が出る所ごとに印も出る（見本のテーマで論点ツリーの HTML に37回）。
   任された確定は選んだ案から書く文の全部に印を付けるので、強さを持たない文（まだ決められないこと など）にも印が出る。
   レポートの Appendix に表が入り、顧客に渡る前に分析者が読む。
+  論点ツリーの HTML に埋めた分析ノートも自分の節を持つので、ノートの印が指す判断は、ページの表とノートの表の両方に出る（ノートは単独でも読むため）。
+  読み手は印を `journal.delegated_of` で読み、空の文字や文字でない値を印と読まない。`tree_check --theme` は項目があれば印と数えるので、
+  手で `delegated: ""` と書いた出来事は、検査は報告し、ページは印なしで出す（hook は手書きを止める。Bash からの書き込みは既存の穴）。
 
 ### Decision: a-delegated-strength-is-said-after-the-strength
 
@@ -400,6 +403,8 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
 - Affected modules: `skills/_shared/tree_read.py`、`tree_report.py`、`skills/report-export/SKILL.md`、`skills/tree-upload/SKILL.md`
 - Alternatives considered: 手順が `tree_io get` を読んで文を選ぶ（強さと印の組み合わせを文で組み立てることになる）。
 - Consequences: `render` の JSON に項目が1つ増えた（`path` だけを比べていたテストを直した）。
+  `render` は主題の今の答えを、`report` は今の主題の版で書いた答えを読む。主題を見直した後に答えを書いていないと、`/tree-upload` は前の答えの文を並べ、
+  `/report-export` はその前に `no_root_answer` で止まる。どちらも、その面が出す答えと同じなので揃えない。
 
 ### Decision: a-missing-judgment-is-said-and-a-broken-record-stops-the-reader
 
@@ -416,8 +421,9 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
 ### Decision: the-strength-screen-issues-stay-open
 
 - What: #363（強さを選ぶ画面への返事の規則が4か所に分かれている）と #365（送るページの出し分けが描画の4段下まで渡る）は、この Story では直さない。
-- Why: Scope は「強さを選ぶ画面に触るなら」#363 と #365 を一緒に直すとした。この Story は `strength_*.py` と `tree_render_strength.py` に触れない
-  （印は `statement_text` を通って、強さを選ぶ画面とチャットに出る）。#365 の後半（確定の前の送るページに選ぶ節が入る）は、
+- Why: Scope は「強さを選ぶ画面に触るなら」#363 と #365 を一緒に直すとした。この Story が強さの側で触ったのは、印を出す3か所だけである
+  （`strength_words.not_used_line`、`strength_screen` の引用と `AnalysisShown.not_used_delegated`。レビューの指摘で足した）。
+  返事の規則と送るページの出し分けには触れない。#365 の後半（確定の前の送るページに選ぶ節が入る）は、
   Epic 38 がテストで固定した挙動（`test_the_choices_of_the_screen_stay`）で、外すと ADR-0081 7 の送るページの中身を変える。
 - Criteria: Scope の条件。定めた振る舞いを黙って変えない。決め手は後者。
 - Affected modules: 無し
@@ -626,3 +632,4 @@ sequenceDiagram
 - 2026-12-08 — Story 39.3 のレビュー（バグとセキュリティ、別のエージェント）: 指摘 10 件。直した 8 件（任された決定の条件を確定の前の `decided` で読んでいた、premortem で待つ分析設計も任せに進む文が残っていた、「聞かない」の文が `handover_check` を含んでいた、1つの論点の回の計算し直しに行き先が無い、任された結論の後に Step 4 が `conclude` を二重に書きうる、レビュー中の分析設計の判定を手順が組み立てていた（命令が断るようにした）、印の命令の exit 3、`said_together` が箇条書きとフェンスをまたいでいた）。Decisions の Consequences に残した 1 件（任されて計算し直させる回数に上限が無い）。直さなかった 1 件（任された強さの文を毎回出し直しうる。`proposed_strength` は記録が支える強さなので収まる）。
 - 2026-12-08 — Story 39.4 completed: 印を持つ記録の後ろに「（任されて決めた）」を出し、判断ごとの理由を節「任されて決めたこと」に並べる（論点ツリーの HTML、分析ノート、レポート、チャット）。`tree_io report` と `tree_io render` は `delegated_stated` を返し、`/report-export` と `/tree-upload` の KEEP ゲートが先頭に並べる。#363 と #365 は直さず残した。
 - 2026-12-08 — Story 39.4 の見本: 画面の言い回しの一覧と、印付き・印なしの見本テーマを共有ノート（`394-wording.md`、`394-sample/`）に置いた。人間が実物と一覧を読むのは、この後（FLOW-0019）。
+- 2026-12-08 — Story 39.4 のレビュー（バグとセキュリティ、別のエージェント）: 指摘 6 件。直した 3 件（強さを選ぶ画面とチャットの「前に「まだ使わない」を選んでいます」に印が無い、論点のカードと強さを選ぶ画面の根拠の引用に印が無い、手で書いた強さの対象で読み手が落ちる）。Decisions に書いた 3 件（ページに埋めたノートの節が同じ判断を繰り返す、空の印を検査と読み手が違って読む、`render` と `report` の答えの選び方）。

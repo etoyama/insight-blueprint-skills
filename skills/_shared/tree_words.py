@@ -486,7 +486,8 @@ GATE_WORDS = {
 def _judged(judgment: DelegatedJudgment) -> str:
     # A strength judgment targets the round its confirmation writes.
     targets = (
-        [reflection(int(t)) for t in judgment.targets]
+        # A target written by hand may not be a number; it is said as written.
+        [reflection(int(t)) if t.isdigit() else t for t in judgment.targets]
         if judgment.gate is DelegatedGate.strength
         else judgment.targets
     )

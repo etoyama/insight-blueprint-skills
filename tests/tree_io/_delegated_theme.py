@@ -31,11 +31,12 @@ def _judge(base: Path, gate: str, target: str) -> str:
 def build(base: Path, *, delegated: bool) -> Path:
     """GYM after round 2, one conclusion, one result not used yet and one decision.
 
-    GYM-H01 is concluded and explored; the last decision cites its conclusion.
+    GYM-H01 is concluded and explored; the first sentence of the subject and
+    the last decision cite its conclusion.
 
     With *delegated*, each of the four was decided when delegated, in this
-    order: the strength (``GYM-J01``), the conclusion of GYM-H01 (``GYM-J02``),
-    GYM-H02 not used yet (``GYM-J03``) and the next question (``GYM-J04``).
+    order: the conclusion of GYM-H01 (``GYM-J01``), GYM-H02 not used yet
+    (``GYM-J02``), the strength (``GYM-J03``) and the next question (``GYM-J04``).
     """
     gym.build(base)
     tree_io.decide(
@@ -52,10 +53,6 @@ def build(base: Path, *, delegated: bool) -> Path:
     def mark(gate: str, target: str) -> dict[str, str]:
         return {"delegated": _judge(base, gate, target)} if delegated else {}
 
-    assert proposal_io.propose(gym.THEME, base_dir=base, **gym.proposal())["written"]
-    proposal_io.confirm(
-        gym.THEME, round=2, choices=CHOICES, base_dir=base, **mark("strength", "2")
-    )
     if delegated:
         concluded = design_journal.conclude_delegated(
             "GYM-H01", CONCLUSION, base_dir=base, **mark("endings", "GYM-H01")
@@ -64,8 +61,16 @@ def build(base: Path, *, delegated: bool) -> Path:
         concluded = design_journal.append_journal_event(
             "GYM-H01", {"type": "conclude", "content": CONCLUSION}, base
         )
-    design_io.transition_status("GYM-H01", "explored", base)
     design_journal.not_used_yet("GYM-H02", NOT_USED, base, **mark("endings", "GYM-H02"))
+    proposal = gym.proposal()
+    # The first sentence rests on the conclusion too, so its evidence quotes it.
+    for variant in proposal["sentences"][0]["variants"]:
+        variant["statements"][0]["cites"].append(concluded["id"])
+    assert proposal_io.propose(gym.THEME, base_dir=base, **proposal)["written"]
+    proposal_io.confirm(
+        gym.THEME, round=2, choices=CHOICES, base_dir=base, **mark("strength", "2")
+    )
+    design_io.transition_status("GYM-H01", "explored", base)
     tree_io.decide(
         gym.THEME,
         kind="return",

@@ -18,6 +18,7 @@ from insight_blueprint.models.tree import (
     StatementKind,
     TreeDecisionKind,
 )
+from skills._shared.delegated_words import delegated_mark
 from skills._shared.tree_changes import BelowChange
 from skills._shared.tree_words import (
     CHOICE_WORDS,
@@ -266,6 +267,7 @@ def not_used_line(analysis: AnalysisShown) -> str:
     return (
         f"分析 {analysis.design_id} の結果は、前に「{word}」を選んでいます。"
         f"{NOT_USED_REASON}: {analysis.not_used_reason}"
+        f"{delegated_mark(analysis.not_used_delegated)}"
     )
 
 

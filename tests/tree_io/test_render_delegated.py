@@ -105,9 +105,9 @@ class TestTheReasonsAreListedOnce:
     ) -> None:
         note = _section(_page(marked), "note-GYM-H01-judgments")
 
-        assert "GYM-J02" in note
+        assert "GYM-J01" in note
         assert "分析の終え方: GYM-H01" in note
-        assert "GYM-J03" not in note
+        assert "GYM-J02" not in note
 
     def test_a_mark_whose_judgment_was_removed_says_so(
         self, marked: Path, tmp_path: Path
@@ -148,6 +148,17 @@ class TestAThemeWithoutMarksIsAsBefore:
 
 
 class TestACitedEventKeepsItsMark:
+    def test_the_evidence_of_a_sentence_quotes_the_conclusion_with_the_mark(
+        self, marked: Path
+    ) -> None:
+        page = _page(marked)
+        quoted = f"{theme.CONCLUSION}{DELEGATED_MARK}</blockquote>"
+        decisions = _section(page, "decisions")
+
+        # The decision quotes it once; the evidence of the sentence quotes it too.
+        assert page.count(quoted) > decisions.count(quoted)
+        assert f"{theme.CONCLUSION}</blockquote>" not in page
+
     def test_the_quote_of_a_delegated_conclusion_holds_the_mark(
         self, marked: Path
     ) -> None:
