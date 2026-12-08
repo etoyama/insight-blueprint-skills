@@ -30,7 +30,14 @@ from skills._shared.theme_report import (
     render_report,
 )
 from skills._shared.tree_check import CitedEvent, check_cited, current_cites, reported
-from skills._shared.tree_read import cited_events, load_tree, load_tree_model, note_of
+from skills._shared.tree_read import (
+    cited_events,
+    delegated_stated,
+    load_tree,
+    load_tree_model,
+    note_of,
+    theme_judgments,
+)
 
 
 class ReportStop(StrEnum):
@@ -80,7 +87,9 @@ def _add_design_records(
                     f"journal of '{design.id}': a '{event.type}' event has no id, "
                     "and the report cites each event by its id"
                 )
-            record = CitedEvent(event.id, event.type, event.direction, event.content)
+            record = CitedEvent(
+                event.id, event.type, event.direction, event.content, event.delegated
+            )
             known = records.setdefault(event.id, record)
             if (known.type, known.content) != (record.type, record.content):
                 raise ValueError(
@@ -145,6 +154,7 @@ def _theme_report(
         if tree.decisions
         else (),
         records=records,
+        judgments=theme_judgments(tree, notes.values(), base_dir),
     )
 
 
@@ -222,4 +232,6 @@ def report(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, Any]:
         "stopped_designs": [
             d.id for d in theme_report.designs if d.stage is AnalysisStage.stopped
         ],
+        # The gate before sending lists these first (ADR-0087 4).
+        "delegated_stated": delegated_stated(root_answer),
     }

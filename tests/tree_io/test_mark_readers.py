@@ -1,8 +1,9 @@
 """Every reader still reads a theme whose records hold the marks (Epic 39, Story #392).
 
-The marks are shown from Story 39.4 on. Until then a reader must load a
-journal event, a statement of the subject and a decision that hold
-``delegated``, and say what it said before. Synthetic data (``tests._strength_tree``).
+Every reader loads a journal event, a statement of the subject and a decision
+that hold ``delegated``. The page and the report say the mark in the words of
+``delegated_words`` (Story 39.4), never the field name. Synthetic data
+(``tests._strength_tree``).
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from skills._shared import design_io, design_journal, proposal_io, tree_io
+from skills._shared.delegated_words import DELEGATED_MARK
 from skills._shared.delegation_io import delegate, judge
 from skills._shared.tree_check import check_marks
 from skills._shared.tree_read import load_tree_model
@@ -89,6 +91,7 @@ def test_the_tree_page_is_rendered(marked: Path) -> None:
     page = Path(tree_io.render(gym.THEME, base_dir=marked)["path"]).read_text("utf-8")
 
     assert gym.SUBJECT in page
+    assert DELEGATED_MARK in page
     assert "delegated" not in page
 
 
@@ -103,7 +106,9 @@ def test_the_report_is_written(marked: Path) -> None:
     result = tree_io.report(gym.THEME, base_dir=marked)
 
     assert result["written"], result
-    assert "delegated" not in Path(result["path"]).read_text("utf-8")
+    text = Path(result["path"]).read_text("utf-8")
+    assert DELEGATED_MARK in text
+    assert "delegated" not in text
 
 
 def test_the_position_of_the_walk_is_read(marked: Path) -> None:

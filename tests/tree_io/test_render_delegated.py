@@ -145,3 +145,37 @@ class TestAThemeWithoutMarksIsAsBefore:
     ) -> None:
         assert DELEGATED_WORD not in _page(unmarked)
         assert DELEGATED_WORD not in _page(unmarked, upload=True)
+
+
+class TestACitedEventKeepsItsMark:
+    def test_the_quote_of_a_delegated_conclusion_holds_the_mark(
+        self, marked: Path
+    ) -> None:
+        decisions = _section(_page(marked), "decisions")
+
+        assert f"{theme.CONCLUSION}{DELEGATED_MARK}</blockquote>" in decisions
+
+
+class TestTheRenderNamesTheStatedSentencesChosenWhenDelegated:
+    """AC 4: ``/tree-upload`` lists them first from what the code returns."""
+
+    @pytest.mark.parametrize("upload", [False, True])
+    def test_the_result_lists_each_delegated_stated_sentence(
+        self, marked: Path, upload: bool
+    ) -> None:
+        answer = load_tree_model(gym.THEME, marked).root().current_answer()
+        assert answer is not None
+        expected = [
+            {"text": s.text, "delegated": s.delegated}
+            for s in answer.statements
+            if s.strength is Strength.stated and s.delegated
+        ]
+        assert expected
+
+        result = tree_io.render(gym.THEME, base_dir=marked, upload=upload)
+
+        assert result["delegated_stated"] == expected
+
+    def test_a_theme_without_marks_lists_none(self, unmarked: Path) -> None:
+        result = tree_io.render(gym.THEME, base_dir=unmarked, upload=True)
+        assert result["delegated_stated"] == []

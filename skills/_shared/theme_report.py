@@ -29,6 +29,14 @@ from insight_blueprint.models.tree import (
     TreeDecision,
     TreeDecisionKind,
 )
+from skills._shared.delegated_words import (
+    JUDGMENT_HEADERS,
+    JUDGMENTS_HEADING,
+    JUDGMENTS_LEAD,
+    JudgmentRow,
+    delegated_mark,
+    row_cells,
+)
 from skills._shared.design_note import (
     DesignNote,
     NoteEvent,
@@ -236,6 +244,8 @@ class ThemeReport:
     records: Mapping[str, CitedEvent]
     # The questions a close stopped beside its own (Epic 37, US-6).
     closed_with: tuple[str, ...] = ()
+    # Every judgment of the theme, as the tree page lists them (Epic 39).
+    judgments: tuple[JudgmentRow, ...] = ()
 
     def question_of(self, node_id: str) -> str:
         """The question of the root or of a node below it; any other id is an error."""
@@ -303,7 +313,8 @@ def _statements(answer: Answer, cites: _Cites) -> list[str]:
     for kind in _KIND_ORDER:
         heading = KIND_WORDS[kind][0]
         lines = [
-            f"- {view_mark(s)}{_e(s.text)}{strength_mark(s)}{cites.mark(s.cites)}"
+            f"- {view_mark(s)}{_e(s.text)}{strength_mark(s)}"
+            f"{delegated_mark(s.delegated)}{cites.mark(s.cites)}"
             for s in answer.statements
             if s.kind is kind
         ]
@@ -455,7 +466,8 @@ def _evidence(
         blocks.append(
             lead
             + "".join(
-                f"{_e(e.content)}{cites.mark([e.id])}" for e in design.conclude_events
+                f"{_e(e.content)}{delegated_mark(e.delegated)}{cites.mark([e.id])}"
+                for e in design.conclude_events
             )
         )
     blocks += _metrics(design.metrics, design.form)
@@ -484,7 +496,10 @@ def _results(report: ThemeReport, cites: _Cites) -> list[str]:
 
 
 def _event_items(events: Sequence[NoteEvent], cites: _Cites) -> str:
-    return "\n".join(f"- {_e(e.content)}{cites.mark([e.id])}" for e in events)
+    return "\n".join(
+        f"- {_e(e.content)}{delegated_mark(e.delegated)}{cites.mark([e.id])}"
+        for e in events
+    )
 
 
 def _limitations(report: ThemeReport, cites: _Cites) -> list[str]:
@@ -543,7 +558,9 @@ def _future_directions(report: ThemeReport) -> list[str]:
             f"（{decision.node_id} と一緒に任せていた）"
             for node_id in report.closed_with
         ]
-        lines.append(f"- 理由: {_e(decision.reason)}")
+        lines.append(
+            f"- 理由: {_e(decision.reason)}{delegated_mark(decision.delegated)}"
+        )
     lines += [line for n in report.nodes if (line := _heard(n)) is not None]
     return ["### Future Directions", "\n".join(lines)]
 
@@ -552,12 +569,27 @@ def _appendix(report: ThemeReport, cites: _Cites) -> list[str]:
     def row(event_id: str) -> tuple[str, str, str]:
         event = report.records[event_id]
         word = EVENT_WORDS.get(event.type) or _e(event.type)
-        return (_e(event_id), word, _e(event.content))
+        return (_e(event_id), word, _e(event.content) + delegated_mark(event.delegated))
 
     return [
         "## Appendix",
         f"### 根拠にした{_RECORD}",
         _table((f"{_RECORD}の番号", "種類", "本文"), (row(i) for i in cites.ids)),
+        *_judgments(report),
+    ]
+
+
+def _judgments(report: ThemeReport) -> list[str]:
+    """The judgments decided when delegated, as the tree page lists them; none without."""
+    if not report.judgments:
+        return []
+    return [
+        f"### {JUDGMENTS_HEADING}",
+        _e(JUDGMENTS_LEAD),
+        _table(
+            JUDGMENT_HEADERS,
+            (tuple(_e(c) for c in row_cells(r)) for r in report.judgments),
+        ),
     ]
 
 

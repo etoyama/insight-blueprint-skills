@@ -145,6 +145,8 @@ class CitedEvent:
     type: str
     direction: str | None
     content: str
+    # The judgment the event was written for when delegated (journal.delegated_of).
+    delegated: str | None = None
 
 
 @dataclass(frozen=True)

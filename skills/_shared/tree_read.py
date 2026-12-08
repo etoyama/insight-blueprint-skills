@@ -27,10 +27,13 @@ from insight_blueprint.models.analysis_stage import (
 )
 from insight_blueprint.models.common import THEME_ID_PATTERN
 from insight_blueprint.models.design import AnalysisDesign, DesignStatus
+from insight_blueprint.models.journal import delegated_of
 from insight_blueprint.models.proposal import RoundProposal
 from insight_blueprint.models.tree import (
+    Answer,
     Progress,
     QuestionTree,
+    Strength,
     TreeDecisionKind,
     design_id_of,
 )
@@ -481,6 +484,7 @@ def cited_events(
             direction=None if direction is None else str(direction),
             # A hand-written "content: 34.6" loads as a float, not as text.
             content="" if content is None else str(content),
+            delegated=delegated_of(event),
         )
     return events, duplicated
 
@@ -516,6 +520,21 @@ def require_linked_designs_exist(tree: QuestionTree, designs: Iterable[str]) -> 
                 raise ValueError(f"design '{design_id}' not found")
 
 
+def delegated_stated(answer: Answer | None) -> list[dict[str, str]]:
+    """Each sentence of *answer* said as stated by a delegated judgment (ADR-0087 4).
+
+    The gate before sending lists them first (``/report-export``,
+    ``/tree-upload``), so the code names them and no step counts them.
+    """
+    if answer is None:
+        return []
+    return [
+        {"text": s.text, "delegated": s.delegated}
+        for s in answer.statements
+        if s.strength is Strength.stated and s.delegated
+    ]
+
+
 def tree_marks(tree: QuestionTree) -> Iterator[str]:
     """The judgment id of every mark the tree holds: statements of every round, then decisions."""
     for node in tree.nodes:
@@ -549,7 +568,7 @@ def theme_judgments(
 
 def render(
     theme_id: str, base_dir: Path = DEFAULT_BASE_DIR, *, upload: bool = False
-) -> dict[str, str]:
+) -> dict[str, Any]:
     """Write ``{theme_id}_tree.html`` from the canonical tree and return its path.
 
     With *upload*, write ``{theme_id}_tree_upload.html`` instead: the page
@@ -557,7 +576,9 @@ def render(
     (ADR-0081 7). The page of this machine is left as it is.
 
     The HTML is generated, never edited: the same tree, designs and journals give
-    the same bytes. A linked design that no longer exists is an error (as in
+    the same bytes. ``delegated_stated`` names each sentence of the subject a
+    delegated judgment said as stated (``delegated_stated``). A linked design
+    that no longer exists is an error (as in
     ``progress``) and nothing is written. Once the page is written, the
     standalone page ``notes/{id}.html`` of each design it holds is removed.
 
@@ -629,7 +650,10 @@ def render(
     # second, older reading surface. Removed only once the tree page is written.
     for design_id in design_notes:
         (Path(base_dir) / "notes" / f"{design_id}.html").unlink(missing_ok=True)
-    return {"path": str(path)}
+    return {
+        "path": str(path),
+        "delegated_stated": delegated_stated(tree.root().current_answer()),
+    }
 
 
 def analysed_by_text(tree: QuestionTree, base_dir: Path) -> dict[str, tuple[str, ...]]:

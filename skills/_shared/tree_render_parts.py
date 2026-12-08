@@ -26,6 +26,7 @@ from insight_blueprint.models.tree import (
     design_id_of,
 )
 from skills._shared._html import Html, el, join
+from skills._shared.delegated_words import delegated_mark
 from skills._shared.design_files import design_number
 from skills._shared.design_note import DesignNote
 from skills._shared.design_note_check import NoteCheck
@@ -266,7 +267,7 @@ def result_lines(context: Context, event_id: str) -> list[Html | str]:
         el("strong", f"{word} {event_id}"),
         " ",
         el("span", *source, class_="meta"),
-        el("blockquote", event.content),
+        el("blockquote", f"{event.content}{delegated_mark(event.delegated)}"),
     ]
 
 

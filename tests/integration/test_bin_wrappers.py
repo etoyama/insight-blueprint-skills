@@ -170,7 +170,7 @@ def test_tree_io_render_wrapper_writes_the_html_to_the_project_from_foreign_cwd(
 
     assert result.returncode == 0, result.stderr
     html = project / ".insight" / "themes" / "LIB_tree.html"
-    assert json.loads(result.stdout) == {"path": str(html)}
+    assert json.loads(result.stdout) == {"path": str(html), "delegated_stated": []}
     assert "取り置き期限を延ばす試行をするか" in html.read_text(encoding="utf-8")
     assert not (foreign_cwd / ".insight").exists()
 

@@ -75,7 +75,7 @@ class TestRender:
         result = tree_io.render("LIB", base_dir=tree)
 
         path = tree / "themes" / "LIB_tree.html"
-        assert result == {"path": str(path)}
+        assert result == {"path": str(path), "delegated_stated": []}
         text = path.read_text(encoding="utf-8")
         assert ROOT_QUESTION in text
         assert "<script" not in text
@@ -281,7 +281,8 @@ class TestRender:
 
         assert done.returncode == 0, done.stderr
         assert json.loads(done.stdout) == {
-            "path": str(tree / "themes" / "LIB_tree.html")
+            "path": str(tree / "themes" / "LIB_tree.html"),
+            "delegated_stated": [],
         }
 
     def test_the_cli_exits_1_with_a_message_when_it_cannot_render(

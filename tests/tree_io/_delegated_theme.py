@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from skills._shared import design_journal, proposal_io, tree_io
+from skills._shared import design_io, design_journal, proposal_io, tree_io
 from skills._shared.delegation_io import delegate, judge
 from tests import _strength_tree as gym
 from tests.tree_io._support import ALL_GATES
@@ -30,6 +30,8 @@ def _judge(base: Path, gate: str, target: str) -> str:
 
 def build(base: Path, *, delegated: bool) -> Path:
     """GYM after round 2, one conclusion, one result not used yet and one decision.
+
+    GYM-H01 is concluded and explored; the last decision cites its conclusion.
 
     With *delegated*, each of the four was decided when delegated, in this
     order: the strength (``GYM-J01``), the conclusion of GYM-H01 (``GYM-J02``),
@@ -55,19 +57,22 @@ def build(base: Path, *, delegated: bool) -> Path:
         gym.THEME, round=2, choices=CHOICES, base_dir=base, **mark("strength", "2")
     )
     if delegated:
-        design_journal.conclude_delegated(
+        concluded = design_journal.conclude_delegated(
             "GYM-H01", CONCLUSION, base_dir=base, **mark("endings", "GYM-H01")
         )
     else:
-        design_journal.append_journal_event(
+        concluded = design_journal.append_journal_event(
             "GYM-H01", {"type": "conclude", "content": CONCLUSION}, base
         )
+    design_io.transition_status("GYM-H01", "explored", base)
     design_journal.not_used_yet("GYM-H02", NOT_USED, base, **mark("endings", "GYM-H02"))
     tree_io.decide(
         gym.THEME,
         kind="return",
         node_id="GYM-Q05",
         reason=NEXT_REASON,
+        # The decision rests on the conclusion, so a reader quotes that event.
+        cites=[concluded["id"]],
         base_dir=base,
         **mark("next_question", "GYM-Q05"),
     )
