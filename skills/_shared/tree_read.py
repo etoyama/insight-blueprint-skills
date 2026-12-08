@@ -238,15 +238,15 @@ def _as_json(entry: BaseModel) -> dict[str, Any]:
     return cast(dict[str, Any], _view_where_marked(entry.model_dump(mode="json")))
 
 
-_UNMARKED = (("analyst_view", False), ("strength", None))
+_UNMARKED = (("analyst_view", False), ("strength", None), ("delegated", None))
 
 
 def _view_where_marked(value: object) -> object:
     """*value* with the marks of a statement left out where it holds none.
 
     A statement is shown as the tree file holds it: ``analyst_view`` only
-    where marked, ``strength`` only where chosen. Every other field stays,
-    default or not.
+    where marked, ``strength`` only where chosen, ``delegated`` only where a
+    judgment wrote it. Every other field stays, default or not.
     """
     if isinstance(value, list):
         return [_view_where_marked(item) for item in value]

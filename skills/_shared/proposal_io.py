@@ -12,6 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from insight_blueprint.models.delegation import DelegatedGate
 from insight_blueprint.models.design import TERMINAL_STATUSES, DesignStatus
 from insight_blueprint.models.proposal import (
     ProposedSentence,
@@ -23,11 +24,12 @@ from insight_blueprint.models.tree import AnswerStatement, QuestionTree, Stateme
 from skills._shared._atomic import atomic_write_yaml, write_lock
 from skills._shared.design_io import DEFAULT_BASE_DIR, load_design
 from skills._shared.tree_check import designs_without_verdict
+from skills._shared.tree_delegation import require_judgment
 from skills._shared.tree_io import (
     DraftCheck,
     RoundCheck,
-    check_draft,
     checked_round,
+    draft_check,
     dump_model,
     save_checked,
 )
@@ -129,6 +131,7 @@ def confirm(
     set_aside: list[str] | None = None,
     removed: list[str] | None = None,
     view: dict | None = None,
+    delegated: str | None = None,
     dry_run: bool = False,
     base_dir: Path = DEFAULT_BASE_DIR,
 ) -> ConfirmCheck | DraftCheck:
@@ -149,8 +152,27 @@ def confirm(
     The same reply again writes no other round: the draft is built on the
     answer the proposal was written on, so the answers are unchanged, and the
     choices are recorded if a stop left them out (US-4 AC 5).
+
+    *delegated* is the id of the judgment of the gate ``strength`` the dialogue
+    agent answered for the analyst (ADR-0086 5). Every statement written from
+    a chosen variant then names it, and without it those statements name none;
+    a statement no sentence rewrites keeps what it has. The reply is taken only
+    if ``tree_io judge`` wrote that judgment for *round* under the scope in
+    force, and it brings no *view*: the analyst's own words are not the
+    agent's to write.
     """
     set_aside = set_aside or []
+    stated_view = None if view is None else AnswerStatement.model_validate(view)
+    if stated_view is not None and stated_view.delegated is not None:
+        raise ValueError(
+            "view: it holds delegated, and the view of the analyst is no "
+            "delegated judgment"
+        )
+    if delegated is not None and view is not None:
+        raise ValueError(
+            "view: a round confirmed under a delegated judgment takes no view; "
+            "the analyst writes it once back"
+        )
     with write_lock(base_dir):
         tree = load_tree_model(theme_id, base_dir)
         proposal = load_proposal(theme_id, base_dir)
@@ -161,6 +183,11 @@ def confirm(
                 f"the reply answers round {round}, and the proposal on file writes "
                 f"round {proposal.writes_round}: show the screen again and take the "
                 "reply to it"
+            )
+        if delegated is not None:
+            # Before any write of the reply, and before the check without one.
+            require_judgment(
+                tree, delegated, DelegatedGate.strength, str(round), base_dir
             )
         chosen = chosen_of(
             proposal, choices, set_aside, set_aside_offered(proposal, base_dir)
@@ -185,17 +212,18 @@ def confirm(
                 proposal,
                 chosen,
                 set_aside,
-                None if view is None else AnswerStatement.model_validate(view),
+                stated_view,
                 removed or [],
+                delegated,
             )
         ]
         require_no_review(answers, base_dir)
         if dry_run:
-            return check_draft(theme_id, answers=answers, base_dir=base_dir)
+            return draft_check(theme_id, answers, base_dir, marks_given=True)
         # Whether the decision of this reply is written: the steps run again
         # with the same reply after a stop, and it is never written twice.
         decided = len(tree.decisions) > proposal.decisions
-        check, written = checked_round(theme_id, answers, base_dir)
+        check, written = checked_round(theme_id, answers, base_dir, marks_given=True)
         # A reply that does not pass records no choice, whether or not a stop
         # left its round written.
         if written is None:
@@ -441,7 +469,10 @@ def _proposal_violations(
             if statements
             else []
         )
-        check, _ = checked_round(proposal.theme_id, [*below, *subject], base_dir)
+        # The statements that stay come from the tree, with the marks they hold.
+        check, _ = checked_round(
+            proposal.theme_id, [*below, *subject], base_dir, marks_given=True
+        )
         found += [v for v in check["violations"] if v not in found]
     return found + _spoken_violations(tree, proposal, base_dir)
 

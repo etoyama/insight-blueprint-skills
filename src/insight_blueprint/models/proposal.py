@@ -271,6 +271,24 @@ class RoundProposal(BaseModel):
             )
         return self
 
+    @model_validator(mode="after")
+    def _holds_no_mark_of_a_delegated_judgment(self) -> Self:
+        # The confirmation writes the mark from a judgment on record (ADR-0086 5):
+        # one planted here would be written to the tree with the variant.
+        written = [s for a in self.answers for s in a.statements]
+        written += [
+            s
+            for sentence in self.sentences
+            for variant in sentence.variants
+            for s in variant.statements
+        ]
+        if any(s.delegated is not None for s in written):
+            raise ValueError(
+                "delegated: a proposal holds no mark of a delegated judgment; "
+                "it is written only by tree_io confirm"
+            )
+        return self
+
     def spoken_for(self, text: str) -> str | None:
         """How the kept statement *text* is said; None when it has no entry."""
         return next((k.spoken for k in self.spoken_kept if k.text == text), None)

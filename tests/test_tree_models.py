@@ -1141,3 +1141,62 @@ class TestTheStrengthOfAStatement:
 
         with pytest.raises(ValidationError, match="strength"):
             QuestionTree.model_validate(tree_with_root_answers(marked))
+
+
+class TestTheMarkOfADelegatedJudgment:
+    """Epic 39 US-4 AC 1: a statement and a decision name the judgment they came from (ADR-0086 5)."""
+
+    def test_a_statement_of_the_subject_keeps_the_judgment_it_names(self) -> None:
+        marked = answer(statements=[statement(delegated="LIB-J01")])
+
+        tree = QuestionTree.model_validate(tree_with_root_answers(marked))
+
+        assert tree.root().answers[0].statements[0].delegated == "LIB-J01"
+
+    def test_a_decision_keeps_the_judgment_it_names(self) -> None:
+        data = tree_dict()
+        data["decisions"][0]["delegated"] = "LIB-J02"
+
+        assert QuestionTree.model_validate(data).decisions[0].delegated == "LIB-J02"
+
+    def test_a_record_without_a_mark_is_written_back_without_the_key(self) -> None:
+        data = tree_with_root_answers(
+            answer(statements=[statement(), statement(delegated="LIB-J01")])
+        )
+
+        dumped = QuestionTree.model_validate(data).model_dump(
+            mode="json", exclude_none=True, exclude_defaults=True
+        )
+
+        plain, marked = dumped["nodes"][0]["answers"][0]["statements"]
+        assert "delegated" not in plain
+        assert marked["delegated"] == "LIB-J01"
+        assert "delegated" not in dumped["decisions"][0]
+
+    @pytest.mark.parametrize("judgment_id", ["GYM-J01", "LIB-J1", "LIB-H01", "", "J01"])
+    def test_a_statement_names_a_judgment_of_its_theme(self, judgment_id: str) -> None:
+        marked = answer(statements=[statement(delegated=judgment_id)])
+
+        with pytest.raises(ValidationError, match="delegated"):
+            QuestionTree.model_validate(tree_with_root_answers(marked))
+
+    @pytest.mark.parametrize("judgment_id", ["GYM-J01", "LIB-J1", ""])
+    def test_a_decision_names_a_judgment_of_its_theme(self, judgment_id: str) -> None:
+        data = tree_dict()
+        data["decisions"][0]["delegated"] = judgment_id
+
+        with pytest.raises(ValidationError, match="delegated"):
+            QuestionTree.model_validate(data)
+
+    def test_a_statement_below_the_subject_holds_no_mark(self) -> None:
+        marked = answer(statements=[statement(delegated="LIB-J01")])
+
+        with pytest.raises(ValidationError, match="delegated"):
+            QuestionTree.model_validate(tree_with_answers(marked))
+
+    @pytest.mark.parametrize("kind", ["claim", "undetermined", "weakening"])
+    def test_a_statement_of_any_kind_may_hold_the_mark(self, kind: str) -> None:
+        # A chosen variant writes a claim with its weakening, or an undetermined one.
+        marked = answer(statements=[statement(kind=kind, delegated="LIB-J01")])
+
+        QuestionTree.model_validate(tree_with_root_answers(marked))

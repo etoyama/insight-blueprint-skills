@@ -58,6 +58,7 @@ from ruamel.yaml import YAMLError
 
 from insight_blueprint.models.analysis_stage import SETTLED, AnalysisStage
 from insight_blueprint.models.common import now_jst
+from insight_blueprint.models.delegation import DelegatedGate
 from insight_blueprint.models.journal import HEARING, QUESTION
 from insight_blueprint.models.tree import (
     Answer,
@@ -86,6 +87,7 @@ from skills._shared.tree_check import (
     check_tree,
     reported,
 )
+from skills._shared.tree_delegation import require_judgment
 from skills._shared.tree_read import (
     WalkState,
     analysed_since_as_json,
@@ -311,6 +313,7 @@ def decide(
     reason: str,
     cites: Sequence[str] = (),
     with_node_ids: Sequence[str] = (),
+    delegated: str | None = None,
     base_dir: Path = DEFAULT_BASE_DIR,
 ) -> dict:
     """Append a decision to the tree and return it, if its cites pass the check.
@@ -326,10 +329,29 @@ def decide(
     that cites is checked before it is saved, and with any violation nothing is
     saved: the result is then ``{"violations": [...]}`` instead of the decision.
     A reason without cites is not checked.
+
+    *delegated* is the id of the judgment of the gate ``next_question`` the
+    dialogue agent answered for the analyst (ADR-0086 5). The decision then
+    names it, and is written only if ``tree_io judge`` wrote that judgment for
+    *node_id* under the scope in force, and no decision names it for *node_id* yet.
     """
     with write_lock(base_dir):
         is_start = TreeDecisionKind(kind) is TreeDecisionKind.start
         tree = load_tree_model(theme_id, base_dir)
+        if delegated is not None:
+            require_judgment(
+                tree, delegated, DelegatedGate.next_question, node_id, base_dir
+            )
+            if any(
+                d.delegated == delegated and d.node_id == node_id
+                for d in tree.decisions
+            ):
+                # One judgment decides once for a question: a second decision
+                # would rest on a reason written for the first.
+                raise ValueError(
+                    f"delegated: a decision on {node_id} already names "
+                    f"{delegated}: write the next judgment with tree_io judge first"
+                )
         tree.decisions.append(
             TreeDecision.model_validate(
                 {
@@ -339,6 +361,7 @@ def decide(
                     "with_node_ids": with_node_ids,
                     "reason": reason,
                     "cites": cites,
+                    "delegated": delegated,
                     "created_at": now_jst(),
                 }
             )
@@ -547,8 +570,19 @@ def check_draft(
     statement that did not pass is never in the result: a skill shows the analyst
     a draft only from here, and shows one when the list is not empty.
     """
+    return draft_check(theme_id, answers, base_dir)
+
+
+def draft_check(
+    theme_id: str, answers: list[dict], base_dir: Path, *, marks_given: bool = False
+) -> DraftCheck:
+    """What ``check_draft`` gives back; *marks_given* as ``checked_round`` takes it.
+
+    Apart from ``check_draft``, whose arguments are a payload: a payload must
+    not be able to say that its marks are given.
+    """
     # No write lock: nothing is written, and each file is replaced whole when it is.
-    check, tree = checked_round(theme_id, answers, base_dir)
+    check, tree = checked_round(theme_id, answers, base_dir, marks_given=marks_given)
     written = [w["node_id"] for w in check["written"]]
     return DraftCheck(
         **check,
@@ -575,11 +609,20 @@ class _Candidate(NamedTuple):
     unchanged: list[str]
 
 
-def _candidate(theme_id: str, answers: list[dict], base_dir: Path) -> _Candidate:
-    """The tree as ``answer`` would leave it, not yet checked against the journals."""
+def _candidate(
+    theme_id: str, answers: list[dict], base_dir: Path, *, marks_given: bool = False
+) -> _Candidate:
+    """The tree as ``answer`` would leave it, not yet checked against the journals.
+
+    *marks_given* says the statements hold the marks of a delegated judgment
+    they are to be written with: only the confirmation gives them. Any other
+    caller hands over what a payload said, which may not hold a mark.
+    """
     # The payload is JSON a model wrote, so it is parsed before anything reads it.
     entries = TypeAdapter(list[AnswerDraft]).validate_python(answers)
     tree = load_tree_model(theme_id, base_dir)
+    if not marks_given:
+        entries = [_with_the_marks_on_file(tree, entry) for entry in entries]
     last_round = tree.current_round()
     revision = tree.current_revision().revision
     written, unchanged = _append_round(tree, entries)
@@ -589,16 +632,46 @@ def _candidate(theme_id: str, answers: list[dict], base_dir: Path) -> _Candidate
     )
 
 
+def _with_the_marks_on_file(tree: QuestionTree, entry: AnswerDraft) -> AnswerDraft:
+    """*entry* as a payload may give it: no mark of its own, and none dropped.
+
+    A statement that holds ``delegated`` is refused: the mark is written only
+    from a judgment on record. A statement the current answer of the node
+    holds with a mark, said again without it, takes that mark: saying an
+    answer again neither drops the mark nor writes another round.
+    """
+    for statement in entry.statements:
+        if statement.delegated is not None:
+            raise ValueError(
+                f"delegated: a statement of {entry.node_id} holds "
+                f"'{statement.delegated}', and the mark is written only by "
+                "tree_io confirm"
+            )
+    current = tree.node(entry.node_id).current_answer()
+    marked = {
+        s.model_copy(update={"delegated": None}).model_dump_json(): s
+        for s in (current.statements if current else ())
+        if s.delegated is not None
+    }
+    if not marked:
+        return entry
+    return AnswerDraft(
+        node_id=entry.node_id,
+        statements=[marked.get(s.model_dump_json(), s) for s in entry.statements],
+    )
+
+
 def checked_round(
-    theme_id: str, answers: list[dict], base_dir: Path
+    theme_id: str, answers: list[dict], base_dir: Path, *, marks_given: bool = False
 ) -> tuple[RoundCheck, QuestionTree | None]:
     """What ``answer`` gives back before it saves, and the tree it would save.
 
     The tree is ``None`` when a violation refuses the round, and ``written`` is
     then empty. The one path to the violations of an answer, written or not, so
-    ``check_draft`` reports what a write would.
+    ``check_draft`` reports what a write would. *marks_given* is for the
+    confirmation and the proposal only (``_candidate``).
     """
-    candidate = _candidate(theme_id, answers, base_dir)
+    candidate = _candidate(theme_id, answers, base_dir, marks_given=marks_given)
     being_written = {w["node_id"] for w in candidate.written}
     violations = [
         reported(v)

@@ -135,6 +135,10 @@ class AnswerStatement(BaseModel):
     # What the analyst chose, not what the record supports. A statement saved
     # before the mark existed has none, and is never read as stated (ADR-0079 5).
     strength: Strength | None = None
+    # The id of the delegated judgment that chose how far the sentence is said
+    # (ADR-0086 5); None when the analyst chose. Only ``tree_io confirm`` writes
+    # it, and QuestionTree checks its form with the theme.
+    delegated: str | None = None
 
     @model_validator(mode="after")
     def _only_a_claim_has_a_strength(self) -> Self:
@@ -273,6 +277,9 @@ class TreeDecision(BaseModel):
     # The journal events the reason rests on; a reason may rest on none (ADR-0058).
     # The form of each cite is checked by QuestionTree, which knows the theme.
     cites: list[str] = Field(default_factory=list)
+    # The id of the delegated judgment that made the decision (ADR-0086 5);
+    # None when the analyst decided. Only ``tree_io decide`` writes it.
+    delegated: str | None = None
     created_at: datetime | None = None
 
     @model_validator(mode="after")
@@ -427,6 +434,7 @@ class QuestionTree(BaseModel):
         self._check_references()
         self._check_answer_revisions()
         self._check_strengths()
+        self._check_marks()
         self._check_parents()
         # The decision checks walk parents, so they need _check_parents to have
         # ruled out cycles and missing parents first.
@@ -507,6 +515,31 @@ class QuestionTree(BaseModel):
                         f"strength: {node.id} round {answer.round} holds one, "
                         "but only a claim of the root question does"
                     )
+
+    def _check_marks(self) -> None:
+        # Whether the judgment exists is read from the delegation record, which
+        # this file does not hold (``tree_check.check_marks``).
+        id_pattern = re.compile(rf"{re.escape(self.theme_id)}-J\d{{2,}}")
+
+        def check(where: str, judgment_id: str | None) -> None:
+            if judgment_id is not None and not id_pattern.fullmatch(judgment_id):
+                raise ValueError(
+                    f"delegated: {where} names '{judgment_id}', which must be "
+                    f"{self.theme_id}-J{{nn}}"
+                )
+
+        for node in self.nodes:
+            for answer in node.answers:
+                for statement in answer.statements:
+                    # Only the strength of the subject is a delegated gate.
+                    if statement.delegated is not None and not node.is_root:
+                        raise ValueError(
+                            f"delegated: {node.id} round {answer.round} holds one, "
+                            "but only a statement of the root question does"
+                        )
+                    check(f"{node.id} round {answer.round}", statement.delegated)
+        for position, decision in enumerate(self.decisions, start=1):
+            check(f"decision {position}", decision.delegated)
 
     def _check_decisions(self) -> None:
         node_ids = {n.id for n in self.nodes}
