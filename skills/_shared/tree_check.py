@@ -2,7 +2,9 @@
 
 An answer may only state a number that a cited journal event records, and may
 only cite events that exist. A tree decision that cites is held to the same
-rules (Epic 34, ADR-0058). This module only reads: it never writes the tree.
+rules (Epic 34, ADR-0058). Every mark of a delegated judgment is reconciled
+with the delegation record (Epic 39, ADR-0086 6). This module only reads: it
+never writes the tree.
 
 Usage from a skill (CLI):
     tree_check --theme LIB [--base-dir .insight]
@@ -23,8 +25,9 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Literal
 
-from insight_blueprint.models.delegation import JudgmentReason
+from insight_blueprint.models.delegation import DelegatedGate, JudgmentReason
 from insight_blueprint.models.design import AnalysisDesign, DesignStatus
+from insight_blueprint.models.journal import marks_held
 from insight_blueprint.models.tree import (
     AnswerStatement,
     QuestionTree,
@@ -32,6 +35,8 @@ from insight_blueprint.models.tree import (
     design_id_of,
 )
 from skills._shared.design_io import DEFAULT_BASE_DIR, load_design, resolve_base_dir
+from skills._shared.design_journal import journal_events
+from skills._shared.tree_delegation import load_delegation
 from skills._shared.tree_words import REFLECTION_NAMED, REFLECTION_OF_N
 
 # The dashes and triangles writers use for "down" all read as one minus: a
@@ -127,6 +132,9 @@ def _sign_of(written: str | None) -> Sign:
 ViolationKind = Literal[
     "missing-event", "unlinked-design", "number-not-cited", "stated-without-verdict"
 ]
+# Apart from ViolationKind: those are what is wrong with a text, which the page
+# and the skills name one by one. A mark is not a text a writer can rewrite.
+MarkViolationKind = Literal["unknown-judgment"]
 
 
 @dataclass(frozen=True)
@@ -263,9 +271,19 @@ VERDICT_FIX = (
     "suggested, or as an undetermined statement without a strength."
 )
 
-_FIXES: dict[ViolationKind, str] = {
+# The mark and the delegation record are written by commands only, so a writer
+# has nothing to rewrite: the way out is the analyst's (ADR-0086 5, 6).
+MARK_FIX = (
+    "The record named here holds the mark of a delegated judgment, and the "
+    "delegation record holds no such judgment for it. No rewrite repairs it: "
+    "do not edit the mark or the delegation record. Tell the analyst which "
+    "record it is, and that who decided it cannot be traced."
+)
+
+_FIXES: dict[ViolationKind | MarkViolationKind, str] = {
     "number-not-cited": NUMBER_FIX,
     "stated-without-verdict": VERDICT_FIX,
+    "unknown-judgment": MARK_FIX,
 }
 
 
@@ -275,7 +293,18 @@ class ReasonViolation:
     text: str
 
 
-def reported(violation: Violation | DecisionViolation | ReasonViolation) -> dict:
+@dataclass(frozen=True)
+class MarkViolation:
+    """A mark of a delegated judgment that the delegation record does not back."""
+
+    where: str  # the record that holds the mark: an event id, a decision, a statement
+    kind: MarkViolationKind
+    text: str  # the judgment id the mark names
+
+
+def reported(
+    violation: Violation | DecisionViolation | ReasonViolation | MarkViolation,
+) -> dict:
     """A violation as a caller reads it: one with a way out carries its ``fix``.
 
     Every command that prints violations goes through here, so the same
@@ -441,6 +470,72 @@ def check_reason(
     ]
 
 
+def check_marks(tree: QuestionTree, base_dir: Path) -> list[MarkViolation]:
+    """Reconcile every mark of a delegated judgment with the delegation record (ADR-0086 6).
+
+    Read are the statements of every round, the decisions, and the journals of
+    the designs linked in *tree*. A mark passes when the record of the theme
+    holds the judgment it names, of the gate its kind of record takes
+    (``strength`` for a statement, ``next_question`` for a decision,
+    ``endings`` for a journal event), and, for a decision and a journal event,
+    with the question or the design among its targets. A statement names no
+    target: one that stays is carried into later rounds with its mark.
+    Raises ValueError for a delegation record that does not read.
+    """
+    record = load_delegation(tree.theme_id, base_dir)
+
+    def backed(judgment_id: object, gate: DelegatedGate, target: str | None) -> bool:
+        if record is None or not isinstance(judgment_id, str):
+            return False
+        judgment = record.judgment(judgment_id)
+        return (
+            judgment is not None
+            and judgment.gate is gate
+            and (target is None or target in judgment.targets)
+        )
+
+    marks: list[tuple[str, object, DelegatedGate, str | None]] = [
+        (
+            f"{node.id} round {answer.round} statement {position}",
+            statement.delegated,
+            DelegatedGate.strength,
+            None,
+        )
+        for node in tree.nodes
+        for answer in node.answers
+        for position, statement in enumerate(answer.statements, start=1)
+        if statement.delegated is not None
+    ]
+    marks += [
+        (
+            f"decision {position}",
+            decision.delegated,
+            DelegatedGate.next_question,
+            decision.node_id,
+        )
+        for position, decision in enumerate(tree.decisions, start=1)
+        if decision.delegated is not None
+    ]
+    marks += [
+        # The key, not ``delegated_of``: a mark that names nothing is a mark
+        # without a judgment, not an event without a mark.
+        (
+            str(event.get("id")),
+            event["metadata"]["delegated"],
+            DelegatedGate.endings,
+            design_id,
+        )
+        for design_id in sorted(tree.linked_designs())
+        for event in journal_events(design_id, base_dir)
+        if "delegated" in marks_held(event)
+    ]
+    return [
+        MarkViolation(where, "unknown-judgment", str(judgment_id))
+        for where, judgment_id, gate, target in marks
+        if not backed(judgment_id, gate, target)
+    ]
+
+
 def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tree_check")
     parser.add_argument("--theme", required=True)
@@ -449,10 +544,12 @@ def _main(argv: list[str] | None = None) -> int:
 
     # Exit 2, not 1: for this command 1 means "violations found".
     try:
-        from skills._shared.tree_read import tree_path  # tree_read imports this
+        # tree_read imports this module
+        from skills._shared.tree_read import load_tree_model, tree_path
 
         base = resolve_base_dir(Path(args.base_dir))
-        violations = check_theme(args.theme, base)
+        tree = load_tree_model(args.theme, base)
+        violations = [*check_tree(tree, base), *check_marks(tree, base)]
         path = tree_path(args.theme, base)
     except Exception as exc:
         # Python would end an uncaught error with exit 1, which a caller reads
