@@ -278,11 +278,6 @@ class DelegatedJudgment(BaseModel):
         """The check of *target*; None when it was not reviewed."""
         return next((c for c in self.checks if c.target == target), None)
 
-    @property
-    def held(self) -> bool:
-        """Whether a check of it failed: the analyst reads it first on return (US-5 AC 3)."""
-        return not all(check.passed for check in self.checks)
-
     @model_serializer(mode="wrap")
     def _leave_out_no_checks(
         self, handler: SerializerFunctionWrapHandler

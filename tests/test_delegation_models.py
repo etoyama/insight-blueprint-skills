@@ -429,3 +429,21 @@ class TestAJudgmentStaysHeldUntilALaterOneOfItsGatePassed:
         record = _judged(_judgment(checks=[_review("LIB-H01")]))
 
         assert not record.still_held(record.judgments()[0])
+
+    def test_a_judgment_without_checks_is_not_held(self) -> None:
+        """Nothing checked it, so nothing held it back (US-5 AC 3)."""
+        record = _judged(_judgment(checks=[]))
+
+        assert not record.still_held(record.judgments()[0])
+
+    def test_a_judgment_with_one_check_that_failed_among_passed_ones_is_held(
+        self,
+    ) -> None:
+        record = _judged(
+            _judgment(
+                targets=["LIB-H01", "LIB-H02"],
+                checks=[_review("LIB-H01"), _review("LIB-H02", "grain")],
+            )
+        )
+
+        assert record.still_held(record.judgments()[0])

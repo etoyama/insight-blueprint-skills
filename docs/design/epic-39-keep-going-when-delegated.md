@@ -602,6 +602,7 @@ classDiagram
         +scopes: DelegationScope[]
         +current()
         +judgments()
+        +still_held(judgment) 確かめから読む。書かない
     }
     class DelegationScope {
         <<Value Object>>
@@ -629,7 +630,6 @@ classDiagram
         +reason: JudgmentReason
         +created_at
         +checks: JudgmentCheck[]
-        +held() 確かめから読む。書かない
     }
     class JudgmentReason {
         <<Value Object>>
@@ -694,6 +694,7 @@ classDiagram
 図は Story 39.5 で直した。`JudgmentCheck` に対象（`target`）を足し、点を `CheckPoint` にして、通ったか（`passed`）を書かずに点から読む形にした。
 答えの下書きの穴探し（`hole_hunt`）は Story 39.6 で足す（Decision: a-check-passes-unless-a-point-touches-what-is-counted）。
 図は Story 39.6 で直した。`CheckKind` に `hole_hunt` を足し、`DelegatedJudgment` に確かめから読む `held` を足した（Decision: a-draft-is-read-for-holes-before-the-strength）。
+図は Epic のゲートの直しで、コードに合わせて直した。どこからも呼ばれない `DelegatedJudgment.held` を消し、ページが読む `Delegation.still_held` を図に載せた。
 
 ## Module Responsibilities
 

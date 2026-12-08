@@ -175,23 +175,3 @@ class TestADraftOfTheAnswerIsReadForHoles:
     def test_the_strength_is_never_judged_without_a_hunt(self) -> None:
         with pytest.raises(ValidationError, match="hole_hunt"):
             DelegatedJudgment.model_validate(_strength(checks=[]))
-
-
-class TestAJudgmentIsHeldWhenACheckFailed:
-    def test_a_judgment_whose_checks_passed_is_not_held(self) -> None:
-        assert not DelegatedJudgment.model_validate(_judgment()).held
-
-    def test_a_judgment_with_one_check_that_failed_is_held(self) -> None:
-        judgment = DelegatedJudgment.model_validate(
-            _strength(checks=[_hunt(points=[{"text": "別の読み方がある"}])])
-        )
-
-        assert judgment.held
-
-    def test_a_judgment_without_checks_is_not_held(self) -> None:
-        """Nothing checked it, so nothing held it back (US-5 AC 3)."""
-        judgment = DelegatedJudgment.model_validate(
-            _judgment(gate="next_question", targets=["LIB-Q02"], checks=[])
-        )
-
-        assert not judgment.held
