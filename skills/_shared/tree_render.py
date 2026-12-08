@@ -32,7 +32,6 @@ from insight_blueprint.models.tree import (
 from skills._shared._html import BASE_CSS, Html, el, join, page
 from skills._shared.delegated_words import (
     JudgmentRow,
-    delegated_mark,
     first_said,
     judgments_html,
 )
@@ -311,7 +310,7 @@ def _decisions(context: Context) -> Html:
         el(
             "li",
             *_decision_head(d),
-            f" {d.reason}{delegated_mark(d.delegated)}",
+            f" {d.reason}{first_said(d)}",
             grounds(context, d),
         )
         for d in context.tree.decisions
@@ -340,7 +339,7 @@ def _next_question(context: Context) -> Html:
         )
         lines = [
             el("p", waiting, _decision_kind(decision), *named),
-            el("p", f"理由: {decision.reason}{delegated_mark(decision.delegated)}"),
+            el("p", f"理由: {decision.reason}{first_said(decision)}"),
         ]
         lines.append(grounds(context, decision))
         if decision.kind is TreeDecisionKind.close:

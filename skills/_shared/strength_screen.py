@@ -31,7 +31,7 @@ from insight_blueprint.models.tree import (
     TreeDecisionKind,
     design_id_of,
 )
-from skills._shared.delegated_words import delegated_mark
+from skills._shared.delegated_words import first_said
 from skills._shared.design_note import DesignNote
 from skills._shared.design_note_words import verdict_word
 from skills._shared.strength_words import ASKED, NOT_LOOKED_INTO, against_note
@@ -567,7 +567,7 @@ def _content(events: Mapping[str, CitedEvent], event_id: str) -> str:
     event = events.get(event_id)
     if event is None:
         return f"記録に見つからない {event_id}"
-    return f"{event.content}{delegated_mark(event.delegated)}"
+    return f"{event.content}{first_said(event)}"
 
 
 def _analysis(

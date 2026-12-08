@@ -34,7 +34,7 @@ from skills._shared.delegated_words import (
     JUDGMENTS_HEADING,
     REPORT_JUDGMENTS_LEAD,
     JudgmentRow,
-    delegated_mark,
+    first_said,
     row_cells,
 )
 from skills._shared.design_note import (
@@ -564,7 +564,7 @@ def _appendix(report: ThemeReport, cites: _Cites) -> list[str]:
     def row(event_id: str) -> tuple[str, str, str]:
         event = report.records[event_id]
         word = EVENT_WORDS.get(event.type) or _e(event.type)
-        return (_e(event_id), word, _e(event.content) + delegated_mark(event.delegated))
+        return (_e(event_id), word, _e(event.content) + first_said(event))
 
     return [
         "## Appendix",
