@@ -96,7 +96,7 @@ flowchart TD
   分析設計の status を変える書き込みは、横の journal を読み、止めた分析設計と分析者の確認を待つ分析設計については `design_io` と同じく断る（#293）。
   この回の案（`.insight/themes/*_proposal.yaml`）も、`RoundProposal` の形とファイル名のテーマを確かめる（#367）。
   守るファイルかどうかは、`..` をたたんだパスとリンクの先のパスを、大文字と小文字を区別せずに照らして決める（#316）。
-  `.insight/designs/*_journal.yaml` では、分析者への確認・答え・止めた理由の印を持つ出来事が変わらないことだけを確かめる。印は `design_io` の命令が Python から書き、hook を通らない（[ADR-0067](adr/0067-the-hook-keeps-the-journal-marks-of-design-io.md)）。
+  `.insight/designs/*_journal.yaml` では、分析者への確認・答え・止めた理由・まだ使わない理由・任された判断の印を持つ出来事が変わらないことだけを確かめる。印は `design_io` の命令が Python から書き、hook を通らない（[ADR-0067](adr/0067-the-hook-keeps-the-journal-marks-of-design-io.md)）。
   `.insight/themes/*_delegation.yaml`（任せた記録）への Write/Edit/MultiEdit も、中身を読まずにすべて止める。記録は `tree_io delegate`・`tree_io end-delegation`・`tree_io judge` だけが Python から書く（[ADR-0086](adr/0086-delegation-and-reasons-are-kept-in-one-file-per-theme.md)）。
   `.insight/designs/*_check.yaml`（計算の点検の記録）への Write/Edit/MultiEdit は、中身を読まずにすべて止める。記録は `design_io check` だけが Python から書く（[ADR-0070](adr/0070-the-computation-is-checked-against-the-design-before-the-analyst-reads.md)）。利用者の install 先プロジェクトでも効く
   （この repo の `.claude/settings.json` は dev 用に同スクリプトを配線）。
@@ -782,6 +782,7 @@ classDiagram
         cites
         analyst_view
         strength
+        delegated
     }
     class StatementKind {
         <<enumeration>>
@@ -927,6 +928,7 @@ classDiagram
         with_node_ids
         reason
         cites
+        delegated
         +node_ids()
     }
     class TreeDecisionKind {
