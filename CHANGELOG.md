@@ -52,6 +52,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a review that passed. The reviews are kept on the judgment (`checks` of `tree_io judge`, which prints
   `held_back`) (#395).
 
+- **On return you read first only what a check held back.** With how far the answer to the subject is said
+  delegated, an agent that did not write the draft reads it for holes before the strength is chosen
+  (another reading of the same evidence, a sentence past what it cites); `tree_io judge` refuses a strength
+  judgment without that `hole_hunt`, and a hunt that found none is kept as such. The section
+  「任されて決めたこと」 now comes right after the next question on the tree page, with a column for what each
+  check found: a judgment whose check did not pass, and a check before handing over even when it passed,
+  come first; every other judgment is folded. A theme without marks gets the same page as before (#396).
+
 ### Fixed
 
 - **`design_io list-reviews` reads `_reviews.yaml` as the analysis note does.** One reader serves both:
