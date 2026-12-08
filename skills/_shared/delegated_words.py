@@ -44,8 +44,9 @@ CHECK_HEADER = "確かめ"
 NOTHING_FOUND = "見つからなかった"
 NOT_PASSED = "（通らなかった）"
 READ_FIRST_LEAD = (
-    "確かめが通らなかった判断と、任されて任せた分析設計を先に並べる。"
+    "確かめが通らなかった判断と、理由が残っていない判断を先に並べ、その後に任されて任せた分析設計を並べる。"
     "任されて任せた分析設計は、確かめが通っていても、分母と粒度を分析者がまだ読んでいないので先に並べる。"
+    "通らなかった判断も、後の判断で同じ対象の確かめが通ったものはたたむ。"
 )
 NONE_HELD = "確かめが通らなかった判断も、任されて任せた分析設計も無い。"
 FOLDED_SUMMARY = "確かめが通った判断と、確かめの無い判断（{count} 件）"
@@ -68,6 +69,8 @@ class JudgmentRow:
     judgment: DelegatedJudgment | None
     # What each check of it found, in the analyst's words (tree_words.judgment_rows).
     checks: tuple[str, ...] = ()
+    # A check of it failed and no later judgment settled it (Delegation.still_held).
+    held: bool = False
 
 
 def row_cells(row: JudgmentRow) -> tuple[str, str, str, str, str]:
@@ -85,18 +88,20 @@ def row_cells(row: JudgmentRow) -> tuple[str, str, str, str, str]:
     )
 
 
+def _held(row: JudgmentRow) -> bool:
+    # A mark the record lost was never checked, so nothing says it passed.
+    return row.judgment is None or row.held
+
+
 def read_first(row: JudgmentRow) -> bool:
     """Whether the analyst reads *row* before the fold on return (US-5 AC 3, AC 4).
 
-    A check that failed holds it there, and so does a hand-over: the analyst
-    has not read the denominator or the grain of what was handed over. A mark
-    the record lost was never checked. Every other judgment is folded.
+    A check that failed and was not settled later holds it there, and so does
+    a hand-over: the analyst has not read the denominator or the grain of what
+    was handed over. Every other judgment is folded.
     """
-    judgment = row.judgment
-    return (
-        judgment is None
-        or judgment.held
-        or judgment.gate is DelegatedGate.handover_check
+    return _held(row) or (
+        row.judgment is not None and row.judgment.gate is DelegatedGate.handover_check
     )
 
 
@@ -121,7 +126,10 @@ def judgments_html(rows: Sequence[JudgmentRow], *, id_: str) -> Html | None:
     """
     if not rows:
         return None
-    first = [r for r in rows if read_first(r)]
+    # What a check held back first, then the hand-overs that passed.
+    first = [r for r in rows if _held(r)] + [
+        r for r in rows if read_first(r) and not _held(r)
+    ]
     folded = [r for r in rows if not read_first(r)]
     return el(
         "section",

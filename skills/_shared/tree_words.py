@@ -501,20 +501,23 @@ CHECK_KIND_WORDS = {
 }
 
 
-def _check_line(check: JudgmentCheck) -> str:
+def _target(gate: DelegatedGate, target: str) -> str:
+    # A strength judgment targets the round its confirmation writes; a target
+    # written by hand may not be a number, and is said as written.
+    if gate is DelegatedGate.strength and target.isdigit():
+        return reflection(int(target))
+    return target
+
+
+def _check_line(gate: DelegatedGate, check: JudgmentCheck) -> str:
     found = "／".join(p.text for p in check.points) or NOTHING_FOUND
     failed = "" if check.passed else NOT_PASSED
-    return f"{CHECK_KIND_WORDS[check.kind]} {check.target}{failed}: {found}"
+    target = _target(gate, check.target)
+    return f"{CHECK_KIND_WORDS[check.kind]} {target}{failed}: {found}"
 
 
 def _judged(judgment: DelegatedJudgment) -> str:
-    # A strength judgment targets the round its confirmation writes.
-    targets = (
-        # A target written by hand may not be a number; it is said as written.
-        [reflection(int(t)) if t.isdigit() else t for t in judgment.targets]
-        if judgment.gate is DelegatedGate.strength
-        else judgment.targets
-    )
+    targets = (_target(judgment.gate, t) for t in judgment.targets)
     return f"{GATE_WORDS[judgment.gate]}: {'、'.join(targets)}"
 
 
@@ -532,8 +535,9 @@ def judgment_rows(
         if judgment is None:
             rows.append(JudgmentRow(judgment_id, NOT_IN_RECORD, None))
             continue
-        checks = tuple(_check_line(c) for c in judgment.checks)
-        rows.append(JudgmentRow(judgment_id, _judged(judgment), judgment, checks))
+        checks = tuple(_check_line(judgment.gate, c) for c in judgment.checks)
+        held = record is not None and record.still_held(judgment)
+        rows.append(JudgmentRow(judgment_id, _judged(judgment), judgment, checks, held))
     return tuple(rows)
 
 

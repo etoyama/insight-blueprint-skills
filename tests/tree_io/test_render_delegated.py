@@ -25,6 +25,7 @@ from skills._shared.delegated_words import (
     NOTHING_FOUND,
 )
 from skills._shared.tree_read import load_tree_model
+from skills._shared.tree_words import reflection
 from tests import _strength_tree as gym
 from tests.tree_io import _delegated_theme as theme
 
@@ -383,3 +384,55 @@ class TestADesignHandedOverOnADelegatedJudgmentIsReadFirst:
 
         assert "GYM-J05" in first
         assert "図の縦軸に単位が無い" in first
+
+
+def _settled_later(judgments: list[dict]) -> None:
+    """GYM-J02 found a point on the denominator; GYM-J06 judged GYM-H02 again and passed."""
+    (ending,) = [j for j in judgments if j["id"] == "GYM-J02"]
+    ending["checks"][0]["points"] = [{"text": "分母が違う", "touches": ["denominator"]}]
+    judgments.append(
+        ending
+        | {
+            "id": "GYM-J06",
+            "checks": [{"kind": "result_review", "target": "GYM-H02", "points": []}],
+        }
+    )
+
+
+class TestWhatALaterJudgmentSettledIsFolded:
+    """Review of Story 39.6: the rows read first do not pile up as rounds go on."""
+
+    def test_a_held_judgment_a_later_one_passed_is_folded(
+        self, marked: Path, tmp_path: Path
+    ) -> None:
+        base = _copied(marked, tmp_path)
+        _edit_record(base, _settled_later)
+
+        page = _page(base)
+
+        assert "GYM-J02" in _folded(page)
+        assert "GYM-J02" not in _read_first(page)
+
+    def test_a_held_judgment_comes_before_a_hand_over_that_passed(
+        self, marked: Path, tmp_path: Path
+    ) -> None:
+        base = _copied(marked, tmp_path)
+
+        def hand_over_first(judgments: list[dict]) -> None:
+            _handed_over(judgments)
+            judgments.insert(0, judgments.pop())
+            _hole_in_the_strength(judgments)
+
+        _edit_record(base, hand_over_first)
+
+        first = _read_first(_page(base))
+
+        assert first.index("GYM-J03") < first.index("GYM-J05")
+
+    def test_the_round_of_a_hunt_is_said_as_its_judgment_says_it(
+        self, marked: Path, tmp_path: Path
+    ) -> None:
+        base = _copied(marked, tmp_path)
+        _edit_record(base, _hole_in_the_strength)
+
+        assert f"穴探し {reflection(2)}（通らなかった）" in _read_first(_page(base))

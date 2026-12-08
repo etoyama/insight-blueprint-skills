@@ -386,3 +386,46 @@ class TestAJudgmentLivesUnderItsScope:
 
         assert written["scopes"][0]["judgments"][0]["id"] == "LIB-J01"
         assert Delegation.model_validate(written) == _judged(_judgment())
+
+
+def _review(target: str, *touches: str) -> dict:
+    points = [{"text": "分母が違う", "touches": list(touches)}] if touches else []
+    return {"kind": "result_review", "target": target, "points": points}
+
+
+class TestAJudgmentStaysHeldUntilALaterOneOfItsGatePassed:
+    """US-5 AC 3: what a later judgment settled is no longer read first."""
+
+    def test_a_judgment_whose_check_failed_is_still_held(self) -> None:
+        record = _judged(_judgment(checks=[_review("LIB-H01", "denominator")]))
+
+        assert record.still_held(record.judgments()[0])
+
+    def test_a_later_judgment_of_its_gate_that_passed_settles_it(self) -> None:
+        record = _judged(
+            _judgment(checks=[_review("LIB-H01", "denominator")]),
+            _judgment(id="LIB-J02", checks=[_review("LIB-H01")]),
+        )
+
+        assert not record.still_held(record.judgments()[0])
+
+    def test_a_later_judgment_that_failed_again_settles_nothing(self) -> None:
+        record = _judged(
+            _judgment(checks=[_review("LIB-H01", "denominator")]),
+            _judgment(id="LIB-J02", checks=[_review("LIB-H01", "grain")]),
+        )
+
+        assert record.still_held(record.judgments()[0])
+
+    def test_a_later_judgment_on_another_target_settles_nothing(self) -> None:
+        record = _judged(
+            _judgment(checks=[_review("LIB-H01", "denominator")]),
+            _judgment(id="LIB-J02", targets=["LIB-H02"], checks=[_review("LIB-H02")]),
+        )
+
+        assert record.still_held(record.judgments()[0])
+
+    def test_a_judgment_whose_checks_passed_is_not_held(self) -> None:
+        record = _judged(_judgment(checks=[_review("LIB-H01")]))
+
+        assert not record.still_held(record.judgments()[0])

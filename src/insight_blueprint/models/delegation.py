@@ -399,6 +399,25 @@ class Delegation(BaseModel):
     def judgment(self, judgment_id: str) -> DelegatedJudgment | None:
         return next((j for j in self.judgments() if j.id == judgment_id), None)
 
+    def still_held(self, judgment: DelegatedJudgment) -> bool:
+        """Whether a check of *judgment* failed and no later judgment settled it (US-5 AC 3).
+
+        A later judgment of the same gate whose check of the same target passed
+        settles that target: the analyst no longer reads it first on return.
+        """
+        judgments = self.judgments()
+        later = judgments[judgments.index(judgment) + 1 :]
+        return any(
+            not any(
+                j.gate is judgment.gate
+                and (passed := j.check_of(check.target)) is not None
+                and passed.passed
+                for j in later
+            )
+            for check in judgment.checks
+            if not check.passed
+        )
+
     def left_for_analyst(self, design_id: str) -> bool:
         """Whether the last check before handing over *design_id* held it back (ADR-0088 2).
 

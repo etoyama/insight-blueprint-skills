@@ -516,24 +516,28 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
 - Alternatives considered: 穴の点にも `touches` を付け、分母・粒度・主指標で分ける（ほぼ常に通り、AC 3 の上に出る判断が空になる）。
   穴を見つけたら返事の強さを下げる（どこまで下げるかを手順の文が決めることになる。分析者が戻って読む）。強さの判断の確かめを任意にする（手順が飛ばしても判断が書ける）。
 - Consequences: Story 39.6 より前に書いた、穴探しの無い強さの判断を持つ任せた記録は読めなくなる（リリース前の形なので移さない）。
-  穴があっても「言える」の文はそのまま書かれ、外へ送る前の一覧（`delegated_stated`）と、戻ったときの節の両方で分析者が読む。
+  穴があっても「言える」の文はそのまま書かれる。文は外へ送る前の一覧（`delegated_stated`）と戻ったときの節の両方に出るが、穴は戻ったときの節でだけ読める。
+  穴に `touches` を付けて返すと判断ごと断られ、強さは分析者に聞くことになる（止まる側に倒れる。ブリーフが付けないよう言う）。
 
 ### Decision: the-page-reads-first-what-a-check-held-back
 
 - What: 戻ったときの画面は、論点ツリーの HTML の節「任されて決めたこと」1か所とする（Decision: the-mark-is-said-where-the-record-first-appears の3）。
   節は次に調べる論点の直後に置き、表に列「確かめ」（確かめの種類、対象、見つけた点。点が無ければ「見つからなかった」、通らなければ「（通らなかった）」）を足す。
-  先に並べるのは、確かめのどれかが通らなかった判断、任せる前の確認の判断（通っていても。US-5 AC 4）、記録に無い印の3つで、書いた順に並べる。ほかは `<details>` でたたむ。
+  先に並べるのは、確かめのどれかが通らなかった判断と記録に無い印（この順の組が上、書いた順）、その後に任せる前の確認の判断（通っていても。US-5 AC 4）で、ほかは `<details>` でたたむ。
+  通らなかった判断も、後に書いた同じ gate の判断が同じ対象の確かめを通したら、たたむ（`Delegation.still_held`。Story 39.6 のレビュー）。
   印を持たない判断（計算し直させた終え方、印の命令が断った判断、任せる前の確認）も、同じ規則で置く。確かめの無い判断（次に調べる論点など）はたたむ。
   どこに置くかは `delegated_words.read_first` が記録から決め、手順の文は決めない。レポートの Appendix の表は今までどおり全部を並べ、たたまない。チャットの文は変えない。
 - Why: US-5 AC 3、AC 4。分析者は戻ったときに論点ツリーの HTML を開く。節が論点ツリーの決定の後にあると、先に並べた判断に着くまでに長い。
   記録に無い印は誰も確かめていないので、通ったと読まない。
 - Criteria: 通らなかった判断だけが上に出る（US-5 AC 3）。印の無いテーマの画面が変わらない。節は1か所（39.4 の人間の決定）。決め手は1つ目。
-- Affected modules: `skills/_shared/delegated_words.py`（`read_first`、`judgments_html`、`JudgmentRow.checks`）、`skills/_shared/tree_words.py`（`CHECK_KIND_WORDS`、`judgment_rows`）、
+- Affected modules: `src/insight_blueprint/models/delegation.py::Delegation.still_held`、`skills/_shared/delegated_words.py`（`read_first`、`judgments_html`、`JudgmentRow.checks`・`held`）、`skills/_shared/tree_words.py`（`CHECK_KIND_WORDS`、`judgment_rows`）、
   `skills/_shared/tree_render.py::render_tree_html`
 - Alternatives considered: 節を2つに分ける（先に並べる節を最上部に、たたむ節を元の位置に。節を1か所にした 39.4 の決定に反する）。
   `tree_io handover` の JSON やチャットに通らなかった判断を並べる（戻ったときに読む所が2つになる）。確かめの無い判断を先に並べる（毎回の次の論点が先に並び、通らなかった判断が埋もれる）。
+  先に並べる任せる前の確認を今の任せる範囲のものに絞る（前の範囲で任せた分析設計の分母も、分析者はまだ読んでいない）。
 - Consequences: 見本のテーマ（`394-sample` と同じ記録）では、判断4件が全部たたまれ、「確かめが通らなかった判断も、任されて任せた分析設計も無い。」が出る。
   確かめの無い次の論点の判断は、論点ツリーの決定の欄（印つき）で読める。印の無いテーマは、取り込んだ時点（8e90680）のコードで描いたものとバイトが同じだった。
+  任せる前の確認を任せたまま回を重ねると、通った確認の行は回ごとに先に増える。通らなかった判断はその上に並ぶので埋もれない。
 
 ### Decision: review-batches-have-one-reader
 
@@ -676,7 +680,7 @@ classDiagram
 
 | モジュール / 関数 | 責務（する） | 境界（しない → 委譲先） |
 |---|---|---|
-| `src/insight_blueprint/models/delegation.py` | 任せた記録の型。任せる範囲の形、終わりの条件に着いたか（`reached`）、任せた判断が効いているか（`state`）、任された判断と理由の形。判断の確かめ（`JudgmentCheck`・`CheckPoint`）の形と、通ったかの読み（`passed`）。確かめが残した分析設計か（`left_for_analyst`） | ファイルを読まない、書かない → `tree_delegation`、`delegation_io`。理由の数を journal と照らさない → `tree_check.check_reason`。点がどれに触れるかを決めない → レビューのエージェント（`delegated-review.md`） | 
+| `src/insight_blueprint/models/delegation.py` | 任せた記録の型。任せる範囲の形、終わりの条件に着いたか（`reached`）、任せた判断が効いているか（`state`）、任された判断と理由の形。判断の確かめ（`JudgmentCheck`・`CheckPoint`）の形と、通ったかの読み（`passed`）。確かめが残した分析設計か（`left_for_analyst`）。通らなかった判断を後の判断が収めたか（`still_held`） | ファイルを読まない、書かない → `tree_delegation`、`delegation_io`。理由の数を journal と照らさない → `tree_check.check_reason`。点がどれに触れるかを決めない → レビューのエージェント（`delegated-review.md`） | 
 | `skills/_shared/tree_delegation.py` | 任せた記録を読む。巡回の現在地と命令が返す `delegation`（`state`・`gates`・`until`）を1か所で組む。印を書いてよいかを確かめる（`require_judgment`） | 書かない → `delegation_io` |
 | `skills/_shared/delegation_io.py::judge` | 任された判断と理由を、効いている範囲に書く。対象を論点ツリーと照らし、理由を `check_reason` に通す | 印を書かない → `design_journal`、`tree_io decide`、`proposal_io.confirm`。どう答えるかを決めない → `references/delegation.md` |
 | `skills/_shared/design_journal.py` | journal の読み書き、分析の段階の読み、journal の印を書く命令。任された結論（`conclude_delegated`）と任された「まだ使わない」（`not_used_yet` の `delegated`） | 分析設計の状態を動かさない → `design_io transition`。命令の入口を持たない → `design_io` |
@@ -769,5 +773,6 @@ sequenceDiagram
 - 2026-12-08 — Story 39.5 completed: 任せる前の確認と分析の終え方は、書いていないエージェントのレビューを `tree_io judge` の `checks` に残してから答える。分母・粒度・主指標に触れた分析設計は実行前に残り（`left_for_analyst`）、その回は終わらない。結果のレビューが触れた分析は任されて「まだ使わない」になり、`conclude-delegated` は通ったレビューの無い結論を断る。`_reviews.yaml` の読み手を1本にした（#254）。ADR は書いていない（ADR-0088 5 と ADR-0089 の範囲。0090〜0091 は使わなかった）。
 - 2026-12-09 — 人間が Domain Model 図の変更を承認した: `CheckKind` に `hole_hunt` を足し、強さの判断は回ごとに必ず持ち、穴が1つでもあれば通らない（Decision: a-draft-is-read-for-holes-before-the-strength）。
 - 2026-12-09 — Story 39.6 completed: 任されて強さを選ぶ前に、書いていないエージェントが答えの下書きの穴を探し、`tree_io judge` の `checks` に残す。論点ツリーの HTML の節「任されて決めたこと」は次に調べる論点の直後に移り、確かめが通らなかった判断と任せる前の確認の判断を先に並べ、ほかをたたむ。ADR は書いていない（Epic の中で閉じる。0090 は使わなかった）。
+- 2026-12-09 — Story 39.6 のレビュー（バグとセキュリティ、別のエージェント）: 指摘 6 件と情報 1 件。直した 4 件（通らなかった判断を後の判断が収めても先頭に残り、通った任せる前の確認が通らなかった判断と混ざって並ぶ、ブリーフが結果を読めない命令を指していた、段落が記録に無い印に触れていない、確かめの列の回が番号だけ）。Decisions に書いた 2 件（穴に `touches` を付けると判断ごと断られる、穴は外へ送る前の一覧に出ない）。直さなかった 1 件（古い形の記録が読めない。Consequences のとおり）。
 - 2026-12-09 — Story 39.6 の見本: たたむ前（8e90680 のコード）とたたんだ後の論点ツリーの HTML を共有ノート（`396-sample/before`、`396-sample/after`。`held.html` は穴と任せる前の確認を足した記録）に置いた。
 - 2026-12-08 — Story 39.5 のレビュー（バグとセキュリティ、別のエージェント）: 指摘 6 件。直した 3 件（計算し直した後の結果に前の判断で結論が書ける、残した分析設計を新しい `handover_check` で任せ直せる、終え方の理由を `held_back` より先に選ぶ文）。Decisions の Consequences に残した 2 件（任せる遷移は印の命令ではないので断らない、再開で判断が二重に書かれうる）。受け入れた 1 件（`list_review_batches` の並びが時刻の書き方の違いで崩れうる。前からの挙動）。

@@ -28,8 +28,10 @@ Return the points you find, and only those.
   `design_io checked --id {design_id}` as that step says.
 - `hole_hunt`: the draft of the answer to the subject of one round, before its strength is
   chosen, as `tree_io chat --theme {theme_id}` lays it out: each sentence, the variants of
-  its strength, and the results it cites. Read each cited result as
-  `design_io get --id {design_id}` shows it. Look for two holes in each sentence: another
+  its strength, and the results it cites, with the records each one rests on. For the
+  period and the population of a cited analysis, read its design with
+  `design_io get --id {design_id}`, where the design id is the cited event id without its
+  `-E` part (`GYM-H01` for `GYM-H01-E03`). Look for two holes in each sentence: another
   reading the same evidence allows, which the sentence does not weigh, and a sentence that
   goes past the results it cited (a wider period, population or cause than they hold).
 
@@ -37,7 +39,8 @@ Return the points you find, and only those.
 
 A hole of a `hole_hunt` has no `touches`: it is about the reading, not about what is
 counted, and any hole you return holds the judgment of the strength back for the analyst.
-Name the sentence it is in. The rest of this part is about `design_review` and
+Name the sentence it is in, and never write `touches` on a hole: the judgment is refused
+with it. The rest of this part is about `design_review` and
 `result_review`.
 
 Each point says one problem, in Japanese, and names in `touches` what it changes of what the
