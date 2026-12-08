@@ -11,6 +11,8 @@ runs their commands.
 
 Usage from a skill (CLI):
     echo '<json>' | python -m skills._shared.design_io create --base-dir .insight
+    echo '{"content": "...", "resolves": [], "delegated": "LIB-J01"}' | python -m \\
+        skills._shared.design_io conclude-delegated --id LIB-H01   # the conclusion of a judgment
 """
 
 from __future__ import annotations

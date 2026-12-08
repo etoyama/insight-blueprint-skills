@@ -282,11 +282,12 @@ NOT_USED_FROM = frozenset(
     {AnalysisStage.awaiting_reflection, AnalysisStage.not_used_yet}
 )
 
-# The stage a delegated conclusion is written from: a result waits for its
-# reflection, which the dialogue agent was delegated to give. One not used yet
-# has a result too, but whether to use it is the analyst's to decide
-# (ADR-0089 4), so it is not in the set.
-CONCLUDES_DELEGATED_FROM = frozenset({AnalysisStage.awaiting_reflection})
+# The stage a delegated ending is written from, a conclusion or a "not used yet":
+# a result waits for its reflection, which the dialogue agent was delegated to
+# give. One not used yet has a result too, but whether to use it is the
+# analyst's to decide (ADR-0089 4), so it is not in the set: a delegated reason
+# laid over it would be the one read.
+DELEGATED_ENDING_FROM = frozenset({AnalysisStage.awaiting_reflection})
 
 # The stages that are over: a finished analysis has its end, and a stopped one is
 # never resumed (ADR-0064). Neither holds the walk, and a node whose analyses are

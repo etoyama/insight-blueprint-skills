@@ -191,6 +191,41 @@ class TestNotUsedYetDelegated:
 
         assert event["metadata"] == {"not_used_yet": True}
 
+    def test_the_analyst_marking_it_again_is_taken(self, awaiting: Path) -> None:
+        design_journal.not_used_yet("LIB-H01", "季節の偏り", awaiting)
+
+        event = design_journal.not_used_yet("LIB-H01", "分母にも指摘", awaiting)
+
+        assert event["metadata"] == {"not_used_yet": True}
+
+    def test_over_the_analysts_not_used_yet_it_is_refused_and_nothing_is_written(
+        self, awaiting: Path
+    ) -> None:
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+        design_journal.not_used_yet("LIB-H01", "季節の偏り", awaiting)
+        before = _events(awaiting)
+
+        with pytest.raises(ValueError, match="not_used_yet"):
+            design_journal.not_used_yet(
+                "LIB-H01", "分母に指摘", awaiting, delegated=judgment_id
+            )
+        assert _events(awaiting) == before
+
+    def test_over_a_delegated_not_used_yet_it_is_refused_too(
+        self, awaiting: Path
+    ) -> None:
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+        design_journal.not_used_yet(
+            "LIB-H01", "季節の偏り", awaiting, delegated=judgment_id
+        )
+        before = _events(awaiting)
+
+        with pytest.raises(ValueError, match="not_used_yet"):
+            design_journal.not_used_yet(
+                "LIB-H01", "分母に指摘", awaiting, delegated=judgment_id
+            )
+        assert _events(awaiting) == before
+
 
 class TestTheMarkIsWrittenOnlyByItsCommands:
     def test_appending_an_event_with_the_mark_is_refused(self, awaiting: Path) -> None:

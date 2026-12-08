@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 from insight_blueprint.models.analysis_stage import (
-    CONCLUDES_DELEGATED_FROM,
+    DELEGATED_ENDING_FROM,
     AnalysisStage,
     answer,
     answers_of,
@@ -160,7 +160,7 @@ def test_a_delegated_conclusion_is_written_only_while_the_reflection_is_awaited(
     None
 ):
     # An analysis not used yet is the analyst's to decide (ADR-0089 4).
-    assert CONCLUDES_DELEGATED_FROM == {AnalysisStage.awaiting_reflection}
+    assert DELEGATED_ENDING_FROM == {AnalysisStage.awaiting_reflection}
 
 
 def test_a_delegated_conclusion_is_a_result_like_any_conclusion() -> None:

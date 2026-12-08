@@ -16,7 +16,7 @@ from pathlib import Path
 
 from insight_blueprint.models.analysis_stage import (
     ASKS_FROM,
-    CONCLUDES_DELEGATED_FROM,
+    DELEGATED_ENDING_FROM,
     NOT_USED_FROM,
     RECORDS_FROM,
     SETTLED,
@@ -329,17 +329,26 @@ def not_used_yet(
 
     *delegated* is the id of the judgment of the gate ``endings`` that set the
     result aside for the analyst (ADR-0089 2, 3): the event then holds that
-    mark too, and is written only if ``tree_io judge`` wrote the judgment.
+    mark too, and is written only if ``tree_io judge`` wrote the judgment, over
+    a result that waits for its reflection (ADR-0089 4).
     """
     reason = _required_text(reason, "the reason")
     with write_lock(base_dir):
-        _check_stage(
-            design_id,
-            NOT_USED_FROM,
-            "only a result on record is set aside as not used yet",
-            base_dir,
-        )
-        if delegated is not None:
+        if delegated is None:
+            _check_stage(
+                design_id,
+                NOT_USED_FROM,
+                "only a result on record is set aside as not used yet",
+                base_dir,
+            )
+        else:
+            _check_stage(
+                design_id,
+                DELEGATED_ENDING_FROM,
+                "a delegated not used yet is written only for a result that "
+                "waits for its reflection; the analyst decides any other",
+                base_dir,
+            )
             _require_endings_judgment(design_id, delegated, base_dir)
         return _append_event(design_id, not_used_yet_event(reason, delegated), base_dir)
 
@@ -365,7 +374,7 @@ def conclude_delegated(
     with write_lock(base_dir):
         _check_stage(
             design_id,
-            CONCLUDES_DELEGATED_FROM,
+            DELEGATED_ENDING_FROM,
             "a delegated conclusion is written only for a result that waits "
             "for its reflection; the analyst decides any other",
             base_dir,
