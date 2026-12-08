@@ -54,7 +54,7 @@ to report.
    send nothing: the paths built from it must stay inside `.insight/`.
 2. Run `tree_io report --theme {theme_id}`. It prints one JSON object on stdout.
    - It exits 0 and `written` is true: go on with `path`, `figures`, `round`,
-     `root_answer_round`, `unfinished_designs`, and `stopped_designs` from that JSON.
+     `root_answer_round`, `unfinished_designs`, `stopped_designs`, and `delegated_stated` from that JSON.
    - It exits 3 and `written` is false: the report was not written. Tell the analyst each of
      the `reasons` with what fixes it, send nothing, and exit:
      - `no_tree`: "このテーマには論点ツリーがない。/analysis-framing {theme_id} で作ろう"
@@ -107,6 +107,9 @@ Show the list of everything that would leave the machine, the destination, how t
 out, and where the answer stands, in one message:
 
 ```
+任されて「言える」と決めた文が {delegated_count} 件ある。あなたが言い切ると選んだ文ではないので、送る前に読んでほしい。
+- {text}
+
 テーマ {theme_id} のレポートを Claude Docs へ export する。送るファイルは次のとおり。
 
 - レポート: {path}
@@ -126,6 +129,12 @@ Doc は自分だけに見える状態で作られる。ほかの人に見せる�
 送ってよい？
 ```
 
+- The lines above the first blank line list the sentences of the answer that the agent said as stated while
+  the analyst delegated the judgment ([ADR-0087](../../docs/adr/0087-a-delegated-agent-may-choose-stated.md)).
+  `{delegated_count}` is the length of `delegated_stated`, and the list holds one line per entry of
+  `delegated_stated`, in its order, with its `text`. Never pick, add or drop a sentence yourself:
+  the code decides which sentences go here. When `delegated_stated` is empty, leave out these lines,
+  and the message starts with the line after them.
 - The round is `root_answer_round`, not `round`: a later reflection can leave the root's answer
   as it was, and that answer is the one the report states. Show `round` only in the parenthesis.
 - `{count}` is the length of `unfinished_designs`. Do not count anything yourself.
