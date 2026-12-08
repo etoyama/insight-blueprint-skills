@@ -15,7 +15,7 @@ one page.
 from __future__ import annotations
 
 import base64
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
@@ -26,7 +26,7 @@ from insight_blueprint.models.design import (
     DesignStatus,
 )
 from skills._shared._html import BASE_CSS, Html, el, join, page, table
-from skills._shared.delegated_words import NOTE_JUDGMENTS_POINTER, delegated_mark
+from skills._shared.delegated_words import NOTE_JUDGMENTS_POINTER, first_said
 from skills._shared.design_note_check import (
     CHECK_HEADING,
     CHECK_SUBJECT_WORDS,
@@ -440,15 +440,23 @@ def _sources(note: DesignNote, anchor: str) -> Html:
     return _section(anchor, "sources", "データソース", body)
 
 
-def _event_list(events: Sequence[NoteEvent], *, marked: bool = False) -> Html:
-    """*events* as a list; *marked* only where the note says them first (the conclusion)."""
+def _unmarked(event: NoteEvent) -> str:
+    return ""
+
+
+def _event_list(
+    events: Sequence[NoteEvent],
+    *,
+    first_said: Callable[[NoteEvent], str] = _unmarked,
+) -> Html:
+    """*events* as a list; only where the note says them first does *first_said* mark them."""
     return el(
         "ul",
         *(
             el(
                 "li",
                 el("span", f"{e.id} ", class_="meta"),
-                f"{e.content}{delegated_mark(e.delegated if marked else None)}",
+                f"{e.content}{first_said(e)}",
             )
             for e in events
         ),
@@ -594,9 +602,14 @@ def _recommendation_sources(
 
 
 def _records(
-    heading: str, events: Sequence[NoteEvent], *, marked: bool = False
+    heading: str,
+    events: Sequence[NoteEvent],
+    *,
+    first_said: Callable[[NoteEvent], str] = _unmarked,
 ) -> list[Html]:
-    return [el("h4", heading), _event_list(events, marked=marked)] if events else []
+    if not events:
+        return []
+    return [el("h4", heading), _event_list(events, first_said=first_said)]
 
 
 def _conclusion(note: DesignNote, anchor: str) -> Html | None:
@@ -614,7 +627,8 @@ def _conclusion(note: DesignNote, anchor: str) -> Html | None:
             "この節は journal と分析設計の記録を書かれたとおりに写す。"
             "conclude と reflect の本文は「分析の経過」にも在る。",
         ),
-        *_records("conclude の本文", conclusion.conclude_events, marked=True),
+        # The note says the conclusion here first, so only here is it marked.
+        *_records("conclude の本文", conclusion.conclude_events, first_said=first_said),
         *_recommendation_sources(note.design, conclusion),
         *(
             _records(against_heading(form), conclusion.contradicting_evidence)

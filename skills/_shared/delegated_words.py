@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Protocol
 
 from insight_blueprint.models.delegation import DelegatedGate, DelegatedJudgment
 from insight_blueprint.models.tree import AnswerStatement
@@ -61,15 +62,24 @@ def delegated_mark(judgment_id: str | None) -> str:
     return DELEGATED_MARK if judgment_id else ""
 
 
-def first_said(statement: AnswerStatement) -> str:
-    """The mark after *statement* where a reader says it first; empty elsewhere.
+class _Record(Protocol):
+    """A journal event, or any record but a statement, that may hold the mark."""
+
+    @property
+    def delegated(self) -> str | None: ...
+
+
+def first_said(record: AnswerStatement | _Record) -> str:
+    """The mark after *record* where a reader says it first; empty elsewhere.
 
     Only the place where the record first appears calls this, so a section that
-    repeats a statement holds no mark (the human chose it on the sample). The
-    mark follows the strength only: it says the agent chose how far to say it,
-    which a statement without one never was.
+    repeats it holds no mark (the human chose it on the sample). On a statement
+    the mark follows the strength only: it says the agent chose how far to say
+    it, which a statement without one never was.
     """
-    return delegated_mark(statement.delegated if statement.strength else None)
+    if isinstance(record, AnswerStatement) and record.strength is None:
+        return ""
+    return delegated_mark(record.delegated)
 
 
 @dataclass(frozen=True)

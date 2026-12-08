@@ -19,6 +19,7 @@ from skills._shared.delegated_words import (
     judgments_html,
     row_cells,
 )
+from skills._shared.design_note import NoteEvent
 from skills._shared.tree_words import (
     STRENGTH_MEANING,
     judgment_rows,
@@ -79,6 +80,27 @@ class TestTheMarkIsSaidFromTheRecord:
 
     def test_a_record_with_the_mark_says_it_was_decided_when_delegated(self) -> None:
         assert delegated_mark("GYM-J01") == DELEGATED_MARK == "（任されて決めた）"
+
+
+def _event(delegated: str | None) -> NoteEvent:
+    return NoteEvent(
+        id="GYM-H01-E03",
+        type="conclude",
+        direction=None,
+        content="入会から間もない月の退会が多い",
+        created_at="",
+        delegated=delegated,
+    )
+
+
+class TestAJournalEventIsMarkedWhereItIsSaidFirst:
+    """The note follows the rule the page follows (decision the-mark-is-said-where-the-record-first-appears)."""
+
+    def test_an_event_written_when_delegated_is_marked(self) -> None:
+        assert first_said(_event("GYM-J01")) == DELEGATED_MARK
+
+    def test_an_event_the_analyst_wrote_holds_no_mark(self) -> None:
+        assert first_said(_event(None)) == ""
 
 
 class TestAStrengthChosenWhenDelegatedIsToldApart:
