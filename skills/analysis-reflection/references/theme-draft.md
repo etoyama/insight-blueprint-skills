@@ -73,8 +73,11 @@ rewording the reader cannot tell from a change buries the change that matters.
   say more than the events it cites is sent as the current answer has it, and a sentence
   of the proposal rewrites it with `raised_for` of kind `says_more`, so the analyst
   chooses on the screen how far it is said, or leaves it (ADR-0078 7). Never weaken or
-  drop it on your own. A claim that holds a `strength` was chosen by the analyst, and a
-  claim with `analyst_view` is theirs: neither is raised. A claim of an answer below the
+  drop it on your own. A claim that holds a `strength` and no `delegated` was chosen by the
+  analyst, and a claim with `analyst_view` is theirs: neither is raised. A claim that holds
+  `delegated` was chosen for the analyst on a delegated judgment: it is raised like any
+  other claim that seems to say more, so that the analyst sees it once the screen is
+  theirs again. A claim of an answer below the
   subject that seems to say more stays as it is: nothing asks about it, and you never
   weaken it. A claim a new result bears on is rewritten for that result as above, and is
   not raised.

@@ -7,7 +7,11 @@ because they are read only once the analyst has replied to
 #### Send the answers
 
 The confirmation is the one write of the round, done only on the reply the analyst gave
-([the reply](theme-ask.md)). It takes up to five commands, in this order. What items 1, 2
+([the reply](theme-ask.md)), or on the driver's reply when `/analysis-reflection` runs
+inside `/analysis-auto` and `strength` is in `delegation.gates`: then `confirm` carries the
+`delegated` of the judgment, as
+[delegation.md](../../analysis-auto/references/delegation.md) says and *The driver's
+reply* below shows. It takes up to five commands, in this order. What items 1, 2
 and 4 send is `not_used_yet`, `confirm` and `decision` of the output of
 `tree_io chat --with-reply` for that reply, as it gave them:
 
@@ -102,6 +106,16 @@ answers before they land.
   reply itself lacks it. When it names an analysis a review holds, do as **A review
   first** of [the reply](theme-ask.md) says. When a tree, design or journal file cannot
   be read, report the message to the analyst and stop.
+
+#### The driver's reply
+
+Only when `/analysis-auto` runs this and `strength` is in `delegation.gates`. Item 2 sends
+`confirm` of the driver's reply with the `delegated` of its `strength` judgment added, and
+nothing else changes:
+
+```bash
+echo '{"round": 2, "choices": {"1": "suggested", "2": "stated", "3": "undetermined"}, "set_aside": [], "delegated": "GYM-J01"}' | tree_io confirm --theme GYM
+```
 
 ### Step T4: Check the tree after writing
 

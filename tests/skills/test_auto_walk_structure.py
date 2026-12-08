@@ -22,7 +22,7 @@ from tests.skills._auto import auto_gates as _gates
 from tests.skills._auto import auto_step as _step
 from tests.skills._auto import framing_section as _framing
 from tests.skills._auto import round_item as _round_item
-from tests.skills._markdown import section, table_row, table_rows, unwrap
+from tests.skills._markdown import said_together, section, table_row, table_rows, unwrap
 from tests.skills._reflection import before_writing
 from tests.skills._shown import (
     run_shown_commands,
@@ -254,7 +254,9 @@ class TestGates:
         assert "no question of its own" in table_row(_gates(), "tree-upload")[1]
 
     def test_the_driver_asks_nothing_outside_the_table(self) -> None:
-        assert "Ask the analyst nothing outside the KEEP column" in unwrap(_gates())
+        assert said_together(
+            _gates(), "ask the analyst nothing", "outside the KEEP column"
+        )
 
 
 class TestTheDecisionSeesTheTree:

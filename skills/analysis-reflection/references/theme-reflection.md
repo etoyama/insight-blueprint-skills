@@ -11,7 +11,10 @@ of statements, and each statement cites the journal events it rests on. The anal
 an answer only after the tree check has passed (ADR-0025). A statement of the root's answer
 may be the analyst's view, in the analyst's own words (ADR-0068). What the reflection asks
 before it writes is asked on one screen, where the analyst chooses how far each sentence
-of the subject is said (ADR-0078). The sentences of its
+of the subject is said (ADR-0078). When `/analysis-auto` runs it, a gate whose judgment
+`delegation.gates` holds is answered by the driver without asking: the screen of Step T3
+(`strength`) and the decision of Step T7 (`next_question`), as
+[delegation.md](../../analysis-auto/references/delegation.md) says. The sentences of its
 templates are shown as written (Language Rules of the SKILL.md).
 
 ### Step T1: Load the tree, its designs and their journals

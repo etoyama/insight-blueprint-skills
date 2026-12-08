@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 
 from tests.skills._auto import auto
-from tests.skills._markdown import table_row, unwrap
+from tests.skills._markdown import said_together, table_row, unwrap
 from tests.skills._reflection import reflection_section
 from tests.skills.test_skill_structure import _read_skill
 
@@ -97,10 +97,11 @@ class TestACloseNamesOneQuestion:
         self,
     ) -> None:
         # Review (F16c): "never choose the node yourself" stood against the rule above.
-        assert re.search(
-            r"(?i)never choose the kind, the node or the reason yourself; the node of a"
-            r" `close` alone is not asked for: `tree_io position` gives it",
+        assert said_together(
             _gate(),
+            "never choose the kind, the node or the reason yourself",
+            "`close`",
+            "`tree_io position` gives it",
         )
 
 

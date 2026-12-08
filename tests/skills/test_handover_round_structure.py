@@ -30,7 +30,7 @@ from tests.skills._auto import (
     handover_part,
     round_item,
 )
-from tests.skills._markdown import section, table_row, table_rows, unwrap
+from tests.skills._markdown import said_together, section, table_row, table_rows, unwrap
 from tests.skills._reflection import reflection_section
 from tests.skills._shown import (
     run_shown_design_commands,
@@ -513,7 +513,7 @@ class TestSeveralNodesGoThroughOneCheck:
         item = handover_item("premortem")
         assert "/premortem" in item
         assert "--target analyzing" in item
-        assert re.search(r"`HARD_BLOCK`/`HIGH`[^.]*stop", item)
+        assert said_together(item, "`HARD_BLOCK`/`HIGH`", "waits for the analyst")
 
     def test_a_refused_move_into_the_analysis_goes_back_to_the_check(self) -> None:
         # Review: a confirmation without its criterion is refused, and the item said nothing.

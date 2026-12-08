@@ -19,7 +19,7 @@ from skills._shared import design_io, design_journal, strength_words, tree_io
 from skills._shared.tree_proposal import load_proposal
 from tests import _strength_tree as gym
 from tests.skills._auto import auto_step, step_item
-from tests.skills._markdown import section, unwrap
+from tests.skills._markdown import said_together, section, unwrap
 from tests.skills._reflection import reflection_section
 from tests.skills._shown import (
     DESIGN_PIPED,
@@ -117,17 +117,22 @@ class TestNothingChangesUntilTheAnalystConfirms:
 
     def test_no_record_is_written_before_the_reply(self) -> None:
         screen = _part(SCREEN)
-        assert (
-            "Until the reply, never run `tree_io answer`, `tree_io confirm`, "
-            "`design_io not-used-yet` or `design_io transition`" in screen
+        assert said_together(
+            screen,
+            "until the reply",
+            "never run",
+            "`tree_io answer`",
+            "`tree_io confirm`",
+            "`design_io not-used-yet`",
+            "`design_io transition`",
         )
 
     def test_a_sentence_without_a_choice_is_asked_for_and_never_chosen_for(
         self,
     ) -> None:
         reply = _part(REPLY)
-        assert "Never choose for the analyst" in reply
-        assert "ask for the missing choice" in reply
+        assert said_together(reply, "never choose for the analyst")
+        assert said_together(reply, "ask for the missing choice")
 
     def test_the_view_is_written_as_the_analyst_wrote_it_and_confirmed_once(
         self,

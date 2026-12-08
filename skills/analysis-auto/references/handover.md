@@ -17,7 +17,8 @@ the verdict and the journal of its own design
 Which judgments the analyst delegated is read from `delegation` of `tree_io position`, as
 [delegation.md](delegation.md) says, and from nothing the chat holds. When the analyst
 says here that they leave judgments to you, ask what is delegated as that file says before
-the round goes on.
+the round goes on. At a gate they delegated, ask nothing and answer it as its
+*Answering a delegated gate* says.
 
 Go through the items in order, on a first run and on a resumed one. Each names the designs
 it acts on by their `stage` in `tree_io position`, and is skipped when there are none.
@@ -82,8 +83,10 @@ design_io transition --id LIB-H03 --target in_review
    - When every design of the round is stopped, nothing is handed over: go to
      **theme reflection** of Step 3.
 4. **premortem** (`before_run` after the check, and `running`): run `/premortem` for each of
-   these designs, in the order of `design_ids`. On `HARD_BLOCK`/`HIGH`, stop and surface the
-   risk as **premortem** of Step 3 says, and hand nothing over until the analyst has decided.
+   these designs, in the order of `design_ids`. On `HARD_BLOCK`/`HIGH`, surface the risk as
+   **premortem** of Step 3 says, whatever was delegated: only that design waits for the
+   analyst, and the others go on to **hand over**. Once the analyst has decided, it goes on
+   from here, or is stopped (*Stopping an analysis*).
    A design `in_review` or `revision_requested` whose result is on record is
    `awaiting_reflection`, held by a review of its result: it is never moved into the analysis
    here, and it ends as every analysis whose result is on record does (**endings** or the
@@ -152,7 +155,7 @@ design_io stage --id LIB-H04
    - `asks` holds what the analysis asks, each with the `id` an answer names. Never read
      the confirmation out of the journal yourself. Show the analyst the design it belongs
      to and each `content` as written, in one question, and wait: answer it, or stop
-     this analysis. Never answer for them:
+     this analysis. Never answer for them, whatever was delegated (ADR-0085 5):
 
      ```
      分析 {design_id} が聞いていることに答えるか、この分析を止めるかを決めます。
@@ -192,6 +195,9 @@ echo '{"answers": "LIB-H04-E01", "content": "2025年10月以降の予約に絞�
    answers of the theme reflection (ADR-0078 9). When `ask_first` is empty and `screen` is
    true, skip this item: run `tree_io render --theme {theme_id}` and go on to
    **theme reflection** of Step 3.
+   When `endings` is in `delegation.gates`, ask nothing at this item: answer each design
+   as *How an analysis ends* of [delegation.md](delegation.md) says, then go on as below
+   from **Then do what each answer chose**.
    - For each design, in the order of `design_ids`, run `/analysis-reflection {design_id}`
      through its Step 2: the summary, the 点検 line and 読むもの. Ask nothing yet. That
      Step 2 runs a check only for a design whose check is not done, so a design checked at
@@ -223,7 +229,8 @@ echo '{"answers": "LIB-H04-E01", "content": "2025年10月以降の予約に絞�
      design, as the guide to a review of the result in `/analysis-reflection` Step 4 says;
      never write the guide here. The analyst answers for all the designs in one reply.
    - Never end a design on an answer the analyst did not give: ask again about each design
-     the reply does not cover.
+     the reply does not cover. A delegated judgment written with `tree_io judge` is the one
+     answer they did not give that ends a design.
    - A design the analyst answers 「分析設計どおりに計算し直させる」 for goes to a new execution
      agent, with the differences in its brief, each as written
      ([execution-brief.md](execution-brief.md)), and is not ended on this reply, whatever
@@ -231,7 +238,7 @@ echo '{"answers": "LIB-H04-E01", "content": "2025年10月以降の予約に絞�
      say so. When it returns, go through **return**, which starts its check again when the
      agent computed again, and come back to this item to ask how that analysis ends. The other designs go on with their
      answers meanwhile.
-   - Then do what each answer chose, as `/analysis-reflection` says. A design that ends goes
+   - **Then do what each answer chose**, as `/analysis-reflection` says. A design that ends goes
      through its Step 4, one design after another, never in parallel: the `conclude` event,
      then the terminal transition. A design the analyst wants to look into further, or to
      derive from, keeps the round open: carry on with it as its answer says and come back

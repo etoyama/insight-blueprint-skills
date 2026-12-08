@@ -90,3 +90,15 @@ def table_row(markdown: str, first_cell: str) -> list[str]:
         if cells[0] == first_cell:
             return cells
     raise AssertionError(f"no table row starts with {first_cell!r}")
+
+
+def said_together(prose: str, *terms: str) -> bool:
+    """Whether one sentence of *prose* holds every one of *terms*, in any case.
+
+    A rule of a skill is read by its key words, not by its wording, so that the
+    sentence may be said again in other words and still be checked (#331).
+    """
+    flat = unwrap(prose)
+    said = re.split(r"(?<=[.;!?])\s+(?=[A-Z`*(\[])|\n", flat)
+    wanted = [term.casefold() for term in terms]
+    return any(all(term in sentence.casefold() for term in wanted) for sentence in said)

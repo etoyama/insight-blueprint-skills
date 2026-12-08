@@ -153,6 +153,10 @@ figures, the code and the progress of the analysis (ADR-0036).
 
 Read [design-ask.md](design-ask.md) when you reach this step, and follow its Step 3 there.
 
+When `/analysis-auto` runs this with `endings` in `delegation.gates`, Steps 3 and 4 ask
+nothing: the driver answers them and writes the conclusion with its mark, as *How an
+analysis ends* of [delegation.md](../../analysis-auto/references/delegation.md) says.
+
 ### Step 4: Record Conclusion
 
 When the analyst ends the design:

@@ -11,6 +11,7 @@ description: |
   intent and the question to explore or the hypothesis, the designs to hand over together,
   the judgments to delegate, what a handed-over analysis cannot go on without changing, source registration, cost/risk, code with external effects, conclusion, the results
   the theme's answers rest on, the tree decision, sending anything outside this machine).
+  A conclusion, a strength or a tree decision the analyst delegated is answered without a pause.
   Triggers: "オートで進めて", "自動で分析を回して", "autopilot", "guided auto",
   "最後まで進めて", "analysis auto", "論点を順に調べて".
 disable-model-invocation: true
@@ -81,6 +82,11 @@ The four beats belong to a round of one node; a round of several nodes has the c
 handing over in their place (Step 3H). The **reflection** row is that of a round of one node
 as well: a round of several nodes asks the **endings** in its place.
 
+A KEEP gate whose judgment `delegation.gates` holds is answered by the driver without asking:
+**reflection** and **endings** (`endings`), and the screen and the decision of the **theme
+reflection** (`strength`, `next_question`), as *Delegated judgments* says. Every other KEEP
+cell stops whatever was delegated.
+
 Ask the analyst nothing outside the KEEP column. If in doubt whether something is a genuine
 decision, **stop and ask** — bias toward the KEEP column.
 
@@ -119,6 +125,10 @@ judgments to you, before the walk goes on; when they take the judgments back; an
 - Only four judgments can be delegated: the check before handing over, how an analysis
   ends, how far the answer to the subject is said, and the next node. Every other KEEP gate
   is the analyst's whatever was delegated.
+- At a gate `delegation.gates` holds, never ask: write the judgment with `tree_io judge`,
+  then the answer with its mark, and go on, as *Answering a delegated gate* of the reference
+  says. A judgment that is never delegated stops the walk for the one analysis it concerns
+  only, and the others go on (*Judgments never delegated*).
 
 ## Workflow
 
@@ -277,7 +287,9 @@ the round until the analyst closes the walk or says stop.
 7. **reflection**: only for a design of `ask_first` in `tree_io position`: run
    `/analysis-reflection {design_id}`; **pause at its third question,
    この分析設計をどう終えるか**, and at the terminal transition. Its Step 2 読むもの says what
-   the analyst reads; the driver adds no list of files of its own. An exploration that is
+   the analyst reads; the driver adds no list of files of its own. When `endings` is in
+   `delegation.gates`, ask nothing: answer it as *How an analysis ends* of
+   [references/delegation.md](references/delegation.md) says. An exploration that is
    not in `ask_first` is not asked how it ends: run the check of its computation as that
    Step 2 says, read `tree_io position` again, and go on to item 8, which ends it as
    `explored` once the analyst has confirmed the answers (ADR-0078 9).
@@ -285,7 +297,9 @@ the round until the analyst closes the walk or says stop.
    `/analysis-reflection {theme_id}`. Its KEEP gate is the reply to the screen of T3, as
    the **theme reflection** row of the gate policy says. Everything T3 asks before it
    writes the answers belongs to that one gate, however many replies it takes, and the
-   driver adds no question of its own.
+   driver adds no question of its own. When `strength` is in `delegation.gates`, the reply
+   to the screen is the driver's, and so is the decision when `next_question` is: answer
+   them as [references/delegation.md](references/delegation.md) says, and ask nothing.
    Before that gate, show the path of the tree's HTML, so the analyst decides
    with the tree in view. When the analyst chooses 主題そのものを見直す at Step T7, the
    reflection runs only 4c of `/analysis-framing {theme_id}`, a KEEP gate of its own. The
@@ -337,8 +351,8 @@ to Claude Docs. Never start it, and do not ask whether to export
 `/rq-problematization`, `/analysis-framing`, `/analysis-design`, `/analysis-review`, `/premortem`,
 `/analysis-notebook`, `/analysis-journal`, `/analysis-reflection`, `/tree-upload`, `/catalog-register` — each remains explicit-invocable on its own; `/analysis-auto` only
 sequences them and enforces the gate policy. It never writes the question tree itself: the skills do,
-through `tree_io`. It writes the delegation record through `tree_io delegate` and
-`tree_io end-delegation`. In Step 3H it writes the designs' review comments, their changes, their
+through `tree_io`. It writes the delegation record through `tree_io delegate`,
+`tree_io end-delegation` and `tree_io judge`. In Step 3H it writes the designs' review comments, their changes, their
 stops, the analyst's answers and the checks of the computation through `design_io`, and
 rebuilds the page.
 

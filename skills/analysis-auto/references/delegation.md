@@ -7,7 +7,9 @@ walk whose analyst leaves judgments to the driver needs it
 
 The analyst may leave some judgments to you and step away. Which judgments, and until when,
 is a record of the theme: `tree_io delegate` writes it, `tree_io position` reads it, and
-`tree_io end-delegation` ends it. Nothing else delegates a judgment.
+`tree_io end-delegation` ends it. Nothing else delegates a judgment. While a scope is in
+force, `tree_io judge` adds to the same record the judgments you make for the analyst, each
+with its reason (*Answering a delegated gate*).
 
 ### Asking what is delegated
 
@@ -88,7 +90,7 @@ decisions, the answers or the clock.
 | `state` | What it means | What to do |
 |---|---|---|
 | `none` | The analyst never delegated a judgment in this theme | every gate is the analyst's |
-| `active` | The judgments of `gates` are delegated until `until` | a gate of `gates` is delegated; every other gate is the analyst's |
+| `active` | The judgments of `gates` are delegated until `until` | answer a gate of `gates` yourself, as *Answering a delegated gate* says; every other gate is the analyst's |
 | `stopped` | The analyst took the judgments back | every gate is the analyst's |
 | `finished` | The scope reached its `until` | every gate is the analyst's; say so and run `tree_io end-delegation` |
 
@@ -105,6 +107,149 @@ Then end the scope (*Taking the judgments back*, without its sentence): the `sta
 
 Whenever you tell the plan of Step 1 and the `state` is `active`, name the delegated
 judgments and their end in it, in the words of the tables.
+
+### Answering a delegated gate
+
+At a gate whose judgment `delegation.gates` holds, never ask the analyst at the delegated
+gate and never wait there: answer it yourself, write the answer, and the walk goes on
+([ADR-0085](../../../docs/adr/0085-the-agent-answers-the-gates-the-analyst-delegated.md) 4).
+Read `delegation` of the `tree_io position` you read last before the gate; never take a
+gate as delegated from anything else.
+
+Every answer is written in two commands, in this order. Write the judgment and its reason
+first, with `tree_io judge`; then pass the `id` it prints as `delegated` to the command of
+the answer, which writes the mark on the record of the answer
+([ADR-0086](../../../docs/adr/0086-delegation-and-reasons-are-kept-in-one-file-per-theme.md)).
+
+- The reason has the parts of a decision analysis: `problem`, the judgment to make;
+  `options`, two or more answers you compared; `deciding_criterion`, what decided it; and
+  `cites`, the journal events it rests on. One judgment may hold several `targets` when one
+  reason holds for each of them (a bundle): each record of the answer names the same `id`.
+- Exit code 3: `violations` on stdout is not empty and nothing was written: a number of the
+  reason is in no cited event. Follow the `fix` of each: cite the event that holds the
+  number, or say the reason again the way the record writes it. Never drop a number or the
+  `cites` to pass the check.
+- Exit code 1: the gate is not delegated now (the scope ended, was taken back, or never
+  held this gate), so read `tree_io position` again and ask the analyst at that gate as when
+  nothing is delegated; for a `finished` scope, say first what *Reading what is delegated*
+  says.
+- The command of the answer exits 1 when the scope ended after the judgment was written,
+  or when the judgment does not fit what it writes. Write nothing else for that gate and
+  ask the analyst there, as for a refused judgment; the judgment stays in the record
+  without a mark.
+
+#### The delegated gates
+
+| `gates` | The gate | What you answer |
+|---|---|---|
+| `handover_check` | **check before handing over** (Step 3H) | Nothing: ask the analyst as when it is not delegated, since it is answered only after an agent that did not write the designs has reviewed them ([ADR-0088](../../../docs/adr/0088-the-check-before-handing-over-is-delegated-after-a-review.md)), and this walk runs no such review |
+| `endings` | **reflection** (Step 3), **endings** (Step 3H) | How each analysis of `ask_first` ends (*How an analysis ends*) |
+| `strength` | the screen of the **theme reflection** (`/analysis-reflection` T3) | How far each sentence of the subject is said (*How far the answer to the subject is said*) |
+| `next_question` | the decision of the **theme reflection** (`/analysis-reflection` T7) | Which node comes next, and why (*The next node*) |
+
+#### How an analysis ends
+
+For each design of `ask_first`, run `/analysis-reflection {design_id}` through its Step 2,
+then answer its Step 3 yourself, from the summary and the check of the computation it
+showed. Its answer is one of three, and only these:
+
+- End it on a conclusion: a verdict of a confirmation against the criterion written in its
+  design, or 探索を終えた for an exploration. Write the conclusion with
+  `design_io conclude-delegated`, then the terminal transition, one design after another.
+  Ask no review of the result: no one is there to take it.
+- Compute it again, for a design whose check found a difference: hand it over again as
+  **endings** of Step 3H says. Nothing is marked: the judgment keeps the reason, and how it
+  then ends is a judgment of its own.
+- Set it aside with `design_io not-used-yet`, with the reason, when its result cannot carry
+  the answers yet. A design that a review of its result holds (`in_review` or
+  `revision_requested` with its result on record) is never concluded on a delegated
+  judgment: the review the analyst asked for has not passed. Set it aside with
+  `design_io not-used-yet`, saying that the review is not done.
+
+Never derive a design and never look into an analysis further on a delegated judgment:
+either adds a design no one checked. Where you would, set the analysis aside and say
+why in the reason; the next node (`next_question`) is where the walk goes further.
+
+```bash
+echo '{"gate": "endings", "targets": ["LIB-H01"], "reason": {"problem": "LIB-H01 をどの結論で終えるか", "options": ["支持する", "判断を保留する"], "deciding_criterion": "分析設計の判定の基準を満たした", "cites": ["LIB-H01-E01"]}}' | tree_io judge --theme LIB
+echo '{"gate": "endings", "targets": ["LIB-H02"], "reason": {"problem": "LIB-H02 の結果を答えに使うか", "options": ["結論を書く", "まだ使わない"], "deciding_criterion": "計算の点検の食い違いが残っている", "cites": ["LIB-H02-E01"]}}' | tree_io judge --theme LIB
+echo '{"content": "期限切れの割合が下がったので、延長の試行を支持する", "resolves": [], "delegated": "LIB-J01"}' | design_io conclude-delegated --id LIB-H01
+echo '{"content": "計算の点検の食い違いが残っている", "delegated": "LIB-J02"}' | design_io not-used-yet --id LIB-H02
+```
+
+```bash
+design_io transition --id LIB-H01 --target supported
+```
+
+- `resolves` holds the `question` events the conclusion answers, as Step 4 of
+  `/analysis-reflection` says for the analyst's conclusion.
+- One judgment writes one ending on a design: to end a design that an earlier judgment
+  set aside, or to compute it again, write a new judgment.
+- An exploration that is not in `ask_first` ends at the theme reflection, as before.
+
+#### How far the answer to the subject is said
+
+At the screen of the theme reflection, write the proposal and rebuild the page as
+`/analysis-reflection` T3 says, then reply to the screen yourself, in place of the
+analyst, and send no question. The reply holds `round` and, for each sentence of the
+screen, its `proposed_strength` in `choices`: the choice the cited results support, which
+you wrote with the proposal. It never holds `set_aside`, `removed` or a view: setting an
+analysis aside is a judgment of `endings`, taking a statement out is the analyst's, and a
+view is the analyst's own words. It holds no next decision either: that is taken at
+Step T7 (*The next node*).
+
+Run `tree_io chat --theme {theme_id} --with-reply` with the reply, then write the judgment,
+with the round of the reply as its target:
+
+```bash
+echo '{"gate": "strength", "targets": ["2"], "reason": {"problem": "主題への答えの文を、どこまで言い切るか", "options": ["言える", "示唆まで", "まだ言えない"], "deciding_criterion": "引いた分析結果が支える強さを選ぶ", "cites": ["GYM-H01-E03"]}}' | tree_io judge --theme GYM
+```
+
+- Then send the answers as *Send the answers* of `/analysis-reflection` says, with
+  `delegated` added to `confirm` of the output of `tree_io chat --with-reply`.
+- Without `next_question` in `gates`, the decision is the analyst's: ask it at Step T7 with
+  item 2 of its question, and wait.
+
+#### The next node
+
+At Step T7 of the theme reflection, when no decision is written since the proposal
+(`decided` of `tree_io confirm` is `false`), choose the next decision yourself: `deepen` or
+`return`, its node, and the reason. Write the judgment with every node of the decision in
+`targets`, then the decision with `delegated`, as Step T7 of `/analysis-reflection` shows.
+A decision that hands several nodes over names the other nodes in `with_node_ids`, and
+each of them is in `targets` as well.
+
+```bash
+echo '{"gate": "next_question", "targets": ["GYM-Q02"], "reason": {"problem": "次にどの論点を調べるか", "options": ["GYM-Q02 を深める", "GYM-Q03 に移る"], "deciding_criterion": "入会から間もない会員の退会を、まだ分けて数えていない", "cites": ["GYM-H01-E03"]}}' | tree_io judge --theme GYM
+```
+
+- Read nothing back and wait for nothing: the reason was checked by `tree_io judge`, and
+  the `cites` of the decision are checked again when it is written (exit code 3, as Step T7
+  says).
+- When the walk would close or the subject would be reviewed, never decide it: `close`
+  and 主題そのものを見直す are never delegated, so ask the analyst at Step T7, as when
+  nothing is delegated.
+- After the decision the walk goes on at the next round, as **next round** of Step 3 says.
+
+### Judgments never delegated
+
+Some judgments are the analyst's whatever was delegated, and each stops the walk as its
+row of the gate policy says
+([ADR-0085](../../../docs/adr/0085-the-agent-answers-the-gates-the-analyst-delegated.md) 5).
+Ask them whatever `delegation.gates` holds, and never write `tree_io judge` for them.
+
+| Gate policy row | The judgment |
+|---|---|
+| `premortem` | a result of `HARD_BLOCK` or `HIGH` |
+| `notebook` | a package outside the allowlist, a call beyond the declared source, or another side effect |
+| `catalog-register` | registering a data source |
+| `tree-upload` | sending anything outside this machine ([ADR-0016](../../../docs/adr/0016-approval-before-external-send.md)) |
+| `confirmation after handing over` | what a handed-over analysis cannot go on without changing ([ADR-0064](../../../docs/adr/0064-a-handed-over-analysis-asks-before-changing-what-was-read-and-can-be-stopped.md)) |
+| `theme reflection` | `close` (区切る), and 主題そのものを見直す |
+
+While one of them waits, only the analysis it concerns waits: the others go on, with their
+execution agents, their checks and their delegated gates, as a confirmation after handing
+over lets them (ADR-0064). When nothing else is left to run, the walk waits for the analyst.
 
 ### Taking the judgments back
 
