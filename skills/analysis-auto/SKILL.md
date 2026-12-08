@@ -61,11 +61,11 @@ The whole point is *reduce friction, keep judgment*. The driver enforces:
 | confirmation after handing over | **what a handed-over analysis cannot go on without changing: answer it, or stop that analysis** — asked for one analysis at a time, while the others go on (Step 3H) | rebuilding the page on every return, recording the answer, running premortem again |
 | endings | **how the analyses of `ask_first` end (a confirmation, and an analysis whose check found a difference): the three questions of `/analysis-reflection` Step 3 for each of them, and for a design whose computation differs from its design, whether it is read as it is or computed again** — asked once for all of them (Step 3H) | the check of the computation of each analysis as it comes back, the summary and 読むもの of each design, and after the reply the conclusions and the terminal transitions |
 | review (optional) | **the verdict** (revision_requested vs approve) | running the critique itself |
-| premortem | **result is `HARD_BLOCK`/`HIGH`** → stop, surface the risk | running premortem; `LOW`/`MEDIUM` |
+| premortem | **result is `HARD_BLOCK`/`HIGH`** → stop, surface the risk; in a round of several nodes only that design waits | running premortem; `LOW`/`MEDIUM` |
 | notebook | **non-allowlisted package / external comms beyond the declared source / other side-effects** | generate + run when premortem cleared AND it's declared-source read + allowlisted + local compute |
 | journal | — | auto-record the notebook verdict (observe/evidence/question) |
 | reflection | **この分析設計をどう終えるか (`/analysis-reflection` Step 3) + the terminal transition** — for a confirmation a verdict, more investigation or a derived design; for an exploration `explored` or more investigation, never a verdict. Only for a design of `ask_first`: any other exploration ends at the theme reflection, unasked | the check of the computation, presenting the evidence summary and the place of the design note (`/analysis-reflection` Step 2) |
-| theme reflection | **one reply on the screen: 主題への答えをどこまで言い切るかの選択と次の決定** (`/analysis-reflection {theme_id}` T3). It stops once more only to read back, before anything is written, a decision whose reason cites a record, or the analyst's view. An answer heard from a person (T7) is asked, and the driver does not wait for it. After the reply, T7 asks the decision again only when it was refused; a decision the reply left open stays open. A round whose analyses were all stopped shows no screen: it stops at T1 (whether the answers stay) and at T7 (what was heard, and the decision) | — |
+| theme reflection | **one reply on the screen: 主題への答えをどこまで言い切るかの選択と次の決定** (`/analysis-reflection {theme_id}` T3). It stops once more only to read back, before anything is written, a decision whose reason cites a record, or the analyst's view. An answer heard from a person (T7) is asked, and the driver does not wait for it. After the reply, T7 asks the decision again only when it was refused; a decision the reply left open stays open, unless `next_question` is in `delegation.gates`. A round whose analyses were all stopped shows no screen: it stops at T1 (whether the answers stay) and at T7 (what was heard, and the decision) | — |
 | tree-upload | **the file to send as an Artifact** — asked by `/tree-upload` itself, at its approval gate; the driver adds no question of its own | starting `/tree-upload` when the analyst asks to hand the tree over |
 | catalog-register | **registering a data source** (external-data side-effect); unregistered source → stop | — |
 
@@ -125,7 +125,8 @@ judgments to you, before the walk goes on; when they take the judgments back; an
 - Only four judgments can be delegated: the check before handing over, how an analysis
   ends, how far the answer to the subject is said, and the next node. Every other KEEP gate
   is the analyst's whatever was delegated.
-- At a gate `delegation.gates` holds, never ask: write the judgment with `tree_io judge`,
+- At a gate of `endings`, `strength` or `next_question` that `delegation.gates` holds,
+  never ask: write the judgment with `tree_io judge`,
   then the answer with its mark, and go on, as *Answering a delegated gate* of the reference
   says. A judgment that is never delegated stops the walk for the one analysis it concerns
   only, and the others go on (*Judgments never delegated*).

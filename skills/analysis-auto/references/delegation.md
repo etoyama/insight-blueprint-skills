@@ -110,8 +110,9 @@ judgments and their end in it, in the words of the tables.
 
 ### Answering a delegated gate
 
-At a gate whose judgment `delegation.gates` holds, never ask the analyst at the delegated
-gate and never wait there: answer it yourself, write the answer, and the walk goes on
+At a gate of `endings`, `strength` or `next_question` that `delegation.gates` holds, never
+ask the analyst at the delegated gate and never wait there: answer it yourself, write the
+answer, and the walk goes on
 ([ADR-0085](../../../docs/adr/0085-the-agent-answers-the-gates-the-analyst-delegated.md) 4).
 Read `delegation` of the `tree_io position` you read last before the gate; never take a
 gate as delegated from anything else.
@@ -133,16 +134,17 @@ the answer, which writes the mark on the record of the answer
   held this gate), so read `tree_io position` again and ask the analyst at that gate as when
   nothing is delegated; for a `finished` scope, say first what *Reading what is delegated*
   says.
-- The command of the answer exits 1 when the scope ended after the judgment was written,
-  or when the judgment does not fit what it writes. Write nothing else for that gate and
-  ask the analyst there, as for a refused judgment; the judgment stays in the record
-  without a mark.
+- When the command of the answer exits 1 (the scope ended after the judgment was written,
+  or the judgment does not fit what it writes) or exits 3 (`violations`: the answer breaks
+  the check), write nothing else for that gate and ask the analyst there, as for a refused
+  judgment; the judgment stays in the record without a mark. A refusal this section names
+  for one gate is the exception.
 
 #### The delegated gates
 
 | `gates` | The gate | What you answer |
 |---|---|---|
-| `handover_check` | **check before handing over** (Step 3H) | Nothing: ask the analyst as when it is not delegated, since it is answered only after an agent that did not write the designs has reviewed them ([ADR-0088](../../../docs/adr/0088-the-check-before-handing-over-is-delegated-after-a-review.md)), and this walk runs no such review |
+| `handover_check` | **check before handing over** (Step 3H) | Nothing: ask the analyst as when it is not delegated (never write `tree_io judge` for it), since it is answered only after an agent that did not write the designs has reviewed them ([ADR-0088](../../../docs/adr/0088-the-check-before-handing-over-is-delegated-after-a-review.md)), and this walk runs no such review |
 | `endings` | **reflection** (Step 3), **endings** (Step 3H) | How each analysis of `ask_first` ends (*How an analysis ends*) |
 | `strength` | the screen of the **theme reflection** (`/analysis-reflection` T3) | How far each sentence of the subject is said (*How far the answer to the subject is said*) |
 | `next_question` | the decision of the **theme reflection** (`/analysis-reflection` T7) | Which node comes next, and why (*The next node*) |
@@ -157,14 +159,16 @@ showed. Its answer is one of three, and only these:
   design, or 探索を終えた for an exploration. Write the conclusion with
   `design_io conclude-delegated`, then the terminal transition, one design after another.
   Ask no review of the result: no one is there to take it.
-- Compute it again, for a design whose check found a difference: hand it over again as
-  **endings** of Step 3H says. Nothing is marked: the judgment keeps the reason, and how it
-  then ends is a judgment of its own.
+- Compute it again, for a design whose check found a difference, in a round of several
+  nodes only: hand it over again as **endings** of Step 3H says. Nothing is marked: the
+  judgment keeps the reason, and how it then ends is a judgment of its own. A round of one
+  node has no execution agent to hand it to, so never compute again there: set it aside.
 - Set it aside with `design_io not-used-yet`, with the reason, when its result cannot carry
-  the answers yet. A design that a review of its result holds (`in_review` or
-  `revision_requested` with its result on record) is never concluded on a delegated
-  judgment: the review the analyst asked for has not passed. Set it aside with
-  `design_io not-used-yet`, saying that the review is not done.
+  the answers yet.
+
+When `design_io conclude-delegated` refuses a design because a review of its result holds
+it, the review the analyst asked for has not passed: write a new judgment and set the design
+aside with `design_io not-used-yet`, saying that the review is not done.
 
 Never derive a design and never look into an analysis further on a delegated judgment:
 either adds a design no one checked. Where you would, set the analysis aside and say
@@ -195,8 +199,8 @@ analyst, and send no question. The reply holds `round` and, for each sentence of
 screen, its `proposed_strength` in `choices`: the choice the cited results support, which
 you wrote with the proposal. It never holds `set_aside`, `removed` or a view: setting an
 analysis aside is a judgment of `endings`, taking a statement out is the analyst's, and a
-view is the analyst's own words. It holds no next decision either: that is taken at
-Step T7 (*The next node*).
+view is the analyst's own words. It holds no next decision either: that is taken when the
+answers are sent (*The next node*).
 
 Run `tree_io chat --theme {theme_id} --with-reply` with the reply, then write the judgment,
 with the round of the reply as its target:
@@ -207,15 +211,17 @@ echo '{"gate": "strength", "targets": ["2"], "reason": {"problem": "主題への
 
 - Then send the answers as *Send the answers* of `/analysis-reflection` says, with
   `delegated` added to `confirm` of the output of `tree_io chat --with-reply`.
-- Without `next_question` in `gates`, the decision is the analyst's: ask it at Step T7 with
-  item 2 of its question, and wait.
+- Without `next_question` in `gates`, the decision is the analyst's: after the answers are
+  sent, ask it at Step T7 with item 2 of its question, and wait.
 
 #### The next node
 
-At Step T7 of the theme reflection, when no decision is written since the proposal
-(`decided` of `tree_io confirm` is `false`), choose the next decision yourself: `deepen` or
-`return`, its node, and the reason. Write the judgment with every node of the decision in
-`targets`, then the decision with `delegated`, as Step T7 of `/analysis-reflection` shows.
+When the answers are sent (item 4 of *Send the answers* of `/analysis-reflection`) and
+`decision` of the output of `tree_io chat --with-reply` is null, choose the next decision
+yourself: `deepen` or `return`, its node, and the reason. A reply of the analyst that
+leaves the decision open leaves it to you as well: they delegated it. Write the judgment
+with every node of the decision in `targets`, then the decision with `delegated`, as
+*Answers written on a delegated judgment* of `/analysis-reflection` shows.
 A decision that hands several nodes over names the other nodes in `with_node_ids`, and
 each of them is in `targets` as well.
 

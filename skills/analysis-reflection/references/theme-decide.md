@@ -54,11 +54,11 @@ Leave out a line whose note is empty.
 
 ### Step T7: Record what the analyst heard and decided (KEEP gate)
 
-When `/analysis-auto` runs this and `next_question` is in `delegation.gates`, read
-*A delegated decision* below first: the decision may be the driver's. When the driver
-replied to the screen for a delegated `strength` and `next_question` is not delegated, the
-reply took no decision: ask it with item 2 of the question of every other round below and
-its lead, and wait.
+When `/analysis-auto` runs this, a decision for a delegated `next_question` is taken when
+the answers are sent ([theme-write.md](theme-write.md), item 4). When *How far the answer to
+the subject is said* of [delegation.md](../../analysis-auto/references/delegation.md) sends
+you here (`strength` was delegated and `next_question` is not), the reply took no decision:
+ask it with item 2 of the question of every other round below and its lead, and wait.
 
 **A round confirmed on the screen.** The reply to the screen took the decision, or left
 it open with `次に調べる論点: まだ決めない`, and *Send the answers*
@@ -130,8 +130,8 @@ echo '{"kind": "return", "node_id": "LIB-Q03",
   "cites": ["LIB-H01-E01"]}' | tree_io decide --theme LIB
 ```
 
-- Never choose the kind, the node or the reason yourself, unless the decision is delegated
-  (*A delegated decision* above); the node of a `close` alone is
+- Never choose the kind, the node or the reason yourself, unless `next_question` is in
+  `delegation.gates`; the node of a `close` alone is
   not asked for: `tree_io position` gives it. Keep the reason in the analyst's words. You
   may lay out what each choice would lead to; the choice is the analyst's.
 - `cites` holds the journal events the reason rests on (ADR-0058). When the reason rests on
@@ -206,19 +206,3 @@ After a `hear` or a `decide`, run `tree_io render --theme {theme_id}` again and 
   "区切った。再開するときは /analysis-framing {theme_id}"
 - "主題か到達点を変えるなら /analysis-framing {theme_id}"
 - "分析設計の結論を出すなら /analysis-reflection {design_id}"
-
-### A delegated decision
-
-When `/analysis-auto` runs this with `next_question` in `delegation.gates` and no
-decision is written since the proposal (`decided` of `tree_io confirm` is `false`), the
-decision is the driver's: take it as *The next node* of
-[delegation.md](../../analysis-auto/references/delegation.md) says, and ask only what is
-never delegated (`close`, 主題そのものを見直す). Write it with the `delegated` of its
-judgment, and read nothing back:
-
-```bash
-echo '{"kind": "deepen", "node_id": "GYM-Q02", "reason": "入会から間もない会員の退会を分けて数える", "cites": ["GYM-H01-E03"], "delegated": "GYM-J02"}' | tree_io decide --theme GYM
-```
-
-Then ask only for what was heard, as *A round confirmed on the screen* of Step T7 says, and
-render and suggest what to do next as the end of Step T7 says.

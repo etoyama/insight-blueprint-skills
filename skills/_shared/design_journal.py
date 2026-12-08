@@ -379,10 +379,21 @@ def conclude_delegated(
             "for its reflection; the analyst decides any other",
             base_dir,
         )
+        # A result a review holds is awaiting_reflection too, and the review the
+        # analyst asked for has not passed: it is set aside, never concluded.
+        if load_design(design_id, base_dir).get("status") in _HELD_BY_REVIEW:
+            raise ValueError(
+                f"{design_id}: a review of its result holds it, so a delegated "
+                "conclusion waits for the review; set it aside with design_io "
+                "not-used-yet under a judgment of its own, or ask the analyst"
+            )
         _require_endings_judgment(design_id, delegated, base_dir)
         return _append_event(
             design_id, conclusion(content, list(resolves), delegated), base_dir
         )
+
+
+_HELD_BY_REVIEW = frozenset({"in_review", "revision_requested"})
 
 
 def _require_endings_judgment(design_id: str, judgment_id: str, base_dir: Path) -> None:

@@ -109,6 +109,28 @@ class TestConcludeDelegated:
         with pytest.raises(ValueError, match="not_used_yet"):
             _conclude(awaiting, judgment_id)
 
+    def test_a_result_a_review_holds_is_refused_and_can_be_set_aside(
+        self, awaiting: Path
+    ) -> None:
+        """The review of its result the analyst asked for has not passed (Story 39.3)."""
+        design_io.transition_status("LIB-H01", "in_review", awaiting)
+        assert (
+            design_journal.stage_reading("LIB-H01", awaiting).stage
+            is AnalysisStage.awaiting_reflection
+        )
+        before = _events(awaiting)
+
+        with pytest.raises(ValueError, match="review"):
+            _conclude(awaiting, _judged(awaiting, "endings", ["LIB-H01"]))
+        assert _events(awaiting) == before
+        event = design_journal.not_used_yet(
+            "LIB-H01",
+            "結果のレビューが終わっていない",
+            base_dir=awaiting,
+            delegated=_judged(awaiting, "endings", ["LIB-H01"]),
+        )
+        assert event["metadata"]["delegated"] == "LIB-J02"
+
     def test_an_analysis_without_a_result_is_refused(self, delegated: Path) -> None:
         judgment_id = _judged(delegated, "endings", ["LIB-H01"])
 

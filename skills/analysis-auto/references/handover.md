@@ -17,8 +17,8 @@ the verdict and the journal of its own design
 Which judgments the analyst delegated is read from `delegation` of `tree_io position`, as
 [delegation.md](delegation.md) says, and from nothing the chat holds. When the analyst
 says here that they leave judgments to you, ask what is delegated as that file says before
-the round goes on. At a gate they delegated, ask nothing and answer it as its
-*Answering a delegated gate* says.
+the round goes on. At a gate of `endings`, `strength` or `next_question` they delegated,
+never ask: answer it as its *Answering a delegated gate* says.
 
 Go through the items in order, on a first run and on a resumed one. Each names the designs
 it acts on by their `stage` in `tree_io position`, and is skipped when there are none.
@@ -91,8 +91,8 @@ design_io transition --id LIB-H03 --target in_review
    `awaiting_reflection`, held by a review of its result: it is never moved into the analysis
    here, and it ends as every analysis whose result is on record does (**endings** or the
    theme reflection).
-   Then move each `before_run` design into the analysis, one after another, and rebuild the
-   page so that it shows them as 進行中:
+   Then move each `before_run` design into the analysis, all but one whose premortem waits
+   for the analyst, one after another, and rebuild the page so that it shows them as 進行中:
 
 ```bash
 design_io transition --id LIB-H04 --target analyzing
@@ -108,7 +108,9 @@ design_io transition --id LIB-H04 --target analyzing
    agent at work as well: its premortem runs here again, since the answer may have changed
    its extraction, and it is handed over again.
 5. **hand over** (`running`): start one execution agent for each design, all of them in the
-   same message so that they run side by side. Give each the brief of
+   same message so that they run side by side. A design whose premortem waited for the
+   analyst is handed over on its own once they have decided, never with a design whose
+   agent is at work. Give each the brief of
    [execution-brief.md](execution-brief.md). Start them in the
    background when the host lets you, so that each return reaches you on its own.
 6. **return** (a design whose execution agent came back): each time one or more agents
@@ -196,8 +198,10 @@ echo '{"answers": "LIB-H04-E01", "content": "2025年10月以降の予約に絞�
    true, skip this item: run `tree_io render --theme {theme_id}` and go on to
    **theme reflection** of Step 3.
    When `endings` is in `delegation.gates`, ask nothing at this item: answer each design
-   as *How an analysis ends* of [delegation.md](delegation.md) says, then go on as below
-   from **Then do what each answer chose**.
+   as *How an analysis ends* of [delegation.md](delegation.md) says. A design it ended
+   through `design_io conclude-delegated` goes through no Step 4: its conclusion and its
+   transition are written. A design it computes again goes as the bullet on
+   「分析設計どおりに計算し直させる」 below says.
    - For each design, in the order of `design_ids`, run `/analysis-reflection {design_id}`
      through its Step 2: the summary, the 点検 line and 読むもの. Ask nothing yet. That
      Step 2 runs a check only for a design whose check is not done, so a design checked at
@@ -238,7 +242,7 @@ echo '{"answers": "LIB-H04-E01", "content": "2025年10月以降の予約に絞�
      say so. When it returns, go through **return**, which starts its check again when the
      agent computed again, and come back to this item to ask how that analysis ends. The other designs go on with their
      answers meanwhile.
-   - **Then do what each answer chose**, as `/analysis-reflection` says. A design that ends goes
+   - Then do what each answer chose, as `/analysis-reflection` says. A design that ends goes
      through its Step 4, one design after another, never in parallel: the `conclude` event,
      then the terminal transition. A design the analyst wants to look into further, or to
      derive from, keeps the round open: carry on with it as its answer says and come back

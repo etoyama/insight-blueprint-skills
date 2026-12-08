@@ -234,7 +234,7 @@ what the reply lacks, as the next paragraph says. *Send the answers* passes each
 again when the reply or the view of the analyst changes. Never build them yourself from
 the reply.
 
-Never choose for the analyst at a screen they did not delegate. When a sentence that is not raised and rests on no
+Never choose for the analyst while `strength` is not in `delegation.gates`. When a sentence that is not raised and rests on no
 analysis set aside has no line, or an analysis set aside has no reason, ask for the
 missing choice and wait: it is
 the same question going on, and nothing is written meanwhile. When the analyst corrects

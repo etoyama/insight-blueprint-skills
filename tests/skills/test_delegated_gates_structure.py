@@ -21,6 +21,7 @@ from skills._shared.delegation_io import delegate
 from tests import _strength_tree as gym
 from tests.skills._auto import (
     auto_gates,
+    auto_step,
     gate_row,
     handover_item,
     handover_part,
@@ -154,7 +155,12 @@ class TestADelegatedGateIsAnsweredWithoutWaiting:
         """The scope may end between ``judge`` and the command that writes the mark."""
         answering = handover_part(ANSWERING)
 
-        assert said_together(answering, "command of the answer", "ask the analyst")
+        assert said_together(
+            answering, "command of the answer", "exits 1", "ask the analyst"
+        )
+        assert said_together(
+            answering, "command of the answer", "exits 3", "ask the analyst"
+        )
 
     def test_a_reason_that_breaks_the_check_is_said_again_never_stripped(self) -> None:
         answering = handover_part(ANSWERING)
@@ -189,26 +195,28 @@ class TestADelegatedGateIsAnsweredWithoutWaiting:
         assert said_together(ending, "never", "derive")
         assert said_together(ending, "never", "look into")
 
-    def test_a_design_a_review_holds_is_not_concluded(self) -> None:
-        """A review of its result the analyst asked for has not passed (DELEGATED_ENDING_FROM)."""
+    def test_a_design_a_review_holds_is_set_aside(self) -> None:
+        """The command refuses the conclusion; the procedure reads that refusal."""
         ending = handover_part(ENDINGS)
 
-        assert said_together(ending, "review", "never", "conclu")
-        assert said_together(ending, "review", "`design_io not-used-yet`")
+        assert said_together(ending, "review", "refuses", "`design_io not-used-yet`")
+
+    def test_a_round_of_one_node_never_computes_again(self) -> None:
+        """It has no execution agent to hand the analysis to."""
+        assert said_together(
+            handover_part(ENDINGS), "round of one node", "never compute"
+        )
 
     def test_the_strength_and_the_next_node_shown_are_written_with_their_marks(
         self, proposed: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         ran = run_shown_commands(handover_part(STRENGTH), proposed, monkeypatch)
+        ran += run_shown_commands(handover_part(NEXT), proposed, monkeypatch)
         ran += run_shown_commands(
             _marked(_reflection("theme-write.md")), proposed, monkeypatch
         )
-        ran += run_shown_commands(handover_part(NEXT), proposed, monkeypatch)
-        ran += run_shown_commands(
-            _marked(_reflection("theme-decide.md")), proposed, monkeypatch
-        )
 
-        assert ran == ["judge", "confirm", "judge", "decide"]
+        assert ran == ["judge", "judge", "confirm", "decide"]
         tree = tree_io.load_tree_model(gym.THEME, proposed)
         answer = tree.root().current_answer()
         assert answer is not None
@@ -229,6 +237,19 @@ class TestADelegatedGateIsAnsweredWithoutWaiting:
 
         assert said_together(strength, "`next_question`", "Step T7", "ask")
 
+    def test_the_next_decision_is_the_drivers_when_the_reply_holds_none(self) -> None:
+        """Read from the output of the reply, never from ``decided`` (it predates the answers)."""
+        nxt = handover_part(NEXT)
+
+        assert said_together(nxt, "`decision`", "null", "`tree_io chat --with-reply`")
+        assert not said_together(nxt, "`decided`")
+        assert said_together(
+            _reflection("theme-write.md"), "`decision`", "null", "`next_question`"
+        )
+        assert said_together(
+            gate_row("theme reflection")[1], "left open", "`next_question`"
+        )
+
     def test_the_next_node_never_closes_the_walk(self) -> None:
         nxt = handover_part(NEXT)
 
@@ -242,6 +263,24 @@ class TestADelegatedGateIsAnsweredWithoutWaiting:
         )
 
         assert said_together(row[2], "ask", "ADR-0088")
+
+
+class TestOnlyTheThreeGatesAreAnsweredWithoutAsking:
+    """The check before handing over is asked even when delegated (ADR-0088)."""
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            lambda: auto_step("## Delegated judgments"),
+            lambda: handover_part("### Step 3H: Hand several nodes over together"),
+            lambda: handover_part(ANSWERING),
+        ],
+        ids=["SKILL.md", "handover.md", "delegation.md"],
+    )
+    def test_never_ask_names_the_three_gates(self, text) -> None:
+        assert said_together(
+            text(), "never ask", "`endings`", "`strength`", "`next_question`"
+        )
 
 
 class TestAJudgmentNeverDelegatedStops:
@@ -294,6 +333,10 @@ class TestTheOthersGoOnWhileOneWaits:
 
         assert said_together(premortem, "`HARD_BLOCK`", "only that design")
         assert said_together(premortem, "others", "go on")
+        assert said_together(premortem, "`before_run`", "but one whose premortem waits")
+
+    def test_the_design_that_waited_is_handed_over_on_its_own(self) -> None:
+        assert said_together(handover_item("hand over"), "premortem", "on its own")
 
 
 class TestEveryPlaceSaysTheSameRule:
@@ -308,15 +351,22 @@ class TestEveryPlaceSaysTheSameRule:
         )
 
     def test_the_endings_of_several_nodes_answer_a_delegated_gate(self) -> None:
-        assert said_together(handover_item("endings"), "`endings`", "delegation.md")
+        endings = handover_item("endings")
+
+        assert said_together(endings, "`endings`", "delegation.md")
+        assert said_together(endings, "`design_io conclude-delegated`", "no step 4")
 
     def test_the_reflection_of_a_design_points_to_the_driver(self) -> None:
-        assert said_together(
-            _reflection("design-reflection.md"), "`endings`", "delegation.md"
-        )
+        reflection = _reflection("design-reflection.md")
+
+        assert said_together(reflection, "`endings`", "delegation.md")
+        assert said_together(reflection, "step 4", "no `conclude` of its own")
 
     def test_the_question_before_writing_points_to_the_driver(self) -> None:
-        assert said_together(_reflection("theme-ask.md"), "`strength`", "delegation.md")
+        ask = _reflection("theme-ask.md")
+
+        assert said_together(ask, "`strength`", "delegation.md")
+        assert said_together(ask, "never choose for the analyst", "`delegation.gates`")
 
     def test_the_decision_points_to_the_driver(self) -> None:
         assert said_together(

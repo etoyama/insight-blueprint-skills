@@ -96,9 +96,37 @@ def said_together(prose: str, *terms: str) -> bool:
     """Whether one sentence of *prose* holds every one of *terms*, in any case.
 
     A rule of a skill is read by its key words, not by its wording, so that the
-    sentence may be said again in other words and still be checked (#331).
+    sentence may be said again in other words and still be checked (#331). A
+    sentence never runs over an item of a list, a row of a table, a heading or a
+    blank line, and a fenced block is no part of one.
     """
-    flat = unwrap(prose)
-    said = re.split(r"(?<=[.;!?])\s+(?=[A-Z`*(\[])|\n", flat)
     wanted = [term.casefold() for term in terms]
-    return any(all(term in sentence.casefold() for term in wanted) for sentence in said)
+    return any(
+        all(term in sentence.casefold() for term in wanted)
+        for block in _blocks(prose)
+        for sentence in re.split(r"(?<=[.;!?])\s+(?=[A-Z`*(\[])", unwrap(block))
+    )
+
+
+_BLOCK_START = re.compile(r"^\s*(?:[-*] |\d+\. |\||#)")
+
+
+def _blocks(prose: str) -> list[str]:
+    """The paragraphs, list items, table rows and headings of *prose*, outside fences."""
+    blocks: list[list[str]] = [[]]
+    fence: str | None = None
+    for line in prose.splitlines():
+        opened = _FENCE.match(line)
+        if fence is not None:
+            if opened and len(opened.group(1)) >= len(fence) and not opened.group(2):
+                fence = None
+            continue
+        if opened:
+            fence = opened.group(1)
+            blocks.append([])
+            continue
+        if not line.strip() or _BLOCK_START.match(line):
+            blocks.append([])
+        if line.strip():
+            blocks[-1].append(line)
+    return ["\n".join(lines) for lines in blocks if lines]
