@@ -38,9 +38,7 @@ def _events(base: Path, design_id: str = "LIB-H01") -> list[dict]:
 
 def _conclude(base: Path, judgment_id: str, design_id: str = "LIB-H01", **over) -> dict:
     kwargs: dict = {"delegated": judgment_id, "base_dir": base}
-    return design_journal.conclude_delegated(
-        design_id, "延長を支持する", **kwargs | over
-    )
+    return design_io.conclude_delegated(design_id, "延長を支持する", **kwargs | over)
 
 
 class TestConcludeDelegated:
@@ -106,7 +104,7 @@ class TestConcludeDelegated:
         self, awaiting: Path
     ) -> None:
         judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
-        design_journal.not_used_yet("LIB-H01", "分母に指摘", awaiting)
+        design_io.not_used_yet("LIB-H01", "分母に指摘", awaiting)
 
         with pytest.raises(ValueError, match="not_used_yet"):
             _conclude(awaiting, judgment_id)
@@ -125,7 +123,7 @@ class TestConcludeDelegated:
         with pytest.raises(ValueError, match="review"):
             _conclude(awaiting, _judged(awaiting, "endings", ["LIB-H01"]))
         assert _events(awaiting) == before
-        event = design_journal.not_used_yet(
+        event = design_io.not_used_yet(
             "LIB-H01",
             "結果のレビューが終わっていない",
             base_dir=awaiting,
@@ -146,7 +144,7 @@ class TestConcludeDelegated:
         judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
 
         with pytest.raises(ValueError, match="empty"):
-            design_journal.conclude_delegated(
+            design_io.conclude_delegated(
                 "LIB-H01", content, delegated=judgment_id, base_dir=awaiting
             )
 
@@ -202,7 +200,7 @@ class TestOneJudgmentWritesOneEndingOfADesign:
         before = _events(awaiting)
 
         with pytest.raises(ValueError, match="already"):
-            design_journal.not_used_yet(
+            design_io.not_used_yet(
                 "LIB-H01", "分母に指摘が出た", awaiting, delegated=judgment_id
             )
         assert _events(awaiting) == before
@@ -212,7 +210,7 @@ class TestNotUsedYetDelegated:
     def test_it_holds_both_marks(self, awaiting: Path) -> None:
         judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
 
-        event = design_journal.not_used_yet(
+        event = design_io.not_used_yet(
             "LIB-H01", "分母に指摘が出た", awaiting, delegated=judgment_id
         )
 
@@ -227,7 +225,7 @@ class TestNotUsedYetDelegated:
         before = _events(awaiting)
 
         with pytest.raises(ValueError, match="tree_io judge"):
-            design_journal.not_used_yet(
+            design_io.not_used_yet(
                 "LIB-H01", "分母に指摘", awaiting, delegated="LIB-J09"
             )
         assert _events(awaiting) == before
@@ -235,14 +233,14 @@ class TestNotUsedYetDelegated:
     def test_without_a_judgment_it_is_the_mark_of_the_analyst(
         self, awaiting: Path
     ) -> None:
-        event = design_journal.not_used_yet("LIB-H01", "季節の偏り", awaiting)
+        event = design_io.not_used_yet("LIB-H01", "季節の偏り", awaiting)
 
         assert event["metadata"] == {"not_used_yet": True}
 
     def test_the_analyst_marking_it_again_is_taken(self, awaiting: Path) -> None:
-        design_journal.not_used_yet("LIB-H01", "季節の偏り", awaiting)
+        design_io.not_used_yet("LIB-H01", "季節の偏り", awaiting)
 
-        event = design_journal.not_used_yet("LIB-H01", "分母にも指摘", awaiting)
+        event = design_io.not_used_yet("LIB-H01", "分母にも指摘", awaiting)
 
         assert event["metadata"] == {"not_used_yet": True}
 
@@ -250,11 +248,11 @@ class TestNotUsedYetDelegated:
         self, awaiting: Path
     ) -> None:
         judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
-        design_journal.not_used_yet("LIB-H01", "季節の偏り", awaiting)
+        design_io.not_used_yet("LIB-H01", "季節の偏り", awaiting)
         before = _events(awaiting)
 
         with pytest.raises(ValueError, match="not_used_yet"):
-            design_journal.not_used_yet(
+            design_io.not_used_yet(
                 "LIB-H01", "分母に指摘", awaiting, delegated=judgment_id
             )
         assert _events(awaiting) == before
@@ -263,13 +261,11 @@ class TestNotUsedYetDelegated:
         self, awaiting: Path
     ) -> None:
         judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
-        design_journal.not_used_yet(
-            "LIB-H01", "季節の偏り", awaiting, delegated=judgment_id
-        )
+        design_io.not_used_yet("LIB-H01", "季節の偏り", awaiting, delegated=judgment_id)
         before = _events(awaiting)
 
         with pytest.raises(ValueError, match="not_used_yet"):
-            design_journal.not_used_yet(
+            design_io.not_used_yet(
                 "LIB-H01", "分母に指摘", awaiting, delegated=judgment_id
             )
         assert _events(awaiting) == before
@@ -412,7 +408,7 @@ class TestAConclusionRestsOnAReviewThatPassed:
             awaiting, "endings", ["LIB-H01"], checks=_reviewed([_ON_THE_DENOMINATOR])
         )
 
-        design_journal.not_used_yet(
+        design_io.not_used_yet(
             "LIB-H01",
             "結果のレビューの指摘: 分母に取消した予約が入っている",
             awaiting,
@@ -483,3 +479,27 @@ class TestAReviewCoversOnlyTheResultItRead:
 
         with pytest.raises(ValueError, match="newer"):
             _conclude(awaiting, judgment_id)
+
+
+class TestTheJournalWritesNoMarkUnchecked:
+    """design_journal sits under the delegation record: design_io hands it the check."""
+
+    def test_a_conclusion_without_its_check_is_refused(self, awaiting: Path) -> None:
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+        before = _events(awaiting)
+
+        with pytest.raises(ValueError, match="design_io"):
+            design_journal.conclude_delegated(
+                "LIB-H01", "延長を支持する", delegated=judgment_id, base_dir=awaiting
+            )
+        assert _events(awaiting) == before
+
+    def test_a_delegated_not_used_yet_without_its_check_is_refused(
+        self, awaiting: Path
+    ) -> None:
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+
+        with pytest.raises(ValueError, match="design_io"):
+            design_journal.not_used_yet(
+                "LIB-H01", "分母に指摘", awaiting, delegated=judgment_id
+            )

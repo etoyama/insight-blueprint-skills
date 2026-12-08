@@ -21,7 +21,7 @@ import argparse
 import json
 import sys
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -46,7 +46,7 @@ from insight_blueprint.validate import (
     validate_update,
     with_analysis_mark,
 )
-from skills._shared import design_check, design_journal
+from skills._shared import design_check, design_journal, tree_delegation
 from skills._shared._atomic import atomic_write_yaml, write_lock
 from skills._shared._stdin import read_payload
 from skills._shared.design_files import (
@@ -494,6 +494,54 @@ def _iso_text(value: object) -> str:
 # ---------------------------------------------------------------------------
 
 
+def not_used_yet(
+    design_id: str,
+    reason: str | None,
+    base_dir: Path = DEFAULT_BASE_DIR,
+    *,
+    delegated: str | None = None,
+) -> dict:
+    """Record why the result of *design_id* is not used yet (``design_journal.not_used_yet``).
+
+    With *delegated*, the judgment of ``endings`` it names is checked in the
+    lock of the write (ADR-0089 3).
+    """
+    return design_journal.not_used_yet(
+        design_id,
+        reason,
+        base_dir,
+        delegated=delegated,
+        require_mark=lambda judgment_id: tree_delegation.require_endings_judgment(
+            design_id, judgment_id, base_dir
+        ),
+    )
+
+
+def conclude_delegated(
+    design_id: str,
+    content: str | None,
+    *,
+    delegated: str | None,
+    resolves: Sequence[str] = (),
+    base_dir: Path = DEFAULT_BASE_DIR,
+) -> dict:
+    """Record the conclusion a delegated judgment came to (``design_journal.conclude_delegated``).
+
+    The judgment is checked in the lock of the write: it holds a result
+    review that passed, and no result is newer than it (ADR-0089).
+    """
+    return design_journal.conclude_delegated(
+        design_id,
+        content,
+        delegated=delegated,
+        resolves=resolves,
+        base_dir=base_dir,
+        require_mark=lambda judgment_id: tree_delegation.require_conclusion_mark(
+            design_id, judgment_id, base_dir
+        ),
+    )
+
+
 def _review_batch(args: argparse.Namespace, base: Path, payload: dict) -> Any:
     status_after = args.status or payload.get("status_after")
     if not status_after:
@@ -547,7 +595,7 @@ _COMMANDS: dict[str, tuple[_Handler, bool]] = {
         True,
     ),
     "not-used-yet": (
-        lambda a, base, p: design_journal.not_used_yet(
+        lambda a, base, p: not_used_yet(
             a.id, p.get("content"), base_dir=base, delegated=p.get("delegated")
         ),
         True,
@@ -555,7 +603,7 @@ _COMMANDS: dict[str, tuple[_Handler, bool]] = {
     # The conclusion of a delegated judgment (ADR-0086 5): the only writer of
     # a conclusion that holds the mark.
     "conclude-delegated": (
-        lambda a, base, p: design_journal.conclude_delegated(
+        lambda a, base, p: conclude_delegated(
             a.id,
             p.get("content"),
             delegated=p.get("delegated"),

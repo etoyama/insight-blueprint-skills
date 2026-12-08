@@ -4,10 +4,16 @@
 ``tree_io end-delegation`` and ``tree_io judge`` only (``delegation_io``). Nothing here writes: the
 position of the walk, those commands and every writer of a mark read the record
 through these functions, so every one of them says the same of it.
+
+The checks that a mark may be written sit here too (``require_*``): each
+writer of a mark runs its check in its lock, before it writes. The journal
+marks are written by ``design_journal``, under this module, so ``design_io``
+runs their checks first: design_io -> tree_delegation -> design_journal.
 """
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -16,11 +22,21 @@ from pydantic import ValidationError
 from insight_blueprint.models.common import THEME_ID_PATTERN, now_jst
 from insight_blueprint.models.delegation import (
     DelegatedGate,
+    DelegatedJudgment,
     Delegation,
     DelegationState,
 )
+from insight_blueprint.models.journal import RESULT_TYPES, delegated_of
 from insight_blueprint.models.tree import QuestionTree
-from skills._shared.design_io import DEFAULT_BASE_DIR, read_yaml
+from skills._shared.design_files import (
+    DEFAULT_BASE_DIR,
+    load_design,
+    read_yaml,
+    theme_of,
+    validate_id,
+)
+from skills._shared.design_journal import journal_events
+from skills._shared.tree_files import load_tree_model
 
 
 def delegation_path(theme_id: str, base_dir: Path) -> Path:
@@ -79,14 +95,14 @@ def require_judgment(
     gate: DelegatedGate,
     target: str,
     base_dir: Path,
-) -> None:
-    """Raise unless the mark ``delegated: judgment_id`` may be written on *target* now.
+) -> DelegatedJudgment:
+    """The judgment *judgment_id*, if the mark ``delegated: judgment_id`` may be written on *target* now.
 
     The one door of every writer of a mark (ADR-0086 5): the delegation record
     of the theme of *tree* holds the judgment, in the scope last delegated,
     that scope is in force, the judgment is of *gate*, and *target* is one of
     its targets. A record marked on any other terms would name a reason that
-    was never written for it.
+    was never written for it. Raises ValueError otherwise.
     """
     record = load_delegation(tree.theme_id, base_dir)
     judgment = None if record is None else record.judgment(judgment_id)
@@ -121,3 +137,101 @@ def require_judgment(
             f"({', '.join(judgment.targets)}): write the judgment and its reason "
             "with tree_io judge first"
         )
+    return judgment
+
+
+def require_endings_judgment(
+    design_id: str, judgment_id: str, base_dir: Path
+) -> DelegatedJudgment:
+    """The judgment of ``endings`` *judgment_id* on *design_id*, in force and not yet used; raise otherwise."""
+    validate_id(design_id)
+    theme_id = theme_of(design_id)
+    if theme_id is None:
+        raise ValueError(
+            f"delegated: {design_id} names no theme, so no judgment was "
+            "delegated for it"
+        )
+    tree = load_tree_model(theme_id, base_dir)
+    judgment = require_judgment(
+        tree, judgment_id, DelegatedGate.endings, design_id, base_dir
+    )
+    if any(
+        delegated_of(event) == judgment_id
+        for event in journal_events(design_id, base_dir)
+    ):
+        # One judgment ends a design once: a second ending would rest on a
+        # reason written for the first.
+        raise ValueError(
+            f"delegated: an ending of {design_id} already names {judgment_id}: "
+            "write the next judgment with tree_io judge first"
+        )
+    return judgment
+
+
+_HELD_BY_REVIEW = frozenset({"in_review", "revision_requested"})
+
+
+def require_conclusion_mark(
+    design_id: str, judgment_id: str, base_dir: Path
+) -> DelegatedJudgment:
+    """The judgment of ``endings`` *judgment_id*, if a conclusion may name it on *design_id* (ADR-0089); raise otherwise."""
+    # A result a review holds is awaiting_reflection too, and the review the
+    # analyst asked for has not passed: it is set aside, never concluded.
+    if load_design(design_id, base_dir).get("status") in _HELD_BY_REVIEW:
+        raise ValueError(
+            f"{design_id}: a review of its result holds it, so a delegated "
+            "conclusion waits for the review; set it aside with design_io "
+            "not-used-yet under a judgment of its own, or ask the analyst"
+        )
+    judgment = require_endings_judgment(design_id, judgment_id, base_dir)
+    _require_a_review_that_passed(judgment, design_id)
+    # The review read the result there was when the judgment was written;
+    # a result computed again since is one no agent reviewed.
+    if _a_result_after(journal_events(design_id, base_dir), judgment.created_at):
+        raise ValueError(
+            f"delegated: {design_id} holds a result newer than {judgment.id}, "
+            "which its result_review never read: have it reviewed and write "
+            "a new judgment"
+        )
+    return judgment
+
+
+def _require_a_review_that_passed(judgment: DelegatedJudgment, design_id: str) -> None:
+    """Raise unless an agent that did not write the result reviewed it and nothing held it (ADR-0089)."""
+    check = judgment.check_of(design_id)
+    if check is None:
+        raise ValueError(
+            f"delegated: {judgment.id} holds no result_review of {design_id}: a "
+            "delegated conclusion is written only after an agent that did not "
+            "write the result reviewed it; write the judgment again with its check"
+        )
+    if not check.passed:
+        raise ValueError(
+            f"delegated: the result_review of {design_id} in {judgment.id} has a "
+            "point on the denominator, the grain or the primary metric, so it is "
+            "not concluded: set it aside with design_io not-used-yet, with the "
+            "points as the reason"
+        )
+
+
+def _a_result_after(events: list[dict], moment: datetime) -> bool:
+    """Whether *events* hold a result written after *moment*.
+
+    Only what a run writes from its verdict is a result (``RESULT_TYPES``):
+    the answers of Step 3 come after the judgment by design. A result whose
+    time does not compare with *moment* (none, unreadable, or without a zone,
+    as a hand-written one may be) counts as newer, the side that asks for a
+    new review, as ``models/delegation.py::_since`` does.
+    """
+    return any(
+        event.get("type") in RESULT_TYPES and _written_after(event, moment)
+        for event in events
+    )
+
+
+def _written_after(event: dict, moment: datetime) -> bool:
+    try:
+        written = datetime.fromisoformat(str(event.get("created_at")))
+    except ValueError:
+        return True
+    return written.tzinfo is None or written > moment

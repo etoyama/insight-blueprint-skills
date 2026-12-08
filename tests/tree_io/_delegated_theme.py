@@ -59,14 +59,14 @@ def build(base: Path, *, delegated: bool) -> Path:
         return {"delegated": _judge(base, gate, target)} if delegated else {}
 
     if delegated:
-        concluded = design_journal.conclude_delegated(
+        concluded = design_io.conclude_delegated(
             "GYM-H01", CONCLUSION, base_dir=base, **mark("endings", "GYM-H01")
         )
     else:
         concluded = design_journal.append_journal_event(
             "GYM-H01", {"type": "conclude", "content": CONCLUSION}, base
         )
-    design_journal.not_used_yet("GYM-H02", NOT_USED, base, **mark("endings", "GYM-H02"))
+    design_io.not_used_yet("GYM-H02", NOT_USED, base, **mark("endings", "GYM-H02"))
     proposal = gym.proposal()
     # The first sentence rests on the conclusion too, so its evidence quotes it.
     for variant in proposal["sentences"][0]["variants"]:

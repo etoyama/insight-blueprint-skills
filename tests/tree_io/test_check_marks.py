@@ -33,7 +33,7 @@ def marked(delegated: Path) -> Path:
     """A conclusion of LIB-H01 (J01) and a decision on LIB-Q03 (J02), both delegated."""
     design_io.transition_status("LIB-H01", "analyzing", delegated)
     _stamped(delegated, ["LIB-H01"])
-    design_journal.conclude_delegated(
+    design_io.conclude_delegated(
         "LIB-H01",
         "延長を支持する",
         delegated=_judged(delegated, "endings", ["LIB-H01"]),
@@ -127,7 +127,7 @@ class TestEveryMarkNamesAJudgmentOnRecord:
         self, delegated: Path
     ) -> None:
         design_io.transition_status("LIB-H02", "analyzing", delegated)
-        design_journal.not_used_yet(
+        design_io.not_used_yet(
             "LIB-H02",
             "分母に指摘",
             delegated,

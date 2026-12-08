@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import design_journal, proposal_io
+from skills._shared import design_io, design_journal, proposal_io
 from tests import _strength_tree as gym
 from tests._tree_page import Element
 
@@ -113,7 +113,7 @@ class TestAResultSetAsideWhenDelegatedSaysSo:
             reason=REASON,
             base_dir=insight,
         )
-        design_journal.not_used_yet(
+        design_io.not_used_yet(
             "GYM-H02", _REASON, base_dir=insight, delegated=judged["id"]
         )
         assert proposal_io.propose(gym.THEME, base_dir=insight, **gym.proposal())[

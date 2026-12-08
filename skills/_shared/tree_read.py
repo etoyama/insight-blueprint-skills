@@ -25,7 +25,6 @@ from insight_blueprint.models.analysis_stage import (
     OFF_THE_WALK,
     AnalysisStage,
 )
-from insight_blueprint.models.common import THEME_ID_PATTERN
 from insight_blueprint.models.design import AnalysisDesign, DesignStatus
 from insight_blueprint.models.journal import delegated_of
 from insight_blueprint.models.proposal import RoundProposal
@@ -37,7 +36,6 @@ from insight_blueprint.models.tree import (
     TreeDecisionKind,
     design_id_of,
 )
-from insight_blueprint.validate import validate_tree_schema
 from skills._shared._atomic import atomic_write_text
 from skills._shared.delegated_words import JudgmentRow
 from skills._shared.design_check import check_reading
@@ -46,7 +44,6 @@ from skills._shared.design_io import (
     DEFAULT_BASE_DIR,
     designs_of_theme,
     load_design,
-    read_yaml,
 )
 from skills._shared.design_journal import journal_events, stage_reading
 from skills._shared.design_note import DesignNote, note_anchor, render_note
@@ -71,6 +68,18 @@ from skills._shared.tree_check import (
     designs_without_verdict,
 )
 from skills._shared.tree_delegation import delegation_reading, load_delegation
+from skills._shared.tree_files import (
+    load_tree as load_tree,
+)
+from skills._shared.tree_files import (
+    load_tree_model as load_tree_model,
+)
+from skills._shared.tree_files import (
+    named_like_its_file as named_like_its_file,
+)
+from skills._shared.tree_files import (
+    tree_path as tree_path,
+)
 from skills._shared.tree_proposal import load_proposal
 from skills._shared.tree_render import (
     CheckFailed,
@@ -78,41 +87,6 @@ from skills._shared.tree_render import (
     render_tree_html,
 )
 from skills._shared.tree_words import HANDOVER_ROW_WORDS, judgment_rows
-
-
-def tree_path(theme_id: str, base_dir: Path) -> Path:
-    """The canonical file of the tree of *theme_id*."""
-    # theme_id becomes part of a path, so it is checked before any I/O.
-    if not THEME_ID_PATTERN.fullmatch(theme_id):
-        raise ValueError(f"Invalid theme_id '{theme_id}': must match [A-Z][A-Z0-9]*")
-    return Path(base_dir) / "themes" / f"{theme_id}_tree.yaml"
-
-
-def load_tree(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
-    """Load ``{theme_id}_tree.yaml`` as a dict; {} if absent."""
-    return read_yaml(tree_path(theme_id, base_dir))
-
-
-def named_like_its_file(model: QuestionTree, theme_id: str) -> QuestionTree:
-    """*model*, if it names the theme its file is named after."""
-    if model.theme_id != theme_id:
-        raise ValueError(
-            f"theme_id: '{model.theme_id}' does not match the file name "
-            f"({theme_id}_tree.yaml)"
-        )
-    return model
-
-
-def load_tree_model(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> QuestionTree:
-    """The validated tree of *theme_id*.
-
-    Raises ValueError for an invalid theme id, a missing tree, a tree that
-    fails its schema, or a tree that names another theme.
-    """
-    tree = load_tree(theme_id, base_dir)
-    if not tree:
-        raise ValueError(f"Theme '{theme_id}' has no question tree")
-    return named_like_its_file(validate_tree_schema(tree), theme_id)
 
 
 def require_design(design_id: str, base_dir: Path) -> dict:

@@ -284,6 +284,10 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
 - Affected modules: `skills/_shared/design_io.py`、`skills/_shared/design_journal.py`、`skills/_shared/design_files.py`
 - Alternatives considered: レビューの束も分ける（命令の入口が `design_io` にあるので、遅延 import か層がもう1つ要る）。
 - Consequences: `design_journal` は、任せた記録を読む関数を、印を書く命令の中でだけ import する。`tree_io.py` は分けていない（今 900 行前後）。
+  Epic のゲートで、この遅延 import をやめた。遅延 import は `design_journal` → `tree_delegation` → `design_io` → `design_journal` の循環を隠していた。
+  終え方の印の検査（`require_endings_judgment`、`require_conclusion_mark`）は `tree_delegation` に移し、`design_io` が `design_journal` の書き手に `require_mark` として渡す。
+  書き手は、段階を確かめた後、書く前に、同じロックの中でそれを呼ぶ（断る順と文は変わらない）。論点ツリーのファイルを読む関数は `tree_files` に下ろした。
+  依存は `design_io` → `tree_delegation` → `design_journal`・`tree_files` → `design_files` の一方向である。
 
 ### Decision: a-delegated-gate-is-answered-by-judge-then-the-mark
 
@@ -512,7 +516,7 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
   逆に、手で書いた結果の時刻にタイムゾーンが無いと飛ばしていたので、レビューが読んでいない結果で結論が書けた。
 - Criteria: 結果のレビューが読んだ結果だけで結論を書く（US-5 AC 1、ADR-0089 1）。巡回を止めない（US-2 AC 1）。
   比べられない時刻は、聞く側に倒す（`models/delegation.py::_since` と同じ向き）。決め手は1つ目。
-- Affected modules: `src/insight_blueprint/models/journal.py`、`skills/_shared/design_journal.py`（後に `tree_delegation`）
+- Affected modules: `src/insight_blueprint/models/journal.py`、`skills/_shared/tree_delegation.py::require_conclusion_mark`
 - Alternatives considered: `records_a_result` の広い読み（段階を決める読み。聞き取りと印のほかは全部結果で、Step 3 の答えも入る）を使い続ける。
   notebook が書く `question` も結果に入れる（分析者や手順が書く問いと見分けられない。計算し直した run は `observe` と `evidence` を必ず書く: `notebook-contract.md`）。
 - Consequences: 計算し直した run が `question` だけを書いたときは、それを結果と数えない。手書きの出来事に時刻が無いテストの journal は、時刻を付けて書く（`tests/tree_io/_support.py::_stamped`）。
@@ -696,9 +700,11 @@ classDiagram
 | モジュール / 関数 | 責務（する） | 境界（しない → 委譲先） |
 |---|---|---|
 | `src/insight_blueprint/models/delegation.py` | 任せた記録の型。任せる範囲の形、終わりの条件に着いたか（`reached`）、任せた判断が効いているか（`state`）、任された判断と理由の形。判断の確かめ（`JudgmentCheck`・`CheckPoint`）の形と、通ったかの読み（`passed`）。確かめが残した分析設計か（`left_for_analyst`）。通らなかった判断を後の判断が収めたか（`still_held`） | ファイルを読まない、書かない → `tree_delegation`、`delegation_io`。理由の数を journal と照らさない → `tree_check.check_reason`。点がどれに触れるかを決めない → レビューのエージェント（`delegated-review.md`） | 
-| `skills/_shared/tree_delegation.py` | 任せた記録を読む。巡回の現在地と命令が返す `delegation`（`state`・`gates`・`until`）を1か所で組む。印を書いてよいかを確かめる（`require_judgment`） | 書かない → `delegation_io` |
+| `skills/_shared/tree_delegation.py` | 任せた記録を読む。巡回の現在地と命令が返す `delegation`（`state`・`gates`・`until`）を1か所で組む。印を書いてよいかを確かめる（`require_judgment` は判断を返す）。終え方の印の検査（`require_endings_judgment`、`require_conclusion_mark`: 結果のレビューが通ったか、判断より後の結果が無いか） | 書かない → `delegation_io`、`design_journal`。段階を読まない → `design_journal` |
+| `skills/_shared/tree_files.py` | 論点ツリーのファイルを読む（`tree_path`、`load_tree`、`load_tree_model`） | 書かない → `tree_io`。`design_io` を import しない（`tree_delegation` の下に置くため） |
 | `skills/_shared/delegation_io.py::judge` | 任された判断と理由を、効いている範囲に書く。対象を論点ツリーと照らし、理由を `check_reason` に通す | 印を書かない → `design_journal`、`tree_io decide`、`proposal_io.confirm`。どう答えるかを決めない → `references/delegation.md` |
-| `skills/_shared/design_journal.py` | journal の読み書き、分析の段階の読み、journal の印を書く命令。任された結論（`conclude_delegated`）と任された「まだ使わない」（`not_used_yet` の `delegated`） | 分析設計の状態を動かさない → `design_io transition`。命令の入口を持たない → `design_io` |
+| `skills/_shared/design_journal.py` | journal の読み書き、分析の段階の読み、journal の印を書く命令。任された結論（`conclude_delegated`）と任された「まだ使わない」（`not_used_yet` の `delegated`）。渡された検査（`require_mark`）を、段階の後、書く前にロックの中で呼ぶ。検査が無ければ印を書かない | 分析設計の状態を動かさない → `design_io transition`。命令の入口を持たない → `design_io`。任せた記録を読まない、上の層を import しない → `tree_delegation`（`design_io` が渡す） |
+| `skills/_shared/design_io.py`（`not_used_yet`、`conclude_delegated`） | 印の命令の入口。`tree_delegation` の検査を `design_journal` の書き手に渡す | 検査の中身を持たない → `tree_delegation`。journal を書かない → `design_journal` |
 | `skills/_shared/tree_io.py::decide`、`skills/_shared/proposal_io.py::confirm` | `delegated` を受けたとき、`require_judgment` を通ってから、決定と選んだ案の文に印を付ける | 判断と理由を書かない → `tree_io judge` |
 | `skills/_shared/tree_check.py`（`check_reason`、`check_marks`） | 理由が述べる数を引用した出来事と照らす。印が指す判断を任せた記録と照らす | 書かない。印を画面に出さない → Story 39.4 |
 | `skills/_shared/delegation_io.py`（`delegate`、`end_delegation`） | 任せる範囲を書く、やめる。`write_lock` を、論点ツリーを読むところから書くところまで持つ | 何を任せるかを決めない → 分析者に聞く（`references/delegation.md`）。CLI を持たない → `tree_io` |

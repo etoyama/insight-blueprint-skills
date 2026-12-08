@@ -67,7 +67,7 @@ STEPS: dict[str, tuple[Callable[..., object], bool]] = {
     "transition_status": (design_io.transition_status, False),
     "ask_analyst": (design_journal.ask_analyst, False),
     "stop_analysis": (design_journal.stop_analysis, False),
-    "not_used_yet": (design_journal.not_used_yet, False),
+    "not_used_yet": (design_io.not_used_yet, False),
 }
 
 

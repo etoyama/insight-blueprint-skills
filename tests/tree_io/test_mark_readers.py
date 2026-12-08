@@ -56,13 +56,13 @@ def marked(tmp_path_factory: pytest.TempPathFactory) -> Path:
         delegated=_judge(base, "strength", "2"),
         base_dir=base,
     )
-    design_journal.conclude_delegated(
+    design_io.conclude_delegated(
         "GYM-H01",
         "入会から間もない月の退会が多い",
         delegated=_judge(base, "endings", "GYM-H01"),
         base_dir=base,
     )
-    design_journal.not_used_yet(
+    design_io.not_used_yet(
         "GYM-H02",
         "声をかけた店が少ない",
         base,
