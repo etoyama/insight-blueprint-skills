@@ -414,7 +414,9 @@ def _require_raised_as_the_tree_says(
                 f"raised_for: sentence {number} is says_more, and only a claim "
                 "says more than its records"
             )
-        if replaced.strength is not None:
+        # A strength chosen on a delegated judgment was not the analyst's choice:
+        # it is offered to them again (Epic 39 US-3).
+        if replaced.strength is not None and replaced.delegated is None:
             raise ValueError(
                 f"raised_for: sentence {number} is says_more, and the analyst "
                 "chose the strength of the statement it rewrites"

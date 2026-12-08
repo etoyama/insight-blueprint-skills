@@ -51,11 +51,11 @@ AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
 
 分析者として、任せた判断では止まらずに、任せていない判断と任せられない判断だけで止まってほしい。
 
-- [ ] AC 1: 任せた判断の KEEP ゲートでは、対話エージェントが分析者の代わりに答え、巡回を続ける。
-- [ ] AC 2: 任せられない判断は任せる範囲に関わらず止まる。外へ送ること（ADR-0016）、premortem の `HARD_BLOCK` と `HIGH`、
+- [x] AC 1: 任せた判断の KEEP ゲートでは、対話エージェントが分析者の代わりに答え、巡回を続ける。
+- [x] AC 2: 任せられない判断は任せる範囲に関わらず止まる。外へ送ること（ADR-0016）、premortem の `HARD_BLOCK` と `HIGH`、
   宣言したデータソースの外への通信と allowlist 外のパッケージ、データソースの登録、論点を区切ること、主題そのものを見直すこと、
   分析者への確認（任せる前に読んだ内容を変えないと進めないこと、ADR-0064）である。
-- [ ] AC 3: 任せられない判断で止まっている間も、ほかの分析は止まらない（ADR-0064 と同じ）。
+- [x] AC 3: 任せられない判断で止まっている間も、ほかの分析は止まらない（ADR-0064 と同じ）。
 - [ ] AC 4: 任せる前の確認を任されたときは、分析設計を書いていないエージェントが、任せる分析設計を並べてレビューしてから任せる。
   分母・粒度・主指標に触れる指摘が出た分析設計は任せずに実行前のまま残し、ほかの分析設計は任せる（人間が選んだ、2026-12-06）。
   残した分析設計がある回は終わらず、次の回へは進まない。対話エージェントは任せる範囲を聞くときにこのことを言う（人間が選んだ、2026-12-07）。
@@ -111,6 +111,7 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
 - 追加: 任せる範囲、任せられない判断、任せた記録、任された判断、判断の理由、判断の確かめ（コード上の名前は Story 39.1・39.2 で入れる）
 - Story 39.1 で入れたコード上の名前: 任せる範囲（`DelegationScope`、`DelegatedGate`、`tree_io delegate`、`tree_io end-delegation`）、任せた記録（`Delegation`、`{theme_id}_delegation.yaml`）
 - Story 39.2 で入れたコード上の名前: 任された判断（`DelegatedJudgment`、`tree_io judge`）、判断の理由（`JudgmentReason`）、任された判断の印（`delegated`、`design_io conclude-delegated`）
+- Story 39.3 で変えた語: 任せられない判断（止まっている間もほかの分析は止まらない）、KEEP ゲート（任されたゲートでは止まらない）
 - Story 39.1 で足した分析者に見せる言葉: 任せる判断を聞く問い、任せる判断を記録した後の文、任せる判断が終わったときの文、任せるのをやめた後の文
 
 ## Scope
@@ -280,6 +281,76 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
 - Alternatives considered: レビューの束も分ける（命令の入口が `design_io` にあるので、遅延 import か層がもう1つ要る）。
 - Consequences: `design_journal` は、任せた記録を読む関数を、印を書く命令の中でだけ import する。`tree_io.py` は分けていない（今 900 行前後）。
 
+### Decision: a-delegated-gate-is-answered-by-judge-then-the-mark
+
+- What: 任されたゲートでは、対話エージェントは分析者に聞かず、`tree_io judge` で判断と理由を先に書き、返った id を印の命令に `delegated` で渡して、巡回を続ける。
+  手順の正本は `skills/analysis-auto/references/delegation.md` の *Answering a delegated gate*。ゲートごとの答え方は次のとおり。
+  - `endings`: `ask_first` の分析ごとに、結論で終える（`design_io conclude-delegated` → 終わりの状態へ移す）、計算し直させる（印は書かない）、
+    「まだ使わない」にする（`design_io not-used-yet`）の3つだけを選ぶ。派生の分析設計と、調べ足すことは選ばない（点検を通らない分析設計が増える）。結果のレビューは聞かない。
+  - `strength`: 案を書いてページを作り直した後、分析者の代わりに返事を組む。各文は自分が案に書いた `proposed_strength` を選び、`set_aside`・`removed`・見立ては持たない。
+    `tree_io chat --with-reply` の `confirm` に `delegated` を足して `tree_io confirm` に渡す。返事は次の決定を持たない。
+  - `next_question`: Step T7 で、確定の後に決定が書かれていない（`decided` が `false`）ときに、`deepen` か `return` を選ぶ。決定が指す論点を全部 `targets` に入れる。読み返しはしない。
+    `next_question` を任されていない回で、強さの返事が対話エージェントのものだったときは、T7 で分析者に決定を聞く。
+  - `handover_check`: 任されていても分析者に聞く。書いていないエージェントのレビュー（ADR-0088）を、この Story の巡回はまだ回さない。
+  - `judge` が断る（exit 1）か、印の命令が断る（範囲が `judge` の後に終わった）ときは、そのゲートを任されていないものとして分析者に聞く。
+- Why: 「任されているか」を手順が自分で組み立てないように、`delegation.gates` と命令の終了コードだけで分ける（ADR-0072）。判断を先に書けば、束の判断を分析設計ごとの命令にまたがって使える（39.2）。
+- Criteria: 任されたゲートでは止まらない（US-2 AC 1）。任されていない判断に答えない（ADR-0085 4・5）。文がコードの出力に無い条件で出し分けない（ADR-0072）。決め手は2つ目（迷ったら聞く側に倒す）。
+- Affected modules: `skills/analysis-auto/SKILL.md`、`references/delegation.md`、`references/handover.md`、`skills/analysis-reflection/references/`（`theme-reflection.md`、`theme-ask.md`、`theme-write.md`、`theme-decide.md`、`design-reflection.md`）、`src/insight_blueprint/validate.py`（任せた記録の断り文）
+- Alternatives considered: 強さの返事に `proposed_strength` ではなく常に「示唆まで」を選ぶ（理由の無い一律の選択で、「言える」まで任せる ADR-0087 に反する）。
+  任された強さの返事に次の決定を入れる（分析者が強さだけを任せた回と、T7 の聞き方が分かれる）。
+- Consequences: 任された答えは、戻った分析者が読むまで分析者に見えない（表示は 39.4、たたむのは 39.6）。任されて計算し直させた判断は、どの記録にも印を持たない（理由だけが任せた記録に残る）。
+
+### Decision: the-mark-commands-of-the-tree-stay-in-the-reflection
+
+- What: 論点ツリーに印を書く命令（`tree_io confirm`・`tree_io decide` の `delegated`）の見本は、振り返りの手順（`theme-write.md` の *The driver's reply*、`theme-decide.md` の *A delegated decision*）に置く。
+  `delegation.md` は何を答えるかと `tree_io judge` だけを見せる。
+- Why: 巡回の SKILL は論点ツリーを自分で書かず、skill が書く（既存の構造テスト `test_the_driver_never_writes_the_tree`）。任された確定と決定も、振り返りの中で書かれる。
+- Criteria: 論点ツリーを書く所を skill に限る規則を変えない。決め手はこれ。
+- Affected modules: `skills/analysis-auto/references/delegation.md`、`skills/analysis-reflection/references/theme-write.md`、`theme-decide.md`
+- Alternatives considered: 見本を `delegation.md` に置き、構造テストに例外を足す（巡回が論点ツリーを書く道が手順に増える）。
+- Consequences: 任された強さと次の論点の手順は2つのファイルにまたがる。構造テストは、`delegation.md` の `judge` と振り返りの印付きの見本を続けて走らせ、印が付くことを確かめる。
+
+### Decision: a-judgment-never-delegated-holds-only-its-analysis
+
+- What: 任せられない判断は、範囲に関わらず、ゲートの表の行どおりに止まる（`delegation.md` の *Judgments never delegated*）。止まっている間、待つのはその判断に関わる分析だけで、
+  ほかの分析の実行エージェント、計算の点検、任されたゲートは進む。まとめて任せた回の premortem で `HARD_BLOCK`/`HIGH` が出た分析設計も、その分析設計だけが待ち、ほかは任せに進む。
+  これは任せているかに関わらず同じにした（以前は「分析者が決めるまで何も任せない」）。
+- Why: US-2 AC 3（ADR-0064 と同じ）。任せているときだけ分けると、同じ premortem の結果で手順が2通りになり、文が範囲で出し分けることになる。分析者が席にいるときも、ほかの分析を待たせる理由は無い。
+- Criteria: 止まっている間もほかの分析は止まらない（US-2 AC 3）。手順を1通りにする。決め手は前者。
+- Affected modules: `skills/analysis-auto/references/handover.md`（premortem）、`references/delegation.md`
+- Alternatives considered: 任せているときだけ、ほかの分析を任せに進める（上の Why のとおり）。
+- Consequences: premortem で止まった分析設計は、分析者が決めた後に、ほかの分析と別に任せる。
+
+### Decision: a-design-a-review-holds-is-set-aside-not-concluded
+
+- What: 結果のレビューが止めている分析設計（`in_review`・`revision_requested` で結果が記録にある。段階は `awaiting_reflection`）は、任された判断では結論で終えない。
+  「まだ使わない」にして、レビューが終わっていないことを理由に書く。命令（`DELEGATED_ENDING_FROM`）は両方を通すが、手順が結論を選ばない。
+- Why: 分析者が頼んだレビューが通っていないまま、任された判断で結論を書くことになる。「まだ使わない」なら、戻った分析者が決めるまで答えの根拠にならない（ADR-0089 と同じ扱い）。
+- Criteria: 任されていない判断（レビューを飛ばすこと）に答えない（ADR-0085）。巡回を止めない（US-2 AC 1）。決め手は前者。
+- Affected modules: `skills/analysis-auto/references/delegation.md`
+- Alternatives considered: 命令がレビュー中の分析設計への任された結論を断る（Story 39.5 が結果のレビューをどう回すかで、通す条件が変わる。39.5 で決める）。
+- Consequences: 結論を断るのは手順だけで、命令は通す。Story 39.5 で、エージェントが回す結果のレビューと合わせて、命令で断るかを決める。
+
+### Decision: a-strength-chosen-on-delegation-is-raised-again
+
+- What: `strength` と `delegated` の両方を持つ主張は、分析者が選んだものとして扱わない。記録より言いすぎに見えれば、次の回の案で出し直す（`raised_for` の `says_more`）。
+  `proposal_io` は、`strength` を持つ文の出し直しを、`delegated` が無いときだけ断る。
+- Why: 任された確定の文は、分析者が選んだ文と同じく `strength` を持つ。印で分けないと、分析者は任されて選んだ強さを一度も選び直せない。
+- Criteria: 任されて選んだ強さの文は、分析者が選んだ強さの文と見分けられる（US-3 AC 3）。判断がコードの出力（印）で決まる。決め手は前者。
+- Affected modules: `skills/analysis-reflection/references/theme-draft.md`、`skills/_shared/proposal_io.py`
+- Alternatives considered: 任された文は毎回必ず出し直す（言いすぎに見えない文まで画面に出て、画面が長くなる）。
+- Consequences: `strength` がまだ任されている回では、出し直した文も対話エージェントが選ぶ。
+
+### Decision: structure-tests-read-the-key-words-of-a-rule
+
+- What: この Story が変えた手順の文を読む構造テストは、規則の鍵の語が1つの文にあるか（`tests/skills/_markdown.py::said_together`）で確かめる。
+  一字一句を固定していたテスト（`test_auto_walk_structure`、`test_confirmation_structure`、`test_statements_of_before_structure`、`test_close_whole_walk_structure`、`test_handover_round_structure` の各1件）も同じ形に直した（#331）。
+- Why: 一字一句の固定は、言い回しを変えると落ち、意味が逆の文を別の段落に足しても落ちない（#331）。
+- Criteria: 手順の文を言い直しても規則を守れる。決め手はこれ。
+- Affected modules: `tests/skills/`
+- Alternatives considered: 全部の構造テストを直す（この Story の範囲を超える。#331 の残りは触った所から直す）。
+- Consequences: 鍵の語の選び方が甘いと、別の規則の文でも通る。分析者が読む日本語の文は、今までどおり文ごと確かめる。
+
 ## Architecture
 
 任せる範囲と任された判断の理由は、テーマに1つの「任せた記録」に置く（人間が選んだ、2026-12-06）。各記録は理由の id を指す印だけを持つ。
@@ -401,15 +472,16 @@ classDiagram
 |---|---|---|
 | `src/insight_blueprint/models/delegation.py` | 任せた記録の型。任せる範囲の形、終わりの条件に着いたか（`reached`）、任せた判断が効いているか（`state`）、任された判断と理由の形 | ファイルを読まない、書かない → `tree_delegation`、`delegation_io`。理由の数を journal と照らさない → `tree_check.check_reason`。判断の確かめの型は持たない → Story 39.5 |
 | `skills/_shared/tree_delegation.py` | 任せた記録を読む。巡回の現在地と命令が返す `delegation`（`state`・`gates`・`until`）を1か所で組む。印を書いてよいかを確かめる（`require_judgment`） | 書かない → `delegation_io` |
-| `skills/_shared/delegation_io.py::judge` | 任された判断と理由を、効いている範囲に書く。対象を論点ツリーと照らし、理由を `check_reason` に通す | 印を書かない → `design_journal`、`tree_io decide`、`proposal_io.confirm`。どう答えるかを決めない → Story 39.3 |
+| `skills/_shared/delegation_io.py::judge` | 任された判断と理由を、効いている範囲に書く。対象を論点ツリーと照らし、理由を `check_reason` に通す | 印を書かない → `design_journal`、`tree_io decide`、`proposal_io.confirm`。どう答えるかを決めない → `references/delegation.md` |
 | `skills/_shared/design_journal.py` | journal の読み書き、分析の段階の読み、journal の印を書く命令。任された結論（`conclude_delegated`）と任された「まだ使わない」（`not_used_yet` の `delegated`） | 分析設計の状態を動かさない → `design_io transition`。命令の入口を持たない → `design_io` |
 | `skills/_shared/tree_io.py::decide`、`skills/_shared/proposal_io.py::confirm` | `delegated` を受けたとき、`require_judgment` を通ってから、決定と選んだ案の文に印を付ける | 判断と理由を書かない → `tree_io judge` |
 | `skills/_shared/tree_check.py`（`check_reason`、`check_marks`） | 理由が述べる数を引用した出来事と照らす。印が指す判断を任せた記録と照らす | 書かない。印を画面に出さない → Story 39.4 |
 | `skills/_shared/delegation_io.py`（`delegate`、`end_delegation`） | 任せる範囲を書く、やめる。`write_lock` を、論点ツリーを読むところから書くところまで持つ | 何を任せるかを決めない → 分析者に聞く（`references/delegation.md`）。CLI を持たない → `tree_io` |
-| `skills/_shared/tree_read.py::position` | 決定のある現在地に `delegation` を足す | 任せた判断にどう答えるかを決めない → Story 39.3 |
+| `skills/_shared/tree_read.py::position` | 決定のある現在地に `delegation` を足す | 任せた判断にどう答えるかを決めない → `references/delegation.md` |
 | `hooks/validate-design.py`、`validate.py::validate_delegation_write` | `.insight/themes/*_delegation.yaml` への Write/Edit/MultiEdit を、中身を読まずに止める | Python から書く命令は見ない（ADR-0070 と同じ） |
 | `validate.py::validate_tree`、`validate_journal_change`、`validate_proposal` | 論点ツリーの印が書き込みの前後で同じことを確かめる。journal の印を持つ出来事が変わらないことを確かめる。この回の案が印を持たないことを確かめる | 印が指す判断が記録にあるかは見ない → `tree_check.check_marks` |
-| `skills/analysis-auto/references/delegation.md` | 任せる判断を聞く問い、書く命令、`delegation` の読み方、やめる命令 | 任せた判断にどう答えるかを書かない → Story 39.3。画面・分析ノート・レポートの印 → Story 39.4 |
+| `skills/analysis-auto/references/delegation.md` | 任せる判断を聞く問い、書く命令、`delegation` の読み方、やめる命令。任されたゲートの答え方（`tree_io judge` → 印の命令）と、断られたら聞くこと。任せられない判断と、その間もほかの分析が進むこと | 論点ツリーに印を書く命令の見本を持たない → `theme-write.md`、`theme-decide.md`。任せる前の確認と結果のレビュー → Story 39.5。画面・分析ノート・レポートの印 → Story 39.4 |
+| `skills/_shared/proposal_io.py`（`raised_for` の検査） | `strength` を持つ文の出し直しを、`delegated` が無いときだけ断る | 出し直すかを決めない → `theme-draft.md` |
 
 ## Sequence Diagram
 
@@ -456,6 +528,7 @@ sequenceDiagram
 | Story \ Layer | Unit | Integration | E2E |
 |---|---|---|---|
 | 39.1 任せる範囲を聞いて、テーマの任せた記録に残す | ✓ | ✓ | —（対話エージェントに手順を読ませては通していない。一時フォルダのテーマで、plugin の `bin/tree_io` から `delegate` → `position` → 決定を1つ → `position` → `delegate` → `end-delegation` を2回、の順に通し、hook に手書きの Edit を渡して止まることを確かめた。構造テストが手順の命令を実際に走らせる） |
+| 39.3 任せた範囲で巡回が分析者を待たない | ✓ | ✓ | —（対話エージェントに手順を読ませては通していない。構造テストが、手順に見せた `judge` と印の命令を合成テーマに対して走らせ、印が付くことを確かめる。一時フォルダのテーマで、plugin の `bin/` から `delegate`（終え方・強さ・次の論点）→ `judge` → `conclude-delegated` → `transition`、`judge` → `not-used-yet`、`judge` → `decide`（`deepen`）を流し、任された `close` と、範囲が終わった後の `judge` が「分析者に聞く」の文で断られることを確かめた） |
 | 39.2 任された判断と理由を記録し、各記録に印を付ける | ✓ | ✓ | —（対話エージェントに手順を読ませては通していない。一時フォルダのテーマで、plugin の命令を `delegate` → `judge` → `conclude-delegated`・`not-used-yet`・`decide`・`propose`・`confirm` の順に通し、印が journal・答えの文・決定に付くこと、判断の無い id とやめた後の印が断られること、記録に無い数を引く理由が断られることを確かめた。実物の hook に、3つの印を足す・消す・書き換える手書きを渡して止まること、任せた記録を動かすと `tree_check` が印を報告することも確かめた） |
 
 ## Story Timeline
@@ -471,3 +544,4 @@ sequenceDiagram
 - 2026-12-08 — 人間が Domain Model 図の変更を承認した: 任された判断（`DelegatedJudgment`）を、書かれたときの任せる範囲（`DelegationScope`）の下に置く（Decision: a-judgment-lives-under-the-scope-it-was-made-in）。
 - 2026-12-08 — Story 39.2 completed: 任された判断と理由を `tree_io judge` が任せた記録に書き、journal の出来事・答えの文・論点ツリーの決定が判断の id を指す印（`delegated`）を持つ。印は4つの命令だけが書き、hook が手書きを止め、`tree_check` が任せた記録と照らす。`design_io` から journal を `design_journal` に分けた。
 - 2026-12-08 — Story 39.2 のレビュー（バグとセキュリティ、別のエージェント）: 指摘 8 件。直した 5 件（任された `close`、任された確定の `removed`、`tree_io get` の出力を返すと断られる、1つの判断で終え方を何度も書ける、振り返りの手順が `unknown-judgment` を答えの違反として読む）。Decisions の Consequences に残した 2 件（hook が読めない YAML を印なしと読む、`metadata.delegated` を全種類で印にする）。Story 39.3 に渡した 1 件（`theme-draft.md` が、強さを持つ文を分析者が選んだものと書いている）。
+- 2026-12-08 — Story 39.3 completed: 任されたゲート（終え方・強さ・次の論点）では、`tree_io judge` で判断と理由を書き、印の命令に id を渡して巡回を続ける。`judge` か印の命令が断ったら分析者に聞く。任せられない判断は範囲に関わらず止まり、その分析だけが待つ。任された強さの文は次の回で出し直せる。構造テストを鍵の語で読む形にした（#331 の一部）。

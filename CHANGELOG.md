@@ -27,6 +27,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tree_check --theme` reports a mark whose judgment the record does not hold. Nothing shows the mark
   yet (#392).
 
+- **Inside the delegated scope, `/analysis-auto` answers for you and goes on.** At a gate you delegated (how an
+  analysis ends, how far the answer to the subject is said, the next node) it writes the judgment with
+  `tree_io judge` and the answer with its mark, and does not wait. A gate refused by `tree_io judge` or by
+  the command of the answer is asked, and so is every judgment that is never delegated (sending outside,
+  a `HARD_BLOCK`/`HIGH` premortem, a package or a call beyond what is allowed, registering a data source,
+  closing the walk, reviewing the subject, a confirmation of a handed-over analysis); while one waits,
+  only its analysis waits. A strength chosen for you is offered again on the next screen (#393).
+
 ### Fixed
 
 - **`catalog_io create` checks its columns as `update` does.** A `columns` list with a column that lacks
