@@ -432,11 +432,11 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
 
 ### Decision: a-review-on-a-delegated-judgment-is-a-subagent-whose-points-the-judgment-keeps
 
-- What: 任せる前の確認と分析の終え方が任されたとき、対話エージェントは、分析設計か結果を書いていないサブエージェント（自分でも実行エージェントでもない）を立て、
+- What: 任せる前の確認と分析の終え方が任されたとき、対話エージェントは分析設計か結果を書いていないサブエージェント（自分でも実行エージェントでもない）を立て、
   `skills/analysis-review/references/delegated-review.md` のブリーフを渡す。エージェントは何も書かず、分析設計ごとに点（`text` と `touches`）の JSON を返す。
-  対話エージェントはそれを変えずに `tree_io judge` の `checks` に渡す。任せる前の確認はラウンドに1つ（分析設計を並べて読むため）、結果のレビューは分析設計ごとに1つ。
+  対話エージェントはそれを変えずに `tree_io judge` の `checks` に渡す。任せる前の確認は回に1つ（分析設計を並べて読むため）、結果のレビューは分析設計ごとに1つ。
   レビューの記録（`_reviews.yaml`）には書かず、分析設計の状態も動かさない。
-- Why: ADR-0088 5 が、レビューを任された判断の確かめとして任せた記録に残すと決めた。`review-batch` で書くと分析設計の状態が `in_review`・`revision_requested` に動き、
+- Why: ADR-0088 5 がレビューを任された判断の確かめとして任せた記録に残すと決めた。`review-batch` で書くと分析設計の状態が `in_review`・`revision_requested` に動き、
   分析者のレビューの断り（`_HELD_BY_REVIEW`）と区別できなくなる。
 - Criteria: 書いていないエージェントが確かめる（US-2 AC 4、US-5 AC 1）。確かめが任せた記録に残る（ADR-0088 5）。分析者のレビューの扱い（Decision: a-design-a-review-holds-is-set-aside-not-concluded）を変えない。決め手は最後。
 - Affected modules: `skills/analysis-review/references/delegated-review.md`、`skills/analysis-review/SKILL.md`、`skills/analysis-auto/references/delegation.md`、`skills/_shared/delegation_io.py::judge`
@@ -455,7 +455,7 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
 - Affected modules: `src/insight_blueprint/models/delegation.py`、`skills/_shared/delegation_io.py::judge`
 - Alternatives considered: `passed` をエージェントが書く（書いた値と点が食い違いうる）。点を文だけにして手順が読む（文が条件を決める）。
   答えの下書きの穴探し（`hole_hunt`）も今入れる（使う所が Story 39.6 にしかない。YAGNI）。
-- Consequences: どれに触れるかはエージェントの読みで、コードはその読みを確かめない。ブリーフは、`touches` を空にして通すことを禁じている。
+- Consequences: どれに触れるかはエージェントの読みで、コードはその読みを確かめない。ブリーフは `touches` を空にして通すことを禁じている。
 
 ### Decision: a-design-the-check-held-back-stays-before-its-run
 
@@ -486,7 +486,7 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
 - Criteria: 読み手を1本にする（#254）。分析ノートは書いたとおりに出す（ADR-0054 5）。決め手は後者。
 - Affected modules: `skills/_shared/design_io.py::list_review_batches`、`skills/_shared/design_note_read.py`
 - Alternatives considered: 分析ノートも `ReviewBatch.model_validate` で読む（未知の `status_after` や、壊れたコメントを1つ含む batch が、分析者が書いたのに丸ごと消える）。
-- Consequences: `list-reviews` の出力は、時刻を文字で返し、読めない行を出さない。
+- Consequences: `list-reviews` の出力は時刻を文字で返し、読めない行を出さない。
 
 ## Architecture
 
