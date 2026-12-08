@@ -160,6 +160,30 @@ class TestConcludeDelegated:
             _conclude(awaiting, "FP-J01", design_id)
 
 
+class TestOneJudgmentWritesOneEndingOfADesign:
+    def test_a_second_conclusion_under_the_same_judgment_is_refused(
+        self, awaiting: Path
+    ) -> None:
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+        _conclude(awaiting, judgment_id)
+        before = _events(awaiting)
+
+        with pytest.raises(ValueError, match="already"):
+            _conclude(awaiting, judgment_id)
+        assert _events(awaiting) == before
+
+    def test_not_used_yet_after_its_conclusion_is_refused(self, awaiting: Path) -> None:
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+        _conclude(awaiting, judgment_id)
+        before = _events(awaiting)
+
+        with pytest.raises(ValueError, match="already"):
+            design_journal.not_used_yet(
+                "LIB-H01", "分母に指摘が出た", awaiting, delegated=judgment_id
+            )
+        assert _events(awaiting) == before
+
+
 class TestNotUsedYetDelegated:
     def test_it_holds_both_marks(self, awaiting: Path) -> None:
         judgment_id = _judged(awaiting, "endings", ["LIB-H01"])

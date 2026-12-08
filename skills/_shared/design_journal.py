@@ -34,7 +34,7 @@ from insight_blueprint.models.analysis_stage import (
 )
 from insight_blueprint.models.common import now_jst
 from insight_blueprint.models.design import DesignStatus
-from insight_blueprint.models.journal import MARK_COMMANDS, marks_held
+from insight_blueprint.models.journal import MARK_COMMANDS, delegated_of, marks_held
 from skills._shared._atomic import atomic_write_yaml, write_lock
 from skills._shared.design_files import (
     DEFAULT_BASE_DIR,
@@ -386,7 +386,7 @@ def conclude_delegated(
 
 
 def _require_endings_judgment(design_id: str, judgment_id: str, base_dir: Path) -> None:
-    """Raise unless *judgment_id* is a judgment of ``endings`` on *design_id* in force."""
+    """Raise unless *judgment_id* is a judgment of ``endings`` on *design_id* in force, not yet used."""
     # Imported here: both sit above this module (they read designs through design_io).
     from insight_blueprint.models.delegation import DelegatedGate
     from skills._shared.tree_delegation import require_judgment
@@ -400,3 +400,13 @@ def _require_endings_judgment(design_id: str, judgment_id: str, base_dir: Path) 
         )
     tree = load_tree_model(theme_id, base_dir)
     require_judgment(tree, judgment_id, DelegatedGate.endings, design_id, base_dir)
+    if any(
+        delegated_of(event) == judgment_id
+        for event in journal_events(design_id, base_dir)
+    ):
+        # One judgment ends a design once: a second ending would rest on a
+        # reason written for the first.
+        raise ValueError(
+            f"delegated: an ending of {design_id} already names {judgment_id}: "
+            "write the next judgment with tree_io judge first"
+        )

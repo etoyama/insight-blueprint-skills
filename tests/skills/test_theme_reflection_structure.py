@@ -335,3 +335,28 @@ class TestTheReasonOfAStopIsReadByTheCommand:
             r"止めた理由[^.]*`design_io stage --id[^`]*`[^.]*`stop_reason`", load
         )
         assert not re.search(r"止めた理由[^.]*journal", load)
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "### Step T1: Load the tree, its designs and their journals",
+        "### Step T4: Check the tree after writing",
+    ],
+)
+def test_a_mark_without_its_judgment_is_told_to_the_analyst_not_rewritten(
+    heading: str,
+) -> None:
+    """Exit code 1 of the tree check also carries the marks (Epic 39 US-4 AC 1).
+
+    A violation of this kind names no answer to put right: rewording the
+    statement would drop the mark. The step says so by the kind the check prints.
+    """
+    (kind,) = get_args(tree_check.MarkViolationKind)
+    step = _step(heading)
+
+    assert f"`{kind}`" in step
+    told = step[step.index(f"`{kind}`") :]
+    assert "`fix`" in told
+    assert "Do not rewrite" in told
+    assert "analyst" in told

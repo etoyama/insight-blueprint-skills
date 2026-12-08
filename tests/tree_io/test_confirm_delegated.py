@@ -180,6 +180,18 @@ class TestOnlyAJudgmentOnRecordMarks:
             _confirm(proposed, view=VIEW | {"delegated": judgment_id})
 
 
+class TestADelegatedReplyRemovesNothing:
+    def test_a_reply_that_removes_a_statement_is_refused(self, proposed: Path) -> None:
+        # The judgment of the gate strength chooses how strongly a sentence is
+        # said. Dropping a statement the answer holds is not that choice.
+        judgment_id = _judge_strength(proposed)
+        before = _tree_bytes(proposed)
+
+        with pytest.raises(ValueError, match="removed"):
+            _confirm(proposed, delegated=judgment_id, removed=[gym.KEPT])
+        assert _tree_bytes(proposed) == before
+
+
 class TestTheCheckWithoutAWrite:
     def test_it_writes_nothing_and_shows_what_would_change(
         self, proposed: Path

@@ -91,6 +91,25 @@ class TestADelegatedDecision:
             judgment_id,
         ]
 
+    def test_closing_a_question_is_never_delegated(self, delegated: Path) -> None:
+        # ADR-0085 5: the agent stops for it under any scope.
+        judgment_id = _judged(delegated, "next_question", ["LIB-Q02"])
+        before = _decisions(delegated)
+
+        with pytest.raises(ValueError, match="close"):
+            _decide(delegated, kind="close", delegated=judgment_id)
+        assert _decisions(delegated) == before
+
+    def test_a_question_handed_over_with_it_is_a_target_too(
+        self, delegated: Path
+    ) -> None:
+        judgment_id = _judged(delegated, "next_question", ["LIB-Q02"])
+        before = _decisions(delegated)
+
+        with pytest.raises(ValueError, match="not a target"):
+            _decide(delegated, with_node_ids=["LIB-Q03"], delegated=judgment_id)
+        assert _decisions(delegated) == before
+
     def test_the_command_takes_the_judgment_in_its_payload(
         self, delegated: Path
     ) -> None:

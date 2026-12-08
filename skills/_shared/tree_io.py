@@ -337,15 +337,24 @@ def decide(
     *delegated* is the id of the judgment of the gate ``next_question`` the
     dialogue agent answered for the analyst (ADR-0086 5). The decision then
     names it, and is written only if ``tree_io judge`` wrote that judgment for
-    *node_id* under the scope in force, and no decision names it for *node_id* yet.
+    *node_id* and every question of *with_node_ids* under the scope in force,
+    and no decision names it for *node_id* yet. A ``close`` is never delegated
+    (ADR-0085 5).
     """
     with write_lock(base_dir):
         is_start = TreeDecisionKind(kind) is TreeDecisionKind.start
         tree = load_tree_model(theme_id, base_dir)
         if delegated is not None:
-            require_judgment(
-                tree, delegated, DelegatedGate.next_question, node_id, base_dir
-            )
+            if TreeDecisionKind(kind) is TreeDecisionKind.close:
+                # ADR-0085 5: closing a question is the analyst's under any scope.
+                raise ValueError(
+                    "delegated: a decision of kind close is never delegated: "
+                    "the analyst is asked instead"
+                )
+            for handed in (node_id, *(with_node_ids or ())):
+                require_judgment(
+                    tree, delegated, DelegatedGate.next_question, handed, base_dir
+                )
             if any(
                 d.delegated == delegated and d.node_id == node_id
                 for d in tree.decisions
@@ -639,19 +648,26 @@ def _candidate(
 def _with_the_marks_on_file(tree: QuestionTree, entry: AnswerDraft) -> AnswerDraft:
     """*entry* as a payload may give it: no mark of its own, and none dropped.
 
-    A statement that holds ``delegated`` is refused: the mark is written only
-    from a judgment on record. A statement the current answer of the node
+    A statement that holds ``delegated`` is refused unless the current answer
+    holds that very statement with that mark: the mark is written only from a
+    judgment on record. A statement the current answer of the node
     holds with a mark, said again without it, takes that mark: saying an
     answer again neither drops the mark nor writes another round.
     """
+    current = tree.node(entry.node_id).current_answer()
+    on_file = {s.model_dump_json() for s in (current.statements if current else ())}
     for statement in entry.statements:
-        if statement.delegated is not None:
+        # tree_io get prints the marks on file, and a draft starts from it: a
+        # statement given back exactly as it stands brings no mark of its own.
+        if (
+            statement.delegated is not None
+            and statement.model_dump_json() not in on_file
+        ):
             raise ValueError(
                 f"delegated: a statement of {entry.node_id} holds "
                 f"'{statement.delegated}', and the mark is written only by "
-                "tree_io confirm"
+                "tree_io confirm: leave delegated out of a statement that changes"
             )
-    current = tree.node(entry.node_id).current_answer()
     marked = {
         s.model_copy(update={"delegated": None}).model_dump_json(): s
         for s in (current.statements if current else ())

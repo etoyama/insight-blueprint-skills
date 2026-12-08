@@ -119,6 +119,32 @@ class TestAStatementSaidAgainKeepsItsMark:
         assert check["unchanged"] == [gym.ROOT]
         assert check["statement_changes"] == []
 
+    def test_the_answer_as_tree_io_get_prints_it_is_unchanged(
+        self, marked: tuple[Path, str]
+    ) -> None:
+        # A draft starts from tree_io get, which prints the marks on file.
+        base, _ = marked
+        answer = tree_io.load_tree_model(gym.THEME, base).root().current_answer()
+        assert answer is not None
+        as_printed = [
+            s.model_dump(mode="json", exclude_none=True) for s in answer.statements
+        ]
+        assert any("delegated" in s for s in as_printed)
+
+        result = tree_io.answer(gym.THEME, answers=_entry(as_printed), base_dir=base)
+
+        assert result["unchanged"] == [gym.ROOT]
+
+    def test_a_mark_on_file_moved_to_a_reworded_statement_is_refused(
+        self, marked: tuple[Path, str]
+    ) -> None:
+        base, judgment_id = marked
+        statements = _subject_without_marks(base)
+        statements[0] |= {"text": "入会直後の退会が多い", "delegated": judgment_id}
+
+        with pytest.raises(ValueError, match="written only by tree_io confirm"):
+            tree_io.answer(gym.THEME, answers=_entry(statements), base_dir=base)
+
     def test_an_answer_that_rewords_another_statement_keeps_the_marks_of_the_rest(
         self, marked: tuple[Path, str]
     ) -> None:

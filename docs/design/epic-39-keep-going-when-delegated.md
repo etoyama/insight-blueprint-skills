@@ -228,9 +228,12 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
   - journal の印は `JOURNAL_MARKS` の一覧に足した。ADR-0067 の検査（印を持つ出来事は書き込みの前後で同じ）と、`append_journal_event` の拒否が、そのまま効く。
   - 論点ツリーの印は、検証 hook が書き込みの前と後で比べる（`validate.validate_tree`）。印の場所と id の並びが同じでなければ止める。
     新しいファイルは印を持てない。ディスクの論点ツリーが読めないときも比べる。
-  - この回の案（`RoundProposal`）は印を持てない。`tree_io answer` に渡す文も印を持てず、今の答えと同じ文を言い直したときは、その文の印を引き継ぐ。
+  - この回の案（`RoundProposal`）は印を持てない。`tree_io answer` に渡す文は、今の答えがその印ごと持つ文をそのまま返すときだけ印を持てる
+    （`tree_io get` は印を出し、下書きはそこから始まる）。印なしで同じ文を言い直したときは、その文の印を引き継ぐ。
   - `tree_io confirm` は、選んだ案から書く文の全部に印を付ける。印なしの確定は、書き換える文が印を持っていても印を付けない。残した文は印を保つ。
-    見立て（`view`）は任された確定では受けない。
+    見立て（`view`）と文を外す指定（`removed`）は任された確定では受けない。`strength` の判断が選ぶのは文の強さで、答えの文を落とすことは入らない。
+  - 任された決定は `close` を受けない（論点を区切ることは任せられない。ADR-0085 5）。一緒に渡す論点（`with_node_ids`）も判断の対象に入っていなければ断る。
+  - 1つの判断が1つの分析設計に書く終え方は1つである。同じ判断の印を持つ出来事が journal にあれば、2つ目は断る（論点ツリーの決定と同じ規則）。
   - 同じ返事をもう一度送った確定は、その回がもう書いてあれば判断を確かめ直さない。回の答え（印を含む）がこの返事と同じであることは、今までどおり確かめる。
 - Why: 印が指す判断が記録に無いと、誰がなぜ決めたかをたどれない。印を書く道を1つの検査に通せば、4つの命令が同じ条件と同じ文で断る。
 - Criteria: 印は専用の命令だけが書き、手で足す・消す・書き換えることは hook が止める（US-3 AC 1、ADR-0086 5）。
@@ -243,6 +246,9 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
   hook は、印の無い答えを手で追記することを通す。印を持つ文を、印なしで同じ文として追記すると、今の答えからは印が消える（前の回には残る）。
   `tree_io answer` は印を引き継ぐが、hook は引き継ぎを確かめない。塞がない穴として残す。
   印を持つ文は、後の回に残すと印ごと運ばれる。そのため、ツリーの検査は文の印について、判断のゲートが `strength` であることだけを確かめ、対象の回は照らさない。
+  hook は印を場所（何番目の論点、何番目の文）で比べる。論点や決定を並べ替えるだけの手書きも止まる。
+  ディスクのファイルが YAML として読めないときは、印が無いものとして比べる（スキーマに合わないだけなら読んで比べる）。この穴は塞がない。
+  `metadata.delegated` は、どの種類の出来事でも印として扱う。別の意味でこの名前を使う出来事は、命令からも手でも書けなくなる。
 
 ### Decision: the-reason-of-a-judgment-is-always-checked
 
@@ -256,7 +262,10 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
 - Affected modules: `skills/_shared/tree_check.py`、`skills/_shared/delegation_io.py`
 - Alternatives considered: 論点ツリーの決定と同じく、引用の無い理由を検査しない（上の Why のとおり）。
 - Consequences: 理由に「2つの案」のような数を書くと、引用した出来事にその数が無ければ止まる。論点や分析設計の id と回の番号は数に数えない（ADR-0065）。
-  印の違反は書き直しでは直らない。検査は分析者に伝えるよう言う文を返す。この違反は `tree_check --theme` だけが出し、
+  印の違反は書き直しでは直らない。検査は分析者に伝えるよう言う文を返し、テーマの振り返りの手順（`theme-reflection.md`、`theme-write.md`）は
+  この種類の違反を書き直さずに分析者へ伝える。任せた記録が読めないと `tree_check --theme` は exit 2 で止まり、答えの検査も走らない
+  （記録を人が直すまで。39.1 の Decision と同じ扱い）。検査は、論点に結んだ分析設計の journal を、引用の有無に関わらず読む。
+  この違反は `tree_check --theme` だけが出し、
   答えを書く命令、論点ツリーの HTML、レポートは出さない（表示は Story 39.4）。
 
 ### Decision: design-io-is-split-at-the-journal
@@ -461,3 +470,4 @@ sequenceDiagram
 - 2026-12-08 — 人間が Domain Model 図の変更を承認した: 任せた記録（`Delegation`）が任せる範囲（`DelegationScope`）を始めた順に複数持ち、`DelegatedGate` は4つ（Decision: the-record-holds-every-scope）。
 - 2026-12-08 — 人間が Domain Model 図の変更を承認した: 任された判断（`DelegatedJudgment`）を、書かれたときの任せる範囲（`DelegationScope`）の下に置く（Decision: a-judgment-lives-under-the-scope-it-was-made-in）。
 - 2026-12-08 — Story 39.2 completed: 任された判断と理由を `tree_io judge` が任せた記録に書き、journal の出来事・答えの文・論点ツリーの決定が判断の id を指す印（`delegated`）を持つ。印は4つの命令だけが書き、hook が手書きを止め、`tree_check` が任せた記録と照らす。`design_io` から journal を `design_journal` に分けた。
+- 2026-12-08 — Story 39.2 のレビュー（バグとセキュリティ、別のエージェント）: 指摘 8 件。直した 5 件（任された `close`、任された確定の `removed`、`tree_io get` の出力を返すと断られる、1つの判断で終え方を何度も書ける、振り返りの手順が `unknown-judgment` を答えの違反として読む）。Decisions の Consequences に残した 2 件（hook が読めない YAML を印なしと読む、`metadata.delegated` を全種類で印にする）。Story 39.3 に渡した 1 件（`theme-draft.md` が、強さを持つ文を分析者が選んだものと書いている）。

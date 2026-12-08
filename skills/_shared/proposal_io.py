@@ -158,8 +158,8 @@ def confirm(
     a chosen variant then names it, and without it those statements name none;
     a statement no sentence rewrites keeps what it has. The reply is taken only
     if ``tree_io judge`` wrote that judgment for *round* under the scope in
-    force, and it brings no *view*: the analyst's own words are not the
-    agent's to write. Once the round is written the judgment is not asked for
+    force, and it brings no *view* and no *removed*: the analyst's own words
+    are not the agent's to write, nor a statement of the answer the agent's to drop. Once the round is written the judgment is not asked for
     again, and the reply is taken only if the round holds exactly its answers,
     marks included.
     """
@@ -174,6 +174,12 @@ def confirm(
         raise ValueError(
             "view: a round confirmed under a delegated judgment takes no view; "
             "the analyst writes it once back"
+        )
+    if delegated is not None and removed:
+        raise ValueError(
+            "removed: a round confirmed under a delegated judgment removes no "
+            "statement; the judgment chooses how strongly a sentence is said, "
+            "and the analyst removes one once back"
         )
     with write_lock(base_dir):
         tree = load_tree_model(theme_id, base_dir)

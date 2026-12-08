@@ -114,6 +114,10 @@ Run `tree_check --theme {theme_id}`. It reads the tree and the journals and writ
   When the node has no event left to cite, or the check still reports it, leave the node:
   an answer cannot be withdrawn. List it under "Stale answers" in Step T5 with its
   violations, show its answer nowhere, and go on with the other nodes.
+  A violation of the kind `unknown-judgment` is no answer that violates: a record holds
+  the mark of a delegated judgment that the delegation record does not hold. Follow its
+  `fix`. Do not rewrite the statement, the decision or the event it names: a rewrite would
+  drop the mark. Tell the analyst which record it is, and go on with the other nodes.
 - Exit code 2: the check could not run (the message is on stderr). Do not rewrite any
   answer: nothing is known to be wrong with them. Report the message to the analyst and stop.
 
