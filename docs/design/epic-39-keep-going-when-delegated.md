@@ -200,7 +200,7 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
 
 - What: 任されて「まだ使わない」にする判断（ADR-0089）は、ゲート `endings` の判断として書く。`DelegatedGate` に値を足さない。
   判断が何に行き着いたかは、印の付いた出来事から読む。任された結論は `conclude` の出来事で、任された「まだ使わない」は「まだ使わない理由」の出来事である。
-  判断の対象（`targets`）は、ゲートごとに次のものを指し、`tree_io judge` が論点ツリーと照らす。
+  判断の対象（`targets`）はゲートごとに次のものを指し、`tree_io judge` が論点ツリーと照らす。
 
   | ゲート | 対象 | 印が付く記録 |
   |---|---|---|
@@ -220,7 +220,7 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
 
 ### Decision: the-mark-is-the-judgment-id-and-one-door-lets-it-be-written
 
-- What: 印は、任された判断の id を `delegated` の名前で持つ。journal の出来事は `metadata.delegated`、答えの文は `AnswerStatement.delegated`、
+- What: 印は任された判断の id を `delegated` の名前で持つ。journal の出来事は `metadata.delegated`、答えの文は `AnswerStatement.delegated`、
   論点ツリーの決定は `TreeDecision.delegated` である。
   - 印を書く命令は4つ（`design_io conclude-delegated`、`design_io not-used-yet`、`tree_io confirm`、`tree_io decide`）で、
     どれも書く前に `tree_delegation.require_judgment` を通る。通るのは、任せた記録がその id の判断を持ち、その判断が最後の範囲にあって範囲が効いており、
@@ -230,7 +230,7 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
     新しいファイルは印を持てない。ディスクの論点ツリーが読めないときも比べる。
   - この回の案（`RoundProposal`）は印を持てない。`tree_io answer` に渡す文も印を持てず、今の答えと同じ文を言い直したときは、その文の印を引き継ぐ。
   - `tree_io confirm` は、選んだ案から書く文の全部に印を付ける。印なしの確定は、書き換える文が印を持っていても印を付けない。残した文は印を保つ。
-    見立て（`view`）は、任された確定では受けない。
+    見立て（`view`）は任された確定では受けない。
   - 同じ返事をもう一度送った確定は、その回がもう書いてあれば判断を確かめ直さない。回の答え（印を含む）がこの返事と同じであることは、今までどおり確かめる。
 - Why: 印が指す判断が記録に無いと、誰がなぜ決めたかをたどれない。印を書く道を1つの検査に通せば、4つの命令が同じ条件と同じ文で断る。
 - Criteria: 印は専用の命令だけが書き、手で足す・消す・書き換えることは hook が止める（US-3 AC 1、ADR-0086 5）。
@@ -256,7 +256,7 @@ Story issue とユーザーストーリーの対応。同じファイルを触�
 - Affected modules: `skills/_shared/tree_check.py`、`skills/_shared/delegation_io.py`
 - Alternatives considered: 論点ツリーの決定と同じく、引用の無い理由を検査しない（上の Why のとおり）。
 - Consequences: 理由に「2つの案」のような数を書くと、引用した出来事にその数が無ければ止まる。論点や分析設計の id と回の番号は数に数えない（ADR-0065）。
-  印の違反は書き直しでは直らない。検査は、分析者に伝えるよう言う文を返す。この違反は `tree_check --theme` だけが出し、
+  印の違反は書き直しでは直らない。検査は分析者に伝えるよう言う文を返す。この違反は `tree_check --theme` だけが出し、
   答えを書く命令、論点ツリーの HTML、レポートは出さない（表示は Story 39.4）。
 
 ### Decision: design-io-is-split-at-the-journal
