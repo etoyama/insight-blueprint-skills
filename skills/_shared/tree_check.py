@@ -262,7 +262,8 @@ NUMBER_FIX = (
     "cite the event that records it as well; if no event records it, take the "
     "number out of the text. An id of a node, of a linked design or of its "
     f"event, and the N of '{REFLECTION_OF_N}' up to the current round, are not "
-    "counted as numbers."
+    "counted as numbers. A short id such as H05 is not an id: its digits are "
+    "counted. Write the full id, <THEME>-H05."
 )
 
 

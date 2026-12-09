@@ -259,6 +259,23 @@ class TestTheReasonIsRequiredAndChecked:
         ]
         assert _bytes(delegated) == before
 
+    def test_a_short_design_id_is_refused_with_the_full_id_of_the_theme(
+        self, delegated: Path
+    ) -> None:
+        """#398: the refusal names the full form, with the id of this theme."""
+        before = _bytes(delegated)
+
+        result = _judge(
+            delegated, "endings", ["LIB-H01"], problem="H05 の結果を取消後で見るか"
+        )
+
+        assert [(v["kind"], v["text"]) for v in result["violations"]] == [
+            ("number-not-cited", "05")
+        ]
+        fix = result["violations"][0]["fix"]
+        assert "LIB-H05" in fix and "<THEME>" not in fix
+        assert _bytes(delegated) == before
+
     def test_a_reason_without_a_number_is_written_without_a_cite(
         self, delegated: Path
     ) -> None:
@@ -310,6 +327,16 @@ class TestTheCommand:
         assert run.returncode == 3
         assert json.loads(run.stdout)["violations"]
         assert _bytes(delegated) == before
+
+    def test_a_short_design_id_exits_3_and_the_fix_names_the_full_id(
+        self, delegated: Path
+    ) -> None:
+        run = self._run(
+            delegated, self._payload(reason=_reason(problem="H05 の結果を見るか"))
+        )
+
+        assert run.returncode == 3
+        assert "LIB-H05" in json.loads(run.stdout)["violations"][0]["fix"]
 
     def test_a_judgment_not_delegated_exits_1(self, delegated: Path) -> None:
         end_delegation("LIB", base_dir=delegated)

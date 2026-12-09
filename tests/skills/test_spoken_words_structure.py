@@ -76,6 +76,14 @@ class TestTheFileHoldsWhatIsSaid:
             r"(?i)the analyst's view takes no entry", _fields()["spoken_kept"]
         )
 
+    def test_spoken_kept_is_given_as_a_mapping_not_the_stored_list(self) -> None:
+        """#402: the input shape differs from the shape saved in the file."""
+        assert re.search(
+            r"(?i)a mapping of `text` to how it is said, `\{text: spoken\}`,"
+            r" not the list `\[\{text, spoken\}\]` the file stores",
+            _fields()["spoken_kept"],
+        )
+
     def test_the_expected_questions_are_five_at_most(self) -> None:
         """AC 3."""
         assert re.search(r"(?i)five at most", _fields()["expected_questions"])

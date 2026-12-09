@@ -284,6 +284,23 @@ class TestWhatIsSpokenIsChecked:
             ("99.9", "spoken_kept[取消除外後34.6%]")
         ]
 
+    def test_spoken_kept_as_a_list_is_refused_naming_the_field_and_the_shape(
+        self, world: Path
+    ) -> None:
+        """#402: the stored shape [{text, spoken}] is not the input shape."""
+        _answered(world)
+        before = _files(world)
+
+        with pytest.raises(ValueError, match=r"spoken_kept.*mapping.*\{text: spoken\}"):
+            _propose(
+                world,
+                sentences=[_sentence(replaces="期限切れは152件")],
+                spoken_kept=[  # type: ignore[arg-type]
+                    {"text": "取消除外後34.6%", "spoken": "取り消しを除くと34.6%です。"}
+                ],
+            )
+        assert _files(world) == before
+
     def test_what_passes_reads_back_from_the_file(self, world: Path) -> None:
         _answered(world)
 
@@ -659,6 +676,26 @@ class TestTheCommand:
 
         assert done.returncode == 1
         assert "tree_io:" in done.stderr
+
+    def test_spoken_kept_as_a_list_exits_1_without_a_traceback(
+        self, world: Path
+    ) -> None:
+        _answered(world)
+
+        done = _run_cli(
+            world,
+            "propose",
+            "--theme",
+            "LIB",
+            payload={
+                "sentences": [_sentence(replaces="期限切れは152件")],
+                "spoken_kept": [{"text": "取消除外後34.6%", "spoken": "x"}],
+            },
+        )
+
+        assert done.returncode == 1
+        assert done.stderr.startswith("tree_io: spoken_kept")
+        assert "Traceback" not in done.stderr
 
     def test_a_journal_is_never_written(self, world: Path) -> None:
         before = design_journal.journal_events("LIB-H01", world)
