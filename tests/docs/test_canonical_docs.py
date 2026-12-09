@@ -292,6 +292,30 @@ class TestEpicBranchTrial:
         assert "<main>" in undo
         assert "main.settings.local.json.bak" in undo
 
+    def test_the_data_variable_is_set_where_the_trying_session_reads_it(self) -> None:
+        """Epic 39 retrospective: the trying session had no CIVIC_WATCH_DB, then no trust."""
+        prepare = self._part("#### Prepare")
+        assert "`env`" in prepare
+        assert re.search(r"環境変数[^。]*`env`", prepare)
+        assert re.search(r"信頼[^。]*`claude`|`claude`[^。]*信頼", prepare)
+
+
+class TestFlowThroughTest:
+    """Epic 39 retrospective (ADR-0090): a flow across Stories is run end to end before the gate."""
+
+    def test_the_workflow_puts_the_test_before_the_gate(self) -> None:
+        workflow = unwrap(section(_read("docs/WORKFLOW.md"), "## 4. ライフサイクル"))
+        assert re.search(r"Story をまたぐ流れ[^。]*端から端まで", workflow)
+        assert "adr/0090-" in workflow
+
+    def test_the_design_doc_template_gives_the_flow_a_row(self) -> None:
+        matrix = unwrap(
+            section(
+                _read(".claude/rules/design-doc-template.md"), "## Test Design Matrix"
+            )
+        )
+        assert re.search(r"Story をまたぐ流れ", matrix)
+
 
 class TestRoadmap:
     """US-2 AC 1, AC 2: the PRD roadmap is the one list of Epics; ARCHITECTURE has a context map."""

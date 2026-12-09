@@ -179,8 +179,11 @@ AC再解釈）は `docs/adr/` の ADR に置く。
 | Story \ Layer | Unit | Integration | E2E |
 |---|---|---|---|
 | Story N.M | ☐ | ☐ | ☐ |
+| Story をまたぐ流れ | —（通しテストは Integration に書く） | ☐ | ☐ |
 
 完了時に ✓ を付ける。このマトリクスが Epic PR のレビューゲート。
+「Story をまたぐ流れ」の行は、複数の Story の命令をつないで動く流れを足す Epic だけに置く。最後の波の後、ゲートの前に、
+合成のテーマで流れを端から端まで通すテストを書き、Integration に ✓ を付ける（決定: ADR-0090）。
 
 ## Story Timeline
 
