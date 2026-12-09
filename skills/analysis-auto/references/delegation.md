@@ -210,6 +210,8 @@ computation and the review. Its answer is one of three, and only these:
 - End it on a conclusion: a verdict of a confirmation against the criterion written in its
   design, or 探索を終えた for an exploration. Write the conclusion with
   `design_io conclude-delegated`, then the terminal transition, one design after another.
+  For a design that `held_back` does not name, write the points of its review in the
+  conclusion as limits of how its result is read.
   `design_io conclude-delegated` refuses a design whose judgment holds no `result_review` of
   it, and one that `held_back` names
   ([ADR-0089](../../../docs/adr/0089-a-delegated-analysis-with-a-flagged-result-is-not-used-yet.md)).

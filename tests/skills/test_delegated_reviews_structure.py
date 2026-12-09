@@ -172,6 +172,14 @@ class TestAnEndingIsAnsweredAfterAReviewOfTheResult:
             ending, "`held_back`", "`design_io not-used-yet`", "points"
         )
 
+    def test_the_points_of_a_review_that_held_nothing_are_limits_of_the_conclusion(
+        self,
+    ) -> None:
+        """A design ``held_back`` does not name still carries what its review found."""
+        ending = handover_part(ENDINGS)
+
+        assert said_together(ending, "`held_back`", "points", "limits", "conclusion")
+
     def test_a_conclusion_without_a_review_that_passed_is_refused(self) -> None:
         ending = handover_part(ENDINGS)
 
