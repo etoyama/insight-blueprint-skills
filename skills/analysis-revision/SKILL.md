@@ -32,7 +32,8 @@ and helps address each comment through interactive dialogue.
 
 ### Phase 1: Situation Assessment
 
-1. If `$ARGUMENTS` contains a design ID (e.g., "FP-H01"), use it directly.
+1. The skill's arguments: `$ARGUMENTS` (may be empty). If they contain a design ID (e.g., "FP-H01"), use that ID
+   directly.
    Otherwise, run `design_io list --status revision_requested`
    and ask the user to select.
 
