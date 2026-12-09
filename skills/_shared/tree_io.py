@@ -543,7 +543,8 @@ def answer(
     violation carries the round its answer would have had.
     """
     with write_lock(base_dir):
-        check, tree = checked_round(theme_id, answers, base_dir)
+        given = payload_answers(theme_id, answers, base_dir)
+        check, tree = checked_round(theme_id, given, base_dir)
         if tree is not None and check["written"]:
             save_checked(tree, theme_id, base_dir)
             check["round"] += 1
@@ -570,19 +571,17 @@ def check_draft(
     statement that did not pass is never in the result: a skill shows the analyst
     a draft only from here, and shows one when the list is not empty.
     """
-    return draft_check(theme_id, answers, base_dir)
+    return draft_check(theme_id, payload_answers(theme_id, answers, base_dir), base_dir)
 
 
-def draft_check(
-    theme_id: str, answers: list[dict], base_dir: Path, *, marks_given: bool = False
-) -> DraftCheck:
-    """What ``check_draft`` gives back; *marks_given* as ``checked_round`` takes it.
+def draft_check(theme_id: str, answers: list[dict], base_dir: Path) -> DraftCheck:
+    """What ``check_draft`` gives back for *answers* as ``checked_round`` takes them.
 
     Apart from ``check_draft``, whose arguments are a payload: a payload must
     not be able to say that its marks are given.
     """
     # No write lock: nothing is written, and each file is replaced whole when it is.
-    check, tree = checked_round(theme_id, answers, base_dir, marks_given=marks_given)
+    check, tree = checked_round(theme_id, answers, base_dir)
     written = [w["node_id"] for w in check["written"]]
     return DraftCheck(
         **check,
@@ -609,20 +608,31 @@ class _Candidate(NamedTuple):
     unchanged: list[str]
 
 
-def _candidate(
-    theme_id: str, answers: list[dict], base_dir: Path, *, marks_given: bool = False
-) -> _Candidate:
+def _parsed(answers: list[dict]) -> list[AnswerDraft]:
+    # The payload is JSON a model wrote, so it is parsed before anything reads it.
+    return TypeAdapter(list[AnswerDraft]).validate_python(answers)
+
+
+def payload_answers(theme_id: str, answers: list[dict], base_dir: Path) -> list[dict]:
+    """*answers* a payload gave, each statement with the mark the tree holds for it.
+
+    Every path that takes statements from a caller passes them through here
+    before ``checked_round``: only the confirmation writes the statements of a
+    delegated judgment as it gives them (see ``_with_the_marks_on_file``).
+    """
+    entries = _parsed(answers)
+    tree = load_tree_model(theme_id, base_dir)
+    return [dump_model(_with_the_marks_on_file(tree, entry)) for entry in entries]
+
+
+def _candidate(theme_id: str, answers: list[dict], base_dir: Path) -> _Candidate:
     """The tree as ``answer`` would leave it, not yet checked against the journals.
 
-    *marks_given* says the statements hold the marks of a delegated judgment
-    they are to be written with: only the confirmation gives them. Any other
-    caller hands over what a payload said, which may not hold a mark.
+    The statements are written with the marks they hold: a caller that took
+    them from a payload gives them through ``payload_answers``.
     """
-    # The payload is JSON a model wrote, so it is parsed before anything reads it.
-    entries = TypeAdapter(list[AnswerDraft]).validate_python(answers)
+    entries = _parsed(answers)
     tree = load_tree_model(theme_id, base_dir)
-    if not marks_given:
-        entries = [_with_the_marks_on_file(tree, entry) for entry in entries]
     last_round = tree.current_round()
     revision = tree.current_revision().revision
     written, unchanged = _append_round(tree, entries)
@@ -669,16 +679,16 @@ def _with_the_marks_on_file(tree: QuestionTree, entry: AnswerDraft) -> AnswerDra
 
 
 def checked_round(
-    theme_id: str, answers: list[dict], base_dir: Path, *, marks_given: bool = False
+    theme_id: str, answers: list[dict], base_dir: Path
 ) -> tuple[RoundCheck, QuestionTree | None]:
     """What ``answer`` gives back before it saves, and the tree it would save.
 
     The tree is ``None`` when a violation refuses the round, and ``written`` is
     then empty. The one path to the violations of an answer, written or not, so
-    ``check_draft`` reports what a write would. *marks_given* is for the
-    confirmation and the proposal only (``_candidate``).
+    ``check_draft`` reports what a write would. *answers* are written with
+    the marks they hold (``_candidate``).
     """
-    candidate = _candidate(theme_id, answers, base_dir, marks_given=marks_given)
+    candidate = _candidate(theme_id, answers, base_dir)
     being_written = {w["node_id"] for w in candidate.written}
     violations = [
         reported(v)
@@ -749,7 +759,13 @@ def changes(
     analysed it: the proposal of the round rewrites each of them (US-7 AC 3).
     """
     on_file = load_tree_model(theme_id, base_dir)
-    shown = on_file if answers is None else _candidate(theme_id, answers, base_dir).tree
+    shown = (
+        on_file
+        if answers is None
+        else _candidate(
+            theme_id, payload_answers(theme_id, answers, base_dir), base_dir
+        ).tree
+    )
     # Of the answer on file, with drafts too: a draft is not what was left open.
     return changes_of(shown) | {
         "analysed_since": analysed_since_as_json(on_file, base_dir)

@@ -30,6 +30,7 @@ from skills._shared.tree_io import (
     checked_round,
     draft_check,
     dump_model,
+    payload_answers,
     save_checked,
 )
 from skills._shared.tree_proposal import (
@@ -216,11 +217,11 @@ def confirm(
         ]
         require_no_review(answers, base_dir)
         if dry_run:
-            return draft_check(theme_id, answers, base_dir, marks_given=True)
+            return draft_check(theme_id, answers, base_dir)
         # Whether the decision of this reply is written: the steps run again
         # with the same reply after a stop, and it is never written twice.
         decided = len(tree.decisions) > proposal.decisions
-        check, written = checked_round(theme_id, answers, base_dir, marks_given=True)
+        check, written = checked_round(theme_id, answers, base_dir)
         # A reply that does not pass records no choice, whether or not a stop
         # left its round written.
         if written is None:
@@ -277,7 +278,8 @@ def join(
             "node_id": tree.root().id,
             "statements": [{"kind": "claim", "text": text, "cites": cites}],
         }
-        check, _ = checked_round(theme_id, [draft], base_dir)
+        given = payload_answers(theme_id, [draft], base_dir)
+        check, _ = checked_round(theme_id, given, base_dir)
         if check["violations"]:
             return {
                 "written": False,
@@ -469,9 +471,7 @@ def _proposal_violations(
             else []
         )
         # The statements that stay come from the tree, with the marks they hold.
-        check, _ = checked_round(
-            proposal.theme_id, [*below, *subject], base_dir, marks_given=True
-        )
+        check, _ = checked_round(proposal.theme_id, [*below, *subject], base_dir)
         found += [v for v in check["violations"] if v not in found]
     return found + _spoken_violations(tree, proposal, base_dir)
 
@@ -494,7 +494,8 @@ def _spoken_violations(
             {"kind": "claim", "text": line.text, "cites": line.cites} for line in lines
         ],
     }
-    check, _ = checked_round(proposal.theme_id, [draft], base_dir)
+    given = payload_answers(proposal.theme_id, [draft], base_dir)
+    check, _ = checked_round(proposal.theme_id, given, base_dir)
     return _violations_at(check, lambda v: lines[v["statement"] - 1].where)
 
 
