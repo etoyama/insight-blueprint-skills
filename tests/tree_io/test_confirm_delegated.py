@@ -13,18 +13,22 @@ import pytest
 
 from insight_blueprint.models.delegation import DelegationState
 from skills._shared import proposal_io, tree_io
-from skills._shared.delegation_io import delegate, end_delegation, judge
+from skills._shared.delegation_io import end_delegation
 from skills._shared.tree_delegation import delegation_reading
 from skills._shared.tree_proposal import load_proposal
 from tests import _strength_tree as gym
-from tests.tree_io._support import _run_cli, passing_checks
+from tests.tree_io._delegated_theme import (
+    CHOICES,
+    FIVE_ROUNDS,
+    judged,
+    judged_strength,
+    proposed_with,
+)
+from tests.tree_io._delegated_theme import (
+    marks as _marks,
+)
+from tests.tree_io._support import _run_cli
 
-CHOICES = {"1": "suggested", "2": "stated", "3": "undetermined"}
-REASON = {
-    "problem": "各文をどこまで言うか決める",
-    "options": ["言い切る", "示唆にとどめる"],
-    "deciding_criterion": "記録が支える範囲で言う",
-}
 # A sentence that says the answer in one go, from the records the answer cites.
 JOINED = (
     "退会を減らす施策を先に試すかは、まだ決めきれません。"
@@ -38,56 +42,21 @@ VIEW = {
 }
 
 
-def _judge_strength(base: Path, round_: int = 2) -> str:
-    written = judge(
-        gym.THEME,
-        gate="strength",
-        targets=[str(round_)],
-        reason=REASON,
-        checks=passing_checks("strength", [str(round_)]),
-        base_dir=base,
-    )
-    return written["id"]
-
-
-def _proposed(tmp_path: Path, until: dict) -> Path:
-    base = tmp_path / ".insight"
-    gym.build(base)
-    tree_io.decide(
-        gym.THEME, kind="start", node_id="GYM-Q02", reason="最初に", base_dir=base
-    )
-    delegate(
-        gym.THEME,
-        gates=["strength", "next_question"],
-        until=until,
-        base_dir=base,
-    )
-    written = proposal_io.propose(gym.THEME, base_dir=base, **gym.proposal())
-    assert written["written"], written
-    return base
-
-
 @pytest.fixture
 def proposed(tmp_path: Path) -> Path:
     """GYM after round 1, the strength delegated, and the proposal of round 2 on file."""
-    return _proposed(tmp_path, {"kind": "rounds", "rounds": 5})
+    return proposed_with(tmp_path, FIVE_ROUNDS)
 
 
 @pytest.fixture
 def proposed_until_answered(tmp_path: Path) -> Path:
     """The same, under a scope that ends once the subject is answered."""
-    return _proposed(tmp_path, {"kind": "subject_answered"})
+    return proposed_with(tmp_path, {"kind": "subject_answered"})
 
 
 def _confirm(base: Path, **over: object) -> dict:
     payload: dict = {"round": 2, "choices": CHOICES} | over
     return proposal_io.confirm(gym.THEME, base_dir=base, **payload)
-
-
-def _marks(base: Path) -> dict[str, str | None]:
-    answer = tree_io.load_tree_model(gym.THEME, base).root().current_answer()
-    assert answer is not None
-    return {s.text: s.delegated for s in answer.statements}
 
 
 def _tree_bytes(base: Path) -> bytes:
@@ -98,7 +67,7 @@ class TestTheStatementsOfAChosenVariantNameTheJudgment:
     def test_every_statement_a_choice_writes_holds_the_mark(
         self, proposed: Path
     ) -> None:
-        judgment_id = _judge_strength(proposed)
+        judgment_id = judged_strength(proposed)
 
         _confirm(proposed, delegated=judgment_id)
 
@@ -111,7 +80,7 @@ class TestTheStatementsOfAChosenVariantNameTheJudgment:
         }
 
     def test_the_answers_below_hold_no_mark(self, proposed: Path) -> None:
-        _confirm(proposed, delegated=_judge_strength(proposed))
+        _confirm(proposed, delegated=judged_strength(proposed))
 
         tree = tree_io.load_tree_model(gym.THEME, proposed)
         below = [
@@ -131,7 +100,7 @@ class TestTheStatementsOfAChosenVariantNameTheJudgment:
         assert set(_marks(proposed).values()) == {None}
 
     def test_the_proposal_on_file_holds_no_mark(self, proposed: Path) -> None:
-        _confirm(proposed, delegated=_judge_strength(proposed))
+        _confirm(proposed, delegated=judged_strength(proposed))
 
         assert "delegated" not in (proposed / "themes" / "GYM_proposal.yaml").read_text(
             "utf-8"
@@ -154,13 +123,7 @@ class TestOnlyAJudgmentOnRecordMarks:
             _confirm(proposed, delegated="GYM-J09", dry_run=True)
 
     def test_a_judgment_of_another_gate_is_refused(self, proposed: Path) -> None:
-        other = judge(
-            gym.THEME,
-            gate="next_question",
-            targets=["GYM-Q02"],
-            reason=REASON,
-            base_dir=proposed,
-        )["id"]
+        other = judged(proposed, "next_question", "GYM-Q02")
 
         with pytest.raises(ValueError, match="next_question"):
             _confirm(proposed, delegated=other)
@@ -168,7 +131,7 @@ class TestOnlyAJudgmentOnRecordMarks:
     def test_after_the_analyst_took_the_judgments_back_it_is_refused(
         self, proposed: Path
     ) -> None:
-        judgment_id = _judge_strength(proposed)
+        judgment_id = judged_strength(proposed)
         end_delegation(gym.THEME, base_dir=proposed)
 
         with pytest.raises(ValueError, match="asked instead"):
@@ -180,11 +143,11 @@ class TestOnlyAJudgmentOnRecordMarks:
         before = _tree_bytes(proposed)
 
         with pytest.raises(ValueError, match="view"):
-            _confirm(proposed, delegated=_judge_strength(proposed), view=VIEW)
+            _confirm(proposed, delegated=judged_strength(proposed), view=VIEW)
         assert _tree_bytes(proposed) == before
 
     def test_a_view_cannot_carry_a_mark_of_its_own(self, proposed: Path) -> None:
-        judgment_id = _judge_strength(proposed)
+        judgment_id = judged_strength(proposed)
 
         with pytest.raises(ValueError, match="delegated"):
             _confirm(proposed, view=VIEW | {"delegated": judgment_id})
@@ -194,7 +157,7 @@ class TestADelegatedReplyRemovesNothing:
     def test_a_reply_that_removes_a_statement_is_refused(self, proposed: Path) -> None:
         # The judgment of the gate strength chooses how strongly a sentence is
         # said. Dropping a statement the answer holds is not that choice.
-        judgment_id = _judge_strength(proposed)
+        judgment_id = judged_strength(proposed)
         before = _tree_bytes(proposed)
 
         with pytest.raises(ValueError, match="removed"):
@@ -208,7 +171,7 @@ class TestTheCheckWithoutAWrite:
     ) -> None:
         before = _tree_bytes(proposed)
 
-        check = _confirm(proposed, delegated=_judge_strength(proposed), dry_run=True)
+        check = _confirm(proposed, delegated=judged_strength(proposed), dry_run=True)
 
         assert check["violations"] == []
         assert gym.ROOT in [w["node_id"] for w in check["written"]]
@@ -217,7 +180,7 @@ class TestTheCheckWithoutAWrite:
 
 class TestTheSameReplyAgain:
     def test_with_the_same_judgment_it_writes_nothing_new(self, proposed: Path) -> None:
-        judgment_id = _judge_strength(proposed)
+        judgment_id = judged_strength(proposed)
         _confirm(proposed, delegated=judgment_id)
         before = _tree_bytes(proposed)
 
@@ -229,7 +192,7 @@ class TestTheSameReplyAgain:
     def test_without_the_judgment_it_is_another_answer_and_is_refused(
         self, proposed: Path
     ) -> None:
-        _confirm(proposed, delegated=_judge_strength(proposed))
+        _confirm(proposed, delegated=judged_strength(proposed))
 
         with pytest.raises(ValueError, match="other answers"):
             _confirm(proposed)
@@ -245,8 +208,8 @@ class TestTheSameReplyAfterTheScopeEnded:
     def stopped(self, proposed_until_answered: Path) -> tuple[Path, str, str]:
         """The first confirm wrote the round and ended the scope; the proposal lost its choices."""
         base = proposed_until_answered
-        judgment_id = _judge_strength(base)
-        another = _judge_strength(base)
+        judgment_id = judged_strength(base)
+        another = judged_strength(base)
         path = base / "themes" / "GYM_proposal.yaml"
         before = path.read_bytes()
         _confirm(base, choices=ANSWERING, delegated=judgment_id)
@@ -290,7 +253,7 @@ class TestTheSameReplyAfterTheScopeEnded:
         self, proposed_until_answered: Path
     ) -> None:
         base = proposed_until_answered
-        judgment_id = _judge_strength(base)
+        judgment_id = judged_strength(base)
         end_delegation(gym.THEME, base_dir=base)
         before = _tree_bytes(base)
 
@@ -311,7 +274,7 @@ class TestAStatementThatStaysKeepsWhatItHad:
 
     @pytest.fixture
     def round_3(self, proposed: Path) -> tuple[Path, str]:
-        first = _judge_strength(proposed)
+        first = judged_strength(proposed)
         _confirm(proposed, delegated=first)
         tree_io.decide(
             gym.THEME,
@@ -376,7 +339,7 @@ class TestAStatementThatStaysKeepsWhatItHad:
         self, round_3: tuple[Path, str]
     ) -> None:
         base, first = round_3
-        second = _judge_strength(base, 3)
+        second = judged_strength(base, 3)
 
         _confirm(base, round=3, choices={"1": "suggested"}, delegated=second)
 
@@ -387,7 +350,7 @@ class TestAStatementThatStaysKeepsWhatItHad:
 
 class TestTheCommand:
     def test_it_takes_the_judgment_in_the_reply(self, proposed: Path) -> None:
-        judgment_id = _judge_strength(proposed)
+        judgment_id = judged_strength(proposed)
 
         done = _run_cli(
             proposed,
@@ -420,7 +383,7 @@ class TestTheAnswerThatEndedTheScopeIsSaidInOneGo:
         self, proposed_until_answered: Path
     ) -> None:
         base = proposed_until_answered
-        _confirm(base, choices=ANSWERING, delegated=_judge_strength(base))
+        _confirm(base, choices=ANSWERING, delegated=judged_strength(base))
         reading = delegation_reading(tree_io.load_tree_model(gym.THEME, base), base)
         assert reading["state"] is DelegationState.finished
 

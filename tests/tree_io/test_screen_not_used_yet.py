@@ -88,8 +88,8 @@ class TestAResultSetAsideWhenDelegatedSaysSo:
     def delegated(self, tmp_path: Path) -> Path:
         from skills._shared import tree_io
         from skills._shared.delegation_io import delegate, judge
+        from tests.tree_io._delegated_theme import REASON
         from tests.tree_io._support import ALL_GATES
-        from tests.tree_io.test_confirm_delegated import REASON
 
         insight = tmp_path / ".insight"
         gym.build(insight)

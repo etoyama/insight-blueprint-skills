@@ -13,15 +13,21 @@ import pytest
 
 from skills._shared import proposal_io, tree_io
 from tests import _strength_tree as gym
+from tests.tree_io._delegated_theme import (
+    CHOICES,
+    FIVE_ROUNDS,
+    judged_strength,
+    proposed_with,
+)
+from tests.tree_io._delegated_theme import marks as _marks
 from tests.tree_io._support import _run_cli
-from tests.tree_io.test_confirm_delegated import CHOICES, _judge_strength, _marks
-from tests.tree_io.test_confirm_delegated import proposed as proposed  # noqa: F401
 
 
 @pytest.fixture
-def marked(proposed: Path) -> tuple[Path, str]:  # noqa: F811
+def marked(tmp_path: Path) -> tuple[Path, str]:
     """GYM after round 2, confirmed under a judgment: four statements hold its mark."""
-    judgment_id = _judge_strength(proposed)
+    proposed = proposed_with(tmp_path, FIVE_ROUNDS)
+    judgment_id = judged_strength(proposed)
     proposal_io.confirm(
         gym.THEME, round=2, choices=CHOICES, delegated=judgment_id, base_dir=proposed
     )

@@ -16,7 +16,7 @@ from ruamel.yaml import YAML
 from skills._shared import tree_io
 from skills._shared.delegation_io import delegate, end_delegation, judge
 from skills._shared.tree_delegation import delegation_path, load_delegation
-from tests.tree_io._support import ALL_GATES, _run_cli, passing_checks
+from tests.tree_io._support import ALL_GATES, _judgment, _run_cli
 
 
 def _reason(**over: object) -> dict:
@@ -30,14 +30,8 @@ def _reason(**over: object) -> dict:
 
 
 def _judge(base: Path, gate: str, targets: list[str], **over: object) -> dict:
-    return judge(
-        "LIB",
-        gate=gate,
-        targets=targets,
-        reason=_reason(**over),
-        checks=passing_checks(gate, targets) if gate != "endings" else [],
-        base_dir=base,
-    )
+    checks = None if gate != "endings" else []
+    return _judgment(base, gate, targets, checks, reason=_reason(**over))
 
 
 def _bytes(base: Path) -> bytes:
