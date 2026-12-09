@@ -392,3 +392,57 @@ class TestCli:
         assert done.returncode == 1
         assert "LIB-Q09" in done.stderr
         assert done.stdout == ""
+
+
+class TestAFlagGoesWithItsCommandsOnly:
+    @pytest.mark.parametrize(
+        ("command", "flag", "said"),
+        [
+            ("get", "--with-answers", "tree_io: --with-answers goes with changes only"),
+            ("get", "--upload", "tree_io: --upload goes with render only"),
+            ("get", "--with-reply", "tree_io: --with-reply goes with chat only"),
+            (
+                "get",
+                "--dry-run",
+                "tree_io: --dry-run goes with answer and confirm only: no other "
+                "command checks without writing",
+            ),
+            (
+                "render",
+                "--with-answers",
+                "tree_io: --with-answers goes with changes only",
+            ),
+        ],
+    )
+    def test_a_flag_given_to_another_command_is_refused(
+        self,
+        insight: Path,
+        capsys: pytest.CaptureFixture[str],
+        command: str,
+        flag: str,
+        said: str,
+    ) -> None:
+        code = tree_io._main(
+            [command, "--theme", "LIB", flag, "--base-dir", str(insight)]
+        )
+
+        assert code == 1
+        assert capsys.readouterr().err.strip() == said
+
+    def test_the_first_flag_in_order_is_named_when_two_are_wrong(
+        self, insight: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        code = tree_io._main(
+            [
+                "get",
+                "--theme",
+                "LIB",
+                "--dry-run",
+                "--upload",
+                "--base-dir",
+                str(insight),
+            ]
+        )
+
+        assert code == 1
+        assert "--upload goes with render only" in capsys.readouterr().err

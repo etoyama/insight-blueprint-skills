@@ -850,62 +850,89 @@ def _join(args: argparse.Namespace, base: Path, payload: dict) -> dict[str, Any]
 
 _Handler = Callable[[argparse.Namespace, Path, dict], Any]
 
-# name -> (handler, whether the command reads a JSON payload from stdin)
-_COMMANDS: dict[str, tuple[_Handler, bool]] = {
-    "create": (lambda a, base, p: create_tree(base_dir=base, **p), True),
-    "add-node": (lambda a, base, p: add_node(a.theme, base_dir=base, **p), True),
-    "link": (
+
+# The flags a command may refuse, in the order they are checked: with two wrong,
+# the first is named. The value is what the refusal says after the commands.
+_FLAGS: dict[str, str] = {
+    "with_answers": "",
+    "upload": "",
+    "with_reply": "",
+    "dry_run": ": no other command checks without writing",
+}
+
+
+class _Command(NamedTuple):
+    handler: _Handler
+    # Whether the command reads a JSON payload from stdin.
+    takes_payload: bool
+    # The flags of _FLAGS the command takes; any other is refused before it runs.
+    flags: frozenset[str] = frozenset()
+
+
+_COMMANDS: dict[str, _Command] = {
+    "create": _Command(lambda a, base, p: create_tree(base_dir=base, **p), True),
+    "add-node": _Command(
+        lambda a, base, p: add_node(a.theme, base_dir=base, **p), True
+    ),
+    "link": _Command(
         lambda a, base, p: link_design(
             a.theme, _required(a, "node"), _required(a, "design"), base_dir=base
         ),
         False,
     ),
-    "link-derived": (
+    "link-derived": _Command(
         lambda a, base, p: link_derived_design(
             a.theme, _required(a, "design"), base_dir=base
         ),
         False,
     ),
-    "decide": (lambda a, base, p: decide(a.theme, base_dir=base, **p), True),
-    "delegate": (lambda a, base, p: delegate(a.theme, base_dir=base, **p), True),
-    "judge": (lambda a, base, p: judge(a.theme, base_dir=base, **p), True),
-    "end-delegation": (
+    "decide": _Command(lambda a, base, p: decide(a.theme, base_dir=base, **p), True),
+    "delegate": _Command(
+        lambda a, base, p: delegate(a.theme, base_dir=base, **p), True
+    ),
+    "judge": _Command(lambda a, base, p: judge(a.theme, base_dir=base, **p), True),
+    "end-delegation": _Command(
         lambda a, base, p: end_delegation(a.theme, base_dir=base),
         False,
     ),
-    "candidates": (lambda a, base, p: candidates(a.theme, base_dir=base), False),
-    "candidate": (
+    "candidates": _Command(
+        lambda a, base, p: candidates(a.theme, base_dir=base), False
+    ),
+    "candidate": _Command(
         lambda a, base, p: candidate(a.theme, _required(a, "node"), base_dir=base, **p),
         True,
     ),
-    "hear": (
+    "hear": _Command(
         lambda a, base, p: hear(a.theme, _required(a, "node"), base_dir=base, **p),
         True,
     ),
-    "copy-hearing": (
+    "copy-hearing": _Command(
         lambda a, base, p: copy_hearing(
             a.theme, _required(a, "node"), _required(a, "design"), base_dir=base
         ),
         False,
     ),
-    "revise-root": (lambda a, base, p: revise_root(a.theme, base_dir=base, **p), True),
-    "answer": (
+    "revise-root": _Command(
+        lambda a, base, p: revise_root(a.theme, base_dir=base, **p), True
+    ),
+    "answer": _Command(
         lambda a, base, p: (check_draft if a.dry_run else answer)(
             a.theme, base_dir=base, **p
         ),
         True,
+        frozenset({"dry_run"}),
     ),
-    "propose": (_propose, True),
-    "confirm": (_confirm, True),
-    "join": (_join, True),
-    "get": (_get, False),
-    "position": (_position, False),
-    "handover": (lambda a, base, p: handover(a.theme, base_dir=base), False),
-    "progress": (lambda a, base, p: progress(a.theme, base_dir=base), False),
-    "changes": (_changes, False),
-    "render": (_render, False),
-    "chat": (_chat, False),
-    "report": (_report, False),
+    "propose": _Command(_propose, True),
+    "confirm": _Command(_confirm, True, frozenset({"dry_run"})),
+    "join": _Command(_join, True),
+    "get": _Command(_get, False),
+    "position": _Command(_position, False),
+    "handover": _Command(lambda a, base, p: handover(a.theme, base_dir=base), False),
+    "progress": _Command(lambda a, base, p: progress(a.theme, base_dir=base), False),
+    "changes": _Command(_changes, False, frozenset({"with_answers"})),
+    "render": _Command(_render, False, frozenset({"upload"})),
+    "chat": _Command(_chat, False, frozenset({"with_reply"})),
+    "report": _Command(_report, False),
 }
 
 # 3, not 1: 1 stays "the call or a file is wrong", and a caller must
@@ -921,6 +948,16 @@ _NOTHING_WRITTEN: dict[str, Callable[[dict], bool]] = {
 }
 
 
+def _refuse_flags_of_other_commands(
+    args: argparse.Namespace, flags: frozenset[str]
+) -> None:
+    for flag, why in _FLAGS.items():
+        if getattr(args, flag) and flag not in flags:
+            takers = " and ".join(n for n, c in _COMMANDS.items() if flag in c.flags)
+            option = "--" + flag.replace("_", "-")
+            raise ValueError(f"{option} goes with {takers} only{why}")
+
+
 def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tree_io")
     parser.add_argument("command", choices=list(_COMMANDS))
@@ -934,20 +971,10 @@ def _main(argv: list[str] | None = None) -> int:
     parser.add_argument("--upload", action="store_true")
     args = parser.parse_args(argv)
     base = resolve_base_dir(Path(args.base_dir))
-    handler, takes_payload = _COMMANDS[args.command]
+    handler, takes_payload, flags = _COMMANDS[args.command]
 
     try:
-        if args.with_answers and args.command != "changes":
-            raise ValueError("--with-answers goes with changes only")
-        if args.upload and args.command != "render":
-            raise ValueError("--upload goes with render only")
-        if args.with_reply and args.command != "chat":
-            raise ValueError("--with-reply goes with chat only")
-        if args.dry_run and args.command not in ("answer", "confirm"):
-            raise ValueError(
-                "--dry-run goes with answer and confirm only: no other command "
-                "checks without writing"
-            )
+        _refuse_flags_of_other_commands(args, flags)
         payload = read_payload() if takes_payload else {}
         if args.command not in ("create", "render") and args.theme is None:
             raise ValueError(f"--theme is required for {args.command}")
