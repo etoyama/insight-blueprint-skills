@@ -14,8 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   how an analysis ends, how far the answer to the subject is said, the next node) and until when (the
   subject is answered, a number of rounds, a time). `tree_io delegate` writes the reply to
   `.insight/themes/{theme_id}_delegation.yaml`, `tree_io position` prints what is in force as `delegation`,
-  and `tree_io end-delegation` takes the judgments back. The hook refuses a hand write of that file, so
-  what the chat said delegates nothing (#391).
+  and `tree_io end-delegation` takes the judgments back. A scope that reached its end stays `finished`:
+  `tree_io end-delegation` writes nothing for it, so the record tells it apart from a scope you stopped.
+  The hook refuses a hand write of that file, so what the chat said delegates nothing (#391).
 
 - **A judgment made for you is on record with its reason, and what it decided carries a mark.** `tree_io judge`
   writes a delegated judgment to the delegation record with the problem, the options compared and the

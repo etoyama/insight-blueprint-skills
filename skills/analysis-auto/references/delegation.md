@@ -94,18 +94,19 @@ decisions, the answers or the clock.
 | `none` | The analyst never delegated a judgment in this theme | every gate is the analyst's |
 | `active` | The judgments of `gates` are delegated until `until` | answer a gate of `gates` yourself, as *Answering a delegated gate* says; every other gate is the analyst's |
 | `stopped` | The analyst took the judgments back | every gate is the analyst's |
-| `finished` | The scope reached its `until` | every gate is the analyst's; say so and run `tree_io end-delegation` |
+| `finished` | The scope reached its `until` | every gate is the analyst's; say so once |
 
 `gates` is empty unless the `state` is `active`, so a gate is delegated exactly when
 `gates` holds it. A position without a decision prints no `delegation`: nothing is
-delegated there. For `finished`, say before the question of the gate you stop at:
+delegated there. For `finished`, say once, before the question of the first gate you stop at:
 
 ```
 任せる判断は、「{until の言葉}」に着いたので終わりました。ここからの判断は、今までどおり聞きます。
 ```
 
-Then end the scope (*Taking the judgments back*, without its sentence): the `state` is
-`stopped` from then on, so this is said once.
+The `state` stays `finished`: `tree_io end-delegation` writes nothing for a scope that
+reached its `until`, so the record keeps that the scope ran out, and not that the analyst
+took the judgments back.
 
 Whenever you tell the plan of Step 1 and the `state` is `active`, name the delegated
 judgments and their end in it, in the words of the tables.
@@ -340,4 +341,4 @@ tree_io end-delegation --theme LIB
 - To change the judgments or the end, ask the question of *Asking what is delegated* again
   and run `tree_io delegate`: it ends the scope in force and writes the new one. Never
   widen a scope yourself.
-- Ending what already ended writes nothing and exits 0.
+- Ending a scope that was taken back or that reached its `until` writes nothing and exits 0.

@@ -21,7 +21,7 @@ from insight_blueprint.models.delegation import (
 )
 from skills._shared import tree_io
 from tests.skills._auto import auto, auto_step, gate_row, handover_part
-from tests.skills._markdown import table_rows, unwrap
+from tests.skills._markdown import said_together, table_rows, unwrap
 from tests.skills._shown import (
     SHOWN_FILES,
     missing_lead,
@@ -125,11 +125,20 @@ class TestTheScopeSaysWhereItEnds:
 
         assert "どこまで任せるか" in question
 
-    def test_a_finished_scope_is_said_once_because_it_is_then_ended(self) -> None:
-        """Whether it was said is in no output, so the record is ended instead."""
+    def test_a_finished_scope_is_said_once_and_stays_finished(self) -> None:
+        """Ending it writes nothing, so the record keeps that the scope ran out."""
         rows = {row[0].strip("`"): row for row in table_rows(handover_part(READING))}
 
-        assert "`tree_io end-delegation`" in rows["finished"][2]
+        assert "say so once" in rows["finished"][2]
+        assert said_together(
+            handover_part(READING),
+            "stays `finished`",
+            "`tree_io end-delegation`",
+            "writes nothing",
+        )
+        assert said_together(
+            handover_part(TAKING_BACK), "reached its `until`", "writes nothing"
+        )
 
     def test_a_time_is_written_and_said_in_one_form(self) -> None:
         ends = unwrap(handover_part("#### Where it ends"))
