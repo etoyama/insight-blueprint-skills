@@ -11,7 +11,12 @@ of statements, and each statement cites the journal events it rests on. The anal
 an answer only after the tree check has passed (ADR-0025). A statement of the root's answer
 may be the analyst's view, in the analyst's own words (ADR-0068). What the reflection asks
 before it writes is asked on one screen, where the analyst chooses how far each sentence
-of the subject is said (ADR-0078). The sentences of its
+of the subject is said (ADR-0078). When `/analysis-auto` runs it, a gate whose judgment
+`delegation.gates` holds is answered by the driver without asking: the screen of Step T3
+(`strength`) and the decision of Step T7 (`next_question`), as
+[delegation.md](../../analysis-auto/references/delegation.md) says. With `strength` delegated,
+an agent that did not write the draft reads it for holes at Step T3, as a `hole_hunt`,
+before the driver replies to the screen. The sentences of its
 templates are shown as written (Language Rules of the SKILL.md).
 
 ### Step T1: Load the tree, its designs and their journals
@@ -37,9 +42,12 @@ templates are shown as written (Language Rules of the SKILL.md).
    reported statement right, so that it is written by the one `tree_io answer` of this
    reflection and not in a round of its own after Step T4. When a reported node has no
    event left to cite, leave it: an answer cannot be withdrawn. List it under "Stale
-   answers" in Step T5 with its violations and show its answer nowhere. Exit code 2: the
-   check could not run (the message is on stderr): report the message to the analyst and
-   stop.
+   answers" in Step T5 with its violations and show its answer nowhere. A violation of
+   the kind `unknown-judgment` names no answer to put right: a record holds the mark of a
+   delegated judgment that the delegation record does not hold. Follow its `fix`. Do not
+   rewrite the statement, the decision or the event it names, and tell the analyst which
+   record it is; go on with the other nodes. Exit code 2: the check could not run (the
+   message is on stderr): report the message to the analyst and stop.
 5. `tree_io position --theme {theme_id}` — where the walk stands, and whether the screen
    of Step T3 is shown (`screen`). Never work out yourself whether the screen is shown.
    - `ask_first` is not empty: those analyses are asked how they end before the screen.

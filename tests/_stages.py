@@ -6,7 +6,7 @@ from insight_blueprint.models.analysis_stage import AnalysisStage
 from insight_blueprint.models.design import DesignStatus
 from insight_blueprint.models.journal import JOURNAL_MARKS
 
-ASKS_ANALYST, ANSWERS, STOPPED, NOT_USED_YET = JOURNAL_MARKS
+ASKS_ANALYST, ANSWERS, STOPPED, NOT_USED_YET, DELEGATED = JOURNAL_MARKS
 ANALYZING = DesignStatus.analyzing
 NOT_USED_WHY = "季節による偏りを、まだ数えていない"
 

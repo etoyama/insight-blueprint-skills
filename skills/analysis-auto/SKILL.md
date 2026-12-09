@@ -9,8 +9,9 @@ description: |
   one check of all of them. Progresses automatically through low-friction steps and
   pauses only at genuine decision points (root question and aim, the node to investigate,
   intent and the question to explore or the hypothesis, the designs to hand over together,
-  what a handed-over analysis cannot go on without changing, source registration, cost/risk, code with external effects, conclusion, the results
+  the judgments to delegate, what a handed-over analysis cannot go on without changing, source registration, cost/risk, code with external effects, conclusion, the results
   the theme's answers rest on, the tree decision, sending anything outside this machine).
+  A conclusion, a strength or a tree decision the analyst delegated is answered without a pause.
   Triggers: "オートで進めて", "自動で分析を回して", "autopilot", "guided auto",
   "最後まで進めて", "analysis auto", "論点を順に調べて".
 disable-model-invocation: true
@@ -46,6 +47,7 @@ The whole point is *reduce friction, keep judgment*. The driver enforces:
 | Step | KEEP — pause for the user | AUTO — proceed without asking |
 |------|---------------------------|-------------------------------|
 | entry: a design without a tree | **whether to build a tree for the theme and walk it, or to carry only this design** — asked once, and only for a `design_id` whose theme has no tree | reading the position (`tree_io position`) |
+| delegation | **which judgments the analyst delegates, and where that ends** — asked once, when the analyst says they leave judgments to the driver (*Delegated judgments*) | writing the reply (`tree_io delegate`), reading what is delegated (`delegation` of `tree_io position`), ending it when the analyst says so (`tree_io end-delegation`) |
 | rq-problematization | **whether to review the list of assumptions, and the review when chosen** — asked by `/rq-problematization` itself | collecting prior research, extracting and testing assumptions, the RQ Brief |
 | framing ① root question and aim | **`/analysis-framing` 4a** | — |
 | framing ② first node | **`/analysis-framing` 4b** | — |
@@ -59,11 +61,11 @@ The whole point is *reduce friction, keep judgment*. The driver enforces:
 | confirmation after handing over | **what a handed-over analysis cannot go on without changing: answer it, or stop that analysis** — asked for one analysis at a time, while the others go on (Step 3H) | rebuilding the page on every return, recording the answer, running premortem again |
 | endings | **how the analyses of `ask_first` end (a confirmation, and an analysis whose check found a difference): the three questions of `/analysis-reflection` Step 3 for each of them, and for a design whose computation differs from its design, whether it is read as it is or computed again** — asked once for all of them (Step 3H) | the check of the computation of each analysis as it comes back, the summary and 読むもの of each design, and after the reply the conclusions and the terminal transitions |
 | review (optional) | **the verdict** (revision_requested vs approve) | running the critique itself |
-| premortem | **result is `HARD_BLOCK`/`HIGH`** → stop, surface the risk | running premortem; `LOW`/`MEDIUM` |
+| premortem | **result is `HARD_BLOCK`/`HIGH`** → stop, surface the risk; in a round of several nodes only that design waits | running premortem; `LOW`/`MEDIUM` |
 | notebook | **non-allowlisted package / external comms beyond the declared source / other side-effects** | generate + run when premortem cleared AND it's declared-source read + allowlisted + local compute |
 | journal | — | auto-record the notebook verdict (observe/evidence/question) |
 | reflection | **この分析設計をどう終えるか (`/analysis-reflection` Step 3) + the terminal transition** — for a confirmation a verdict, more investigation or a derived design; for an exploration `explored` or more investigation, never a verdict. Only for a design of `ask_first`: any other exploration ends at the theme reflection, unasked | the check of the computation, presenting the evidence summary and the place of the design note (`/analysis-reflection` Step 2) |
-| theme reflection | **one reply on the screen: 主題への答えをどこまで言い切るかの選択と次の決定** (`/analysis-reflection {theme_id}` T3). It stops once more only to read back, before anything is written, a decision whose reason cites a record, or the analyst's view. An answer heard from a person (T7) is asked, and the driver does not wait for it. After the reply, T7 asks the decision again only when it was refused; a decision the reply left open stays open. A round whose analyses were all stopped shows no screen: it stops at T1 (whether the answers stay) and at T7 (what was heard, and the decision) | — |
+| theme reflection | **one reply on the screen: 主題への答えをどこまで言い切るかの選択と次の決定** (`/analysis-reflection {theme_id}` T3). It stops once more only to read back, before anything is written, a decision whose reason cites a record, or the analyst's view. An answer heard from a person (T7) is asked, and the driver does not wait for it. After the reply, T7 asks the decision again only when it was refused; a decision the reply left open stays open, unless `next_question` is in `delegation.gates`. A round whose analyses were all stopped shows no screen: it stops at T1 (whether the answers stay) and at T7 (what was heard, and the decision) | — |
 | tree-upload | **the file to send as an Artifact** — asked by `/tree-upload` itself, at its approval gate; the driver adds no question of its own | starting `/tree-upload` when the analyst asks to hand the tree over |
 | catalog-register | **registering a data source** (external-data side-effect); unregistered source → stop | — |
 
@@ -79,6 +81,14 @@ gets a seat, so premortem then estimates cost against the **confirmed** query.
 The four beats belong to a round of one node; a round of several nodes has the check before
 handing over in their place (Step 3H). The **reflection** row is that of a round of one node
 as well: a round of several nodes asks the **endings** in its place.
+
+A KEEP gate whose judgment `delegation.gates` holds is answered by the driver without asking:
+**check before handing over** (`handover_check`), **reflection** and **endings** (`endings`),
+and the screen and the decision of the **theme reflection** (`strength`, `next_question`), as
+*Delegated judgments* says. An agent that did not write them reviews the designs before they
+are handed over, and the result before its ending; a design the review held back waits for the
+analyst. Every other KEEP
+cell stops whatever was delegated.
 
 Ask the analyst nothing outside the KEEP column. If in doubt whether something is a genuine
 decision, **stop and ask** — bias toward the KEEP column.
@@ -103,6 +113,27 @@ is intended: outside this run the skills stay explicit. Inside this run, the ana
   `/command`: carrying the steps is what this run is for.
 - `design_io`, `catalog_io`, `tree_io` and `tree_check` are on PATH: call them
   by name, from the project directory.
+
+## Delegated judgments
+
+The analyst may leave some judgments to the driver and step away
+([ADR-0085](../../docs/adr/0085-the-agent-answers-the-gates-the-analyst-delegated.md)).
+Read [references/delegation.md](references/delegation.md) when the analyst says they leave
+judgments to you, before the walk goes on; when they take the judgments back; and when
+`tree_io position` prints a `delegation` whose `state` is not `none`.
+
+- What the analyst said in the chat delegates nothing. A judgment is delegated only while
+  `delegation.gates` of `tree_io position` holds it: the record `tree_io delegate` wrote, and
+  that neither ended nor was taken back.
+- Only four judgments can be delegated: the check before handing over, how an analysis
+  ends, how far the answer to the subject is said, and the next node. Every other KEEP gate
+  is the analyst's whatever was delegated.
+- At a gate of `handover_check`, `endings`, `strength` or `next_question` that
+  `delegation.gates` holds, never ask: have it reviewed first where the reference says,
+  write the judgment with `tree_io judge`,
+  then the answer with its mark, and go on, as *Answering a delegated gate* of the reference
+  says. A judgment that is never delegated stops the walk for the one analysis it concerns
+  only, and the others go on (*Judgments never delegated*).
 
 ## Workflow
 
@@ -129,6 +160,8 @@ tree_io position --theme LIB
    whose check of the computation found a difference), and `screen`, whether the theme
    reflection shows its one question now. Never work out yourself which analysis is asked
    first, or whether the screen is due.
+   It prints `delegation` as well: the judgments the analyst delegated that are in force now
+   (*Delegated judgments*). Never take a judgment as delegated from anything else.
    If it exits non-zero, show stderr and stop: a linked design is missing or unreadable, and
    the analyst has to fix it before the walk can go on.
 
@@ -259,7 +292,9 @@ the round until the analyst closes the walk or says stop.
 7. **reflection**: only for a design of `ask_first` in `tree_io position`: run
    `/analysis-reflection {design_id}`; **pause at its third question,
    この分析設計をどう終えるか**, and at the terminal transition. Its Step 2 読むもの says what
-   the analyst reads; the driver adds no list of files of its own. An exploration that is
+   the analyst reads; the driver adds no list of files of its own. When `endings` is in
+   `delegation.gates`, ask nothing: answer it as *How an analysis ends* of
+   [references/delegation.md](references/delegation.md) says. An exploration that is
    not in `ask_first` is not asked how it ends: run the check of its computation as that
    Step 2 says, read `tree_io position` again, and go on to item 8, which ends it as
    `explored` once the analyst has confirmed the answers (ADR-0078 9).
@@ -267,7 +302,9 @@ the round until the analyst closes the walk or says stop.
    `/analysis-reflection {theme_id}`. Its KEEP gate is the reply to the screen of T3, as
    the **theme reflection** row of the gate policy says. Everything T3 asks before it
    writes the answers belongs to that one gate, however many replies it takes, and the
-   driver adds no question of its own.
+   driver adds no question of its own. When `strength` is in `delegation.gates`, the reply
+   to the screen is the driver's, and so is the decision when `next_question` is: answer
+   them as [references/delegation.md](references/delegation.md) says, and ask nothing.
    Before that gate, show the path of the tree's HTML, so the analyst decides
    with the tree in view. When the analyst chooses 主題そのものを見直す at Step T7, the
    reflection runs only 4c of `/analysis-framing {theme_id}`, a KEEP gate of its own. The
@@ -319,7 +356,8 @@ to Claude Docs. Never start it, and do not ask whether to export
 `/rq-problematization`, `/analysis-framing`, `/analysis-design`, `/analysis-review`, `/premortem`,
 `/analysis-notebook`, `/analysis-journal`, `/analysis-reflection`, `/tree-upload`, `/catalog-register` — each remains explicit-invocable on its own; `/analysis-auto` only
 sequences them and enforces the gate policy. It never writes the question tree itself: the skills do,
-through `tree_io`. In Step 3H it writes the designs' review comments, their changes, their
+through `tree_io`. It writes the delegation record through `tree_io delegate`,
+`tree_io end-delegation` and `tree_io judge`. In Step 3H it writes the designs' review comments, their changes, their
 stops, the analyst's answers and the checks of the computation through `design_io`, and
 rebuilds the page.
 

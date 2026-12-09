@@ -194,6 +194,7 @@ class TestTheBuiltTree:
         # is an input of the page (ADR-0036): two builds agree once it is fixed.
         fixed = datetime(2026, 11, 1, 10, 0, tzinfo=timezone(timedelta(hours=9)))
         monkeypatch.setattr("skills._shared.design_io.now_jst", lambda: fixed)
+        monkeypatch.setattr("skills._shared.design_journal.now_jst", lambda: fixed)
         first = build(scenario, tmp_path / "a").read_bytes()
         second = build(scenario, tmp_path / "b").read_bytes()
         assert first == second

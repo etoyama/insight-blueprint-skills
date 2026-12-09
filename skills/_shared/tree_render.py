@@ -30,6 +30,11 @@ from insight_blueprint.models.tree import (
     TreeDecisionKind,
 )
 from skills._shared._html import BASE_CSS, Html, el, join, page
+from skills._shared.delegated_words import (
+    JudgmentRow,
+    first_said,
+    judgments_html,
+)
 from skills._shared.design_note import NOTE_CSS
 from skills._shared.handover import HandoverDesign
 from skills._shared.strength_screen import ConfirmedScreen, StrengthScreen
@@ -55,11 +60,13 @@ from skills._shared.tree_render_parts import (
     Context,
     DesignSummary,
     Shown,
-    answer_lines,
+    current_round_meta,
     id_key,
     join_links,
     join_parts,
     link_to,
+    mark_line,
+    statement_list,
 )
 from skills._shared.tree_render_stage import (
     STAGE_CSS,
@@ -165,6 +172,7 @@ def render_tree_html(
     strength: StrengthScreen | None = None,
     confirmed: ConfirmedScreen | None = None,
     upload: bool = False,
+    judgments: Sequence[JudgmentRow] = (),
 ) -> str:
     """The page. *design_notes* maps a design id to the markup ``render_note`` returned.
 
@@ -175,7 +183,9 @@ def render_tree_html(
     reads it; None when there is nothing to choose (ADR-0081). *confirmed* is
     what ``strength_screen.confirmed_of`` reads once the round is confirmed.
     With *upload*, the page ``/tree-upload`` sends: neither section holds what
-    is said to the customer or asked by them (ADR-0081 7).
+    is said to the customer or asked by them (ADR-0081 7). *judgments* are the
+    rows of every judgment the theme's delegation record holds or a mark names
+    (``tree_words.judgment_rows``); none for a theme that holds no mark.
     """
     context = Context.of(tree, designs, events, violations, design_notes, shared)
     check = handover_section(context, handover)
@@ -199,6 +209,9 @@ def render_tree_html(
             None if upload else confirmed_section(confirmed),
             _subject_answer(context),
             _next_question(context),
+            # What a check held back on a delegated judgment is read on return,
+            # before the tree (US-5 AC 3).
+            judgments_html(judgments),
             legend(),
             _counts(context),
             _decisions(context),
@@ -294,7 +307,12 @@ def _decision_head(decision: TreeDecision) -> list[Html | str]:
 
 def _decisions(context: Context) -> Html:
     rows = [
-        el("li", *_decision_head(d), f" {d.reason}", grounds(context, d))
+        el(
+            "li",
+            *_decision_head(d),
+            f" {d.reason}{first_said(d)}",
+            grounds(context, d),
+        )
         for d in context.tree.decisions
     ]
     body = el("ul", join(rows)) if rows else el("p", "まだ決めていない。")
@@ -321,7 +339,7 @@ def _next_question(context: Context) -> Html:
         )
         lines = [
             el("p", waiting, _decision_kind(decision), *named),
-            el("p", f"理由: {decision.reason}"),
+            el("p", f"理由: {decision.reason}{first_said(decision)}"),
         ]
         lines.append(grounds(context, decision))
         if decision.kind is TreeDecisionKind.close:
@@ -357,8 +375,13 @@ def _subject_answer(context: Context) -> Html:
             parts.append(_checked_in_its_card(root))
         case Shown.sound:
             assert answer is not None  # an answered node
-            parts += answer_lines(context, root, answer)
-            parts.append(changes_section(context, root, "h3"))
+            # The page says the subject's answer here first, so only here is it marked.
+            parts += [
+                mark_line(context, root, answer),
+                statement_list(context, answer.statements, first_said=first_said),
+                current_round_meta(context, answer),
+                changes_section(context, root, "h3"),
+            ]
     parts += left_out_sections(context, root, "h3")
     return el("section", join(parts), class_="now", id="subject-answer")
 

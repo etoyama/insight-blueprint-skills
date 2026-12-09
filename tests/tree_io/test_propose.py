@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from insight_blueprint.models.proposal import StrengthChoice
-from skills._shared import design_io, proposal_io, tree_io
+from skills._shared import design_journal, proposal_io, tree_io
 from skills._shared._atomic import atomic_write_yaml
 from skills._shared.tree_proposal import load_proposal, proposal_path, subject_draft
 from tests.tree_io._support import _finish, _run_cli
@@ -245,7 +245,7 @@ class TestWhatIsSpokenIsChecked:
     ) -> None:
         sentence = _sentence()
         sentence["variants"][0]["statements"][0]["text"] = "期限切れは多そうだ"
-        design_io.append_journal_event(
+        design_journal.append_journal_event(
             "LIB-H02", {"type": "evidence", "content": "来館は870人"}, world
         )
         sentence["variants"][0]["spoken"] = "来館は870人でした。"
@@ -661,10 +661,10 @@ class TestTheCommand:
         assert "tree_io:" in done.stderr
 
     def test_a_journal_is_never_written(self, world: Path) -> None:
-        before = design_io.journal_events("LIB-H01", world)
+        before = design_journal.journal_events("LIB-H01", world)
 
         _run_cli(
             world, "propose", "--theme", "LIB", payload={"sentences": [_sentence()]}
         )
 
-        assert design_io.journal_events("LIB-H01", world) == before
+        assert design_journal.journal_events("LIB-H01", world) == before

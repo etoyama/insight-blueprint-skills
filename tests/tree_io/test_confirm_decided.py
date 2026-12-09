@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import design_io, proposal_io, tree_io
+from skills._shared import design_journal, proposal_io, tree_io
 from skills._shared.strength_read import strength_screen_of
 from tests import _strength_tree as gym
 
@@ -78,7 +78,7 @@ class TestADecisionAfterAConfirmationThatWroteNothing:
         assert proposal_io.propose(
             gym.THEME, base_dir=base, **gym.proposal_below_only()
         )["written"]
-        design_io.not_used_yet("GYM-H04", "休会の記録が少ない", base)
+        design_journal.not_used_yet("GYM-H04", "休会の記録が少ない", base)
         done = proposal_io.confirm(
             gym.THEME, round=2, choices={}, set_aside=["GYM-H04"], base_dir=base
         )

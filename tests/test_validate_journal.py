@@ -13,7 +13,7 @@ import pytest
 from insight_blueprint.models.journal import JOURNAL_MARKS
 from insight_blueprint.validate import validate_journal_change
 
-ASKS_ANALYST, ANSWERS, STOPPED, NOT_USED_YET = JOURNAL_MARKS
+ASKS_ANALYST, ANSWERS, STOPPED, NOT_USED_YET, DELEGATED = JOURNAL_MARKS
 
 
 def _event(event_id: str, kind: str = "observe", **metadata: object) -> dict:
@@ -80,6 +80,37 @@ class TestTheMarksStayAsTheCommandsWroteThem:
     def test_reordering_the_keys_of_a_marked_event_is_allowed(self) -> None:
         reordered = dict(reversed(list(ASKED.items())))
         assert validate_journal_change(_journal(reordered), _journal(ASKED)) == []
+
+
+class TestTheMarkOfADelegatedJudgmentStays:
+    """Epic 39 US-4 AC 2: the hook keeps the mark through the same list (ADR-0086 5)."""
+
+    JUDGED = _event("FP-H01-E03", "conclude", **{DELEGATED: "FP-J01"})
+
+    def test_removing_the_event_is_refused(self) -> None:
+        before = _journal(_event("FP-H01-E01"), self.JUDGED)
+        assert validate_journal_change(_journal(_event("FP-H01-E01")), before)
+
+    def test_taking_the_mark_off_the_event_is_refused(self) -> None:
+        unmarked = {**self.JUDGED, "metadata": {}}
+        assert validate_journal_change(_journal(unmarked), _journal(self.JUDGED))
+
+    def test_naming_another_judgment_is_refused(self) -> None:
+        other = {**self.JUDGED, "metadata": {DELEGATED: "FP-J02"}}
+        assert validate_journal_change(_journal(other), _journal(self.JUDGED))
+
+    def test_rewording_the_event_is_refused(self) -> None:
+        reworded = {**self.JUDGED, "content": "別の結論"}
+        assert validate_journal_change(_journal(reworded), _journal(self.JUDGED))
+
+    def test_appending_an_event_without_a_mark_is_allowed(self) -> None:
+        after = _journal(self.JUDGED, _event("FP-H01-E04"))
+        assert validate_journal_change(after, _journal(self.JUDGED)) == []
+
+    def test_the_refusal_names_the_mark_and_its_command(self) -> None:
+        (error,) = validate_journal_change(_journal(self.JUDGED), None)
+        assert "delegated" in error
+        assert "conclude-delegated" in error
 
 
 class TestAJournalThatIsNotAJournal:

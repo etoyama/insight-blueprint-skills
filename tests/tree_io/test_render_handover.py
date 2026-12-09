@@ -106,6 +106,7 @@ def test_handover_names_the_designs_and_the_rows_that_differ(handed: Path) -> No
             }
         ],
         "no_data_scope": [],
+        "left_for_analyst": [],
     }
 
 
@@ -140,5 +141,6 @@ def test_once_handed_over_nothing_is_read_before_it(handed: Path) -> None:
         "design_ids": [],
         "differing": [],
         "no_data_scope": [],
+        "left_for_analyst": [],
     }
     assert 'id="handover"' not in _rendered(handed)

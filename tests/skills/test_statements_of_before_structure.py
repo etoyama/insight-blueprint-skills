@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 
 from skills._shared import strength_words
-from tests.skills._markdown import unwrap
+from tests.skills._markdown import said_together, unwrap
 from tests.skills._reflection import BEFORE_WRITING, reflection_section
 
 RESULTS = "#### Before writing: results no answer above rests on"
@@ -47,10 +47,12 @@ class TestTheDraftNeverFixesAClaimThatSaysMoreOnItsOwn:
 
     def test_a_claim_whose_strength_was_chosen_and_a_view_are_not_raised(self) -> None:
         """AC 4: the mark of a strength is how a kept sentence is remembered."""
-        assert re.search(
-            r"(?i)a claim that holds a `strength` was chosen by the analyst[^.]*"
-            r"`analyst_view`[^.]*neither is raised",
+        assert said_together(
             _drafts(),
+            "`strength`",
+            "chosen by the analyst",
+            "`analyst_view`",
+            "neither is raised",
         )
 
     def test_a_claim_of_an_answer_below_stays_and_is_never_weakened(self) -> None:

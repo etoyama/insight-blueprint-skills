@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.skills._markdown import bold_item
+from tests.skills._markdown import bold_item, said_together
 
 LIST = """\
 Intro.
@@ -51,3 +51,39 @@ class TestBoldItem:
     def test_a_missing_label_fails_the_test(self) -> None:
         with pytest.raises(AssertionError, match="Missing"):
             bold_item(LIST, "Missing")
+
+
+def test_the_words_of_one_sentence_are_found_in_any_case() -> None:
+    assert said_together(
+        "Never ask the analyst at a delegated gate.", "never ASK", "gate"
+    )
+
+
+def test_a_sentence_wrapped_over_lines_is_one_sentence() -> None:
+    assert said_together(
+        "Never ask the\n  analyst at a delegated gate.", "never ask the analyst"
+    )
+
+
+def test_two_sentences_do_not_hold_each_others_words() -> None:
+    assert not said_together(
+        "Never ask. The gate is delegated.", "never ask", "delegated"
+    )
+
+
+def test_two_items_of_a_list_do_not_hold_each_others_words() -> None:
+    prose = "- Ask no review of the result\n- never conclude it\n"
+
+    assert not said_together(prose, "review", "never conclude")
+
+
+def test_a_line_of_a_fence_is_no_part_of_a_sentence() -> None:
+    prose = "Run it:\n\n```bash\necho never\n```\n\nThen ask the analyst.\n"
+
+    assert not said_together(prose, "never", "ask the analyst")
+
+
+def test_two_rows_of_a_table_do_not_hold_each_others_words() -> None:
+    prose = "| a | ask |\n| b | ADR-0088 |\n"
+
+    assert not said_together(prose, "ask", "ADR-0088")

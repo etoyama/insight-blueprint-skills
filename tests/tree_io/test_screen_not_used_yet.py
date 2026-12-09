@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import design_io, proposal_io
+from skills._shared import design_io, design_journal, proposal_io
 from tests import _strength_tree as gym
 from tests._tree_page import Element
 
@@ -26,7 +26,7 @@ _LINE = (
 def _set_aside_then_propose(base: Path, *reasons: str) -> None:
     gym.build(base)
     for reason in reasons:
-        design_io.not_used_yet("GYM-H02", reason, base_dir=base)
+        design_journal.not_used_yet("GYM-H02", reason, base_dir=base)
     assert proposal_io.propose(gym.THEME, base_dir=base, **gym.proposal())["written"]
 
 
@@ -79,3 +79,53 @@ class TestTheScreenSaysTheResultIsNotUsedYet:
 
         assert _LINE in text
         assert "前の理由" not in text
+
+
+class TestAResultSetAsideWhenDelegatedSaysSo:
+    """Epic 39 US-3 AC 2: the line holds the mark, so it does not read as the analyst's."""
+
+    @pytest.fixture
+    def delegated(self, tmp_path: Path) -> Path:
+        from skills._shared import tree_io
+        from skills._shared.delegation_io import delegate, judge
+        from tests.tree_io._support import ALL_GATES
+        from tests.tree_io.test_confirm_delegated import REASON
+
+        insight = tmp_path / ".insight"
+        gym.build(insight)
+        tree_io.decide(
+            gym.THEME,
+            kind="start",
+            node_id="GYM-Q02",
+            reason="最初に",
+            base_dir=insight,
+        )
+        delegate(
+            gym.THEME,
+            gates=ALL_GATES,
+            until={"kind": "rounds", "rounds": 5},
+            base_dir=insight,
+        )
+        judged = judge(
+            gym.THEME,
+            gate="endings",
+            targets=["GYM-H02"],
+            reason=REASON,
+            base_dir=insight,
+        )
+        design_io.not_used_yet(
+            "GYM-H02", _REASON, base_dir=insight, delegated=judged["id"]
+        )
+        assert proposal_io.propose(gym.THEME, base_dir=insight, **gym.proposal())[
+            "written"
+        ]
+        return insight
+
+    def test_the_page_says_the_line_with_the_mark(self, delegated: Path) -> None:
+        assert (
+            f"{_LINE}（任されて決めた）"
+            in _analysis(gym.section(delegated), "GYM-H02").text()
+        )
+
+    def test_the_chat_says_the_same_line(self, delegated: Path) -> None:
+        assert f"{_LINE}（任されて決めた）" in gym.chat(delegated)["text"].splitlines()

@@ -6,9 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import design_io, tree_io
+from skills._shared import design_journal, tree_io
+from skills._shared.delegation_io import delegate
 from tests.tree_io._support import (
     AIM,
+    ALL_GATES,
     ROOT_QUESTION,
     _add,
     _design,
@@ -36,7 +38,7 @@ def world(tree: Path) -> Path:
         _add(tree, question=f"{node_id} の問い")
         design_id = _design(tree)
         tree_io.link_design("LIB", node_id, design_id, base_dir=tree)
-        design_io.write_journal(
+        design_journal.write_journal(
             design_id,
             {
                 "events": [
@@ -50,3 +52,18 @@ def world(tree: Path) -> Path:
             base_dir=tree,
         )
     return tree
+
+
+@pytest.fixture
+def delegated(world: Path) -> Path:
+    """LIB-H01 on LIB-Q02 and LIB-H02 on LIB-Q03, every gate delegated for 5 rounds."""
+    tree_io.decide(
+        "LIB", kind="start", node_id="LIB-Q02", reason="最初に", base_dir=world
+    )
+    delegate(
+        "LIB",
+        gates=ALL_GATES,
+        until={"kind": "rounds", "rounds": 5},
+        base_dir=world,
+    )
+    return world

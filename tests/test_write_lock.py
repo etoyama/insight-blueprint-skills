@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import design_io
+from skills._shared import design_journal
 from skills._shared._atomic import write_lock
 from tests import _concurrent_writers
 
@@ -66,7 +66,7 @@ class TestWriteLock:
         )
 
         assert len(set(ids)) == 2 * ROUNDS
-        written = [e["id"] for e in design_io.journal_events(design_id, insight)]
+        written = [e["id"] for e in design_journal.journal_events(design_id, insight)]
         assert sorted(written) == sorted(ids)
 
 

@@ -26,7 +26,8 @@ from insight_blueprint.models.tree import (
     QuestionTree,
     design_id_of,
 )
-from skills._shared.design_io import DEFAULT_BASE_DIR, read_yaml, stage_reading
+from skills._shared.design_io import DEFAULT_BASE_DIR, read_yaml
+from skills._shared.design_journal import stage_reading
 from skills._shared.tree_changes import UncitedBelow, uncited_below
 
 
@@ -61,6 +62,7 @@ def subject_draft(
     proposal: RoundProposal,
     choices: Sequence[StrengthChoice | None],
     removed: Sequence[str] = (),
+    delegated: str | None = None,
 ) -> list[AnswerStatement]:
     """The statements of the subject once each sentence is written as chosen.
 
@@ -72,6 +74,10 @@ def subject_draft(
 
     *removed* names, by its text, each statement no sentence rewrites that the
     analyst takes out of the answer (US-7 AC 2). Nothing else leaves it.
+
+    *delegated* is the id of the judgment that made the choices for the
+    analyst: each statement a chosen variant writes then names it. A statement
+    that stays is the one the tree holds, with the mark it has (ADR-0086 5).
     """
     kept = [s.text for s in kept_statements(tree, proposal)]
     for text in removed:
@@ -95,7 +101,16 @@ def subject_draft(
         variant = sentence.variant(choice)
         if variant is None:
             raise ValueError(f"choices: sentence {number} holds no {choice.value}")
-        written.append(variant.statements)
+        written.append(
+            # A variant holds no mark (RoundProposal), so without a judgment
+            # the statements name none, whatever the one they rewrite held.
+            variant.statements
+            if delegated is None
+            else [
+                s.model_copy(update={"delegated": delegated})
+                for s in variant.statements
+            ]
+        )
     draft = _with_sentences(tree, proposal, written)
     # A removed text names a kept statement, and what a sentence writes is not one.
     return [
@@ -303,10 +318,12 @@ def confirmed_answers(
     set_aside: Sequence[str],
     view: AnswerStatement | None,
     removed: Sequence[str] = (),
+    delegated: str | None = None,
 ) -> list[AnswerDraft]:
     """The answers the confirmation writes, as ``tree_io answer`` takes them.
 
-    *removed* names the statements of the subject the analyst takes out.
+    *removed* names the statements of the subject the analyst takes out, and
+    *delegated* the judgment that made the choices (``subject_draft``).
 
     No statement cites an analysis in *set_aside* (ADR-0080 1): an answer below
     left with none is not written, and the node keeps the one it has. The view
@@ -324,7 +341,7 @@ def confirmed_answers(
         for draft in proposal.answers
         if (statements := kept(draft.statements))
     ]
-    subject = subject_draft(tree, proposal, chosen, removed)
+    subject = subject_draft(tree, proposal, chosen, removed, delegated)
     if view is not None:
         # The view is the analyst's, and still no answer cites a result set aside.
         for design_id in dict.fromkeys(design_id_of(c) for c in view.cites):

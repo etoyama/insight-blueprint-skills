@@ -17,7 +17,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from skills._shared import design_io, tree_io
+from skills._shared import design_io, design_journal, tree_io
 
 THEME = "GYM"
 ROOT = "GYM-Q01"
@@ -80,8 +80,8 @@ def _append_events(base_dir: Path, design_id: str, types: tuple[str, ...]) -> li
     topic = next(n[3] for n in _NODES.values() if n[2] == design_id)
     ids = []
     for kind in types:
-        nth = len(design_io.journal_events(design_id, base_dir)) + 1
-        event = design_io.append_journal_event(
+        nth = len(design_journal.journal_events(design_id, base_dir)) + 1
+        event = design_journal.append_journal_event(
             design_id,
             {"type": kind, "content": f"{topic}{_SAID[kind]}（記録の{nth}件目）"},
             base_dir,
@@ -99,7 +99,7 @@ def _statement(event_id: str, kind: str = "claim") -> dict:
 
 
 def _own_events(base_dir: Path, design_id: str) -> list[str]:
-    return [e["id"] for e in design_io.journal_events(design_id, base_dir)]
+    return [e["id"] for e in design_journal.journal_events(design_id, base_dir)]
 
 
 def _below_answers(base_dir: Path) -> list[dict]:

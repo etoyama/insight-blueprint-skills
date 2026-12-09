@@ -9,6 +9,8 @@ that cannot be sent degrades to a note (ADR-0040).
 
 from __future__ import annotations
 
+import re
+
 from tests.skills._markdown import section, unwrap
 from tests.skills.test_skill_structure import (
     REQUIRED_SECTIONS,
@@ -349,3 +351,38 @@ class TestFigures:
 
     def test_uploads_only_the_figures_listed_at_the_gate(self) -> None:
         assert "Upload only the figures listed at the KEEP gate in Step 3" in _step(4)
+
+
+class TestTheStatedSentencesChosenWhenDelegatedComeFirst:
+    """Epic 39 US-3 AC 4 (ADR-0087 4): the analyst reads them before anything else.
+
+    The code names them (``delegated_stated``), so the skill lists what it returned
+    and never picks or counts the sentences itself (ADR-0072).
+    """
+
+    def _message(self) -> str:
+        fenced = re.search(r"```\n(.*?)\n```", section(_skill(), "### Step 3:"), re.S)
+        assert fenced
+        return fenced[1]
+
+    def test_step_1_keeps_the_list_the_command_returned(self) -> None:
+        assert "`delegated_stated`" in _step(1)
+
+    def test_the_message_opens_with_the_sentences(self) -> None:
+        lines = self._message().splitlines()
+        assert lines[0].startswith(
+            "任されて「言える」と決めた文が {delegated_count} 件ある。"
+        )
+        assert lines[1] == "- {text}"
+
+    def test_the_message_says_the_analyst_did_not_choose_them(self) -> None:
+        assert "あなたが言い切ると選んだ文ではない" in self._message()
+
+    def test_the_count_and_the_lines_come_from_the_list(self) -> None:
+        step = _step(3)
+        assert "`{delegated_count}` is the length of `delegated_stated`" in step
+        assert "one line per entry of `delegated_stated`, in its order" in step
+        assert "Never pick, add or drop a sentence yourself" in step
+
+    def test_an_empty_list_leaves_the_lines_out(self) -> None:
+        assert "When `delegated_stated` is empty, leave out these lines" in _step(3)

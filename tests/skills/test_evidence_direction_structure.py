@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from skills._shared import design_io, tree_io
+from skills._shared import design_journal, tree_io
 from tests import _wide_tree
 from tests.skills._markdown import section, table_row, unwrap
 from tests.skills._reflection import before_writing, reflection_section
@@ -186,7 +186,7 @@ class TestAContradictingResultIsPlacedByItsDirectionToTheAnswer:
         """ADR-0076 Negative: the check never refused such a claim and still does not."""
         base = tmp_path / ".insight"
         _wide_tree.build(base)
-        against = design_io.append_journal_event(
+        against = design_journal.append_journal_event(
             "GYM-H02",
             {
                 "type": "evidence",

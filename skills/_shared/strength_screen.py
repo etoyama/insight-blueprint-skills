@@ -31,6 +31,7 @@ from insight_blueprint.models.tree import (
     TreeDecisionKind,
     design_id_of,
 )
+from skills._shared.delegated_words import first_said
 from skills._shared.design_note import DesignNote
 from skills._shared.design_note_words import verdict_word
 from skills._shared.strength_words import ASKED, NOT_LOOKED_INTO, against_note
@@ -80,6 +81,8 @@ class AnalysisShown:
     # Why the analyst set this result aside before, as the stage reads it
     # (StageReading); None unless the analysis is not used yet (ADR-0080 8).
     not_used_reason: str | None
+    # The judgment that set it aside when it was delegated (StageReading, Epic 39).
+    not_used_delegated: str | None = None
 
     @property
     def verdict_shown(self) -> bool:
@@ -562,7 +565,9 @@ def _changes(
 
 def _content(events: Mapping[str, CitedEvent], event_id: str) -> str:
     event = events.get(event_id)
-    return event.content if event else f"記録に見つからない {event_id}"
+    if event is None:
+        return f"記録に見つからない {event_id}"
+    return f"{event.content}{first_said(event)}"
 
 
 def _analysis(
@@ -608,6 +613,7 @@ def _analysis(
         review_advised=review_advised,
         set_aside_at=set_aside_at,
         not_used_reason=note.not_used_reason,
+        not_used_delegated=note.not_used_delegated,
     )
 
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
 from skills._shared._html import Html, el, join
+from skills._shared.delegated_words import delegated_mark
 from skills._shared.design_note import note_anchor
 from skills._shared.design_note_check import (
     check_anchor,
@@ -89,7 +90,8 @@ def stage_notes(design: DesignSummary) -> list[Html]:
     if design.stop_reason is not None:
         notes.append(el("p", f"{STOP_REASON}: {design.stop_reason}"))
     if design.not_used_reason is not None:
-        notes.append(el("p", f"{NOT_USED_REASON}: {design.not_used_reason}"))
+        said = f"{design.not_used_reason}{delegated_mark(design.not_used_delegated)}"
+        notes.append(el("p", f"{NOT_USED_REASON}: {said}"))
     return notes
 
 

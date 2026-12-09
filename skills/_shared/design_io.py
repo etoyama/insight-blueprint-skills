@@ -6,47 +6,34 @@ batches) but depends only on modules that survive the server removal (E4):
 ``insight_blueprint.validate`` (the single validation source) and
 ``insight_blueprint.models``. All writes go through validation first — the
 pre-write hook only guards the Write/Edit tool path, not direct python writes.
+The journal and the stage read from it live in ``design_journal``; this module
+runs their commands.
 
 Usage from a skill (CLI):
     echo '<json>' | python -m skills._shared.design_io create --base-dir .insight
+    echo '{"content": "...", "resolves": [], "delegated": "LIB-J01"}' | python -m \\
+        skills._shared.design_io conclude-delegated --id LIB-H01   # the conclusion of a judgment
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
+from datetime import date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from pydantic import ValidationError
 from ruamel.yaml import YAMLError
 
-from insight_blueprint.models.analysis_stage import (
-    ASKS_FROM,
-    NOT_USED_FROM,
-    RECORDS_FROM,
-    SETTLED,
-    STOPS_FROM,
-    AnalysisStage,
-    StageReading,
-    answer,
-    asks_analyst,
-    confirmation,
-    stop,
-)
-from insight_blueprint.models.analysis_stage import (
-    not_used_yet as not_used_yet_event,
-)
 from insight_blueprint.models.common import THEME_ID_PATTERN, now_jst
 from insight_blueprint.models.design import (
     AnalysisDesign,
     DesignStatus,
 )
-from insight_blueprint.models.journal import MARK_COMMANDS, marks_held
 from insight_blueprint.models.review import BatchComment, ReviewBatch
 from insight_blueprint.validate import (
     VALID_TRANSITIONS,
@@ -59,16 +46,17 @@ from insight_blueprint.validate import (
     validate_update,
     with_analysis_mark,
 )
-from skills._shared import design_check
+from skills._shared import design_check, design_journal, tree_delegation
 from skills._shared._atomic import atomic_write_yaml, write_lock
 from skills._shared._stdin import read_payload
 from skills._shared.design_files import (
     default_base_dir,
+    design_number,
     designs_path,
     load_design,
     read_yaml,
+    theme_of,
     validate_id,
-    yaml_loader,
 )
 from skills._shared.ids import SAFE_ID_PATTERN as SAFE_ID_PATTERN
 
@@ -146,29 +134,6 @@ def list_designs(
         if status is None or data.get("status") == status:
             out.append(data)
     return out
-
-
-# A design id is ``{theme_id}-H{nn}``: the theme is read from it, as from a file name.
-_DESIGN_ID = re.compile(r"(.+)-H(\d+)")
-
-
-def _design_id_parts(design_id: str) -> tuple[str, int] | None:
-    found = _DESIGN_ID.fullmatch(design_id)
-    if not found or not THEME_ID_PATTERN.fullmatch(found[1]):
-        return None
-    return found[1], int(found[2])
-
-
-def theme_of(design_id: str) -> str | None:
-    """The theme of *design_id*, or None when the id is not ``{theme_id}-H{nn}``."""
-    parts = _design_id_parts(design_id)
-    return parts[0] if parts else None
-
-
-def design_number(design_id: str) -> int | None:
-    """The number after ``-H`` in *design_id*, or None when the id is not ``{theme_id}-H{nn}``."""
-    parts = _design_id_parts(design_id)
-    return parts[1] if parts else None
 
 
 def designs_of_theme(
@@ -363,9 +328,12 @@ def _write_design(
     target = DesignStatus(data["status"])
     if target.value != current.get("status"):
         # The status on disk is checked as stage_reading checks it.
-        stage_reading(design_id, base_dir, current)
+        design_journal.stage_reading(design_id, base_dir, current)
         refused = status_move_refusal(
-            design_id, current, target, journal_events(design_id, base_dir)
+            design_id,
+            current,
+            target,
+            design_journal.journal_events(design_id, base_dir),
         )
         if refused:
             raise ValueError(refused)
@@ -387,294 +355,6 @@ def _moved(current: dict, on_disk: AnalysisDesign, target: str) -> dict:
     if errors:
         raise ValueError("; ".join(errors))
     return model.model_dump(mode="json")
-
-
-# ---------------------------------------------------------------------------
-# Journal (skill-managed, no schema validation)
-# ---------------------------------------------------------------------------
-
-
-def load_journal(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
-    """The journal of *design_id*; {} if it does not exist or is empty.
-
-    A journal that is not a mapping raises ValueError: read as empty, its events
-    would look missing instead of unreadable.
-    """
-    validate_id(design_id)
-    return _read_journal(designs_path(base_dir) / f"{design_id}_journal.yaml")
-
-
-def journal_events(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> list[dict]:
-    """The events of the journal of *design_id*; [] without a journal.
-
-    A hand-edited journal may hold anything under ``events``: only mappings are
-    events, so a reader never trips over the rest.
-    """
-    events = load_journal(design_id, base_dir).get("events")
-    return (
-        [e for e in events if isinstance(e, dict)] if isinstance(events, list) else []
-    )
-
-
-def write_journal(
-    design_id: str, data: dict, base_dir: Path = DEFAULT_BASE_DIR
-) -> None:
-    with write_lock(base_dir):
-        validate_id(design_id)
-        atomic_write_yaml(designs_path(base_dir) / f"{design_id}_journal.yaml", data)
-
-
-def append_journal_event(
-    design_id: str, event_fields: dict, base_dir: Path = DEFAULT_BASE_DIR
-) -> dict:
-    """Append an event to the journal of *design_id* and return it as written.
-
-    The id is one past the highest ``{design_id}-E{nn}`` and ``created_at`` is
-    set here. A journal that does not exist yet gets the header
-    ``/analysis-journal`` writes. A journal that is not a mapping with a list of
-    events is refused and left untouched: reading it as empty would overwrite it.
-    The marks of a confirmation, an answer, a stop and a result not used yet are
-    refused here, so a writer through this module goes through ``ask_analyst``,
-    ``answer_analyst``, ``stop_analysis`` or ``not_used_yet``. A journal written by hand is held to the same rule by
-    the skills' own text (analysis-journal, ADR-0064 8).
-    """
-    _refuse_marks(event_fields)
-    return _append_event(design_id, event_fields, base_dir)
-
-
-def _refuse_marks(event_fields: dict) -> None:
-    if marked := marks_held(event_fields):
-        raise ValueError(f"metadata.{marked[0]} is written only by {MARK_COMMANDS}")
-
-
-def append_journal_events(
-    design_id: str, events: list[dict], base_dir: Path = DEFAULT_BASE_DIR
-) -> list[dict]:
-    """Append *events* to the journal of *design_id*, in order, and return them as written.
-
-    The way an execution agent records its results: the read and the write sit
-    in one lock, so a stop the dialogue agent writes meanwhile is not lost, and
-    neither are these (ADR-0062 2). All of them are written or none. Each event
-    holds a ``type`` and a ``content``; a mark is refused as in
-    ``append_journal_event``. Only an analysis under way takes a result
-    (``RECORDS_FROM``): the agent of a stopped one learns here that it was
-    stopped (ADR-0064 7).
-    """
-    if not isinstance(events, list) or not events:
-        raise ValueError("events is empty: give a list of events to append")
-    for event in events:
-        if not isinstance(event, dict):
-            raise ValueError(f"an event is a mapping, not {event!r}")
-        _required_text(event.get("type"), "the type of an event")
-        _required_text(event.get("content"), "the content of an event")
-        _refuse_marks(event)
-    with write_lock(base_dir):
-        reading = stage_reading(design_id, base_dir)
-        if not reading.takes_a_result:
-            # A design a review of its result holds is past its run: say its status.
-            held = (
-                reading.stage if reading.stage not in RECORDS_FROM else reading.status
-            )
-            raise ValueError(
-                f"{design_id} is {held.value}: it takes no new result. "
-                "Record nothing more and return"
-            )
-        return _append_events(design_id, events, base_dir)
-
-
-def _append_event(design_id: str, event_fields: dict, base_dir: Path) -> dict:
-    return _append_events(design_id, [event_fields], base_dir)[0]
-
-
-def _append_events(
-    design_id: str, events_fields: list[dict], base_dir: Path
-) -> list[dict]:
-    """Append the events in one read and one write, so all of them land or none."""
-    with write_lock(base_dir):
-        validate_id(design_id)
-        path = designs_path(base_dir) / f"{design_id}_journal.yaml"
-        now = now_jst().isoformat()
-        journal = _read_journal(path)
-        if not journal:
-            journal = {
-                "metadata": {"design_id": design_id, "created_at": now},
-                "events": [],
-            }
-        events = journal.get("events") or []
-        if not isinstance(events, list):
-            raise ValueError(f"'events' in {path.name} is not a list")
-        taken = [
-            int(m[1])
-            for e in events
-            if isinstance(e, dict)
-            and (m := re.fullmatch(rf"{re.escape(design_id)}-E(\d+)", str(e.get("id"))))
-        ]
-        first = max(taken, default=0) + 1
-        added = [
-            # The id and the time are given here, whatever the caller passed:
-            # a second event with an id in use would make an answer ambiguous.
-            {
-                "id": f"{design_id}-E{number:02d}",
-                **{k: v for k, v in fields.items() if k not in ("id", "created_at")},
-                "created_at": now,
-            }
-            for number, fields in enumerate(events_fields, start=first)
-        ]
-        journal["events"] = [*events, *added]
-        metadata = journal.get("metadata")
-        if not isinstance(metadata, dict):
-            metadata = journal["metadata"] = {}
-        metadata["updated_at"] = now
-        write_journal(design_id, journal, base_dir)
-        return added
-
-
-def _read_journal(path: Path) -> dict:
-    if not path.exists():
-        return {}
-    with path.open("r", encoding="utf-8") as f:
-        data = yaml_loader().load(f)
-    if data is None:
-        return {}
-    if not isinstance(data, dict):
-        raise ValueError(f"{path.name} is not a mapping")
-    return data
-
-
-# ---------------------------------------------------------------------------
-# Confirmations, answers and stops (ADR-0064 8): the only writers of the marks
-# ---------------------------------------------------------------------------
-
-
-def _required_text(text: str | None, what: str) -> str:
-    """*text* itself; ValueError if it is missing or blank (a payload may omit it)."""
-    if not isinstance(text, str) or not text.strip():
-        raise ValueError(f"{what} is empty")
-    return text
-
-
-def stage_reading(
-    design_id: str, base_dir: Path = DEFAULT_BASE_DIR, design: dict | None = None
-) -> StageReading:
-    """The stage of *design_id* and what goes with it, read from its design and journal.
-
-    *design* is the file of the design when the caller already read it.
-    Raises ValueError if the design does not exist or has no valid status.
-    """
-    if design is None:
-        design = load_design(design_id, base_dir)
-        if not design:
-            raise ValueError(f"Design '{design_id}' not found")
-    try:
-        status = DesignStatus(design.get("status"))
-    except ValueError:
-        raise ValueError(
-            f"Design '{design_id}' on disk has no valid status: repair it first"
-        ) from None
-    events = journal_events(design_id, base_dir)
-    return StageReading.of(status, events, design.get("analysis_started_at"))
-
-
-def stage_report(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
-    """The reading of *design_id* as ``design_io stage`` prints it.
-
-    What a skill reads instead of working these out from the status and the
-    journal. ``asks`` lists the confirmations no answer names yet, each with
-    the id an answer names; ``stop_reason`` is the reason of a stop, and
-    ``not_used_reason`` the reason a result is not used yet.
-    """
-    reading = stage_reading(design_id, base_dir)
-    return {
-        "design_id": design_id,
-        "stage": reading.stage.value,
-        "result_on_record": reading.result_on_record,
-        "asks": [ask._asdict() for ask in reading.asks],
-        "stop_reason": reading.stop_reason,
-        "not_used_reason": reading.not_used_reason,
-    }
-
-
-def _check_stage(
-    design_id: str, allowed: frozenset[AnalysisStage], refusal: str, base_dir: Path
-) -> None:
-    """ValueError saying *refusal* unless the stage of *design_id* is in *allowed*."""
-    stage = stage_reading(design_id, base_dir).stage
-    if stage not in allowed:
-        raise ValueError(f"{design_id} is {stage.value}: {refusal}")
-
-
-def ask_analyst(
-    design_id: str, content: str | None, base_dir: Path = DEFAULT_BASE_DIR
-) -> dict:
-    """Record that a running analysis waits for the analyst, and what it asks.
-
-    *content* says what the analysis cannot go on without changing (ADR-0064 1).
-    """
-    content = _required_text(content, "the confirmation")
-    with write_lock(base_dir):
-        _check_stage(
-            design_id, ASKS_FROM, "only a running analysis asks the analyst", base_dir
-        )
-        return _append_event(design_id, confirmation(content), base_dir)
-
-
-def answer_analyst(
-    design_id: str,
-    question_id: str | None,
-    content: str | None,
-    base_dir: Path = DEFAULT_BASE_DIR,
-) -> dict:
-    """Record the analyst's answer to the confirmation *question_id*."""
-    content = _required_text(content, "the answer")
-    with write_lock(base_dir):
-        reading = stage_reading(design_id, base_dir)
-        # A stopped or finished analysis asks nothing, so it is named here
-        # instead of saying its confirmation was answered.
-        if reading.stage in SETTLED:
-            raise ValueError(
-                f"{design_id} is {reading.stage.value}: it takes no answer"
-            )
-        if not any(ask.id == question_id for ask in reading.asks):
-            events = journal_events(design_id, base_dir)
-            if not any(e.get("id") == question_id and asks_analyst(e) for e in events):
-                raise ValueError(
-                    f"{question_id} is not a confirmation in the journal of {design_id}"
-                )
-            raise ValueError(f"{question_id} is already answered")
-        return _append_event(design_id, answer(str(question_id), content), base_dir)
-
-
-def stop_analysis(
-    design_id: str, reason: str | None, base_dir: Path = DEFAULT_BASE_DIR
-) -> dict:
-    """Record why the analysis of *design_id* stops. Its status does not change.
-
-    A stopped analysis is not resumed: to try again, derive another design
-    (ADR-0064 7).
-    """
-    reason = _required_text(reason, "the reason")
-    with write_lock(base_dir):
-        _check_stage(design_id, STOPS_FROM, "it cannot be stopped", base_dir)
-        return _append_event(design_id, stop(reason), base_dir)
-
-
-def not_used_yet(
-    design_id: str, reason: str | None, base_dir: Path = DEFAULT_BASE_DIR
-) -> dict:
-    """Record why the result of *design_id* is not used yet. Its status does not change.
-
-    The analysis is not over: it takes more results, and a result written
-    after this one waits for its reflection again (ADR-0080 3, 4).
-    """
-    reason = _required_text(reason, "the reason")
-    with write_lock(base_dir):
-        _check_stage(
-            design_id,
-            NOT_USED_FROM,
-            "only a result on record is set aside as not used yet",
-            base_dir,
-        )
-        return _append_event(design_id, not_used_yet_event(reason), base_dir)
 
 
 # ---------------------------------------------------------------------------
@@ -752,16 +432,114 @@ def append_review_batch(
 def list_review_batches(
     design_id: str, base_dir: Path = DEFAULT_BASE_DIR
 ) -> list[dict]:
-    """List review batches (newest first) from ``{id}_reviews.yaml``."""
+    """The review batches of ``{id}_reviews.yaml``, newest first, each as written.
+
+    The one reader of the file (#254): ``list-reviews`` and the analysis note
+    read the same batches in the same order. A line that is not a batch, and a
+    comment that says nothing, are skipped, and so is a batch left with no
+    comment. Newest first is by the ISO text of ``created_at`` (an unquoted
+    time loads as a datetime); batches of the same time keep the file's order.
+    Raises ValueError for a link in place of the file, which is never read.
+    """
     validate_id(design_id)
-    existing = read_yaml(designs_path(base_dir) / f"{design_id}_reviews.yaml")
-    batches = existing.get("batches", [])
-    return sorted(batches, key=lambda b: b.get("created_at", ""), reverse=True)
+    path = designs_path(base_dir) / f"{design_id}_reviews.yaml"
+    if path.is_symlink():
+        raise ValueError(f"{path.name}: a link is not read")
+    entries = read_yaml(path).get("batches")
+    if not isinstance(entries, list):
+        return []
+    batches = [b for b in map(_review_batch_as_written, entries) if b is not None]
+    return sorted(batches, key=lambda b: b["created_at"], reverse=True)
+
+
+def _review_batch_as_written(entry: object) -> dict | None:
+    """*entry* with its readable comments and its time as text; None when none is left."""
+    if not isinstance(entry, dict):
+        return None
+    batch = cast(dict[str, object], entry)
+    listed = batch.get("comments")
+    if not isinstance(listed, list):
+        return None
+    comments = [dict(cast(dict[str, object], c)) for c in listed if _says_something(c)]
+    if not comments:
+        return None
+    created_at = batch.get("created_at")
+    return {
+        **batch,
+        "created_at": "" if created_at is None else _iso_text(created_at),
+        "comments": comments,
+    }
+
+
+def _says_something(comment: object) -> bool:
+    if not isinstance(comment, dict):
+        return False
+    fields = cast(dict[str, object], comment)
+    text = fields.get("comment")
+    if not isinstance(text, str) or not text.strip():
+        return False
+    try:  # A target that holds itself has no JSON form to print.
+        json.dumps(fields.get("target_content"), default=str)
+    except ValueError:
+        return False
+    return True
+
+
+def _iso_text(value: object) -> str:
+    return value.isoformat() if isinstance(value, datetime | date) else str(value)
 
 
 # ---------------------------------------------------------------------------
 # CLI — thin entry point for skills (JSON in/out via stdin/stdout)
 # ---------------------------------------------------------------------------
+
+
+def not_used_yet(
+    design_id: str,
+    reason: str | None,
+    base_dir: Path = DEFAULT_BASE_DIR,
+    *,
+    delegated: str | None = None,
+) -> dict:
+    """Record why the result of *design_id* is not used yet (``design_journal.not_used_yet``).
+
+    With *delegated*, the judgment of ``endings`` it names is checked in the
+    lock of the write (ADR-0089 3).
+    """
+    return design_journal.not_used_yet(
+        design_id,
+        reason,
+        base_dir,
+        delegated=delegated,
+        require_mark=lambda judgment_id: tree_delegation.require_endings_judgment(
+            design_id, judgment_id, base_dir
+        ),
+    )
+
+
+def conclude_delegated(
+    design_id: str,
+    content: str | None,
+    *,
+    delegated: str | None,
+    resolves: Sequence[str] = (),
+    base_dir: Path = DEFAULT_BASE_DIR,
+) -> dict:
+    """Record the conclusion a delegated judgment came to (``design_journal.conclude_delegated``).
+
+    The judgment is checked in the lock of the write: it holds a result
+    review that passed, and no result is newer than it (ADR-0089).
+    """
+    return design_journal.conclude_delegated(
+        design_id,
+        content,
+        delegated=delegated,
+        resolves=resolves,
+        base_dir=base_dir,
+        require_mark=lambda judgment_id: tree_delegation.require_conclusion_mark(
+            design_id, judgment_id, base_dir
+        ),
+    )
 
 
 def _review_batch(args: argparse.Namespace, base: Path, payload: dict) -> Any:
@@ -799,30 +577,53 @@ _COMMANDS: dict[str, tuple[_Handler, bool]] = {
     "list": (lambda a, base, p: list_designs(base_dir=base, status=a.status), False),
     "review-batch": (_review_batch, True),
     "ask-analyst": (
-        lambda a, base, p: ask_analyst(a.id, p.get("content"), base_dir=base),
+        lambda a, base, p: design_journal.ask_analyst(
+            a.id, p.get("content"), base_dir=base
+        ),
         True,
     ),
     "answer-analyst": (
-        lambda a, base, p: answer_analyst(
+        lambda a, base, p: design_journal.answer_analyst(
             a.id, p.get("answers"), p.get("content"), base_dir=base
         ),
         True,
     ),
     "stop": (
-        lambda a, base, p: stop_analysis(a.id, p.get("content"), base_dir=base),
+        lambda a, base, p: design_journal.stop_analysis(
+            a.id, p.get("content"), base_dir=base
+        ),
         True,
     ),
     "not-used-yet": (
-        lambda a, base, p: not_used_yet(a.id, p.get("content"), base_dir=base),
+        lambda a, base, p: not_used_yet(
+            a.id, p.get("content"), base_dir=base, delegated=p.get("delegated")
+        ),
         True,
     ),
-    "stage": (lambda a, base, p: stage_report(a.id, base_dir=base), False),
+    # The conclusion of a delegated judgment (ADR-0086 5): the only writer of
+    # a conclusion that holds the mark.
+    "conclude-delegated": (
+        lambda a, base, p: conclude_delegated(
+            a.id,
+            p.get("content"),
+            delegated=p.get("delegated"),
+            resolves=p.get("resolves") or (),
+            base_dir=base,
+        ),
+        True,
+    ),
+    "stage": (
+        lambda a, base, p: design_journal.stage_report(a.id, base_dir=base),
+        False,
+    ),
     # The check of the computation (ADR-0070): the only writer of its record,
     # and the reader of whether it is done for the verdict as it is now.
     "check": (_check, True),
     "checked": (_check, False),
     "journal-append": (
-        lambda a, base, p: append_journal_events(a.id, p.get("events"), base_dir=base),
+        lambda a, base, p: design_journal.append_journal_events(
+            a.id, p.get("events"), base_dir=base
+        ),
         True,
     ),
     "list-reviews": (

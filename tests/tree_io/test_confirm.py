@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import design_io, proposal_io, tree_io
+from skills._shared import design_io, design_journal, proposal_io, tree_io
 from skills._shared.tree_proposal import load_proposal, proposal_path
 from tests import _strength_tree as gym
 from tests.tree_io._support import _run_cli
@@ -46,7 +46,7 @@ def _texts(base: Path, node_id: str = gym.ROOT) -> list[str]:
 
 
 def _set_aside(base: Path, design_id: str = "GYM-H02") -> None:
-    design_io.not_used_yet(design_id, "声をかけた店が少ない", base)
+    design_journal.not_used_yet(design_id, "声をかけた店が少ない", base)
 
 
 class TestConfirmingWritesTheChosenAnswers:
@@ -159,7 +159,7 @@ class TestNothingIsWrittenUntilTheReplyFits:
         )
 
         assert result["violations"] == []
-        assert design_io.stage_reading("GYM-H02", proposed).not_used_reason is None
+        assert design_journal.stage_reading("GYM-H02", proposed).not_used_reason is None
 
 
 class TestAnAnalysisNotUsedYet:

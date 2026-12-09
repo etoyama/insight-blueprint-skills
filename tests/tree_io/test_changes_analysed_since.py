@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from skills._shared import design_io, tree_io
+from skills._shared import design_journal, tree_io
 from tests.tree_io._support import _finish, _run_cli
 
 ASKED = "LIB-H01-E02"
@@ -17,7 +17,7 @@ OPEN = "取消を除くと何件かは、まだ決められない"
 
 
 def _ask(base: Path, content: str) -> None:
-    design_io.append_journal_event(
+    design_journal.append_journal_event(
         "LIB-H01", {"type": "question", "content": content}, base
     )
 
@@ -56,7 +56,7 @@ class TestAnalysedSince:
     def test_an_event_of_another_type_that_names_a_node_raises_nothing(
         self, world: Path
     ) -> None:
-        design_io.append_journal_event(
+        design_journal.append_journal_event(
             "LIB-H01", {"type": "observe", "content": "LIB-Q03 で数える"}, world
         )
         _leave_open(world)

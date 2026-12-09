@@ -15,7 +15,7 @@ one page.
 from __future__ import annotations
 
 import base64
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
@@ -26,6 +26,11 @@ from insight_blueprint.models.design import (
     DesignStatus,
 )
 from skills._shared._html import BASE_CSS, Html, el, join, page, table
+from skills._shared.delegated_words import (
+    JUDGMENTS_ANCHOR,
+    NOTE_JUDGMENTS_POINTER,
+    first_said,
+)
 from skills._shared.design_note_check import (
     CHECK_HEADING,
     CHECK_SUBJECT_WORDS,
@@ -75,6 +80,8 @@ class NoteEvent:
     direction: str | None
     content: str
     created_at: str  # as written in the journal; "" when absent
+    # The id of the delegated judgment the event was written for (journal.delegated_of).
+    delegated: str | None = None
 
 
 def contradicting_evidence(
@@ -143,6 +150,8 @@ class DesignNote:
     stop_reason: str | None = None
     # The last reason a result was set aside; None unless the stage is not used yet.
     not_used_reason: str | None = None
+    # The judgment that set the result aside when it was delegated (StageReading).
+    not_used_delegated: str | None = None
     # What each confirmation no answer names yet asks; () unless the stage waits for it.
     asks: tuple[str, ...] = ()
     # The line under the status that says a design stopped or is not used yet
@@ -252,6 +261,17 @@ def _section(anchor: str, name: str, heading: str, *content: Html | None) -> Htm
     )
 
 
+def _judgments_pointer(note: DesignNote) -> Html | None:
+    """Where the page lists what this analysis decided when delegated; none without.
+
+    The tree page lists every judgment once (``tree_render``, ``#judgments``):
+    a note listing its own repeated the page's rows (the human chose it).
+    """
+    if not note.not_used_delegated and not any(e.delegated for e in note.events):
+        return None
+    return el("p", el("a", NOTE_JUDGMENTS_POINTER, href=f"#{JUDGMENTS_ANCHOR}"))
+
+
 def _status(note: DesignNote, anchor: str) -> Html:
     stage_line = note.stage_line
     last = note.events[-1] if note.events else None
@@ -269,6 +289,7 @@ def _status(note: DesignNote, anchor: str) -> Html:
         el("p", LEGACY_NOTE) if form is DesignForm.legacy_exploration else None,
         el("p", f"状態: {status_word(form, design.status)}（{design.status.value}）"),
         None if stage_line is None else el("p", stage_line),
+        _judgments_pointer(note),
         el("p", journal),
         el("p", f"notebook の結果（verdict）: {verdict}"),
         _check_line(note),
@@ -423,10 +444,26 @@ def _sources(note: DesignNote, anchor: str) -> Html:
     return _section(anchor, "sources", "データソース", body)
 
 
-def _event_list(events: Sequence[NoteEvent]) -> Html:
+def _unmarked(event: NoteEvent) -> str:
+    return ""
+
+
+def _event_list(
+    events: Sequence[NoteEvent],
+    *,
+    first_said: Callable[[NoteEvent], str] = _unmarked,
+) -> Html:
+    """*events* as a list; only where the note says them first does *first_said* mark them."""
     return el(
         "ul",
-        *(el("li", el("span", f"{e.id} ", class_="meta"), e.content) for e in events),
+        *(
+            el(
+                "li",
+                el("span", f"{e.id} ", class_="meta"),
+                f"{e.content}{first_said(e)}",
+            )
+            for e in events
+        ),
     )
 
 
@@ -568,8 +605,15 @@ def _recommendation_sources(
     return [el("h4", "勧めの元"), *lines] if lines else []
 
 
-def _records(heading: str, events: Sequence[NoteEvent]) -> list[Html]:
-    return [el("h4", heading), _event_list(events)] if events else []
+def _records(
+    heading: str,
+    events: Sequence[NoteEvent],
+    *,
+    first_said: Callable[[NoteEvent], str] = _unmarked,
+) -> list[Html]:
+    if not events:
+        return []
+    return [el("h4", heading), _event_list(events, first_said=first_said)]
 
 
 def _conclusion(note: DesignNote, anchor: str) -> Html | None:
@@ -587,7 +631,8 @@ def _conclusion(note: DesignNote, anchor: str) -> Html | None:
             "この節は journal と分析設計の記録を書かれたとおりに写す。"
             "conclude と reflect の本文は「分析の経過」にも在る。",
         ),
-        *_records("conclude の本文", conclusion.conclude_events),
+        # The note says the conclusion here first, so only here is it marked.
+        *_records("conclude の本文", conclusion.conclude_events, first_said=first_said),
         *_recommendation_sources(note.design, conclusion),
         *(
             _records(against_heading(form), conclusion.contradicting_evidence)
@@ -665,6 +710,7 @@ def _event_item(event: NoteEvent) -> Html:
     return el(
         "li",
         el("div", f"{at} {word} {event.id}", class_="meta"),
+        # The journal repeats the conclusion, which holds the mark (_conclusion).
         el("div", event.content),
     )
 

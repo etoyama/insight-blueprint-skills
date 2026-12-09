@@ -8,6 +8,11 @@ what comes next.
 
 #### Before writing: the question
 
+When `/analysis-auto` runs this with `strength` in `delegation.gates`, the screen is not
+asked: write the proposal and rebuild the page as below, then reply to it yourself as
+*How far the answer to the subject is said* of
+[delegation.md](../../analysis-auto/references/delegation.md) says.
+
 Everything the reflection asks before it writes the answers is asked on one screen: a
 section of the tree's HTML where the analyst chooses, for each sentence of the subject
 that changes, how far it is said (ADR-0078). The answers below the subject are not
@@ -181,6 +186,7 @@ build them yourself from the reply.
 
 Wait for the reply. Until the reply, never run `tree_io answer`, `tree_io confirm`,
 `design_io not-used-yet` or `design_io transition`: the analyst has confirmed nothing yet.
+The driver's reply for a delegated `strength` is the one reply the analyst did not give.
 
 #### Before writing: the reply
 
@@ -228,7 +234,7 @@ what the reply lacks, as the next paragraph says. *Send the answers* passes each
 again when the reply or the view of the analyst changes. Never build them yourself from
 the reply.
 
-Never choose for the analyst. When a sentence that is not raised and rests on no
+Never choose for the analyst while `strength` is not in `delegation.gates`. When a sentence that is not raised and rests on no
 analysis set aside has no line, or an analysis set aside has no reason, ask for the
 missing choice and wait: it is
 the same question going on, and nothing is written meanwhile. When the analyst corrects

@@ -54,6 +54,12 @@ Leave out a line whose note is empty.
 
 ### Step T7: Record what the analyst heard and decided (KEEP gate)
 
+When `/analysis-auto` runs this, a decision for a delegated `next_question` is taken when
+the answers are sent ([theme-write.md](theme-write.md), item 4). When *How far the answer to
+the subject is said* of [delegation.md](../../analysis-auto/references/delegation.md) sends
+you here (`strength` was delegated and `next_question` is not), the reply took no decision:
+ask it with item 2 of the question of every other round below and its lead, and wait.
+
 **A round confirmed on the screen.** The reply to the screen took the decision, or left
 it open with `次に調べる論点: まだ決めない`, and *Send the answers*
 ([theme-write.md](theme-write.md)) wrote it: never ask it again (US-8 AC 5). When
@@ -124,7 +130,8 @@ echo '{"kind": "return", "node_id": "LIB-Q03",
   "cites": ["LIB-H01-E01"]}' | tree_io decide --theme LIB
 ```
 
-- Never choose the kind, the node or the reason yourself; the node of a `close` alone is
+- Never choose the kind, the node or the reason yourself, unless `next_question` is in
+  `delegation.gates`; the node of a `close` alone is
   not asked for: `tree_io position` gives it. Keep the reason in the analyst's words. You
   may lay out what each choice would lead to; the choice is the analyst's.
 - `cites` holds the journal events the reason rests on (ADR-0058). When the reason rests on

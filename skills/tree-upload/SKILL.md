@@ -52,7 +52,8 @@ The skill never updates an existing Artifact and never shares one.
    "このテーマには論点ツリーがない。/analysis-framing {theme_id} で作ろう" → exit.
 3. Run `tree_io render --theme {theme_id} --upload`. It writes the HTML to send from the
    canonical tree (`.insight/themes/{theme_id}_tree_upload.html`) and prints its `path`;
-   that path is the only file this skill sends. The page holds no line said to the customer,
+   that path is the only file this skill sends. Keep `delegated_stated` from the same JSON for
+   the gate in Step 3. The page holds no line said to the customer,
    no question the customer may ask and no warning: code leaves them out (ADR-0081 7), so
    take nothing out yourself. The page on this machine (`{theme_id}_tree.html`) keeps them. If it exits
    non-zero (for example, a linked design is gone, or a note cannot be built), show stderr,
@@ -88,6 +89,9 @@ Show the file that would leave the machine, the destination, and how the page st
 one message:
 
 ```
+任されて「言える」と決めた文が {delegated_count} 件ある。あなたが言い切ると選んだ文ではないので、送る前に読んでほしい。
+- {text}
+
 Artifact にアップロードする。送るファイルは次のとおり。
 
 - 論点ツリーの HTML（分析ノートを含む）: {path}
@@ -103,6 +107,13 @@ notebook の .py・verdict・notebook の HTML のファイルは送らない。
 
 送ってよい？
 ```
+
+- The lines above the first blank line list the sentences of the answer that the agent said as stated while
+  the analyst delegated the judgment ([ADR-0087](../../docs/adr/0087-a-delegated-agent-may-choose-stated.md)).
+  `{delegated_count}` is the length of `delegated_stated`, and the list holds one line per entry of
+  `delegated_stated`, in its order, with its `text`. Never pick, add or drop a sentence yourself:
+  the code decides which sentences go here. When `delegated_stated` is empty, leave out these lines,
+  and the message starts with the line after them.
 
 Then wait for the analyst's answer. Until the analyst approves, make no call that publishes or
 writes an Artifact. Reading the tool's own guidance is fine.

@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from insight_blueprint.models.proposal import StrengthChoice
-from skills._shared import design_io, proposal_io, tree_io
+from skills._shared import design_journal, proposal_io, tree_io
 from skills._shared.strength_read import strength_screen_of
 from skills._shared.strength_screen import StrengthScreen
 from skills._shared.strength_words import (
@@ -479,7 +479,7 @@ class TestTheReplyIsReadAsThePageReplyIs:
             {"id": "GYM-H02", "content": "声をかけた 店が少ない"}
         ]
         for mark in said["not_used_yet"]:
-            design_io.not_used_yet(mark["id"], mark["content"], base_dir=base)
+            design_journal.not_used_yet(mark["id"], mark["content"], base_dir=base)
 
         written = proposal_io.confirm(gym.THEME, base_dir=base, **said["confirm"])
 

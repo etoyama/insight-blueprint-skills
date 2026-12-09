@@ -558,7 +558,7 @@ def test_no_shared_module_tells_a_marimo_cell_apart() -> None:
 def test_an_explored_design_reads_no_evidence_against_a_hypothesis(
     tmp_path: Path,
 ) -> None:
-    from skills._shared import design_io
+    from skills._shared import design_io, design_journal
     from skills._shared.design_note_read import load_design_note
 
     insight = tmp_path / ".insight"
@@ -571,7 +571,7 @@ def test_an_explored_design_reads_no_evidence_against_a_hypothesis(
         exploration_background="館ごとの差をまだ見ていない",
         base_dir=insight,
     )["id"]
-    design_io.write_journal(
+    design_journal.write_journal(
         design_id,
         {
             "events": [

@@ -7,7 +7,65 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`/analysis-auto` asks which judgments you delegate, and keeps the answer on record.** When you say you
+  leave judgments to it, it asks once which of four judgments it may take (the check before handing over,
+  how an analysis ends, how far the answer to the subject is said, the next node) and until when (the
+  subject is answered, a number of rounds, a time). `tree_io delegate` writes the reply to
+  `.insight/themes/{theme_id}_delegation.yaml`, `tree_io position` prints what is in force as `delegation`,
+  and `tree_io end-delegation` takes the judgments back. A scope that reached its end stays `finished`:
+  `tree_io end-delegation` writes nothing for it, so the record tells it apart from a scope you stopped.
+  The hook refuses a hand write of that file, so what the chat said delegates nothing (#391).
+
+- **A judgment made for you is on record with its reason, and what it decided carries a mark.** `tree_io judge`
+  writes a delegated judgment to the delegation record with the problem, the options compared and the
+  deciding criterion; it refuses a judgment without a reason, a gate that is not delegated now, and a
+  reason that states a number none of its cited journal events holds. The journal event, the statement of
+  the answer to the subject and the tree decision that came of the judgment hold `delegated`, the id of
+  the judgment. Only `design_io conclude-delegated`, `design_io not-used-yet`, `tree_io confirm` and
+  `tree_io decide` write the mark, the hook refuses a hand write that adds, removes or changes one, and
+  `tree_check --theme` reports a mark whose judgment the record does not hold (#392).
+
+- **The tree page, the analysis notes, the report and the chat say what was decided for you.** A statement
+  with a strength, a tree decision, a conclusion and a result set aside that hold the mark end with
+  「（任されて決めた）」 where the page first says them, so a strength chosen for you reads
+  「（言える）（任されて決めた）」. A section 「任されて決めたこと」 on the tree page lists each judgment with what
+  it decided, the problem, the options and the deciding criterion; an analysis note points to it. The report
+  keeps its body free of the mark and says it only in the Appendix. `tree_io report` and `tree_io render` return `delegated_stated`, and `/report-export`
+  and `/tree-upload` list those sentences first at the gate before sending. A theme without marks gets the
+  same pages and report as before (#394).
+
+- **Inside the delegated scope, `/analysis-auto` answers for you and goes on.** At a gate you delegated (how an
+  analysis ends, how far the answer to the subject is said, the next node) it writes the judgment with
+  `tree_io judge` and the answer with its mark, and does not wait. A gate refused by `tree_io judge` or by
+  the command of the answer is asked, and so is every judgment that is never delegated (sending outside,
+  a `HARD_BLOCK`/`HIGH` premortem, a package or a call beyond what is allowed, registering a data source,
+  closing the walk, reviewing the subject, a confirmation of a handed-over analysis); while one waits,
+  only its analysis waits. A strength chosen for you is offered again on the next screen (#393).
+
+- **An agent that did not write them reviews the designs and the results before a delegated judgment.** With
+  the check before handing over delegated, a review agent reads the designs of the round side by side first;
+  a design with a point on its denominator, grain or primary metric is not handed over, waits for you
+  (`left_for_analyst` of `tree_io handover`), and the round does not end until you answer. With how an
+  analysis ends delegated, the result is reviewed first; a result with such a point is set aside as not
+  used yet, with the points as its reason, and `design_io conclude-delegated` refuses a conclusion without
+  a review that passed. The reviews are kept on the judgment (`checks` of `tree_io judge`, which prints
+  `held_back`) (#395).
+
+- **On return you read first only what a check held back.** With how far the answer to the subject is said
+  delegated, an agent that did not write the draft reads it for holes before the strength is chosen
+  (another reading of the same evidence, a sentence past what it cites); `tree_io judge` refuses a strength
+  judgment without that `hole_hunt`, and a hunt that found none is kept as such. The section
+  「任されて決めたこと」 now comes right after the next question on the tree page, with a column for what each
+  check found: a judgment whose check did not pass, and a check before handing over even when it passed,
+  come first; every other judgment is folded. A theme without marks gets the same page as before (#396).
+
 ### Fixed
+
+- **`design_io list-reviews` reads `_reviews.yaml` as the analysis note does.** One reader serves both:
+  a line that is not a batch and a comment that says nothing are skipped instead of failing the command,
+  an unquoted time sorts with the quoted ones, and a link in place of the file is not read (#254).
 
 - **`catalog_io create` checks its columns as `update` does.** A `columns` list with a column that lacks
   `name`, `type` or `description`, or that is not an object, is refused and nothing is written; before,

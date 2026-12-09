@@ -10,7 +10,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from skills._shared import design_io
+from skills._shared import design_io, design_journal
 
 
 def _wait_until(start_at: float) -> None:
@@ -38,7 +38,7 @@ def append_events(
 ) -> list[str]:
     _wait_until(start_at)
     return [
-        design_io.append_journal_event(
+        design_journal.append_journal_event(
             design_id, {"type": "observe", "content": "seen"}, Path(base_dir)
         )["id"]
         for _ in range(count)
@@ -89,7 +89,7 @@ def record_results(
     _wait_until(start_at)
     return _each_taken(
         design_ids,
-        lambda design_id: design_io.append_journal_events(
+        lambda design_id: design_journal.append_journal_events(
             design_id, [{"type": "observe", "content": "seen"}], Path(base_dir)
         ),
     )
@@ -101,7 +101,7 @@ def stop_analyses(
     _wait_until(start_at)
     return _each_taken(
         design_ids,
-        lambda design_id: design_io.stop_analysis(
+        lambda design_id: design_journal.stop_analysis(
             design_id, "先に別の論点を見る", Path(base_dir)
         ),
     )

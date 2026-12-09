@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import design_io, tree_check, tree_io
+from skills._shared import design_journal, tree_check, tree_io
 from skills._shared._atomic import atomic_write_yaml
 from tests.tree_io._support import _add, _design, _entry
 
@@ -236,7 +236,7 @@ class TestAnswer:
         _add(world, question="孫の問い", parent_question_id="LIB-Q02")
         grandchild_design = _design(world)
         tree_io.link_design("LIB", "LIB-Q04", grandchild_design, base_dir=world)
-        design_io.write_journal(
+        design_journal.write_journal(
             grandchild_design,
             {"events": [{"id": f"{grandchild_design}-E01", "content": "取消は12件"}]},
             base_dir=world,

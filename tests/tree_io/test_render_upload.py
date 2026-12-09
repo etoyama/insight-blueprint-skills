@@ -9,6 +9,7 @@ step has to remember to take them out.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -68,7 +69,7 @@ class TestThePageToUploadIsAnotherFile:
         done = _run_cli(proposed, "render", "--theme", gym.THEME, "--upload")
 
         assert done.returncode == 0, done.stderr
-        assert done.stdout.strip().endswith('_tree_upload.html"}')
+        assert json.loads(done.stdout)["path"].endswith("_tree_upload.html")
 
     def test_upload_goes_with_the_page_of_a_theme_only(self, proposed: Path) -> None:
         done = _run_cli(proposed, "render", "--design", "GYM-H01", "--upload")

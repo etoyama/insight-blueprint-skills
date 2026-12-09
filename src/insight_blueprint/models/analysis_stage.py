@@ -8,6 +8,8 @@ The marks of a confirmation, of its answer, of a stop and of a result not used
 yet are written only by the commands ADR-0064 8 and ADR-0080 2 name, from the
 events built here. A mark counts only on the kind of
 event its builder makes, so reading and writing a mark sit side by side.
+The mark of a delegated judgment (ADR-0086 5) decides no stage: it is built
+here beside the others and read with ``journal.delegated_of``.
 """
 
 from __future__ import annotations
@@ -19,9 +21,16 @@ from enum import StrEnum
 from typing import NamedTuple
 
 from insight_blueprint.models.design import TERMINAL_STATUSES, DesignStatus
-from insight_blueprint.models.journal import DECIDE, HEARING, JOURNAL_MARKS, QUESTION
+from insight_blueprint.models.journal import (
+    CONCLUDE,
+    DECIDE,
+    HEARING,
+    JOURNAL_MARKS,
+    QUESTION,
+    delegated_of,
+)
 
-_ASKS_ANALYST, _ANSWERS, _STOPPED, _NOT_USED_YET = JOURNAL_MARKS
+_ASKS_ANALYST, _ANSWERS, _STOPPED, _NOT_USED_YET, _DELEGATED = JOURNAL_MARKS
 
 
 def confirmation(content: str) -> dict:
@@ -39,9 +48,28 @@ def stop(reason: str) -> dict:
     return {"type": DECIDE, "content": reason, "metadata": {_STOPPED: True}}
 
 
-def not_used_yet(reason: str) -> dict:
-    """The fields of the reason the result of the analysis is not used yet."""
-    return {"type": DECIDE, "content": reason, "metadata": {_NOT_USED_YET: True}}
+def not_used_yet(reason: str, delegated: str | None = None) -> dict:
+    """The fields of the reason the result of the analysis is not used yet.
+
+    *delegated* is the id of the judgment that set it aside for the analyst
+    (ADR-0089 3); None when the analyst chose.
+    """
+    metadata: dict = {_NOT_USED_YET: True}
+    if delegated is not None:
+        metadata[_DELEGATED] = delegated
+    return {"type": DECIDE, "content": reason, "metadata": metadata}
+
+
+def conclusion(content: str, resolves: list[str], judgment_id: str) -> dict:
+    """The fields of a conclusion the delegated judgment *judgment_id* came to.
+
+    *resolves* names the questions of the journal the conclusion settles.
+    """
+    return {
+        "type": CONCLUDE,
+        "content": content,
+        "metadata": {"resolves": list(resolves), _DELEGATED: judgment_id},
+    }
 
 
 def _metadata(event: dict) -> dict:
@@ -121,24 +149,32 @@ def records_a_result(events: Iterable[dict], started_at: datetime | str | None) 
     return any(_records_a_result(e, start) for e in events)
 
 
-def not_used_reason(
+def _not_used_event(
     events: Iterable[dict], started_at: datetime | str | None
-) -> str | None:
-    """Why the last result among *events* is not used yet; None if it is not set aside.
+) -> dict | None:
+    """The event that set the last result among *events* aside; None if none did.
 
     The journal is read in its order: a mark sets aside the results before it,
     and a result written after the mark is not set aside (ADR-0080 3). A mark
     with no result before it sets nothing aside.
     """
     start = _mark(started_at)
-    reason = None
+    setting_aside = None
     seen_result = False
     for event in events:
         if _records_a_result(event, start):
-            seen_result, reason = True, None
+            seen_result, setting_aside = True, None
         elif seen_result and marks_not_used_yet(event):
-            reason = _text(event.get("content"))
-    return reason
+            setting_aside = event
+    return setting_aside
+
+
+def not_used_reason(
+    events: Iterable[dict], started_at: datetime | str | None
+) -> str | None:
+    """Why the last result among *events* is not used yet; None if it is not set aside."""
+    event = _not_used_event(events, started_at)
+    return None if event is None else _text(event.get("content"))
 
 
 def _moment(value: object) -> datetime:
@@ -255,6 +291,13 @@ NOT_USED_FROM = frozenset(
     {AnalysisStage.awaiting_reflection, AnalysisStage.not_used_yet}
 )
 
+# The stage a delegated ending is written from, a conclusion or a "not used yet":
+# a result waits for its reflection, which the dialogue agent was delegated to
+# give. One not used yet has a result too, but whether to use it is the
+# analyst's to decide (ADR-0089 4), so it is not in the set: a delegated reason
+# laid over it would be the one read.
+DELEGATED_ENDING_FROM = frozenset({AnalysisStage.awaiting_reflection})
+
 # The stages that are over: a finished analysis has its end, and a stopped one is
 # never resumed (ADR-0064). Neither holds the walk, and a node whose analyses are
 # all over is analyzed unless every one of them was stopped (ADR-0061 7).
@@ -296,6 +339,9 @@ class StageReading:
     asks: tuple[Ask, ...]
     stop_reason: str | None
     not_used_reason: str | None
+    not_used_delegated: str | None = (
+        None  # journal.delegated_of the setting-aside event
+    )
 
     @classmethod
     def of(
@@ -310,6 +356,11 @@ class StageReading:
         stage = AnalysisStage.of(status, events, started_at)
         waits = stage is AnalysisStage.awaiting_confirmation
         stopped = stage is AnalysisStage.stopped
+        setting_aside = (
+            _not_used_event(events, started_at)
+            if stage is AnalysisStage.not_used_yet
+            else None
+        )
         return cls(
             stage=stage,
             status=status,
@@ -325,9 +376,13 @@ class StageReading:
             )
             if stopped
             else None,
-            not_used_reason=not_used_reason(events, started_at)
-            if stage is AnalysisStage.not_used_yet
-            else None,
+            not_used_reason=None
+            if setting_aside is None
+            else _text(setting_aside.get("content")),
+            # The judgment that set the result aside, when it was delegated (Epic 39).
+            not_used_delegated=None
+            if setting_aside is None
+            else delegated_of(setting_aside),
         )
 
     @property

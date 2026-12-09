@@ -43,6 +43,7 @@ NO_PAYLOAD = [
     ("tree_io", "chat", "--theme", "LIB"),
     ("tree_io", "render", "--theme", "LIB"),
     ("tree_io", "report", "--theme", "LIB"),
+    ("tree_io", "end-delegation", "--theme", "LIB"),
 ]
 
 
@@ -81,6 +82,7 @@ WITH_PAYLOAD = [
     (design_io, "answer-analyst"),
     (design_io, "ask-analyst"),
     (design_io, "check"),
+    (design_io, "conclude-delegated"),
     (design_io, "create"),
     (design_io, "journal-append"),
     (design_io, "not-used-yet"),
@@ -96,8 +98,10 @@ WITH_PAYLOAD = [
     (tree_io, "confirm"),
     (tree_io, "create"),
     (tree_io, "decide"),
+    (tree_io, "delegate"),
     (tree_io, "hear"),
     (tree_io, "join"),
+    (tree_io, "judge"),
     (tree_io, "propose"),
     (tree_io, "revise-root"),
 ]

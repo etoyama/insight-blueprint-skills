@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from skills._shared import design_io
+from skills._shared import design_files, design_io, design_journal
 from skills._shared._atomic import atomic_write_yaml
 
 
@@ -135,9 +135,9 @@ class TestIdValidation:
         with pytest.raises(ValueError):
             design_io.load_design(bad, base_dir=insight)
         with pytest.raises(ValueError):
-            design_io.load_journal(bad, base_dir=insight)
+            design_journal.load_journal(bad, base_dir=insight)
         with pytest.raises(ValueError):
-            design_io.write_journal(bad, {"events": []}, base_dir=insight)
+            design_journal.write_journal(bad, {"events": []}, base_dir=insight)
         with pytest.raises(ValueError):
             design_io.list_review_batches(bad, base_dir=insight)
         with pytest.raises(ValueError):
@@ -148,7 +148,9 @@ class TestIdValidation:
     def test_traversal_does_not_escape_insight(self, insight: Path) -> None:
         target = insight.parent / "designs" / "pwned_journal.yaml"
         with pytest.raises(ValueError):
-            design_io.write_journal("../../designs/pwned", {"x": 1}, base_dir=insight)
+            design_journal.write_journal(
+                "../../designs/pwned", {"x": 1}, base_dir=insight
+            )
         assert not target.exists()
 
     def test_valid_id_passes(self, insight: Path) -> None:
@@ -164,15 +166,15 @@ class TestDesignIdGrammar:
     def test_a_design_id_names_its_theme_and_number(
         self, design_id: str, theme: str, number: int
     ) -> None:
-        assert design_io.theme_of(design_id) == theme
-        assert design_io.design_number(design_id) == number
+        assert design_files.theme_of(design_id) == theme
+        assert design_files.design_number(design_id) == number
 
     @pytest.mark.parametrize(
         "design_id", ["LIB-H", "LIB-01", "lib-H01", "LIB-H01x", "-H01", "LIB-H01-H02"]
     )
     def test_an_id_outside_the_grammar_has_neither(self, design_id: str) -> None:
-        assert design_io.theme_of(design_id) is None
-        assert design_io.design_number(design_id) is None
+        assert design_files.theme_of(design_id) is None
+        assert design_files.design_number(design_id) is None
 
 
 # ---------------------------------------------------------------------------
@@ -515,12 +517,12 @@ class TestReviewBatchKnowsWhetherTheAnalysisStarted:
 class TestJournal:
     def test_journal_roundtrip(self, insight: Path) -> None:
         d = _create(insight)
-        design_io.write_journal(
+        design_journal.write_journal(
             d["id"],
             {"metadata": {"design_id": d["id"]}, "events": []},
             base_dir=insight,
         )
-        loaded = design_io.load_journal(d["id"], base_dir=insight)
+        loaded = design_journal.load_journal(d["id"], base_dir=insight)
         assert loaded["metadata"]["design_id"] == d["id"]
         assert loaded["events"] == []
 

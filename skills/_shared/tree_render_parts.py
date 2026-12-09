@@ -7,7 +7,7 @@ untrusted and goes through ``_html``.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
@@ -26,7 +26,7 @@ from insight_blueprint.models.tree import (
     design_id_of,
 )
 from skills._shared._html import Html, el, join
-from skills._shared.design_io import design_number
+from skills._shared.design_files import design_number
 from skills._shared.design_note import DesignNote
 from skills._shared.design_note_check import NoteCheck
 from skills._shared.design_note_reviews import comments_after_analysis
@@ -67,6 +67,7 @@ class DesignSummary:
     comments_after_analysis: int = 0  # review comments of the result review
     stop_reason: str | None = None  # as DesignNote.stop_reason
     not_used_reason: str | None = None  # as DesignNote.not_used_reason
+    not_used_delegated: str | None = None  # as DesignNote.not_used_delegated
     asks: tuple[str, ...] = ()  # as DesignNote.asks
     check: NoteCheck = field(default_factory=NoteCheck)  # as DesignNote.check
 
@@ -87,6 +88,7 @@ class DesignSummary:
             comments_after_analysis=comments_after_analysis(note.reviews),
             stop_reason=note.stop_reason,
             not_used_reason=note.not_used_reason,
+            not_used_delegated=note.not_used_delegated,
             asks=note.asks,
             check=note.check,
         )
@@ -234,7 +236,10 @@ def mark_line(context: Context, node: QuestionNode, answer: Answer) -> Html | No
 
 
 def answer_lines(
-    context: Context, node: QuestionNode, answer: Answer, heading: str | None = None
+    context: Context,
+    node: QuestionNode,
+    answer: Answer,
+    heading: str | None = None,
 ) -> list[Html | None]:
     """An answer that passed the check: its marks, statements and round."""
     return [
@@ -264,11 +269,13 @@ def result_lines(context: Context, event_id: str) -> list[Html | str]:
         el("strong", f"{word} {event_id}"),
         " ",
         el("span", *source, class_="meta"),
+        # A quote repeats a record the page says where it first appears.
         el("blockquote", event.content),
     ]
 
 
-def statement_item(statement: AnswerStatement, *tail: str) -> Html:
+def statement_item(statement: AnswerStatement, *tail: str | Html) -> Html:
+    """*statement* as a list item; where it first appears, the delegated mark leads *tail*."""
     kind, mark, said = statement_text(statement)
     return el(
         "li",
@@ -323,10 +330,23 @@ def id_key(design_id: str) -> tuple[int, str]:
     return (-1 if number is None else number, design_id)
 
 
-def statement_list(context: Context, statements: Sequence[AnswerStatement]) -> Html:
+def _unmarked(statement: AnswerStatement) -> str:
+    return ""
+
+
+def statement_list(
+    context: Context,
+    statements: Sequence[AnswerStatement],
+    *,
+    first_said: Callable[[AnswerStatement], str] = _unmarked,
+) -> Html:
+    """*statements* as a list; only where they first appear does *first_said* mark them."""
     return el(
         "ul",
-        join(statement_item(s, *_heard_word(context, s)) for s in statements),
+        join(
+            statement_item(s, first_said(s), *_heard_word(context, s))
+            for s in statements
+        ),
         class_="statements",
     )
 

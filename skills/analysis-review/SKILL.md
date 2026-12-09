@@ -52,6 +52,14 @@ value against its judgment, the figures, the guardrails, and the interpretation 
 confounders (Step 3b). Whether the notebook computed what the design says is the check's to
 read, and `/analysis-reflection` Step 2 runs it before the analyst reads.
 
+A review on a delegated judgment of `/analysis-auto` records no review batch and moves no
+status: an agent that did not write the designs, or the result, reviews them with the brief
+of [references/delegated-review.md](references/delegated-review.md), and the driver keeps its
+points on the judgment
+([ADR-0088](../../docs/adr/0088-the-check-before-handing-over-is-delegated-after-a-review.md),
+[ADR-0089](../../docs/adr/0089-a-delegated-analysis-with-a-flagged-result-is-not-used-yet.md)).
+This skill is not run for it.
+
 ## Workflow
 
 ### Step 1: Load the design

@@ -88,10 +88,12 @@ _spec.loader.exec_module(_words)
 # A file followed by ``#{heading}`` is read under that ``## `` heading alone, when only
 # that part of the file has been rewritten.
 SHOWN_FILES = (
+    "skills/_shared/delegated_words.py",
     "skills/_shared/strength_screen.py",
     "skills/_shared/strength_words.py",
     "skills/_shared/tree_words.py",
     "skills/analysis-auto/SKILL.md#Gate policy",
+    "skills/analysis-auto/references/delegation.md",
     "skills/analysis-auto/references/handover.md",
     "skills/analysis-reflection/SKILL.md",
     "skills/analysis-reflection/references/computation-check.md",
@@ -103,6 +105,7 @@ SHOWN_FILES = (
     "skills/analysis-reflection/references/theme-present.md",
     "skills/analysis-reflection/references/theme-reflection.md",
     "skills/analysis-reflection/references/theme-write.md",
+    "skills/analysis-review/references/delegated-review.md",
 )
 
 _JAPANESE = re.compile(r"[ぁ-んァ-ヶ一-鿿]")

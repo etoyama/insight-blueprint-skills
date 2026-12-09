@@ -14,7 +14,7 @@ import pytest
 from pydantic import ValidationError
 
 from insight_blueprint.models.proposal import ProposedSentence
-from skills._shared import design_io, proposal_io, tree_io
+from skills._shared import design_journal, proposal_io, tree_io
 from tests.tree_io._support import _finish
 from tests.tree_io.test_propose import E1, _sentence
 
@@ -34,7 +34,7 @@ def _claim(text: str, **more: object) -> dict:
 @pytest.fixture
 def answered(world: Path) -> Path:
     """The subject answered once: a plain claim, a marked one, a view, an open point."""
-    design_io.append_journal_event(
+    design_journal.append_journal_event(
         "LIB-H01", {"type": "question", "content": "取消は LIB-Q03 で数える"}, world
     )
     done = tree_io.answer(
@@ -100,6 +100,22 @@ class TestAStatementThatSeemsToSayMore:
     ) -> None:
         with pytest.raises(ValueError, match="strength"):
             _propose(answered, _sentence(replaces=MARKED, raised_for=SAYS_MORE))
+
+    def test_a_strength_chosen_on_a_delegated_judgment_is_raised(
+        self, answered: Path
+    ) -> None:
+        """Epic 39 US-3: the analyst did not choose it, so it is offered to them again."""
+        tree = tree_io.load_tree_model("LIB", answered)
+        answer = tree.root().current_answer()
+        assert answer is not None
+        for statement in answer.statements:
+            if statement.text == MARKED:
+                statement.delegated = "LIB-J01"
+        tree_io.save_checked(tree, "LIB", answered)
+
+        written = _propose(answered, _sentence(replaces=MARKED, raised_for=SAYS_MORE))
+
+        assert written["written"], written
 
     def test_the_view_of_the_analyst_is_not_raised(self, answered: Path) -> None:
         with pytest.raises(ValueError, match="view"):

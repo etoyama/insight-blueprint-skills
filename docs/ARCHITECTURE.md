@@ -96,7 +96,9 @@ flowchart TD
   分析設計の status を変える書き込みは、横の journal を読み、止めた分析設計と分析者の確認を待つ分析設計については `design_io` と同じく断る（#293）。
   この回の案（`.insight/themes/*_proposal.yaml`）も、`RoundProposal` の形とファイル名のテーマを確かめる（#367）。
   守るファイルかどうかは、`..` をたたんだパスとリンクの先のパスを、大文字と小文字を区別せずに照らして決める（#316）。
-  `.insight/designs/*_journal.yaml` では、分析者への確認・答え・止めた理由の印を持つ出来事が変わらないことだけを確かめる。印は `design_io` の命令が Python から書き、hook を通らない（[ADR-0067](adr/0067-the-hook-keeps-the-journal-marks-of-design-io.md)）。
+  `.insight/designs/*_journal.yaml` では、分析者への確認・答え・止めた理由・まだ使わない理由・任された判断の印を持つ出来事が変わらないことだけを確かめる。印は `design_io` の命令が Python から書き、hook を通らない（[ADR-0067](adr/0067-the-hook-keeps-the-journal-marks-of-design-io.md)）。
+  `.insight/themes/*_tree.yaml` では、答えの文と論点ツリーの決定が持つ任された判断の印（`delegated`）が、書き込みの前と後で同じことも確かめる。印は `tree_io confirm` と `tree_io decide` だけが書く。この回の案（`*_proposal.yaml`）は印を持てない。印が指す判断が任せた記録にあるかは、ツリーの検査（`tree_check --theme`）が照らす（[ADR-0086](adr/0086-delegation-and-reasons-are-kept-in-one-file-per-theme.md)、[epic-39](design/epic-39-keep-going-when-delegated.md)）。
+  `.insight/themes/*_delegation.yaml`（任せた記録）への Write/Edit/MultiEdit も、中身を読まずにすべて止める。記録は `tree_io delegate`・`tree_io end-delegation`・`tree_io judge` だけが Python から書く（[ADR-0086](adr/0086-delegation-and-reasons-are-kept-in-one-file-per-theme.md)）。
   `.insight/designs/*_check.yaml`（計算の点検の記録）への Write/Edit/MultiEdit は、中身を読まずにすべて止める。記録は `design_io check` だけが Python から書く（[ADR-0070](adr/0070-the-computation-is-checked-against-the-design-before-the-analyst-reads.md)）。利用者の install 先プロジェクトでも効く
   （この repo の `.claude/settings.json` は dev 用に同スクリプトを配線）。
 - **Skill-managed YAML（`.insight/`）** — designs / journals / themes / catalog / knowledge。skill が直接管理する。
@@ -157,7 +159,7 @@ insight-blueprint-skills/          ← リポジトリルート（＝ plugin 配
 ├── bin/                           # plugin 有効時に PATH に載る: design_io / catalog_io / tree_io / premortem / tree_check ラッパー
 │                                  #   + _prelude.sh（5本が読み込む共通部分。実行ビットを付けないので、コマンドにはならない）
 ├── hooks/                         # plugin 同梱 hook: hooks.json + validate-design.py
-├── skills/                        # 全 skill + _shared/（design_io.py / catalog_io.py / tree_io.py / tree_read.py / tree_report.py / tree_changes.py / tree_render.py / tree_render_cards.py / tree_render_parts.py / tree_render_derived.py / tree_render_stage.py / tree_render_handover.py / handover.py / tree_words.py / theme_report.py / tree_check.py / design_check.py / ids.py / config_loader.py / models.py）+ premortem/
+├── skills/                        # 全 skill + _shared/（design_io.py / design_journal.py / catalog_io.py / tree_io.py / tree_read.py / tree_report.py / tree_changes.py / tree_render.py / tree_render_cards.py / tree_render_parts.py / tree_render_derived.py / tree_render_stage.py / tree_render_handover.py / handover.py / tree_words.py / theme_report.py / tree_check.py / design_check.py / ids.py / config_loader.py / models.py）+ premortem/
 ├── src/insight_blueprint/         # plugin の env の中でだけ使うライブラリ（配布名 insight-blueprint-lineage）: models/（analysis_stage.py を含む） · validate.py · lineage/
 ├── tests/  docs/  scripts/
 ├── pyproject.toml · uv.lock       # ← この uv プロジェクトが「plugin の実行環境」を供給する
@@ -196,6 +198,7 @@ insight-blueprint-skills/          ← リポジトリルート（＝ plugin 配
 ├── themes/
 │   ├── {theme_id}_tree.yaml        # 論点ツリーの正本。tree_io が書く（pre-write hook が検証）
 │   ├── {theme_id}_proposal.yaml    # この回の案。tree_io propose が書く（pre-write hook が検証）
+│   ├── {theme_id}_delegation.yaml  # 任せた記録。tree_io delegate / end-delegation / judge だけが書く（pre-write hook が手の書き込みを止める）
 │   ├── {theme_id}_tree.html        # 論点ツリーの表示。下にテーマの分析設計ごとの分析ノートを並べた1ファイル。tree_io render が作る生成物
 │   └── {theme_id}_tree_upload.html # /tree-upload が送るページ。話す言葉・想定問答・まだ言えないことを持たない。tree_io render --upload が作る生成物
 ├── notes/
@@ -780,6 +783,7 @@ classDiagram
         cites
         analyst_view
         strength
+        delegated
     }
     class StatementKind {
         <<enumeration>>
@@ -856,6 +860,86 @@ classDiagram
         suggested
         undetermined
     }
+    class Delegation {
+        <<Aggregate Root>>
+        theme_id
+        scopes
+    }
+    class DelegationScope {
+        <<Value Object>>
+        gates
+        until
+        started_at
+        ended_at
+        judgments
+    }
+    class DelegatedJudgment {
+        <<Entity>>
+        id
+        gate
+        targets
+        reason
+        created_at
+        checks
+    }
+    class JudgmentCheck {
+        <<Value Object>>
+        kind
+        target
+        points
+    }
+    class CheckPoint {
+        <<Value Object>>
+        text
+        touches
+    }
+    class CheckKind {
+        <<enumeration>>
+        design_review
+        result_review
+        hole_hunt
+    }
+    class Counted {
+        <<enumeration>>
+        denominator
+        grain
+        primary_metric
+    }
+    class JudgmentReason {
+        <<Value Object>>
+        problem
+        options
+        deciding_criterion
+        cites
+    }
+    class DelegatedGate {
+        <<enumeration>>
+        handover_check
+        endings
+        strength
+        next_question
+    }
+    class UntilSubjectAnswered {
+        <<Value Object>>
+        kind
+    }
+    class UntilRounds {
+        <<Value Object>>
+        kind
+        rounds
+    }
+    class UntilTime {
+        <<Value Object>>
+        kind
+        at
+    }
+    class DelegationState {
+        <<enumeration>>
+        none
+        active
+        stopped
+        finished
+    }
     class AimKind {
         <<enumeration>>
         business
@@ -869,6 +953,7 @@ classDiagram
         with_node_ids
         reason
         cites
+        delegated
         +node_ids()
     }
     class TreeDecisionKind {
@@ -973,6 +1058,20 @@ classDiagram
     ExpectedQuestion --> ProposedSentence : bears_on（1つ）
     NotYet --> ProposedSentence : bears_on（1つ以上）
     RoundProposal ..> QuestionTree : 次の回の下書き
+    Delegation "1" *-- "1..*" DelegationScope : 最後の1つだけが効く
+    DelegationScope --> DelegatedGate : gates（1つ以上）
+    DelegationScope "1" *-- "0..*" DelegatedJudgment : 任せた範囲の中で答えた判断
+    DelegatedJudgment --> DelegatedGate : gate（範囲の gates のどれか）
+    DelegatedJudgment "1" *-- "1" JudgmentReason : 理由なしには書けない
+    DelegatedJudgment "1" *-- "0..*" JudgmentCheck : 書いていないエージェントの確かめ
+    JudgmentCheck --> CheckKind : kind（gate で決まる）
+    JudgmentCheck "1" *-- "0..*" CheckPoint : 見つけた点
+    CheckPoint --> Counted : touches（0個以上。穴探しの点は持たない）
+    DelegationScope --> UntilSubjectAnswered : until（3つのうち1つ）
+    DelegationScope --> UntilRounds : until
+    DelegationScope --> UntilTime : until
+    DelegationScope ..> DelegationState : 論点ツリーと時刻から導く
+    Delegation ..> QuestionTree : theme_id
     QuestionTree "1" *-- "*" TreeDecision
     TreeDecision --> TreeDecisionKind
     TreeDecision ..> QuestionNode : node_id、with_node_ids
@@ -986,6 +1085,7 @@ classDiagram
 `Progress` も保存しない。論点に結んだ分析設計の分析の段階（`AnalysisStage`）を畳んで導く。
 `AnalysisStage` も保存しない。分析設計の `status` と分析の印と journal から導く（[ADR-0061](adr/0061-a-tree-decision-may-hand-over-several-questions-and-the-stage-is-derived.md)）。
 `StageReading` も保存しない。分析の段階に、結果が記録にあるか・答えの付いていない確認（`Ask`）・止めた理由を添えて1回で読む。
+`DelegationState` も保存しない。任せる範囲のやめた時刻と終わりの条件を、論点ツリーといまの時刻に照らして導く（[epic-39](design/epic-39-keep-going-when-delegated.md)）。
 `DesignForm` も保存しない。分析設計の意図と項目から導く（[ADR-0048](adr/0048-intent-decides-the-form-and-the-end-of-a-design.md)）。
 
 | 型 | 種類 | 不変条件 |
@@ -997,6 +1097,11 @@ classDiagram
 | `DataSource` | 集約ルート | `type` は空でない open string（[ADR-0004](adr/0004-open-string-catalog-taxonomy.md)） |
 | `DomainKnowledge` | 集約ルート | 1つの `source_id` に属する。`category` は空でない open string |
 | `QuestionTree` | 集約ルート | 1テーマに1つ。主題（親を持たない論点）はちょうど1つで、その文は今の主題の版の問いと同じ。論点の親は同じツリーにあり、循環しない。主題の版は1から1ずつ増え、今の版より前の版は書き換えも削除もできない。結ぶ分析設計と発見元は同じテーマのもの。論点ツリーの決定は追記だけで、最初の決定は `start`。決定は次に調べる論点（`node_id`）に加えて、一緒に任せた論点（`with_node_ids`）を持てる。一緒に任せた論点はツリーにあり、互いにも `node_id` とも重ならず、`close` は持てない。種類は直前の決定が指した全部の論点を基準にし、`deepen` はそのどれかの中、`return` はそのどれの外、`close` はそのどれかを指す（[ADR-0061](adr/0061-a-tree-decision-may-hand-over-several-questions-and-the-stage-is-derived.md)）。論点ツリーの決定の引用（`cites`）は0個以上で、id の形は `{theme}-H{nn}-E{nn}`。引用を持たない保存済みの決定は空として読む（[ADR-0058](adr/0058-a-tree-decision-may-cite-the-events-behind-its-reason.md)）。モデルに無い項目を持てない（[epic-18](design/epic-18-question-tree.md)） |
+| `Delegation` | 集約ルート | 1テーマに0か1つ。`tree_io delegate` と `tree_io end-delegation` と `tree_io judge` だけが書く。任せる範囲（`DelegationScope`）を1つ以上、始めた時刻の順に持ち、終わっていないのは最後の1つだけ。範囲は任せる判断（`DelegatedGate`）を1つ以上、重ねずに持ち、終わりの条件をちょうど1つ持つ。範囲はその中で答えた任された判断（`DelegatedJudgment`）を持てる。判断の id は `{theme}-J{nn}` で、記録全体で重ならない。判断の gate は、それを持つ範囲の gates のどれか。任せられない判断は `DelegatedGate` に無いので、範囲に入らない。論点ツリーには入らず、最初の決定の無いテーマには書けない（[ADR-0085](adr/0085-the-agent-answers-the-gates-the-analyst-delegated.md)、[ADR-0086](adr/0086-delegation-and-reasons-are-kept-in-one-file-per-theme.md)） |
+| `DelegatedJudgment` | エンティティ | 任せた範囲の中で、対話エージェントが分析者に代わって答えた判断1つ。`tree_io judge` だけが書く。対象（`targets`）を、空の値も重なりもなく1つ以上持ち、理由（`reason`）を必ず持つ。理由なしの判断は書けない。何が対象になるかは gate ごとに決まり、`judge` が論点ツリーに照らして確かめる。判断の確かめ（`checks`）を対象ごとに0か1つ持ち、種類は gate で決まる（`handover_check` は `design_review`、`endings` は `result_review`、ほかは持たない）。任せる前の確認の判断は、対象の全部に確かめを持つ（[ADR-0088](adr/0088-the-check-before-handing-over-is-delegated-after-a-review.md)） |
+| `JudgmentCheck` | 値オブジェクト | 任された判断の対象1つを、その対象を書いていないエージェントが確かめた結果。種類（`kind`）、対象（`target`。判断の対象のどれか）、見つけた点（`points`）を持つ。通ったか（`passed`）は書かず、点から読む。任せる前のレビュー（`design_review`）と結果のレビュー（`result_review`）は分母・粒度・主指標（`Counted`）に触れる点が無ければ通り、主題への答えの強さの判断が回ごとに必ず持つ答えの下書きの穴探し（`hole_hunt`）は、穴（`touches` を持たない点）が1つも無ければ通る。どれかが通らなかった判断は、後の同じ gate の判断が同じ対象の確かめを通すまで（`Delegation.still_held`）、論点ツリーの HTML の節「任されて決めたこと」で先に並ぶ。任せる前の確認の判断は、通っていてもその後に並び、ほかはたたまれる。任せる前の確認で通らなかった分析設計は任せずに残し（`tree_io handover` の `left_for_analyst`）、結果のレビューで通らなかった分析は結論を書けない（`design_io conclude-delegated` が断る。[ADR-0089](adr/0089-a-delegated-analysis-with-a-flagged-result-is-not-used-yet.md)） |
+| `CheckPoint` | 値オブジェクト | 確かめが見つけた点1つ。文（`text`）は空でなく、触れるもの（`touches`）は分母（`denominator`）・粒度（`grain`）・主指標（`primary_metric`）のうち0個以上。どれに触れるかは確かめたエージェントが書く |
+| `JudgmentReason` | 値オブジェクト | 判断の理由。課題（`problem`）と決め手（`deciding_criterion`）は空でなく、比べた案（`options`）は2つ以上で、空も重なりもない。引用（`cites`）は `{theme}-H{nn}-E{nn}` の形で重ならない。理由が述べる数は、引用した journal の出来事にあるものに限る（`tree_check.check_reason`） |
 | `StageReading` | 値オブジェクト | 保存しない。`stage` は `AnalysisStage.of` と同じ規則で決まる。`asks` は確認待ちのときだけ、`stop_reason` は止めたときだけ、`not_used_reason` はまだ使わないときだけ持つ。`result_on_record` は段階に従わず、結果のレビューが分析設計を `in_review` に戻している間も真のままで、分析に入っていない分析設計では偽。`takes_a_result` は進行中か、振り返り待ちか、まだ使わないで、かつ `analyzing` のときだけ真 |
 | `Ask` | 値オブジェクト | 答えの付いていない分析者への確認1つ。`id` は答えが指す出来事の id |
 
@@ -1053,6 +1158,7 @@ Epic の一覧と DesignDoc へのリンクは [PRD のロードマップ](PRD.m
 | Epic 36 | Question tree（`AnswerStatement` の分析者の見立ての印、`tree_io changes` が返す前の回に見せた結果）+ YAML I/O（`design_io check` と計算の点検の記録）+ Skill layer（`/analysis-reflection` の読みを先に聞く問いと根拠の推奨、読む前の計算の点検、`/analysis-review` の結果のレビューの観点、`/analysis-auto` と `/analysis-reflection` の参照ファイル） |
 | Epic 37 | Question tree（`tree_io answer --dry-run` と、文ごとの前と後）+ Skill layer（`/analysis-reflection` の、答えを書く前の問いに並べる答えの下書きと、`contradicts` の結果を引く種類の決まり、入口と参照ファイルの長さ） |
 | Epic 38 | Question tree（答えの文の強さの印、この回の案、強さを選ぶ節、アップロード用のページ、レポートの強さの印）+ 分析の段階（「まだ使わない」）+ Skill layer（`/analysis-reflection` のテーマの振り返りの順と問い、`/analysis-auto` の巡回、`/tree-upload` が送るページ） |
+| Epic 39 | YAML I/O（テーマの任せた記録、journal・答えの文・論点ツリーの決定の任された印）+ 検証 hook（印と任せた記録を手で書くのを止める）+ Skill layer（`/analysis-auto` の巡回が任せた範囲で止まらない、結果のレビューと下書きの穴探しをエージェントが回す） |
 
 
 ## 参照

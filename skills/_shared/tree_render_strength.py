@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from insight_blueprint.models.proposal import StrengthChoice
 from skills._shared._html import Html, el, join
+from skills._shared.delegated_words import first_said
 from skills._shared.design_note import note_anchor
 from skills._shared.strength_screen import (
     BELOW_ONLY,
@@ -372,6 +373,7 @@ def _changed(screen: StrengthScreen, changes: tuple[ChangedBelow, ...]) -> Html:
         join(
             statement_item(
                 change.statement,
+                first_said(change.statement),
                 change.note,
                 f"（{BELOW_CHANGE_WORDS[change.change]}）",
                 *(
@@ -418,7 +420,11 @@ def _sentence(screen: StrengthScreen, sentence: SentenceShown, *, upload: bool) 
                 el(
                     "ul",
                     join(
-                        statement_item(s, against_note(screen.against, s, subject=True))
+                        statement_item(
+                            s,
+                            first_said(s),
+                            against_note(screen.against, s, subject=True),
+                        )
                         for s in statements
                     ),
                 ),
@@ -517,6 +523,7 @@ def _folded(screen: StrengthScreen) -> Html | None:
                 join(
                     statement_item(
                         statement,
+                        first_said(statement),
                         el(
                             "div",
                             el(

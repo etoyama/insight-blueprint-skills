@@ -7,9 +7,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-from skills._shared import design_io, tree_io
+from insight_blueprint.models.common import now_jst
+from skills._shared import design_io, design_journal, tree_io
 
 ROOT_QUESTION = "取り置き期限を延ばす試行をするか"
+ALL_GATES = ["handover_check", "endings", "strength", "next_question"]
 
 
 AIM = {
@@ -77,3 +79,56 @@ def _entry(node_id: str, text: str, cite: str = "LIB-H01-E01") -> dict:
         "node_id": node_id,
         "statements": [{"kind": "claim", "text": text, "cites": [cite]}],
     }
+
+
+# The review each gate takes before its judgment (ADR-0088, ADR-0089).
+_REVIEW_OF_GATE = {
+    "handover_check": "design_review",
+    "endings": "result_review",
+    "strength": "hole_hunt",
+}
+
+
+def passing_checks(gate: str, targets: list[str]) -> list[dict]:
+    """A review of each target that found nothing, for a gate that takes one."""
+    kind = _REVIEW_OF_GATE.get(gate)
+    if kind is None:
+        return []
+    return [{"kind": kind, "target": t, "points": []} for t in targets]
+
+
+def _judged(
+    base: Path, gate: str, targets: list[str], checks: list[dict] | None = None
+) -> str:
+    """The id of a judgment of *gate* on *targets*, written with a reason that passes.
+
+    Each target holds a review that found nothing unless *checks* are given.
+    """
+    from skills._shared.delegation_io import judge
+
+    written = judge(
+        "LIB",
+        gate=gate,
+        targets=targets,
+        reason={
+            "problem": "どちらにするか決める",
+            "options": ["進める", "止める"],
+            "deciding_criterion": "記録が支えるほうを採る",
+        },
+        checks=passing_checks(gate, targets) if checks is None else checks,
+        base_dir=base,
+    )
+    return written["id"]
+
+
+def _stamped(base: Path, design_ids: list[str]) -> None:
+    """Stamp each event of their journals that holds no time with now.
+
+    As ``design_io journal-append`` stamps a run's results: a result with no
+    time cannot be shown to be older than a judgment, so it counts as newer.
+    """
+    for design_id in design_ids:
+        journal = design_journal.load_journal(design_id, base)
+        for event in journal["events"]:
+            event.setdefault("created_at", now_jst().isoformat())
+        design_journal.write_journal(design_id, journal, base_dir=base)

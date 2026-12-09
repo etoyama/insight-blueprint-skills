@@ -305,7 +305,10 @@ def _cited_statements(context: Context, answer: Answer) -> Html:
     return el(
         "ul",
         join(
-            statement_item(s, el("ul", join(_cited_event(context, c) for c in s.cites)))
+            statement_item(
+                s,
+                el("ul", join(_cited_event(context, c) for c in s.cites)),
+            )
             for s in answer.statements
         ),
     )

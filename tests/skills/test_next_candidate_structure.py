@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import design_io, tree_io
+from skills._shared import design_io, design_journal, tree_io
 from tests.skills._markdown import section, table_row, unwrap
 from tests.skills._reflection import reflection_section
 from tests.skills._shown import run_shown_commands, run_shown_line
@@ -68,7 +68,7 @@ def _library(insight: Path) -> None:
         base_dir=insight,
     )
     tree_io.link_design("LIB", "LIB-Q02", design["id"], base_dir=insight)
-    design_io.write_journal(
+    design_journal.write_journal(
         design["id"],
         {
             "events": [
@@ -325,7 +325,7 @@ class TestDesignCopiesWhatTheAnalystHeard:
         code = run_shown_line(self._copying(), "copy-hearing", insight, monkeypatch)
 
         assert code == 0
-        (event,) = design_io.load_journal("FP-H01", insight)["events"]
+        (event,) = design_journal.load_journal("FP-H01", insight)["events"]
         assert event["type"] == "hearing"
         assert event["content"] == "7月から新規の会員だけに配っている"
         assert event["metadata"]["answered_by"] == "販促の担当者"

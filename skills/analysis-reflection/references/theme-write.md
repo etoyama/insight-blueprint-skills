@@ -7,7 +7,11 @@ because they are read only once the analyst has replied to
 #### Send the answers
 
 The confirmation is the one write of the round, done only on the reply the analyst gave
-([the reply](theme-ask.md)). It takes up to five commands, in this order. What items 1, 2
+([the reply](theme-ask.md)), or on the driver's reply when `/analysis-reflection` runs
+inside `/analysis-auto` and `strength` is in `delegation.gates`: then `confirm` carries the
+`delegated` of the judgment, as
+[delegation.md](../../analysis-auto/references/delegation.md) says and *Answers written on
+a delegated judgment* below shows. It takes up to five commands, in this order. What items 1, 2
 and 4 send is `not_used_yet`, `confirm` and `decision` of the output of
 `tree_io chat --with-reply` for that reply, as it gave them:
 
@@ -52,6 +56,10 @@ design_io transition --id GYM-H01 --target explored
 echo '{"kind": "return", "node_id": "GYM-Q03", "reason": "声かけを先に確かめる"}' | tree_io decide --theme GYM
 ```
 
+   When the reply holds none (`decision` of the output is null) and `next_question` is in
+   `delegation.gates` of `tree_io position`, the decision is the driver's: take it as
+   *The next node* of [delegation.md](../../analysis-auto/references/delegation.md) says,
+   and write it with its mark (*Answers written on a delegated judgment* below).
    When `decided` is `true` in the output of `tree_io confirm`, skip this command: a
    decision is written since the proposal, by a run before a stop. When `tree_io decide`
    exits 3 or 1, the answers stay written: go on, and Step T7
@@ -103,6 +111,18 @@ answers before they land.
   first** of [the reply](theme-ask.md) says. When a tree, design or journal file cannot
   be read, report the message to the analyst and stop.
 
+#### Answers written on a delegated judgment
+
+Only when `/analysis-auto` runs this. For a delegated `strength`, item 2 sends `confirm` of
+the driver's reply with the `delegated` of its judgment added. For a delegated
+`next_question`, item 4 sends the driver's decision with the `delegated` of its judgment,
+and nothing is read back. Nothing else changes:
+
+```bash
+echo '{"round": 2, "choices": {"1": "suggested", "2": "stated", "3": "undetermined"}, "set_aside": [], "delegated": "GYM-J01"}' | tree_io confirm --theme GYM
+echo '{"kind": "deepen", "node_id": "GYM-Q02", "reason": "入会から間もない会員の退会を分けて数える", "cites": ["GYM-H01-E03"], "delegated": "GYM-J02"}' | tree_io decide --theme GYM
+```
+
 ### Step T4: Check the tree after writing
 
 Run `tree_check --theme {theme_id}`. It reads the tree and the journals and writes nothing.
@@ -114,6 +134,10 @@ Run `tree_check --theme {theme_id}`. It reads the tree and the journals and writ
   When the node has no event left to cite, or the check still reports it, leave the node:
   an answer cannot be withdrawn. List it under "Stale answers" in Step T5 with its
   violations, show its answer nowhere, and go on with the other nodes.
+  A violation of the kind `unknown-judgment` is no answer that violates: a record holds
+  the mark of a delegated judgment that the delegation record does not hold. Follow its
+  `fix`. Do not rewrite the statement, the decision or the event it names: a rewrite would
+  drop the mark. Tell the analyst which record it is, and go on with the other nodes.
 - Exit code 2: the check could not run (the message is on stderr). Do not rewrite any
   answer: nothing is known to be wrong with them. Report the message to the analyst and stop.
 

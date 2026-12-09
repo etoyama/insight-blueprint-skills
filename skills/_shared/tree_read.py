@@ -25,27 +25,27 @@ from insight_blueprint.models.analysis_stage import (
     OFF_THE_WALK,
     AnalysisStage,
 )
-from insight_blueprint.models.common import THEME_ID_PATTERN
 from insight_blueprint.models.design import AnalysisDesign, DesignStatus
+from insight_blueprint.models.journal import delegated_of
 from insight_blueprint.models.proposal import RoundProposal
 from insight_blueprint.models.tree import (
+    Answer,
     Progress,
     QuestionTree,
+    Strength,
     TreeDecisionKind,
     design_id_of,
 )
-from insight_blueprint.validate import validate_tree_schema
 from skills._shared._atomic import atomic_write_text
+from skills._shared.delegated_words import JudgmentRow
 from skills._shared.design_check import check_reading
+from skills._shared.design_files import theme_of
 from skills._shared.design_io import (
     DEFAULT_BASE_DIR,
     designs_of_theme,
-    journal_events,
     load_design,
-    read_yaml,
-    stage_reading,
-    theme_of,
 )
+from skills._shared.design_journal import journal_events, stage_reading
 from skills._shared.design_note import DesignNote, note_anchor, render_note
 from skills._shared.design_note_read import load_design_note, render_design_note
 from skills._shared.handover import HandoverDesign, differing_rows, to_hand_over
@@ -67,48 +67,26 @@ from skills._shared.tree_check import (
     check_cited,
     designs_without_verdict,
 )
+from skills._shared.tree_delegation import delegation_reading, load_delegation
+from skills._shared.tree_files import (
+    load_tree as load_tree,
+)
+from skills._shared.tree_files import (
+    load_tree_model as load_tree_model,
+)
+from skills._shared.tree_files import (
+    named_like_its_file as named_like_its_file,
+)
+from skills._shared.tree_files import (
+    tree_path as tree_path,
+)
 from skills._shared.tree_proposal import load_proposal
 from skills._shared.tree_render import (
     CheckFailed,
     DesignSummary,
     render_tree_html,
 )
-from skills._shared.tree_words import HANDOVER_ROW_WORDS
-
-
-def tree_path(theme_id: str, base_dir: Path) -> Path:
-    """The canonical file of the tree of *theme_id*."""
-    # theme_id becomes part of a path, so it is checked before any I/O.
-    if not THEME_ID_PATTERN.fullmatch(theme_id):
-        raise ValueError(f"Invalid theme_id '{theme_id}': must match [A-Z][A-Z0-9]*")
-    return Path(base_dir) / "themes" / f"{theme_id}_tree.yaml"
-
-
-def load_tree(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
-    """Load ``{theme_id}_tree.yaml`` as a dict; {} if absent."""
-    return read_yaml(tree_path(theme_id, base_dir))
-
-
-def named_like_its_file(model: QuestionTree, theme_id: str) -> QuestionTree:
-    """*model*, if it names the theme its file is named after."""
-    if model.theme_id != theme_id:
-        raise ValueError(
-            f"theme_id: '{model.theme_id}' does not match the file name "
-            f"({theme_id}_tree.yaml)"
-        )
-    return model
-
-
-def load_tree_model(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> QuestionTree:
-    """The validated tree of *theme_id*.
-
-    Raises ValueError for an invalid theme id, a missing tree, a tree that
-    fails its schema, or a tree that names another theme.
-    """
-    tree = load_tree(theme_id, base_dir)
-    if not tree:
-        raise ValueError(f"Theme '{theme_id}' has no question tree")
-    return named_like_its_file(validate_tree_schema(tree), theme_id)
+from skills._shared.tree_words import HANDOVER_ROW_WORDS, judgment_rows
 
 
 def require_design(design_id: str, base_dir: Path) -> dict:
@@ -238,15 +216,15 @@ def _as_json(entry: BaseModel) -> dict[str, Any]:
     return cast(dict[str, Any], _view_where_marked(entry.model_dump(mode="json")))
 
 
-_UNMARKED = (("analyst_view", False), ("strength", None))
+_UNMARKED = (("analyst_view", False), ("strength", None), ("delegated", None))
 
 
 def _view_where_marked(value: object) -> object:
     """*value* with the marks of a statement left out where it holds none.
 
     A statement is shown as the tree file holds it: ``analyst_view`` only
-    where marked, ``strength`` only where chosen. Every other field stays,
-    default or not.
+    where marked, ``strength`` only where chosen, ``delegated`` only where a
+    judgment wrote it. Every other field stays, default or not.
     """
     if isinstance(value, list):
         return [_view_where_marked(item) for item in value]
@@ -373,7 +351,9 @@ def position(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
     ``nodes``, for each of
     them in that order, every design linked there with its analysis stage;
     ``ask_first``, the analyses asked how they end before the strength screen,
-    and ``screen``, whether the screen is shown now (ADR-0078 9, 10).
+    and ``screen``, whether the screen is shown now (ADR-0078 9, 10);
+    ``delegation``, the judgments the analyst delegated that are in force now,
+    read from the delegation record and from nothing else (ADR-0085 3).
     """
     if not load_tree(theme_id, base_dir):
         return {"state": WalkState.no_tree}
@@ -428,6 +408,7 @@ def position(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
         "closed_with_node_ids": tree.closed_with(decision),
         "ask_first": ask_first,
         "screen": screen,
+        "delegation": delegation_reading(tree, base_dir),
         "nodes": [
             {"node_id": node.id, "designs": _with_stages(node.design_ids, stages)}
             for node in named
@@ -477,6 +458,7 @@ def cited_events(
             direction=None if direction is None else str(direction),
             # A hand-written "content: 34.6" loads as a float, not as text.
             content="" if content is None else str(content),
+            delegated=delegated_of(event),
         )
     return events, duplicated
 
@@ -512,9 +494,55 @@ def require_linked_designs_exist(tree: QuestionTree, designs: Iterable[str]) -> 
                 raise ValueError(f"design '{design_id}' not found")
 
 
+def delegated_stated(answer: Answer | None) -> list[dict[str, str]]:
+    """Each sentence of *answer* said as stated by a delegated judgment (ADR-0087 4).
+
+    The gate before sending lists them first (``/report-export``,
+    ``/tree-upload``), so the code names them and no step counts them.
+    """
+    if answer is None:
+        return []
+    return [
+        {"text": s.text, "delegated": s.delegated}
+        for s in answer.statements
+        if s.strength is Strength.stated and s.delegated
+    ]
+
+
+def tree_marks(tree: QuestionTree) -> Iterator[str]:
+    """The judgment id of every mark the tree holds: statements of every round, then decisions."""
+    for node in tree.nodes:
+        for answer in node.answers:
+            for statement in answer.statements:
+                if statement.delegated:
+                    yield statement.delegated
+    for decision in tree.decisions:
+        if decision.delegated:
+            yield decision.delegated
+
+
+def theme_judgments(
+    tree: QuestionTree, notes: Iterable[DesignNote], base_dir: Path
+) -> tuple[JudgmentRow, ...]:
+    """Every judgment of the theme's delegation record, then each mark it does not hold.
+
+    A judgment no record marks (a check before a hand-over) is listed too. A
+    theme that never delegated and holds no mark gives none, so its pages are
+    as they were. A record that does not read stops the reader, as it stops
+    ``tree_check --theme``.
+    """
+    record = load_delegation(tree.theme_id, base_dir)
+    marked = [
+        *tree_marks(tree),
+        *(e.delegated for note in notes for e in note.events if e.delegated),
+    ]
+    held = [] if record is None else [j.id for j in record.judgments()]
+    return judgment_rows(record, [*held, *marked])
+
+
 def render(
     theme_id: str, base_dir: Path = DEFAULT_BASE_DIR, *, upload: bool = False
-) -> dict[str, str]:
+) -> dict[str, Any]:
     """Write ``{theme_id}_tree.html`` from the canonical tree and return its path.
 
     With *upload*, write ``{theme_id}_tree_upload.html`` instead: the page
@@ -522,7 +550,9 @@ def render(
     (ADR-0081 7). The page of this machine is left as it is.
 
     The HTML is generated, never edited: the same tree, designs and journals give
-    the same bytes. A linked design that no longer exists is an error (as in
+    the same bytes. ``delegated_stated`` names each sentence of the subject a
+    delegated judgment said as stated (``delegated_stated``). A linked design
+    that no longer exists is an error (as in
     ``progress``) and nothing is written. Once the page is written, the
     standalone page ``notes/{id}.html`` of each design it holds is removed.
 
@@ -581,6 +611,7 @@ def render(
         ),
         confirmed=confirmed_of(tree, proposal),
         upload=upload,
+        judgments=theme_judgments(tree, design_notes.values(), base_dir),
     )
     page = tree_path(theme_id, base_dir)
     path = (
@@ -593,7 +624,10 @@ def render(
     # second, older reading surface. Removed only once the tree page is written.
     for design_id in design_notes:
         (Path(base_dir) / "notes" / f"{design_id}.html").unlink(missing_ok=True)
-    return {"path": str(path)}
+    return {
+        "path": str(path),
+        "delegated_stated": delegated_stated(tree.root().current_answer()),
+    }
 
 
 def analysed_by_text(tree: QuestionTree, base_dir: Path) -> dict[str, tuple[str, ...]]:
@@ -637,12 +671,15 @@ def handover(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, Any]
     (ADR-0063 4, 5). ``no_data_scope`` are the designs among them that state no
     data scope: a design handed over with others states one (ADR-0066 3), so
     the driver has it written before it asks for the check.
+    ``left_for_analyst`` are the designs among them that a delegated check held
+    back for the analyst: a review touched what they count (ADR-0088 2).
     """
     tree = load_tree_model(theme_id, base_dir)
     # Read as render reads them, so the command and the page cannot disagree.
     notes = design_notes_of(theme_id, base_dir)
     require_linked_designs_exist(tree, notes)
     designs = _handover_designs(tree, notes)
+    record = load_delegation(theme_id, base_dir)
     return {
         "design_ids": [d.id for d in designs],
         "differing": [
@@ -654,6 +691,11 @@ def handover(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, Any]
             for row in differing_rows(designs)
         ],
         "no_data_scope": [d.id for d in designs if not d.states_scope],
+        "left_for_analyst": [
+            d.id
+            for d in designs
+            if record is not None and record.left_for_analyst(d.id)
+        ],
     }
 
 

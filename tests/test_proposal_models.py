@@ -242,6 +242,38 @@ class TestTheProposalOfARound:
         assert proposal.design_ids() == ["LIB-H01", "LIB-H02", "LIB-H03"]
 
 
+class TestAProposalHoldsNoMarkOfADelegatedJudgment:
+    """Epic 39 US-4 AC 2: only the confirmation writes the mark, so no proposal plants one."""
+
+    def _proposal(self, **over: object) -> dict:
+        return {
+            "theme_id": "LIB",
+            "round": 1,
+            "decisions": 2,
+            "sentences": [_sentence()],
+        } | over
+
+    def test_a_variant_whose_statement_holds_the_mark_is_refused(self) -> None:
+        variants = _variants()
+        variants[0]["statements"][0]["delegated"] = "LIB-J01"
+
+        with pytest.raises(ValidationError, match="delegated"):
+            RoundProposal.model_validate(
+                self._proposal(sentences=[_sentence(variants=variants)])
+            )
+
+    def test_an_answer_below_whose_statement_holds_the_mark_is_refused(self) -> None:
+        below = {
+            "node_id": "LIB-Q03",
+            "statements": [
+                _claim("来館は減った", "LIB-H03-E01") | {"delegated": "LIB-J01"}
+            ],
+        }
+
+        with pytest.raises(ValidationError, match="delegated"):
+            RoundProposal.model_validate(self._proposal(answers=[below]))
+
+
 class TestAVariantIsSpoken:
     """US-6 AC 1: what is said to the customer is made for each choice, before it is chosen."""
 

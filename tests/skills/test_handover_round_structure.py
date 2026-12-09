@@ -16,7 +16,7 @@ import pytest
 
 from insight_blueprint.models.analysis_stage import OFF_THE_WALK, AnalysisStage
 from scripts.handoff_trial import build, load_scenario
-from skills._shared import design_io, tree_io
+from skills._shared import design_io, design_journal, tree_io
 from skills._shared.tree_words import HANDOVER_HEADING, STAGE_WORDS
 from tests.skills._auto import (
     auto,
@@ -30,7 +30,7 @@ from tests.skills._auto import (
     handover_part,
     round_item,
 )
-from tests.skills._markdown import section, table_row, table_rows, unwrap
+from tests.skills._markdown import said_together, section, table_row, table_rows, unwrap
 from tests.skills._reflection import reflection_section
 from tests.skills._shown import (
     run_shown_design_commands,
@@ -65,7 +65,7 @@ def staged(tmp_path: Path) -> Path:
 
 
 def _stage(insight: Path, design_id: str) -> str:
-    return design_io.stage_reading(design_id, insight).stage.value
+    return design_journal.stage_reading(design_id, insight).stage.value
 
 
 def _brief_line(label: str) -> str:
@@ -146,7 +146,7 @@ class TestAnAnalysisAsksBeforeChangingWhatWasRead:
         )
 
         assert _stage(staged, RUNNING) == "awaiting_confirmation"
-        assert design_io.stage_report(RUNNING, staged)["asks"] == [
+        assert design_journal.stage_report(RUNNING, staged)["asks"] == [
             {"id": asked["id"], "content": asked["content"]}
         ]
 
@@ -513,7 +513,7 @@ class TestSeveralNodesGoThroughOneCheck:
         item = handover_item("premortem")
         assert "/premortem" in item
         assert "--target analyzing" in item
-        assert re.search(r"`HARD_BLOCK`/`HIGH`[^.]*stop", item)
+        assert said_together(item, "`HARD_BLOCK`/`HIGH`", "waits for the analyst")
 
     def test_a_refused_move_into_the_analysis_goes_back_to_the_check(self) -> None:
         # Review: a confirmation without its criterion is refused, and the item said nothing.

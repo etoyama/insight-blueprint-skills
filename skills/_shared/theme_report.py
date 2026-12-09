@@ -29,6 +29,14 @@ from insight_blueprint.models.tree import (
     TreeDecision,
     TreeDecisionKind,
 )
+from skills._shared.delegated_words import (
+    JUDGMENT_HEADERS,
+    JUDGMENTS_HEADING,
+    REPORT_JUDGMENTS_LEAD,
+    JudgmentRow,
+    first_said,
+    row_cells,
+)
 from skills._shared.design_note import (
     DesignNote,
     NoteEvent,
@@ -236,6 +244,8 @@ class ThemeReport:
     records: Mapping[str, CitedEvent]
     # The questions a close stopped beside its own (Epic 37, US-6).
     closed_with: tuple[str, ...] = ()
+    # Every judgment of the theme, as the tree page lists them (Epic 39).
+    judgments: tuple[JudgmentRow, ...] = ()
 
     def question_of(self, node_id: str) -> str:
         """The question of the root or of a node below it; any other id is an error."""
@@ -549,15 +559,32 @@ def _future_directions(report: ThemeReport) -> list[str]:
 
 
 def _appendix(report: ThemeReport, cites: _Cites) -> list[str]:
+    # The report goes to the customer: only the appendix says what was decided
+    # when delegated, and the body before it holds no mark (the human chose it).
     def row(event_id: str) -> tuple[str, str, str]:
         event = report.records[event_id]
         word = EVENT_WORDS.get(event.type) or _e(event.type)
-        return (_e(event_id), word, _e(event.content))
+        return (_e(event_id), word, _e(event.content) + first_said(event))
 
     return [
         "## Appendix",
         f"### 根拠にした{_RECORD}",
         _table((f"{_RECORD}の番号", "種類", "本文"), (row(i) for i in cites.ids)),
+        *_judgments(report),
+    ]
+
+
+def _judgments(report: ThemeReport) -> list[str]:
+    """The judgments decided when delegated, as the tree page lists them; none without."""
+    if not report.judgments:
+        return []
+    return [
+        f"### {JUDGMENTS_HEADING}",
+        _e(REPORT_JUDGMENTS_LEAD),
+        _table(
+            JUDGMENT_HEADERS,
+            (tuple(_e(c) for c in row_cells(r)) for r in report.judgments),
+        ),
     ]
 
 

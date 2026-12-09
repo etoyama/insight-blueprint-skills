@@ -16,7 +16,7 @@ import pytest
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
 from insight_blueprint.models.journal import JOURNAL_MARKS
-from skills._shared import design_io
+from skills._shared import design_io, design_journal
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,7 +28,7 @@ def insight(tmp_path: Path) -> Path:
     return base
 
 
-ASKS_ANALYST, ANSWERS, STOPPED, NOT_USED_YET = JOURNAL_MARKS
+ASKS_ANALYST, ANSWERS, STOPPED, NOT_USED_YET, DELEGATED = JOURNAL_MARKS
 
 
 def _design(insight: Path, status: str = "analyzing") -> str:
@@ -49,11 +49,11 @@ def _design(insight: Path, status: str = "analyzing") -> str:
 
 
 def _stage(insight: Path, design_id: str) -> AnalysisStage:
-    return design_io.stage_reading(design_id, insight).stage
+    return design_journal.stage_reading(design_id, insight).stage
 
 
 def _observe(insight: Path, design_id: str) -> None:
-    design_io.append_journal_event(
+    design_journal.append_journal_event(
         design_id, {"type": "observe", "content": "seen"}, insight
     )
 
@@ -62,16 +62,18 @@ class TestAskAnalyst:
     def test_it_writes_a_question_with_the_mark(self, insight: Path) -> None:
         design_id = _design(insight)
 
-        event = design_io.ask_analyst(design_id, "分母を変えないと進めない", insight)
+        event = design_journal.ask_analyst(
+            design_id, "分母を変えないと進めない", insight
+        )
 
         assert event["type"] == "question"
         assert event["content"] == "分母を変えないと進めない"
         assert event["metadata"] == {ASKS_ANALYST: True}
-        assert design_io.journal_events(design_id, insight) == [event]
+        assert design_journal.journal_events(design_id, insight) == [event]
 
     def test_a_running_analysis_then_waits_for_the_analyst(self, insight: Path) -> None:
         design_id = _design(insight)
-        design_io.ask_analyst(design_id, "分母を変えないと進めない", insight)
+        design_journal.ask_analyst(design_id, "分母を変えないと進めない", insight)
 
         assert _stage(insight, design_id) is AnalysisStage.awaiting_confirmation
 
@@ -79,34 +81,36 @@ class TestAskAnalyst:
         design_id = _design(insight)
 
         with pytest.raises(ValueError, match="empty"):
-            design_io.ask_analyst(design_id, "  ", insight)
-        assert design_io.journal_events(design_id, insight) == []
+            design_journal.ask_analyst(design_id, "  ", insight)
+        assert design_journal.journal_events(design_id, insight) == []
 
     @pytest.mark.parametrize("status", ["in_review", "explored"])
     def test_only_a_running_analysis_asks(self, insight: Path, status: str) -> None:
         design_id = _design(insight, status)
 
         with pytest.raises(ValueError, match="running"):
-            design_io.ask_analyst(design_id, "分母を変えないと進めない", insight)
+            design_journal.ask_analyst(design_id, "分母を変えないと進めない", insight)
 
     def test_an_analysis_with_results_does_not_ask(self, insight: Path) -> None:
         design_id = _design(insight)
         _observe(insight, design_id)
 
         with pytest.raises(ValueError, match="awaiting_reflection"):
-            design_io.ask_analyst(design_id, "分母を変えないと進めない", insight)
+            design_journal.ask_analyst(design_id, "分母を変えないと進めない", insight)
 
     def test_a_missing_design_is_refused(self, insight: Path) -> None:
         with pytest.raises(ValueError, match="not found"):
-            design_io.ask_analyst("FP-H09", "分母を変えないと進めない", insight)
+            design_journal.ask_analyst("FP-H09", "分母を変えないと進めない", insight)
 
 
 class TestAnswerAnalyst:
     def test_it_writes_a_decision_naming_the_confirmation(self, insight: Path) -> None:
         design_id = _design(insight)
-        asked = design_io.ask_analyst(design_id, "分母を変えないと進めない", insight)
+        asked = design_journal.ask_analyst(
+            design_id, "分母を変えないと進めない", insight
+        )
 
-        event = design_io.answer_analyst(
+        event = design_journal.answer_analyst(
             design_id, asked["id"], "分母は貸出の数のまま", insight
         )
 
@@ -116,8 +120,10 @@ class TestAnswerAnalyst:
 
     def test_the_analysis_runs_again_after_the_answer(self, insight: Path) -> None:
         design_id = _design(insight)
-        asked = design_io.ask_analyst(design_id, "分母を変えないと進めない", insight)
-        design_io.answer_analyst(design_id, asked["id"], "そのまま", insight)
+        asked = design_journal.ask_analyst(
+            design_id, "分母を変えないと進めない", insight
+        )
+        design_journal.answer_analyst(design_id, asked["id"], "そのまま", insight)
 
         assert _stage(insight, design_id) is AnalysisStage.running
 
@@ -125,11 +131,15 @@ class TestAnswerAnalyst:
         self, insight: Path
     ) -> None:
         design_id = _design(insight)
-        asked = design_io.ask_analyst(design_id, "分母を変えないと進めない", insight)
-        design_io.answer_analyst(design_id, asked["id"], "そのまま", insight)
+        asked = design_journal.ask_analyst(
+            design_id, "分母を変えないと進めない", insight
+        )
+        design_journal.answer_analyst(design_id, asked["id"], "そのまま", insight)
 
         with pytest.raises(ValueError, match="already answered"):
-            design_io.answer_analyst(design_id, asked["id"], "やはり変える", insight)
+            design_journal.answer_analyst(
+                design_id, asked["id"], "やはり変える", insight
+            )
 
     def test_an_event_that_is_not_a_confirmation_is_refused(
         self, insight: Path
@@ -138,35 +148,39 @@ class TestAnswerAnalyst:
         _observe(insight, design_id)
 
         with pytest.raises(ValueError, match="not a confirmation"):
-            design_io.answer_analyst(design_id, f"{design_id}-E01", "x", insight)
+            design_journal.answer_analyst(design_id, f"{design_id}-E01", "x", insight)
 
     def test_an_unknown_event_is_refused(self, insight: Path) -> None:
         design_id = _design(insight)
 
         with pytest.raises(ValueError, match="not a confirmation"):
-            design_io.answer_analyst(design_id, f"{design_id}-E07", "x", insight)
+            design_journal.answer_analyst(design_id, f"{design_id}-E07", "x", insight)
 
     def test_an_empty_answer_is_refused(self, insight: Path) -> None:
         design_id = _design(insight)
-        asked = design_io.ask_analyst(design_id, "分母を変えないと進めない", insight)
+        asked = design_journal.ask_analyst(
+            design_id, "分母を変えないと進めない", insight
+        )
 
         with pytest.raises(ValueError, match="empty"):
-            design_io.answer_analyst(design_id, asked["id"], "", insight)
+            design_journal.answer_analyst(design_id, asked["id"], "", insight)
 
     def test_a_stopped_analysis_takes_no_answer(self, insight: Path) -> None:
         design_id = _design(insight)
-        asked = design_io.ask_analyst(design_id, "分母を変えないと進めない", insight)
-        design_io.stop_analysis(design_id, "先に別の論点を見る", insight)
+        asked = design_journal.ask_analyst(
+            design_id, "分母を変えないと進めない", insight
+        )
+        design_journal.stop_analysis(design_id, "先に別の論点を見る", insight)
 
         with pytest.raises(ValueError, match="stopped"):
-            design_io.answer_analyst(design_id, asked["id"], "そのまま", insight)
+            design_journal.answer_analyst(design_id, asked["id"], "そのまま", insight)
 
 
 class TestStopAnalysis:
     def test_it_writes_the_reason_with_the_mark(self, insight: Path) -> None:
         design_id = _design(insight)
 
-        event = design_io.stop_analysis(design_id, "先に別の論点を見る", insight)
+        event = design_journal.stop_analysis(design_id, "先に別の論点を見る", insight)
 
         assert event["type"] == "decide"
         assert event["content"] == "先に別の論点を見る"
@@ -175,13 +189,13 @@ class TestStopAnalysis:
 
     def test_the_status_of_the_design_does_not_change(self, insight: Path) -> None:
         design_id = _design(insight)
-        design_io.stop_analysis(design_id, "先に別の論点を見る", insight)
+        design_journal.stop_analysis(design_id, "先に別の論点を見る", insight)
 
         assert design_io.load_design(design_id, insight)["status"] == "analyzing"
 
     def test_a_design_not_handed_over_can_be_stopped(self, insight: Path) -> None:
         design_id = _design(insight, "in_review")
-        design_io.stop_analysis(design_id, "今回は任せない", insight)
+        design_journal.stop_analysis(design_id, "今回は任せない", insight)
 
         assert _stage(insight, design_id) is AnalysisStage.stopped
 
@@ -189,23 +203,23 @@ class TestStopAnalysis:
         self, insight: Path
     ) -> None:
         design_id = _design(insight)
-        design_io.ask_analyst(design_id, "分母を変えないと進めない", insight)
-        design_io.stop_analysis(design_id, "先に別の論点を見る", insight)
+        design_journal.ask_analyst(design_id, "分母を変えないと進めない", insight)
+        design_journal.stop_analysis(design_id, "先に別の論点を見る", insight)
 
         assert _stage(insight, design_id) is AnalysisStage.stopped
 
     def test_a_stopped_analysis_is_not_stopped_again(self, insight: Path) -> None:
         design_id = _design(insight)
-        design_io.stop_analysis(design_id, "先に別の論点を見る", insight)
+        design_journal.stop_analysis(design_id, "先に別の論点を見る", insight)
 
         with pytest.raises(ValueError, match="stopped"):
-            design_io.stop_analysis(design_id, "もう一度", insight)
+            design_journal.stop_analysis(design_id, "もう一度", insight)
 
     def test_a_finished_analysis_is_not_stopped(self, insight: Path) -> None:
         design_id = _design(insight, "explored")
 
         with pytest.raises(ValueError, match="finished"):
-            design_io.stop_analysis(design_id, "x", insight)
+            design_journal.stop_analysis(design_id, "x", insight)
 
     def test_an_analysis_with_results_waits_for_its_reflection(
         self, insight: Path
@@ -214,13 +228,13 @@ class TestStopAnalysis:
         _observe(insight, design_id)
 
         with pytest.raises(ValueError, match="awaiting_reflection"):
-            design_io.stop_analysis(design_id, "x", insight)
+            design_journal.stop_analysis(design_id, "x", insight)
 
     def test_an_empty_reason_is_refused(self, insight: Path) -> None:
         design_id = _design(insight)
 
         with pytest.raises(ValueError, match="empty"):
-            design_io.stop_analysis(design_id, "", insight)
+            design_journal.stop_analysis(design_id, "", insight)
 
 
 class TestOnlyTheCommandsWriteTheMarks:
@@ -231,12 +245,12 @@ class TestOnlyTheCommandsWriteTheMarks:
         design_id = _design(insight)
 
         with pytest.raises(ValueError, match=mark):
-            design_io.append_journal_event(
+            design_journal.append_journal_event(
                 design_id,
                 {"type": "decide", "content": "x", "metadata": {mark: True}},
                 insight,
             )
-        assert design_io.journal_events(design_id, insight) == []
+        assert design_journal.journal_events(design_id, insight) == []
 
 
 def _cli(insight: Path, *args: str, payload: dict | None = None):
@@ -297,7 +311,7 @@ def test_a_design_without_a_valid_status_is_refused_with_a_reason(
     path.write_text("id: FP-H01\ntitle: broken\n", encoding="utf-8")
 
     with pytest.raises(ValueError, match="no valid status"):
-        design_io.stop_analysis("FP-H01", "x", insight)
+        design_journal.stop_analysis("FP-H01", "x", insight)
 
 
 def test_reasoning_journaled_before_the_run_does_not_block_a_confirmation(
@@ -305,10 +319,10 @@ def test_reasoning_journaled_before_the_run_does_not_block_a_confirmation(
 ) -> None:
     """ADR-0061 6.4 as amended: /analysis-journal may run before the analysis."""
     design_id = _design(insight, "in_review")
-    design_io.append_journal_event(
+    design_journal.append_journal_event(
         design_id, {"type": "hypothesize", "content": "延ばすと減る"}, insight
     )
     design_io.transition_status(design_id, "analyzing", insight)
 
     assert _stage(insight, design_id) is AnalysisStage.running
-    design_io.ask_analyst(design_id, "分母を変えないと進めない", insight)
+    design_journal.ask_analyst(design_id, "分母を変えないと進めない", insight)

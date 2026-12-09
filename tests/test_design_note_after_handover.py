@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
-from skills._shared import design_io
+from skills._shared import design_io, design_journal
 from skills._shared.design_note_read import load_design_note, render_design_note
 from skills._shared.tree_words import (
     STAGE_WORDS,
@@ -52,11 +52,11 @@ def _open_questions(insight: Path, design_id: str) -> list[str]:
 class TestAnAnsweredConfirmationIsNotAnOpenQuestion:
     def test_the_answered_confirmation_is_left_out(self, insight: Path) -> None:
         design_id = _running(insight)
-        asked = design_io.ask_analyst(design_id, ASKED, insight)
-        design_io.answer_analyst(
+        asked = design_journal.ask_analyst(design_id, ASKED, insight)
+        design_journal.answer_analyst(
             design_id, asked["id"], "2025年10月からでよい", insight
         )
-        design_io.append_journal_events(
+        design_journal.append_journal_events(
             design_id, [{"type": "question", "content": "冬も同じか"}], insight
         )
         design_io.transition_status(design_id, "explored", base_dir=insight)
@@ -65,7 +65,7 @@ class TestAnAnsweredConfirmationIsNotAnOpenQuestion:
 
     def test_a_question_nobody_resolved_stays_open(self, insight: Path) -> None:
         design_id = _running(insight)
-        design_io.append_journal_events(
+        design_journal.append_journal_events(
             design_id, [{"type": "question", "content": "冬も同じか"}], insight
         )
         design_io.transition_status(design_id, "explored", base_dir=insight)
@@ -77,8 +77,8 @@ class TestAnAnsweredConfirmationIsNotAnOpenQuestion:
     ) -> None:
         """The record stays readable: only the count of open questions leaves it out."""
         design_id = _running(insight)
-        asked = design_io.ask_analyst(design_id, ASKED, insight)
-        design_io.answer_analyst(
+        asked = design_journal.ask_analyst(design_id, ASKED, insight)
+        design_journal.answer_analyst(
             design_id, asked["id"], "2025年10月からでよい", insight
         )
 
@@ -104,7 +104,7 @@ class TestTheNoteOfAStoppedDesignSaysSo:
 
     def test_the_note_page_adds_the_line_under_the_status(self, insight: Path) -> None:
         design_id = _running(insight)
-        design_io.stop_analysis(design_id, WHY, insight)
+        design_journal.stop_analysis(design_id, WHY, insight)
 
         html = Path(render_design_note(design_id, insight)["path"]).read_text("utf-8")
 

@@ -14,6 +14,12 @@ and the tree's HTML, one write after another. An execution agent writes only the
 the verdict and the journal of its own design
 ([ADR-0062](../../../docs/adr/0062-only-the-dialogue-agent-writes-shared-records-and-read-to-write-is-locked.md)).
 
+Which judgments the analyst delegated is read from `delegation` of `tree_io position`, as
+[delegation.md](delegation.md) says, and from nothing the chat holds. When the analyst
+says here that they leave judgments to you, ask what is delegated as that file says before
+the round goes on. At a gate of `handover_check`, `endings`, `strength` or `next_question`
+they delegated, never ask: answer it as its *Answering a delegated gate* says.
+
 Go through the items in order, on a first run and on a resumed one. Each names the designs
 it acts on by their `stage` in `tree_io position`, and is skipped when there are none.
 
@@ -39,6 +45,11 @@ tree_io handover --theme LIB
      those that state no `data_scope`. When `no_data_scope` is not empty, do not ask for
      the check yet: write the `data_scope` of each with `design_io update`, then run both
      commands again.
+   - When `handover_check` is in `delegation.gates`, ask nothing about the designs that
+     `left_for_analyst` does not name: have them reviewed and hand them over as
+     *The check before handing over* of [delegation.md](delegation.md) says. The designs of
+     `left_for_analyst` were held back by a review: ask the analyst about them alone, with
+     the question below, whatever is delegated. With none, ask nothing here.
    - Show the `path` that `render` printed on a line of its own, right before the question,
      in a form the host opens: a code block `open {path}`, with the full path. A path inside
      a sentence is missed.
@@ -77,14 +88,16 @@ design_io transition --id LIB-H03 --target in_review
    - When every design of the round is stopped, nothing is handed over: go to
      **theme reflection** of Step 3.
 4. **premortem** (`before_run` after the check, and `running`): run `/premortem` for each of
-   these designs, in the order of `design_ids`. On `HARD_BLOCK`/`HIGH`, stop and surface the
-   risk as **premortem** of Step 3 says, and hand nothing over until the analyst has decided.
+   these designs, in the order of `design_ids`. On `HARD_BLOCK`/`HIGH`, surface the risk as
+   **premortem** of Step 3 says, whatever was delegated: only that design waits for the
+   analyst, and the others go on to **hand over**. Once the analyst has decided, it goes on
+   from here, or is stopped (*Stopping an analysis*).
    A design `in_review` or `revision_requested` whose result is on record is
    `awaiting_reflection`, held by a review of its result: it is never moved into the analysis
    here, and it ends as every analysis whose result is on record does (**endings** or the
    theme reflection).
-   Then move each `before_run` design into the analysis, one after another, and rebuild the
-   page so that it shows them as 進行中:
+   Then move each `before_run` design into the analysis, all but one whose premortem waits
+   for the analyst, one after another, and rebuild the page so that it shows them as 進行中:
 
 ```bash
 design_io transition --id LIB-H04 --target analyzing
@@ -100,7 +113,9 @@ design_io transition --id LIB-H04 --target analyzing
    agent at work as well: its premortem runs here again, since the answer may have changed
    its extraction, and it is handed over again.
 5. **hand over** (`running`): start one execution agent for each design, all of them in the
-   same message so that they run side by side. Give each the brief of
+   same message so that they run side by side. A design whose premortem waited for the
+   analyst is handed over on its own once they have decided, never with a design whose
+   agent is at work. Give each the brief of
    [execution-brief.md](execution-brief.md). Start them in the
    background when the host lets you, so that each return reaches you on its own.
 6. **return** (a design whose execution agent came back): each time one or more agents
@@ -147,7 +162,7 @@ design_io stage --id LIB-H04
    - `asks` holds what the analysis asks, each with the `id` an answer names. Never read
      the confirmation out of the journal yourself. Show the analyst the design it belongs
      to and each `content` as written, in one question, and wait: answer it, or stop
-     this analysis. Never answer for them:
+     this analysis. Never answer for them, whatever was delegated (ADR-0085 5):
 
      ```
      分析 {design_id} が聞いていることに答えるか、この分析を止めるかを決めます。
@@ -187,6 +202,11 @@ echo '{"answers": "LIB-H04-E01", "content": "2025年10月以降の予約に絞�
    answers of the theme reflection (ADR-0078 9). When `ask_first` is empty and `screen` is
    true, skip this item: run `tree_io render --theme {theme_id}` and go on to
    **theme reflection** of Step 3.
+   When `endings` is in `delegation.gates`, ask nothing at this item: answer each design
+   as *How an analysis ends* of [delegation.md](delegation.md) says. A design it ended
+   through `design_io conclude-delegated` goes through no Step 4: its conclusion and its
+   transition are written. A design it computes again goes as the bullet on
+   「分析設計どおりに計算し直させる」 below says.
    - For each design, in the order of `design_ids`, run `/analysis-reflection {design_id}`
      through its Step 2: the summary, the 点検 line and 読むもの. Ask nothing yet. That
      Step 2 runs a check only for a design whose check is not done, so a design checked at
@@ -218,7 +238,8 @@ echo '{"answers": "LIB-H04-E01", "content": "2025年10月以降の予約に絞�
      design, as the guide to a review of the result in `/analysis-reflection` Step 4 says;
      never write the guide here. The analyst answers for all the designs in one reply.
    - Never end a design on an answer the analyst did not give: ask again about each design
-     the reply does not cover.
+     the reply does not cover. A delegated judgment written with `tree_io judge` is the one
+     answer they did not give that ends a design.
    - A design the analyst answers 「分析設計どおりに計算し直させる」 for goes to a new execution
      agent, with the differences in its brief, each as written
      ([execution-brief.md](execution-brief.md)), and is not ended on this reply, whatever
