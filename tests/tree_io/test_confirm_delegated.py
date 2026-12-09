@@ -25,6 +25,11 @@ REASON = {
     "options": ["言い切る", "示唆にとどめる"],
     "deciding_criterion": "記録が支える範囲で言う",
 }
+# A sentence that says the answer in one go, from the records the answer cites.
+JOINED = (
+    "退会を減らす施策を先に試すかは、まだ決めきれません。"
+    "入会から間もない会員の退会が多いようで、声をかけた会員は利用が続いていました。"
+)
 VIEW = {
     "kind": "claim",
     "text": "退会は入会直後の数か月で決まると見る",
@@ -406,3 +411,21 @@ class TestTheCommand:
 
         assert done.returncode == 1
         assert "tree_io judge" in done.stderr
+
+
+class TestTheAnswerThatEndedTheScopeIsSaidInOneGo:
+    """A confirm that answers the subject ends the scope; join still keeps the answer."""
+
+    def test_join_keeps_the_connected_answer_after_the_scope_finished(
+        self, proposed_until_answered: Path
+    ) -> None:
+        base = proposed_until_answered
+        _confirm(base, choices=ANSWERING, delegated=_judge_strength(base))
+        reading = delegation_reading(tree_io.load_tree_model(gym.THEME, base), base)
+        assert reading["state"] is DelegationState.finished
+
+        result = proposal_io.join(gym.THEME, text=JOINED, base_dir=base)
+
+        assert result == {"written": True, "violations": []}
+        proposal = load_proposal(gym.THEME, base)
+        assert proposal is not None and proposal.joined == JOINED
