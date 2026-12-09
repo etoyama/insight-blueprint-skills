@@ -127,6 +127,9 @@ flowchart LR
    - 画面に言葉を出す後の Story は、この段の後に始める。言葉を出さない Story は待たない。
    - 利用者が読む画面を変えない Epic には置かない。
 5. Epic 完了: Test Design Matrix 全✓ が Epic PR のレビューゲート。PR を開く前に §8 の推敲を行う。
+   Story をまたぐ流れ（複数の Story の命令をつないで動く流れ）を足す Epic では、最後の波の後、ゲートの前に、
+   合成のテーマで流れを端から端まで通すテストを置き、Test Design Matrix に行を足す
+   （決定: [ADR-0090](adr/0090-run-a-flow-across-stories-end-to-end-before-the-gate.md)）。
    利用者が触る Epic では、ゲートのレビューと直しの後、Epic PR を開く前に、**実データで使ってみる**
    （決定: [FLOW-0016](adr/flow/0016-try-with-real-data-before-epic-pr.md)）。
    試す前に、Epic で足した道にデータが届くかを確かめ、届かない道の扱いを人間に聞く

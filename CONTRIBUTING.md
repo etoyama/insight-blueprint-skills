@@ -92,7 +92,11 @@ clone をそのまま marketplace として local の範囲に入れる。
 
 4. リリース版が同時に読まれないように、`<project>/.claude/settings.local.json` の `enabledPlugins` で
    `insight-blueprint@insight-blueprint-marketplace` を `false` にする。
-5. 新しいセッションを `<project>` で立てる。
+5. 試す分析がデータの場所を環境変数で受けるなら（例: civic-insight の `CIVIC_WATCH_DB`）、その変数を `<project>/.claude/settings.local.json` の `env` に入れる。
+   試すセッションは PM のシェルの環境変数を受け取らない。
+   `env` を足すと、そのフォルダを信頼するまでセッションが起動を拒まれた（2026-12-09、Epic 39）。
+   端末で `<project>` に入って `claude` を1回起動し、信頼の確認に答えてから `/exit` で抜ける。
+6. 新しいセッションを `<project>` で立てる。
 
 #### Trying in a worktree
 
