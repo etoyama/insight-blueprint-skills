@@ -131,6 +131,8 @@ the answer, which writes the mark on the record of the answer
   `options`, two or more answers you compared; `deciding_criterion`, what decided it; and
   `cites`, the journal events it rests on. One judgment may hold several `targets` when one
   reason holds for each of them (a bundle): each record of the answer names the same `id`.
+  Every number of the `problem`, the `options` and the `deciding_criterion` is checked as a
+  number of an answer is: put in `cites` the event that records each number you write.
 - Exit code 3: `violations` on stdout is not empty and nothing was written: a number of the
   reason is in no cited event. Follow the `fix` of each: cite the event that holds the
   number, or say the reason again the way the record writes it. Never drop a number or the
@@ -252,7 +254,10 @@ At the screen of the theme reflection, write the proposal and rebuild the page a
 `hole_hunt` by an agent that did not write it: one subagent, never yourself and never an
 execution agent, with the brief of
 [delegated-review.md](../../analysis-review/references/delegated-review.md) and the round of
-the screen. It writes nothing and returns the holes it found, or an empty list. Then reply to
+the screen. The round of the screen is one more than `round` of the output of
+`tree_io propose`, which names the round last written: pass that number to the agent, as
+`round` of the reply and as the target of the judgment.
+The agent writes nothing and returns the holes it found, or an empty list. Then reply to
 the screen yourself, in place of the analyst, and send no question. The reply holds `round` and, for each sentence of the
 screen, its `proposed_strength` in `choices`: the choice the cited results support, which
 you wrote with the proposal. It never holds `set_aside`, `removed` or a view: setting an

@@ -16,7 +16,13 @@ import pytest
 
 from insight_blueprint.models.delegation import DelegatedGate
 from insight_blueprint.validate import validate_delegation_write
-from skills._shared import design_io, design_journal, proposal_io, tree_io
+from skills._shared import (
+    design_io,
+    design_journal,
+    proposal_io,
+    strength_read,
+    tree_io,
+)
 from skills._shared.delegation_io import delegate
 from tests import _strength_tree as gym
 from tests.skills._auto import (
@@ -229,6 +235,39 @@ class TestADelegatedGateIsAnsweredWithoutWaiting:
         assert answer is not None
         assert {s.delegated for s in answer.statements} >= {"GYM-J01"}
         assert tree.decisions[-1].delegated == "GYM-J02"
+
+    def test_the_round_of_the_screen_is_read_from_the_proposal(self) -> None:
+        """The hunt and the reply take the round the screen asks, not the one last written."""
+        assert said_together(
+            handover_part(STRENGTH),
+            "round of the screen",
+            "one more than",
+            "`round`",
+            "`tree_io propose`",
+        )
+
+    def test_the_screen_asks_one_more_than_the_round_propose_prints(
+        self, proposed: Path
+    ) -> None:
+        written = proposal_io.propose(gym.THEME, base_dir=proposed, **gym.proposal())
+
+        said = strength_read.chat(
+            gym.THEME,
+            reply={"round": written["round"] + 1, "choices": {"1": "suggested"}},
+            base_dir=proposed,
+        )
+
+        assert said["text"]
+
+    def test_a_number_of_the_reason_is_cited_as_a_number_of_an_answer(self) -> None:
+        """``tree_io judge`` checks the problem, the options and the criterion alike."""
+        assert said_together(
+            handover_part(ANSWERING),
+            "number",
+            "`deciding_criterion`",
+            "`cites`",
+            "event",
+        )
 
     def test_the_strength_takes_the_output_of_the_chat_with_the_mark(self) -> None:
         strength = handover_part(STRENGTH)
