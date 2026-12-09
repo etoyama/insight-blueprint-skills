@@ -18,7 +18,7 @@ from insight_blueprint.models.common import JST
 from skills._shared import delegation_io, tree_delegation, tree_io
 from skills._shared.delegation_io import delegate, end_delegation
 from skills._shared.tree_delegation import delegation_path, load_delegation
-from tests.tree_io._support import _add, _run_cli
+from tests.tree_io._support import _add, _judged, _run_cli
 
 NOT_DELEGATED = {"state": "none", "gates": [], "until": None}
 TWO_ROUNDS = {"kind": "rounds", "rounds": 2}
@@ -193,6 +193,32 @@ class TestTheAnalystTakesTheJudgmentsBack:
 
         assert end_delegation("LIB", base_dir=started)["state"] == "stopped"
         assert _saved(started) == saved
+
+    def test_ending_a_scope_that_reached_its_end_writes_nothing(
+        self, started: Path
+    ) -> None:
+        """The record keeps that the scope ran out, not that the analyst stopped it."""
+        delegate(
+            "LIB",
+            gates=["next_question"],
+            until={"kind": "rounds", "rounds": 1},
+            base_dir=started,
+        )
+        judgment_id = _judged(started, "next_question", ["LIB-Q02"])
+        tree_io.decide(
+            "LIB",
+            kind="deepen",
+            node_id="LIB-Q02",
+            reason="続ける",
+            delegated=judgment_id,
+            base_dir=started,
+        )
+        assert _delegation(started)["state"] == "finished"
+        saved = _saved(started)
+
+        assert end_delegation("LIB", base_dir=started)["state"] == "finished"
+        assert _saved(started) == saved
+        assert _delegation(started)["state"] == "finished"
 
     def test_ending_what_was_never_delegated_writes_nothing(
         self, started: Path

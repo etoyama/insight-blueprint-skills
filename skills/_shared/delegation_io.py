@@ -101,12 +101,17 @@ def delegate(
 def end_delegation(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, Any]:
     """Take the delegated judgments back, and give back what is delegated now.
 
-    Ending what already ended, or what was never delegated, writes nothing.
+    Ending what already ended, or what was never delegated, writes nothing. A
+    scope that reached its own end stays finished, so the record still tells a
+    scope that ran out apart from one the analyst stopped.
     """
     with write_lock(base_dir):
         tree = load_tree_model(theme_id, base_dir)
         record = load_delegation(theme_id, base_dir)
-        if record is not None and record.current().ended_at is None:
+        if (
+            record is not None
+            and record.current().state(tree, now_jst()) is DelegationState.active
+        ):
             record.current().ended_at = _moment(record)
             _write(record, base_dir)
         return delegation_reading(tree, base_dir)
