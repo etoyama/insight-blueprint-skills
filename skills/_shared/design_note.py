@@ -18,7 +18,7 @@ import base64
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 
-from insight_blueprint.models.analysis_stage import AnalysisStage
+from insight_blueprint.models.analysis_stage import AnalysisStage, NotUsed
 from insight_blueprint.models.check import CheckSubject
 from insight_blueprint.models.design import (
     AnalysisDesign,
@@ -148,10 +148,9 @@ class DesignNote:
     reviews: tuple[NoteReviewBatch, ...] = ()  # newest first
     # The first stop event's text; None unless the stage is stopped.
     stop_reason: str | None = None
-    # The last reason a result was set aside; None unless the stage is not used yet.
-    not_used_reason: str | None = None
-    # The judgment that set the result aside when it was delegated (StageReading).
-    not_used_delegated: str | None = None
+    # Why the last result was set aside, and by which judgment when delegated
+    # (StageReading); None unless the stage is not used yet.
+    not_used: NotUsed | None = None
     # What each confirmation no answer names yet asks; () unless the stage waits for it.
     asks: tuple[str, ...] = ()
     # The line under the status that says a design stopped or is not used yet
@@ -267,7 +266,8 @@ def _judgments_pointer(note: DesignNote) -> Html | None:
     The tree page lists every judgment once (``tree_render``, ``#judgments``):
     a note listing its own repeated the page's rows (the human chose it).
     """
-    if not note.not_used_delegated and not any(e.delegated for e in note.events):
+    delegated = note.not_used is not None and note.not_used.delegated
+    if not delegated and not any(e.delegated for e in note.events):
         return None
     return el("p", el("a", NOTE_JUDGMENTS_POINTER, href=f"#{JUDGMENTS_ANCHOR}"))
 

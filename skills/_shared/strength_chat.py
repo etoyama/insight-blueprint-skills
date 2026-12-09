@@ -207,7 +207,11 @@ def _sentence(screen: StrengthScreen, sentence: SentenceShown) -> list[str]:
 
 def _results(analysis: AnalysisShown) -> list[str]:
     return [
-        *([not_used_line(analysis)] if analysis.not_used_reason is not None else []),
+        *(
+            [not_used_line(analysis, analysis.not_used)]
+            if analysis.not_used is not None
+            else []
+        ),
         *(result_line(analysis, result) for result in analysis.results),
         *([other_metrics_line(analysis)] if analysis.other_metrics else []),
         *(figure_line(figure) for figure in analysis.figures),

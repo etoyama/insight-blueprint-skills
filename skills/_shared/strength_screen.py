@@ -13,7 +13,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Final, Literal
 
-from insight_blueprint.models.analysis_stage import AnalysisStage
+from insight_blueprint.models.analysis_stage import AnalysisStage, NotUsed
 from insight_blueprint.models.proposal import (
     ExpectedQuestion,
     NotYet,
@@ -78,11 +78,10 @@ class AnalysisShown:
     # number, where the design came first, or BELOW_ONLY. None for a design not
     # awaiting reflection.
     set_aside_at: SetAsidePlace | None
-    # Why the analyst set this result aside before, as the stage reads it
-    # (StageReading); None unless the analysis is not used yet (ADR-0080 8).
-    not_used_reason: str | None
-    # The judgment that set it aside when it was delegated (StageReading, Epic 39).
-    not_used_delegated: str | None = None
+    # Why the analyst set this result aside before, and by which judgment when
+    # delegated, as the stage reads it (StageReading); None unless the analysis
+    # is not used yet (ADR-0080 8).
+    not_used: NotUsed | None
 
     @property
     def verdict_shown(self) -> bool:
@@ -612,8 +611,7 @@ def _analysis(
         has_verdict=has_verdict,
         review_advised=review_advised,
         set_aside_at=set_aside_at,
-        not_used_reason=note.not_used_reason,
-        not_used_delegated=note.not_used_delegated,
+        not_used=note.not_used,
     )
 
 

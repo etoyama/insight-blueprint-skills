@@ -316,6 +316,18 @@ class Ask(NamedTuple):
     content: str
 
 
+class NotUsed(NamedTuple):
+    """Why the last result is not used yet, and who set it aside (ADR-0080).
+
+    One value, so the judgment is never held without the reason it gave.
+    """
+
+    reason: str
+    # The judgment that set the result aside when it was delegated
+    # (journal.delegated_of the setting-aside event); None when the analyst did.
+    delegated: str | None = None
+
+
 def _text(value: object) -> str:
     # A hand-written "content: 34.6" loads as a float, not as text.
     return "" if value is None else str(value)
@@ -328,7 +340,7 @@ class StageReading:
     Read once from the design and its journal, so no reader works out again
     whether a result is on record, what is asked or why it was stopped.
     ``asks`` is empty unless the analysis waits for the analyst,
-    ``stop_reason`` is None unless it was stopped, and ``not_used_reason`` is
+    ``stop_reason`` is None unless it was stopped, and ``not_used`` is
     None unless its result is not used yet: a finished analysis that once
     asked, stopped or was set aside carries none of them.
     """
@@ -338,10 +350,7 @@ class StageReading:
     result_on_record: bool  # analysis_stage.result_on_record
     asks: tuple[Ask, ...]
     stop_reason: str | None
-    not_used_reason: str | None
-    not_used_delegated: str | None = (
-        None  # journal.delegated_of the setting-aside event
-    )
+    not_used: NotUsed | None
 
     @classmethod
     def of(
@@ -376,13 +385,11 @@ class StageReading:
             )
             if stopped
             else None,
-            not_used_reason=None
+            not_used=None
             if setting_aside is None
-            else _text(setting_aside.get("content")),
-            # The judgment that set the result aside, when it was delegated (Epic 39).
-            not_used_delegated=None
-            if setting_aside is None
-            else delegated_of(setting_aside),
+            else NotUsed(
+                _text(setting_aside.get("content")), delegated_of(setting_aside)
+            ),
         )
 
     @property

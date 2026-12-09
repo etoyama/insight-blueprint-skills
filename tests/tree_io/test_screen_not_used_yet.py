@@ -59,7 +59,7 @@ class TestTheScreenSaysTheResultIsNotUsedYet:
     ) -> None:
         section = gym.section(base)
         assert "前に「まだ使わない」" not in _analysis(section, "GYM-H01").text()
-        assert gym.screen(base).sentences[0].analyses[0].not_used_reason is None
+        assert gym.screen(base).sentences[0].analyses[0].not_used is None
 
     def test_it_is_not_offered_to_be_set_aside_again_on_the_screen(
         self, base: Path

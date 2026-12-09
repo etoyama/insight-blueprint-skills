@@ -74,7 +74,7 @@ class TestNotUsedYet:
 
         reading = _reading(insight, design_id)
         assert reading.stage is AnalysisStage.not_used_yet
-        assert reading.not_used_reason == NOT_USED_WHY
+        assert reading.not_used.reason == NOT_USED_WHY
 
     def test_the_status_of_the_design_does_not_change(self, insight: Path) -> None:
         design_id = _with_result(insight)
@@ -131,7 +131,7 @@ class TestNotUsedYet:
 
         reading = _reading(insight, design_id)
         assert reading.stage is AnalysisStage.not_used_yet
-        assert reading.not_used_reason == "別の理由"
+        assert reading.not_used.reason == "別の理由"
 
     def test_a_missing_design_is_refused(self, insight: Path) -> None:
         with pytest.raises(ValueError, match="not found"):
@@ -153,7 +153,7 @@ class TestAResultIsAddedLater:
 
         reading = _reading(insight, design_id)
         assert reading.stage is AnalysisStage.awaiting_reflection
-        assert reading.not_used_reason is None
+        assert reading.not_used is None
 
     def test_it_is_not_stopped(self, insight: Path) -> None:
         """A result is on record, so the analysis ends by a reflection (ADR-0064)."""

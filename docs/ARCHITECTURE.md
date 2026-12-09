@@ -987,7 +987,7 @@ classDiagram
         result_on_record
         asks
         stop_reason
-        not_used_reason
+        not_used
         +of(status, events, started_at)
         +takes_a_result
     }
@@ -995,6 +995,11 @@ classDiagram
         <<Value Object>>
         id
         content
+    }
+    class NotUsed {
+        <<Value Object>>
+        reason
+        delegated
     }
 
     AnalysisDesign "1" *-- "0..1" Methodology
@@ -1038,6 +1043,7 @@ classDiagram
     AnalysisStage ..> AnalysisDesign : status と analysis_started_at と journal から導く
     StageReading ..> AnalysisStage : 段階に確認・止めた理由・結果があるかを添える
     StageReading "1" *-- "0..*" Ask
+    StageReading "1" *-- "0..1" NotUsed
     QuestionNode "1" *-- "*" Answer
     QuestionNode "1" *-- "0..1" NextCandidate
     Answer "1" *-- "1..*" AnswerStatement
@@ -1084,7 +1090,7 @@ classDiagram
 `RiskDecision`・`SourceChecks`・`PremortemConfig` は `/premortem` の入出力で、ファイルには保存しない。
 `Progress` も保存しない。論点に結んだ分析設計の分析の段階（`AnalysisStage`）を畳んで導く。
 `AnalysisStage` も保存しない。分析設計の `status` と分析の印と journal から導く（[ADR-0061](adr/0061-a-tree-decision-may-hand-over-several-questions-and-the-stage-is-derived.md)）。
-`StageReading` も保存しない。分析の段階に、結果が記録にあるか・答えの付いていない確認（`Ask`）・止めた理由を添えて1回で読む。
+`StageReading` も保存しない。分析の段階に、結果が記録にあるか・答えの付いていない確認（`Ask`）・止めた理由・まだ使わない理由（`NotUsed`）を添えて1回で読む。
 `DelegationState` も保存しない。任せる範囲のやめた時刻と終わりの条件を、論点ツリーといまの時刻に照らして導く（[epic-39](design/epic-39-keep-going-when-delegated.md)）。
 `DesignForm` も保存しない。分析設計の意図と項目から導く（[ADR-0048](adr/0048-intent-decides-the-form-and-the-end-of-a-design.md)）。
 
@@ -1102,8 +1108,9 @@ classDiagram
 | `JudgmentCheck` | 値オブジェクト | 任された判断の対象1つを、その対象を書いていないエージェントが確かめた結果。種類（`kind`）、対象（`target`。判断の対象のどれか）、見つけた点（`points`）を持つ。通ったか（`passed`）は書かず、点から読む。任せる前のレビュー（`design_review`）と結果のレビュー（`result_review`）は分母・粒度・主指標（`Counted`）に触れる点が無ければ通り、主題への答えの強さの判断が回ごとに必ず持つ答えの下書きの穴探し（`hole_hunt`）は、穴（`touches` を持たない点）が1つも無ければ通る。どれかが通らなかった判断は、後の同じ gate の判断が同じ対象の確かめを通すまで（`Delegation.still_held`）、論点ツリーの HTML の節「任されて決めたこと」で先に並ぶ。任せる前の確認の判断は、通っていてもその後に並び、ほかはたたまれる。任せる前の確認で通らなかった分析設計は任せずに残し（`tree_io handover` の `left_for_analyst`）、結果のレビューで通らなかった分析は結論を書けない（`design_io conclude-delegated` が断る。[ADR-0089](adr/0089-a-delegated-analysis-with-a-flagged-result-is-not-used-yet.md)） |
 | `CheckPoint` | 値オブジェクト | 確かめが見つけた点1つ。文（`text`）は空でなく、触れるもの（`touches`）は分母（`denominator`）・粒度（`grain`）・主指標（`primary_metric`）のうち0個以上。どれに触れるかは確かめたエージェントが書く |
 | `JudgmentReason` | 値オブジェクト | 判断の理由。課題（`problem`）と決め手（`deciding_criterion`）は空でなく、比べた案（`options`）は2つ以上で、空も重なりもない。引用（`cites`）は `{theme}-H{nn}-E{nn}` の形で重ならない。理由が述べる数は、引用した journal の出来事にあるものに限る（`tree_check.check_reason`） |
-| `StageReading` | 値オブジェクト | 保存しない。`stage` は `AnalysisStage.of` と同じ規則で決まる。`asks` は確認待ちのときだけ、`stop_reason` は止めたときだけ、`not_used_reason` はまだ使わないときだけ持つ。`result_on_record` は段階に従わず、結果のレビューが分析設計を `in_review` に戻している間も真のままで、分析に入っていない分析設計では偽。`takes_a_result` は進行中か、振り返り待ちか、まだ使わないで、かつ `analyzing` のときだけ真 |
+| `StageReading` | 値オブジェクト | 保存しない。`stage` は `AnalysisStage.of` と同じ規則で決まる。`asks` は確認待ちのときだけ、`stop_reason` は止めたときだけ、`not_used` はまだ使わないときだけ持つ。`result_on_record` は段階に従わず、結果のレビューが分析設計を `in_review` に戻している間も真のままで、分析に入っていない分析設計では偽。`takes_a_result` は進行中か、振り返り待ちか、まだ使わないで、かつ `analyzing` のときだけ真 |
 | `Ask` | 値オブジェクト | 答えの付いていない分析者への確認1つ。`id` は答えが指す出来事の id |
+| `NotUsed` | 値オブジェクト | まだ使わない理由（`reason`）と、任されて結果を外したときの任された判断の id（`delegated`）の組。判断の id は理由と一緒にだけ持つ。分析者が外したときは `delegated` を持たない |
 
 ### Python のクラスを持たないファイルの契約
 

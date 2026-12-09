@@ -335,8 +335,8 @@ def _review(analysis: AnalysisShown) -> Html:
 
 def _results(analysis: AnalysisShown) -> list[Html | None]:
     return [
-        el("p", not_used_line(analysis))
-        if analysis.not_used_reason is not None
+        el("p", not_used_line(analysis, analysis.not_used))
+        if analysis.not_used is not None
         else None,
         *(el("p", result_line(analysis, result)) for result in analysis.results),
         el("p", other_metrics_line(analysis), class_="meta")

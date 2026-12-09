@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
-from insight_blueprint.models.analysis_stage import AnalysisStage
+from insight_blueprint.models.analysis_stage import AnalysisStage, NotUsed
 from insight_blueprint.models.proposal import ExpectedQuestion, NotYet, StrengthChoice
 from insight_blueprint.models.tree import (
     AnswerStatement,
@@ -261,13 +261,13 @@ def capped_line(analysis: AnalysisShown) -> str:
     )
 
 
-def not_used_line(analysis: AnalysisShown) -> str:
+def not_used_line(analysis: AnalysisShown, not_used: NotUsed) -> str:
     """An analysis the analyst set aside before, with the reason as written."""
     word = STAGE_WORDS[AnalysisStage.not_used_yet][0]
     return (
         f"分析 {analysis.design_id} の結果は、前に「{word}」を選んでいます。"
-        f"{NOT_USED_REASON}: {analysis.not_used_reason}"
-        f"{delegated_mark(analysis.not_used_delegated)}"
+        f"{NOT_USED_REASON}: {not_used.reason}"
+        f"{delegated_mark(not_used.delegated)}"
     )
 
 

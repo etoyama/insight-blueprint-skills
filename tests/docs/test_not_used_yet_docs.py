@@ -60,7 +60,7 @@ class TestTheGlossary:
 
     def test_the_reason_is_a_term_with_its_mark_and_its_command(self) -> None:
         row = _term("まだ使わない理由")
-        assert row["コード上の名前"] == "`not_used_yet`、`not-used-yet`"
+        assert row["コード上の名前"] == "`not_used_yet`、`not-used-yet`、`NotUsed`"
         assert ADR in row["初出"]
         assert row["使わない言い換え"] == "見送った"
         assert row["分析者に見せる言葉"] == NOT_USED_REASON
@@ -80,7 +80,7 @@ class TestTheGlossary:
 
 class TestTheArchitecture:
     def test_the_reading_is_drawn_with_the_reason(self) -> None:
-        assert "        stop_reason\n        not_used_reason\n" in ARCHITECTURE
+        assert "        stop_reason\n        not_used\n" in ARCHITECTURE
 
     def test_the_walk_does_not_wait_for_it(self) -> None:
         assert "まだ使わない分析も、巡回を待たせない" in ARCHITECTURE

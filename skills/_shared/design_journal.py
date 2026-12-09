@@ -251,7 +251,9 @@ def stage_report(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict:
         "result_on_record": reading.result_on_record,
         "asks": [ask._asdict() for ask in reading.asks],
         "stop_reason": reading.stop_reason,
-        "not_used_reason": reading.not_used_reason,
+        "not_used_reason": None
+        if reading.not_used is None
+        else reading.not_used.reason,
     }
 
 
