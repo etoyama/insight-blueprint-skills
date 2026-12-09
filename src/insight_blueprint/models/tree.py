@@ -350,6 +350,23 @@ class QuestionTree(BaseModel):
                 return node
         raise ValueError(f"node '{node_id}' not found in the tree of {self.theme_id}")
 
+    def marks(self) -> Iterator[tuple[str, str, TreeDecision | None]]:
+        """Where each mark of a delegated judgment is, the judgment it names, and its decision.
+
+        The statements of every round come first, in the order the tree holds
+        them, then the decisions; the decision is None for a statement. The
+        place is said as the check of the marks names it.
+        """
+        for node in self.nodes:
+            for answer in node.answers:
+                for position, statement in enumerate(answer.statements, start=1):
+                    if statement.delegated is not None:
+                        where = f"{node.id} round {answer.round} statement {position}"
+                        yield where, statement.delegated, None
+        for position, decision in enumerate(self.decisions, start=1):
+            if decision.delegated is not None:
+                yield f"decision {position}", decision.delegated, decision
+
     def designs_by_branch(self) -> dict[str, set[str]]:
         """For each node, the designs linked to it or to any node below it."""
         parents = self._parent_map()

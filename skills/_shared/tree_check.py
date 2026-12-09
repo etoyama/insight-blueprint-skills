@@ -497,26 +497,10 @@ def check_marks(tree: QuestionTree, base_dir: Path) -> list[MarkViolation]:
         )
 
     marks: list[tuple[str, object, DelegatedGate, str | None]] = [
-        (
-            f"{node.id} round {answer.round} statement {position}",
-            statement.delegated,
-            DelegatedGate.strength,
-            None,
-        )
-        for node in tree.nodes
-        for answer in node.answers
-        for position, statement in enumerate(answer.statements, start=1)
-        if statement.delegated is not None
-    ]
-    marks += [
-        (
-            f"decision {position}",
-            decision.delegated,
-            DelegatedGate.next_question,
-            decision.node_id,
-        )
-        for position, decision in enumerate(tree.decisions, start=1)
-        if decision.delegated is not None
+        (where, judgment_id, DelegatedGate.strength, None)
+        if decision is None
+        else (where, judgment_id, DelegatedGate.next_question, decision.node_id)
+        for where, judgment_id, decision in tree.marks()
     ]
     marks += [
         # The key, not ``delegated_of``: a mark that names nothing is a mark

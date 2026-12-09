@@ -511,14 +511,8 @@ def delegated_stated(answer: Answer | None) -> list[dict[str, str]]:
 
 def tree_marks(tree: QuestionTree) -> Iterator[str]:
     """The judgment id of every mark the tree holds: statements of every round, then decisions."""
-    for node in tree.nodes:
-        for answer in node.answers:
-            for statement in answer.statements:
-                if statement.delegated:
-                    yield statement.delegated
-    for decision in tree.decisions:
-        if decision.delegated:
-            yield decision.delegated
+    for _, judgment_id, _ in tree.marks():
+        yield judgment_id
 
 
 def theme_judgments(
