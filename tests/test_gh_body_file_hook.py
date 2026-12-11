@@ -29,7 +29,7 @@ def run_hook(command: str, cwd: Path) -> subprocess.CompletedProcess[str]:
         input=json.dumps(payload),
         capture_output=True,
         text=True,
-        cwd=str(cwd),
+        cwd=str(REPO_ROOT),
     )
 
 
@@ -66,6 +66,7 @@ class TestAnExistingEmptyBodyFileIsRefused:
             "gh issue comment 3 -F empty.md",
             "gh -R o/r issue edit 1 --body-file empty.md",
             "gh issue edit 1 --title 'a; b' --body-file empty.md",
+            "gh pr edit 1 --title '' --body-file empty.md",
             'gh issue edit 1 --body-file "my body.md"',
             "URL=$(gh pr create --title t --body-file empty.md)",
             "git status && gh issue edit 1 \\\n  --body-file empty.md",
@@ -116,6 +117,14 @@ class TestWhatTheHookCannotJudgeIsLetThrough:
 
     def test_other_commands_are_allowed(self, tmp_path: Path) -> None:
         _empty(tmp_path)
+        (tmp_path / "full.md").write_text("本文", encoding="utf-8")
+
+        for command in (
+            "gh pr diff 416 --name-only | grep -F empty.md",
+            "git commit -F empty.md && gh pr create --body-file full.md",
+            "gh pr create --title 'Handle -F empty.md' --body-file full.md",
+        ):
+            assert run_hook(command, tmp_path).returncode == 0, command
 
         assert run_hook("gh pr view 409", tmp_path).returncode == 0
         assert run_hook("gh api -F empty.md repos/o/r", tmp_path).returncode == 0
@@ -144,7 +153,7 @@ def test_the_repository_settings_run_the_hook_before_bash() -> None:
     assert any("scripts/check_gh_body_file.py" in c for c in commands)
 
 
-def test_a_checkout_without_the_script_lets_bash_through(tmp_path: Path) -> None:
+def _settings_command() -> str:
     settings = json.loads((REPO_ROOT / ".claude/settings.json").read_text("utf-8"))
     (command,) = [
         hook["command"]
@@ -152,8 +161,27 @@ def test_a_checkout_without_the_script_lets_bash_through(tmp_path: Path) -> None
         if entry["matcher"] == "Bash"
         for hook in entry["hooks"]
     ]
+    return command
+
+
+def test_the_settings_command_passes_the_refusal_on(tmp_path: Path) -> None:
+    empty = _empty(tmp_path)
+    payload = {"tool_input": {"command": f"gh issue edit 1 --body-file {empty}"}}
+
     result = subprocess.run(
-        ["sh", "-c", command],
+        ["sh", "-c", _settings_command()],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        env={"CLAUDE_PROJECT_DIR": str(REPO_ROOT), "PATH": "/usr/bin:/bin"},
+    )
+
+    assert result.returncode == 2
+
+
+def test_a_checkout_without_the_script_lets_bash_through(tmp_path: Path) -> None:
+    result = subprocess.run(
+        ["sh", "-c", _settings_command()],
         input="{}",
         capture_output=True,
         text=True,
