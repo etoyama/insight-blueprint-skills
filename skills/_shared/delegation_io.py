@@ -160,13 +160,6 @@ def _next_judgment_id(record: Delegation) -> str:
     return f"{record.theme_id}-J{max(numbers, default=0) + 1:02d}"
 
 
-def _with_theme(violation: dict[str, Any], theme_id: str) -> dict[str, Any]:
-    """Name the id of this theme in the full-id form the fix shows."""
-    if "fix" in violation:
-        violation["fix"] = violation["fix"].replace("<THEME>", theme_id)
-    return violation
-
-
 def judge(
     theme_id: str,
     *,
@@ -219,7 +212,7 @@ def judge(
         record = Delegation.model_validate(record.model_dump(mode="json"))
         found = check_reason(tree, judgment.reason, base_dir)
         if found:
-            return {"violations": [_with_theme(reported(v), theme_id) for v in found]}
+            return {"violations": [reported(v, tree) for v in found]}
         _write(record, base_dir)
         # Which targets a check held back is read here, so the procedure goes
         # by this output and never by the reviewer's words (ADR-0088 2, ADR-0089 2).

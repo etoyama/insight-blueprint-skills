@@ -7,6 +7,7 @@ Synthetic data only (public-library holds, theme LIB).
 from __future__ import annotations
 
 import json
+import re
 from decimal import Decimal
 from pathlib import Path
 
@@ -943,6 +944,22 @@ class TestMain:
             }
         ]
 
+    def test_a_short_id_of_a_linked_design_is_answered_with_the_full_id(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_tree(tmp_path, answered_tree("H01 では152件", "LIB-H01-E01"))
+        write_journal(tmp_path, "LIB-H01", (1, "152件"))
+
+        code, out, _ = run_main(capsys, tmp_path)
+
+        assert code == 1
+        (shown,) = json.loads(out)["violations"]
+        assert shown["text"] == "01"
+        assert shown["fix"].endswith(
+            "If 01 is the number of the design H01, write its full id, LIB-H01: "
+            "the full id of a linked design is not counted."
+        )
+
     def test_it_keeps_non_ascii_text_unescaped(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -1077,7 +1094,10 @@ class TestAStatedClaimNeedsAVerdict:
             without_verdict=frozenset({"LIB-H01"}),
         )
 
-        assert "suggested" in tree_check.reported(violation)["fix"]
+        assert (
+            "suggested"
+            in tree_check.reported(violation, stated_tree(self.STATED))["fix"]
+        )
 
 
 def save_design(base: Path, design_id: str, status: str, **fields: object) -> None:
@@ -1253,8 +1273,37 @@ class TestCheckReason:
             decided_tree(), self._reason("LIB-H01-E01", problem="153件"), tmp_path
         )
 
-        assert tree_check.reported(found) == {
+        assert tree_check.reported(found, decided_tree()) == {
             "kind": "number-not-cited",
             "text": "153",
             "fix": tree_check.NUMBER_FIX,
         }
+
+    def test_the_digits_of_a_linked_design_are_answered_with_its_full_id(
+        self, tmp_path: Path
+    ) -> None:
+        # #398: the fix names the full id of the theme, never a placeholder.
+        (found,) = tree_check.check_reason(
+            decided_tree(), self._reason(problem="H02 の結果を見るか"), tmp_path
+        )
+
+        assert tree_check.reported(found, decided_tree())["fix"] == (
+            f"{tree_check.NUMBER_FIX} If 02 is the number of the design H02, write "
+            "its full id, LIB-H02: the full id of a linked design is not counted."
+        )
+
+    def test_the_digits_of_a_design_the_tree_does_not_link_get_no_full_id(
+        self, tmp_path: Path
+    ) -> None:
+        # The full id of LIB-H03 would be counted too, so the fix does not offer it.
+        (found,) = tree_check.check_reason(
+            decided_tree(), self._reason(problem="H03 の結果を見るか"), tmp_path
+        )
+
+        assert (
+            tree_check.reported(found, decided_tree())["fix"] == tree_check.NUMBER_FIX
+        )
+
+    def test_no_fix_holds_a_placeholder_left_to_fill(self) -> None:
+        for fix in (tree_check.NUMBER_FIX, tree_check.VERDICT_FIX, tree_check.MARK_FIX):
+            assert not re.search(r"<[A-Z_]+>", fix)

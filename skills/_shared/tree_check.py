@@ -262,8 +262,8 @@ NUMBER_FIX = (
     "cite the event that records it as well; if no event records it, take the "
     "number out of the text. An id of a node, of a linked design or of its "
     f"event, and the N of '{REFLECTION_OF_N}' up to the current round, are not "
-    "counted as numbers. A short id such as H05 is not an id: its digits are "
-    "counted. Write the full id, <THEME>-H05."
+    "counted as numbers. An id is one only in full, with its theme: the "
+    "digits of a short id are counted."
 )
 
 
@@ -307,16 +307,39 @@ class MarkViolation:
 
 def reported(
     violation: Violation | DecisionViolation | ReasonViolation | MarkViolation,
+    tree: QuestionTree,
 ) -> dict:
     """A violation as a caller reads it: one with a way out carries its ``fix``.
 
     Every command that prints violations goes through here, so the same
-    violation never says how to fix it in one place and not in another.
+    violation never says how to fix it in one place and not in another. The
+    tree is required so that no caller can print a fix without the theme (#398).
     """
     shown = asdict(violation)
     if violation.kind in _FIXES:
-        shown["fix"] = _FIXES[violation.kind]
+        shown["fix"] = _FIXES[violation.kind] + _full_id_fix(violation, tree)
     return shown
+
+
+def _full_id_fix(
+    violation: Violation | DecisionViolation | ReasonViolation | MarkViolation,
+    tree: QuestionTree,
+) -> str:
+    """The full id to write when the refused digits may be a short design id.
+
+    Offered only for a design linked to the tree: the full id of any other
+    design is counted as well, so writing it would be refused again (#398).
+    """
+    if violation.kind != "number-not-cited":
+        return ""
+    design_id = f"{tree.theme_id}-H{violation.text}"
+    if design_id not in tree.linked_designs():
+        return ""
+    return (
+        f" If {violation.text} is the number of the design H{violation.text}, "
+        f"write its full id, {design_id}: the full id of a linked design is not "
+        "counted."
+    )
 
 
 def _decision_violations(
@@ -561,7 +584,7 @@ def _main(argv: list[str] | None = None) -> int:
         return 2
 
     json.dump(
-        {"tree": str(path), "violations": [reported(v) for v in violations]},
+        {"tree": str(path), "violations": [reported(v, tree) for v in violations]},
         sys.stdout,
         ensure_ascii=False,
     )
