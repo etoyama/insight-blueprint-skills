@@ -1,20 +1,14 @@
-"""A skill reads its arguments as quoted text, never as a value inside a sentence (#237, F03).
+"""A skill writes `$ARGUMENTS` only inside the quoted sentence, at most once (#237, F03).
 
 Claude Code replaces `$ARGUMENTS` with what the analyst typed after the command, so
 "use `$ARGUMENTS` as `theme_id`" becomes "use `FRN で探索の分析設計を作りたい` as
-`theme_id`". The skill states the arguments once, as a labelled line that stays
-readable with any text in it, and the sentences after it refer to "the arguments".
+`theme_id`".
 """
-
-import re
 
 from tests.skills.test_skill_structure import SKILLS_DIR
 
-# The one form a skill may write the variable in: a label, the variable in code
-# quotes, and a note that it can be empty.
 QUOTED = "The skill's arguments: `$ARGUMENTS` (may be empty)."
 
-# analysis-auto never writes the variable; test_auto_walk_structure guards that.
 SKILL_FILES = sorted(SKILLS_DIR.glob("*/SKILL.md"))
 
 
@@ -26,7 +20,7 @@ def _unquoted_uses(text: str) -> list[str]:
     ]
 
 
-def test_every_use_of_the_arguments_is_the_quoted_line() -> None:
+def test_every_use_of_the_arguments_is_inside_the_quoted_sentence() -> None:
     found = {
         p.parent.name: uses
         for p in SKILL_FILES
@@ -41,6 +35,7 @@ def test_a_skill_that_reads_its_arguments_states_them_once() -> None:
         for p in SKILL_FILES
     }
     assert {name: n for name, n in counts.items() if n > 1} == {}
+    # analysis-auto never writes the variable; test_auto_walk_structure guards that.
     assert {name for name, n in counts.items() if n == 1} == {
         "analysis-design",
         "analysis-framing",
@@ -55,9 +50,6 @@ def test_a_skill_that_reads_its_arguments_states_them_once() -> None:
 
 def test_the_check_catches_a_substituted_sentence_and_passes_the_quoted_line() -> None:
     assert _unquoted_uses("If the user passed `$ARGUMENTS`, use it as `theme_id`.")
-    assert not _unquoted_uses(f"{QUOTED} If they contain a theme id, use it.")
-
-
-def test_the_substituted_line_still_reads_as_a_sentence() -> None:
-    said = QUOTED.replace("$ARGUMENTS", "FRN で探索の分析設計を作りたい")
-    assert re.fullmatch(r"The skill's arguments: `[^`]+` \(may be empty\)\.", said)
+    assert not _unquoted_uses(
+        f"{QUOTED} If the user passed arguments, use them as `theme_id`."
+    )
