@@ -1,13 +1,16 @@
 """The words the analyst reads for a design's form, intent, status and events (ADR-0051).
 
 Split out of ``design_note`` (#295): the note, the report and the question tree
-take these words from here, so no two of them word a design differently.
+take these words from here, so no two of them word a design differently. It also
+holds how they read a field of a design as written (``statement_of``,
+``step_text``), so no two of them read it differently.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import cast
 
 from insight_blueprint.models.design import (
     AnalysisDesign,
@@ -138,6 +141,20 @@ def statement_of(design: AnalysisDesign) -> tuple[str, str]:
     if not design.form().judges:
         return design.exploration_question or "", design.exploration_background or ""
     return design.hypothesis_statement or "", design.hypothesis_background or ""
+
+
+def step_text(step: object) -> str:
+    """A step of ``methodology.steps`` as written: its description, or itself.
+
+    ``/analysis-design`` writes a step as ``{"description": ...}`` (#296). This
+    reads one step; how the whole ``steps`` field is read (a list, one text,
+    empty) is still each caller's.
+    """
+    if isinstance(step, dict):
+        description = cast("dict[str, object]", step).get("description")
+        if isinstance(description, str):
+            return description
+    return str(step)
 
 
 def opening_heading(form: DesignForm) -> str:

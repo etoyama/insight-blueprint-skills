@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The analysis note shows each step of the method as written, not as a Python dict.** `/analysis-design`
+  writes a step of `methodology.steps` as `{"description": ...}`; the note's method section now shows its
+  description, read the same way as the check before handing over reads it (#296).
+
 ## [0.26.0] - 2026-12-09
 
 ### Added
