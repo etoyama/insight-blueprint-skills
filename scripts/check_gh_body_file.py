@@ -23,15 +23,16 @@ from pathlib import Path
 
 EXIT_ALLOW = 0
 EXIT_BLOCK = 2
-_SEPARATORS = set("();<>|&\n")
+_SEPARATOR_CHARS = "();<>|&\n"
 
 
 def _words(command: str) -> list[str]:
     # A newline ends a command like ";" does, so it is kept as a separator word.
     lexer = shlex.shlex(
-        command.replace("\\\n", " "), posix=True, punctuation_chars="();<>|&\n"
+        command.replace("\\\n", " "), posix=True, punctuation_chars=_SEPARATOR_CHARS
     )
     lexer.whitespace = " \t\r"
+    lexer.commenters = ""
     lexer.whitespace_split = True
     return list(lexer)
 
@@ -64,7 +65,7 @@ def empty_body_files(command: str, cwd: Path) -> list[str]:
     found = []
     segment: list[str] = []
     for word in [*words, ";"]:
-        if not word or not set(word) <= _SEPARATORS:
+        if not word or not set(word) <= set(_SEPARATOR_CHARS):
             segment.append(word)
             continue
         if segment[:1] == ["gh"] and {"issue", "pr"} & set(segment):
