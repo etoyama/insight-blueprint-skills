@@ -110,9 +110,7 @@ Epic PR を開く前に、次の手順でレビューする。
    結果を PR 説明に書く。
 3. レビューの出力は PR のコメントに残し、ファイルとしてコミットしない。直す指摘は Story のコミットで直し、
    残す判断は ADR・DesignDoc の Decisions・issue のどれかに移す。
-4. 指摘は PR が主張することを減らす方向で直す。直したら、最新のコミットに同じレビューを回し直し、
-   最終の判定が「マージ可」になってから人間にマージを頼む（[ADR-0091](docs/adr/0091-review-again-after-fixing-findings.md)）。
 
-単発の PR も、同じ手順（2 を除く）でレビューする。
+単発の PR への当て方と、指摘を直した後の扱いは [ADR-0091](docs/adr/0091-review-again-after-fixing-findings.md) に従う。
 
 `.claude/docs/research/` は Epic 09 までのレビュー出力で、凍結している（追記しない）。

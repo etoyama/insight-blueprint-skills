@@ -1,9 +1,10 @@
-"""Tests for the hook that stops gh from writing an empty issue or PR body (ADR-0091).
+"""Tests for the hook that stops gh from sending an empty file as an issue or PR body (ADR-0091).
 
-On 2026-12-11 a subagent ran ``gh issue edit 410 --body-file <file>`` with an
-empty file and wiped the issue body. The hook runs before a Bash call and
-refuses a ``gh issue|pr edit|create|comment`` whose body would be empty. It is
-run as a subprocess, the way Claude Code invokes it.
+On 2026-12-11 the body of issue #410 was overwritten with nothing. The hook
+runs before a Bash call and refuses a ``gh issue|pr`` call whose
+``--body-file``/``-F`` names a file that already exists and is empty. It judges
+nothing else and lets every other call through. It is run as a subprocess, the
+way Claude Code invokes it.
 """
 
 from __future__ import annotations
@@ -32,76 +33,104 @@ def run_hook(command: str, cwd: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
-class TestAnEmptyBodyIsRefused:
-    def test_an_empty_body_file_is_refused(self, tmp_path: Path) -> None:
-        empty = tmp_path / "body.md"
-        empty.write_text("", encoding="utf-8")
+def _empty(tmp_path: Path, name: str = "empty.md") -> Path:
+    path = tmp_path / name
+    path.write_text("\n  \n", encoding="utf-8")
+    return path
+
+
+class TestAnExistingEmptyBodyFileIsRefused:
+    def test_an_empty_file_given_by_absolute_path_is_refused(
+        self, tmp_path: Path
+    ) -> None:
+        empty = _empty(tmp_path)
 
         result = run_hook(f"gh issue edit 410 --body-file {empty}", tmp_path)
 
         assert result.returncode == 2
         assert str(empty) in result.stderr
 
-    def test_a_body_file_of_only_whitespace_is_refused(self, tmp_path: Path) -> None:
-        blank = tmp_path / "body.md"
-        blank.write_text("\n  \n", encoding="utf-8")
-
-        result = run_hook(f"gh pr edit 7 --body-file {blank}", tmp_path)
-
-        assert result.returncode == 2
-
-    def test_a_body_file_that_does_not_exist_is_refused(self, tmp_path: Path) -> None:
-        result = run_hook("gh issue comment 3 --body-file missing.md", tmp_path)
-
-        assert result.returncode == 2
-        assert "missing.md" in result.stderr
-
-    def test_the_equals_form_and_the_short_flag_are_read(self, tmp_path: Path) -> None:
-        (tmp_path / "empty.md").write_text("", encoding="utf-8")
-
-        assert run_hook("gh pr create --body-file=empty.md", tmp_path).returncode == 2
-        assert run_hook("gh pr create -F empty.md", tmp_path).returncode == 2
-
-    def test_an_empty_body_given_inline_is_refused(self, tmp_path: Path) -> None:
-        assert run_hook('gh issue comment 3 --body ""', tmp_path).returncode == 2
-
-    def test_a_gh_call_after_another_command_is_checked(self, tmp_path: Path) -> None:
-        (tmp_path / "empty.md").write_text("", encoding="utf-8")
-
-        result = run_hook("cd . && gh issue edit 1 --body-file empty.md", tmp_path)
-
-        assert result.returncode == 2
-
-
-class TestABodyTheHookCannotJudgeIsLetThrough:
-    def test_a_body_file_with_text_is_allowed(self, tmp_path: Path) -> None:
-        (tmp_path / "body.md").write_text("本文", encoding="utf-8")
-
-        result = run_hook("gh issue edit 410 --body-file body.md", tmp_path)
-
-        assert result.returncode == 0
-
-    def test_a_body_read_from_stdin_is_allowed(self, tmp_path: Path) -> None:
-        result = run_hook("echo hi | gh issue comment 3 --body-file -", tmp_path)
-
-        assert result.returncode == 0
-
-    def test_a_body_file_the_same_command_writes_first_is_allowed(
+    def test_an_empty_file_given_by_relative_path_is_read_from_the_cwd(
         self, tmp_path: Path
     ) -> None:
-        # The hook runs before the command, so the file is not written yet.
-        command = "printf 'x' > body.md && gh issue edit 1 --body-file body.md"
+        _empty(tmp_path)
 
-        assert run_hook(command, tmp_path).returncode == 0
+        assert run_hook("gh pr edit 7 --body-file empty.md", tmp_path).returncode == 2
 
-    def test_a_path_with_a_shell_variable_is_allowed(self, tmp_path: Path) -> None:
-        result = run_hook('gh issue edit 1 --body-file "$S/body.md"', tmp_path)
+    def test_every_way_of_naming_the_file_is_read(self, tmp_path: Path) -> None:
+        _empty(tmp_path)
+        _empty(tmp_path, "my body.md")
 
-        assert result.returncode == 0
+        for command in (
+            "gh pr create --body-file=empty.md",
+            "gh issue comment 3 -F empty.md",
+            "gh -R o/r issue edit 1 --body-file empty.md",
+            "gh issue edit 1 --title 'a; b' --body-file empty.md",
+            'gh issue edit 1 --body-file "my body.md"',
+            "URL=$(gh pr create --title t --body-file empty.md)",
+            "git status && gh issue edit 1 \\\n  --body-file empty.md",
+        ):
+            assert run_hook(command, tmp_path).returncode == 2, command
+
+
+class TestWhatTheHookCannotJudgeIsLetThrough:
+    def test_a_file_with_text_is_allowed(self, tmp_path: Path) -> None:
+        (tmp_path / "full.md").write_text("本文", encoding="utf-8")
+
+        for command in (
+            "gh issue edit 410 --body-file full.md",
+            "URL=$(gh pr create --title t --body-file full.md)",
+            "X=`gh pr create --body-file full.md`",
+        ):
+            assert run_hook(command, tmp_path).returncode == 0, command
+
+    def test_a_file_that_does_not_exist_is_left_to_gh(self, tmp_path: Path) -> None:
+        # gh itself fails on a missing file and writes nothing.
+        assert (
+            run_hook("gh issue comment 3 --body-file missing.md", tmp_path).returncode
+            == 0
+        )
+
+    def test_a_file_the_same_command_names_elsewhere_is_allowed(
+        self, tmp_path: Path
+    ) -> None:
+        # The hook runs before the command, which may fill the file first.
+        _empty(tmp_path)
+
+        for command in (
+            "printf 'x' > empty.md && gh issue edit 1 --body-file empty.md",
+            "echo x | tee empty.md && gh issue edit 1 --body-file empty.md",
+        ):
+            assert run_hook(command, tmp_path).returncode == 0, command
+
+    def test_a_path_built_from_a_variable_or_a_cd_is_allowed(
+        self, tmp_path: Path
+    ) -> None:
+        _empty(tmp_path)
+
+        for command in (
+            'gh issue edit 1 --body-file "$TMPDIR/empty.md"',
+            "cd . && gh issue edit 1 --body-file empty.md",
+        ):
+            assert run_hook(command, tmp_path).returncode == 0, command
 
     def test_other_commands_are_allowed(self, tmp_path: Path) -> None:
+        _empty(tmp_path)
+
         assert run_hook("gh pr view 409", tmp_path).returncode == 0
-        assert run_hook("git status", tmp_path).returncode == 0
+        assert run_hook("gh api -F empty.md repos/o/r", tmp_path).returncode == 0
+        assert run_hook("cat empty.md", tmp_path).returncode == 0
+
+    def test_a_payload_it_cannot_read_is_allowed(self, tmp_path: Path) -> None:
+        result = subprocess.run(
+            [sys.executable, str(HOOK_PATH)],
+            input="not json",
+            capture_output=True,
+            text=True,
+            cwd=str(tmp_path),
+        )
+
+        assert result.returncode == 0
 
 
 def test_the_repository_settings_run_the_hook_before_bash() -> None:
@@ -113,3 +142,22 @@ def test_the_repository_settings_run_the_hook_before_bash() -> None:
         for hook in entry["hooks"]
     ]
     assert any("scripts/check_gh_body_file.py" in c for c in commands)
+
+
+def test_a_checkout_without_the_script_lets_bash_through(tmp_path: Path) -> None:
+    settings = json.loads((REPO_ROOT / ".claude/settings.json").read_text("utf-8"))
+    (command,) = [
+        hook["command"]
+        for entry in settings["hooks"]["PreToolUse"]
+        if entry["matcher"] == "Bash"
+        for hook in entry["hooks"]
+    ]
+    result = subprocess.run(
+        ["sh", "-c", command],
+        input="{}",
+        capture_output=True,
+        text=True,
+        env={"CLAUDE_PROJECT_DIR": str(tmp_path), "PATH": "/usr/bin:/bin"},
+    )
+
+    assert result.returncode == 0

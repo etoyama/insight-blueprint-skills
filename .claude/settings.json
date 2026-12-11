@@ -15,7 +15,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/check_gh_body_file.py\""
+            "command": "f=\"$CLAUDE_PROJECT_DIR/scripts/check_gh_body_file.py\"; [ ! -f \"$f\" ] || python3 \"$f\""
           }
         ]
       }

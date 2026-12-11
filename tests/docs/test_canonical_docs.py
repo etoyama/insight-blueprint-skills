@@ -2053,18 +2053,9 @@ class TestEpic34DeferredTheGatheringOfTheWords:
 
 
 class TestReviewFixesAreReviewedAgain:
-    """ADR-0091: review findings are fixed by subtracting, then reviewed again
-    on the latest commit until the verdict is mergeable, for single PRs too."""
+    """ADR-0091 holds the rule; CLAUDE.md §9 only points at it, so this test
+    guards the pointer and nothing of the rule's wording."""
 
-    def test_code_review_applies_to_single_prs_and_runs_again_after_fixes(
-        self,
-    ) -> None:
-        review = unwrap(section(_read("CLAUDE.md"), "## 9."))
-        assert "docs/adr/0091-" in review
-        assert "単発の PR" in review
-        assert "最新のコミット" in review
-        assert "マージ可" in review
-
-    def test_a_fix_reduces_what_the_pr_claims(self) -> None:
-        review = unwrap(section(_read("CLAUDE.md"), "## 9."))
-        assert "PR が主張することを減らす" in review
+    def test_code_review_points_at_the_rule_for_fixes_and_single_prs(self) -> None:
+        review = section(_read("CLAUDE.md"), "## 9.")
+        assert "](docs/adr/0091-review-again-after-fixing-findings.md)" in review
