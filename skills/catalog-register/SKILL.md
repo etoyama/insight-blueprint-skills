@@ -58,7 +58,7 @@ the conventional values but accept whatever fits the source:
 - **sql** — Database table (e.g., BigQuery, PostgreSQL)
 - …or another kind: `parquet`, `gsheet`, `bigquery`, `graphql`, `excel`, etc.
 
-If `$ARGUMENTS` is provided, use it as the source type. The workflows below cover the
+The skill's arguments: `$ARGUMENTS` (may be empty). If the arguments are not empty, use them as the source type. The workflows below cover the
 three most common cases; for other types, reuse the closest one and adjust `connection`.
 
 ### Step 2: Explore Data Structure

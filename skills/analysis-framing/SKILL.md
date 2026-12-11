@@ -29,9 +29,11 @@ Does NOT create hypotheses --- that is `/analysis-design`'s responsibility.
 
 ### Step 1: Receive Theme
 
-Accept the analysis theme from `$ARGUMENTS` or ask the user for one.
+Accept the analysis theme from the skill's arguments or ask the user for one.
 
-- If `$ARGUMENTS` is provided, use it as the theme
+The skill's arguments: `$ARGUMENTS` (may be empty).
+
+- If the arguments are not empty, use their text as the theme
 - If the theme is vague or overly broad (e.g., "データ分析", "社会問題"):
   - Present 2-3 candidate directions based on the data sources `catalog_io list` returns
   - Ask the user to select or refine a direction before proceeding

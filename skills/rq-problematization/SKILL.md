@@ -76,8 +76,9 @@ assumptions)**. At the very start, ask once: "前提リストを一度確認し�
 
 ### Step 1: Receive Theme
 
-Accept the research theme from `$ARGUMENTS` or ask the user for one.
-- If `$ARGUMENTS` is provided, use it as the theme.
+Accept the research theme from the skill's arguments or ask the user for one.
+The skill's arguments: `$ARGUMENTS` (may be empty).
+- If the arguments are not empty, use their text as the theme.
 - If the theme is too broad (e.g., "leadership"), confirm a single focus first.
 - If forwarded from `/development-partner` or carrying an upstream context, build on it.
 

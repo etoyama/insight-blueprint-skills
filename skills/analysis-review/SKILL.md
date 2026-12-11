@@ -64,7 +64,7 @@ This skill is not run for it.
 
 ### Step 1: Load the design
 
-1. Identify the design: use `$ARGUMENTS` if given, else
+1. Identify the design. The skill's arguments: `$ARGUMENTS` (may be empty). Use the arguments if given, else
    `design_io list --status in_review` and let the user pick.
 2. `design_io get --id {design_id}` — load content + status.
 

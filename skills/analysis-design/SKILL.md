@@ -135,7 +135,7 @@ Before any other field of the design, ask one question:
 | `methodology` | **Yes** | Analysis method and package (must include `method` key) | `{method: "OLS", package: "statsmodels", reason: "線形回帰で相関を検証"}` |
 | `next_action` | No, and a confirmation only | Branch definition after the verdict. An exploration has none | `{if_supported: "...", if_rejected: {reason: "...", pivot: "..."}}` |
 
-If the user passed `$ARGUMENTS`, use it as `theme_id` (validate format first).
+The skill's arguments: `$ARGUMENTS` (may be empty). If the user passed arguments, use them as `theme_id` (validate format first).
 
 #### Decision context (asked with the question or the hypothesis)
 

@@ -35,7 +35,8 @@ Based on Narrative Scaffolding (Huang+ IUI 2026) and Sensemaking Loop
 
 ### Step 1: Identify Target Design
 
-If `$ARGUMENTS` contains a design ID (e.g., "FP-H01"), use it directly.
+The skill's arguments: `$ARGUMENTS` (may be empty). If they contain a design ID (e.g., "FP-H01"), use that ID
+directly.
 Otherwise, run `design_io list --status analyzing`
 and ask the user to select.
 
