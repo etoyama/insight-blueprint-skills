@@ -135,10 +135,7 @@ Before any other field of the design, ask one question:
 | `methodology` | **Yes** | Analysis method and package (must include `method` key) | `{method: "OLS", package: "statsmodels", reason: "線形回帰で相関を検証"}` |
 | `next_action` | No, and a confirmation only | Branch definition after the verdict. An exploration has none | `{if_supported: "...", if_rejected: {reason: "...", pivot: "..."}}` |
 
-The skill's arguments: `$ARGUMENTS` (may be empty). If they contain a theme id (a word that fully matches `[A-Z][A-Z0-9]*`),
-use that word as `theme_id`. The rest is free text: do not use it as the id.
-If the arguments are not empty but no word matches, or two or more words match, ask the analyst for the
-`theme_id`: never fall back to the default `DEFAULT` without asking.
+The skill's arguments: `$ARGUMENTS` (may be empty). If the user passed arguments, use them as `theme_id` (validate format first).
 
 #### Decision context (asked with the question or the hypothesis)
 

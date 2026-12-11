@@ -60,8 +60,8 @@ The design's data sources (`source_ids`) must be registered in the catalog (else
 
 ### Step 1: Load the design & check status
 
-1. Identify the design. The skill's arguments: `$ARGUMENTS` (may be empty). If they contain a design ID (e.g., "FP-H01"),
-   use that ID, else `design_io list --status analyzing`.
+1. Identify the design. The skill's arguments: `$ARGUMENTS` (may be empty). Use the arguments if given,
+   else `design_io list --status analyzing`.
 2. `design_io get --id {design_id}` — read methodology / intent / `source_ids`.
    If `source_ids` is empty, stop before any transition and suggest declaring the sources with
    /analysis-design (Step 3b).
