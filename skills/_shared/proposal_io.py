@@ -90,6 +90,14 @@ def propose(
     its text), the answers of *expected_questions* and the text of *not_yet*.
     A violation of one names it in ``where``.
     """
+    if spoken_kept is not None and not isinstance(spoken_kept, dict):
+        # The saved proposal keeps a list of {text, spoken}; the input is a
+        # mapping, so a list copied from the saved proposal must be refused by
+        # name, not by a traceback.
+        raise ValueError(
+            "spoken_kept: give a mapping of text to how it is said, "
+            f"{{text: spoken}}, not a {type(spoken_kept).__name__}"
+        )
     with write_lock(base_dir):
         tree = load_tree_model(theme_id, base_dir)
         proposal = RoundProposal.model_validate(

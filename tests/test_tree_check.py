@@ -7,6 +7,7 @@ Synthetic data only (public-library holds, theme LIB).
 from __future__ import annotations
 
 import json
+import re
 from decimal import Decimal
 from pathlib import Path
 
@@ -1258,3 +1259,16 @@ class TestCheckReason:
             "text": "153",
             "fix": tree_check.NUMBER_FIX,
         }
+
+    def test_the_digits_of_a_short_id_are_refused_with_the_full_id_rule(
+        self, tmp_path: Path
+    ) -> None:
+        # #398: the fix states the rule; it does not guess which full id was meant.
+        (found,) = tree_check.check_reason(
+            decided_tree(), self._reason(problem="H02 の結果を見るか"), tmp_path
+        )
+
+        shown = tree_check.reported(found)
+        assert shown["text"] == "02"
+        assert "the digits of a short id are counted" in shown["fix"]
+        assert not re.search(r"<[A-Z_]+>", shown["fix"])
