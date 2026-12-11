@@ -618,7 +618,7 @@ def payload_answers(theme_id: str, answers: list[dict], base_dir: Path) -> list[
 
     A statement the current answer of its node holds with a mark, given without
     it, takes that mark. A statement that carries a mark the current answer
-    does not hold for it is refused (``_with_the_marks_on_file``). See #410.
+    does not hold for it is refused (``_with_the_marks_on_file``). See #397, item 10.
     """
     entries = _parsed(answers)
     tree = load_tree_model(theme_id, base_dir)
