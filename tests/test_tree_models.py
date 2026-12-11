@@ -1173,6 +1173,25 @@ class TestTheMarkOfADelegatedJudgment:
         assert marked["delegated"] == "LIB-J01"
         assert "delegated" not in dumped["decisions"][0]
 
+    def test_the_marks_are_the_statements_of_every_round_then_the_decisions(
+        self,
+    ) -> None:
+        data = tree_with_root_answers(
+            answer(statements=[statement(), statement(delegated="LIB-J01")]),
+            answer(round=2, statements=[statement(delegated="LIB-J03")]),
+        )
+        data["decisions"][0]["delegated"] = "LIB-J02"
+        tree = QuestionTree.model_validate(data)
+
+        assert list(tree.marks()) == [
+            ("LIB-Q01 round 1 statement 2", "LIB-J01", None),
+            ("LIB-Q01 round 2 statement 1", "LIB-J03", None),
+            ("decision 1", "LIB-J02", tree.decisions[0]),
+        ]
+
+    def test_a_tree_without_a_mark_holds_none(self) -> None:
+        assert list(QuestionTree.model_validate(tree_dict()).marks()) == []
+
     @pytest.mark.parametrize("judgment_id", ["GYM-J01", "LIB-J1", "LIB-H01", "", "J01"])
     def test_a_statement_names_a_judgment_of_its_theme(self, judgment_id: str) -> None:
         marked = answer(statements=[statement(delegated=judgment_id)])

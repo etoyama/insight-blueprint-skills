@@ -23,7 +23,7 @@ from skills._shared._atomic import atomic_write_yaml
 from skills._shared.tree_check import MarkViolation, check_marks
 from skills._shared.tree_delegation import delegation_path
 from skills._shared.tree_read import load_tree_model
-from tests.tree_io._support import _entry, _judged, _stamped, passing_checks
+from tests.tree_io._support import _entry, _judged, _stamped
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -161,9 +161,9 @@ class TestTheMarksOfStatements:
     @pytest.fixture
     def confirmed(self, tmp_path: Path) -> tuple[Path, str]:
         from skills._shared import proposal_io
-        from skills._shared.delegation_io import delegate, judge
+        from skills._shared.delegation_io import delegate
         from tests import _strength_tree as gym
-        from tests.tree_io.test_confirm_delegated import CHOICES, REASON
+        from tests.tree_io._delegated_theme import CHOICES, judged_strength
 
         base = tmp_path / ".insight"
         gym.build(base)
@@ -177,14 +177,7 @@ class TestTheMarksOfStatements:
             base_dir=base,
         )
         assert proposal_io.propose("GYM", base_dir=base, **gym.proposal())["written"]
-        judgment_id = judge(
-            "GYM",
-            gate="strength",
-            targets=["2"],
-            reason=REASON,
-            checks=passing_checks("strength", ["2"]),
-            base_dir=base,
-        )["id"]
+        judgment_id = judged_strength(base)
         proposal_io.confirm(
             "GYM", round=2, choices=CHOICES, delegated=judgment_id, base_dir=base
         )

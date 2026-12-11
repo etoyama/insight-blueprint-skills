@@ -97,28 +97,51 @@ def passing_checks(gate: str, targets: list[str]) -> list[dict]:
     return [{"kind": kind, "target": t, "points": []} for t in targets]
 
 
-def _judged(
-    base: Path, gate: str, targets: list[str], checks: list[dict] | None = None
-) -> str:
-    """The id of a judgment of *gate* on *targets*, written with a reason that passes.
+# A reason with no number, so the check of what a reason states passes.
+_REASON = {
+    "problem": "どちらにするか決める",
+    "options": ["進める", "止める"],
+    "deciding_criterion": "記録が支えるほうを採る",
+}
 
-    Each target holds a review that found nothing unless *checks* are given.
+
+def _judgment(
+    base: Path,
+    gate: str,
+    targets: list[str],
+    checks: list[dict] | None = None,
+    *,
+    theme: str = "LIB",
+    reason: dict | None = None,
+) -> dict:
+    """What ``judge`` gives back for a judgment of *gate* on *targets*.
+
+    Each target holds a review that found nothing unless *checks* are given,
+    and the reason passes unless another is given.
     """
     from skills._shared.delegation_io import judge
 
-    written = judge(
-        "LIB",
+    return judge(
+        theme,
         gate=gate,
         targets=targets,
-        reason={
-            "problem": "どちらにするか決める",
-            "options": ["進める", "止める"],
-            "deciding_criterion": "記録が支えるほうを採る",
-        },
+        reason=_REASON if reason is None else reason,
         checks=passing_checks(gate, targets) if checks is None else checks,
         base_dir=base,
     )
-    return written["id"]
+
+
+def _judged(
+    base: Path,
+    gate: str,
+    targets: list[str],
+    checks: list[dict] | None = None,
+    *,
+    theme: str = "LIB",
+    reason: dict | None = None,
+) -> str:
+    """The id of a judgment ``_judgment`` writes: it must be written."""
+    return _judgment(base, gate, targets, checks, theme=theme, reason=reason)["id"]
 
 
 def _stamped(base: Path, design_ids: list[str]) -> None:

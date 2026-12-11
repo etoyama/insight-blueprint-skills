@@ -543,7 +543,8 @@ def answer(
     violation carries the round its answer would have had.
     """
     with write_lock(base_dir):
-        check, tree = checked_round(theme_id, answers, base_dir)
+        given = payload_answers(theme_id, answers, base_dir)
+        check, tree = checked_round(theme_id, given, base_dir)
         if tree is not None and check["written"]:
             save_checked(tree, theme_id, base_dir)
             check["round"] += 1
@@ -570,19 +571,17 @@ def check_draft(
     statement that did not pass is never in the result: a skill shows the analyst
     a draft only from here, and shows one when the list is not empty.
     """
-    return draft_check(theme_id, answers, base_dir)
+    return draft_check(theme_id, payload_answers(theme_id, answers, base_dir), base_dir)
 
 
-def draft_check(
-    theme_id: str, answers: list[dict], base_dir: Path, *, marks_given: bool = False
-) -> DraftCheck:
-    """What ``check_draft`` gives back; *marks_given* as ``checked_round`` takes it.
+def draft_check(theme_id: str, answers: list[dict], base_dir: Path) -> DraftCheck:
+    """What ``check_draft`` gives back for *answers* as ``checked_round`` takes them.
 
-    Apart from ``check_draft``, whose arguments are a payload: a payload must
-    not be able to say that its marks are given.
+    *answers* are trusted with the marks they hold. ``check_draft`` passes a
+    payload through ``payload_answers`` first.
     """
     # No write lock: nothing is written, and each file is replaced whole when it is.
-    check, tree = checked_round(theme_id, answers, base_dir, marks_given=marks_given)
+    check, tree = checked_round(theme_id, answers, base_dir)
     written = [w["node_id"] for w in check["written"]]
     return DraftCheck(
         **check,
@@ -609,20 +608,30 @@ class _Candidate(NamedTuple):
     unchanged: list[str]
 
 
-def _candidate(
-    theme_id: str, answers: list[dict], base_dir: Path, *, marks_given: bool = False
-) -> _Candidate:
+def _parsed(answers: list[dict]) -> list[AnswerDraft]:
+    # The payload is JSON a model wrote, so it is parsed before anything reads it.
+    return TypeAdapter(list[AnswerDraft]).validate_python(answers)
+
+
+def payload_answers(theme_id: str, answers: list[dict], base_dir: Path) -> list[dict]:
+    """*answers* with the marks the tree holds put back on their statements.
+
+    A statement the current answer of its node holds with a mark, given without
+    it, takes that mark. A statement that carries a mark the current answer
+    does not hold for it is refused (``_with_the_marks_on_file``). See #397, item 10.
+    """
+    entries = _parsed(answers)
+    tree = load_tree_model(theme_id, base_dir)
+    return [dump_model(_with_the_marks_on_file(tree, entry)) for entry in entries]
+
+
+def _candidate(theme_id: str, answers: list[dict], base_dir: Path) -> _Candidate:
     """The tree as ``answer`` would leave it, not yet checked against the journals.
 
-    *marks_given* says the statements hold the marks of a delegated judgment
-    they are to be written with: only the confirmation gives them. Any other
-    caller hands over what a payload said, which may not hold a mark.
+    The statements are written with the marks they carry in *answers*.
     """
-    # The payload is JSON a model wrote, so it is parsed before anything reads it.
-    entries = TypeAdapter(list[AnswerDraft]).validate_python(answers)
+    entries = _parsed(answers)
     tree = load_tree_model(theme_id, base_dir)
-    if not marks_given:
-        entries = [_with_the_marks_on_file(tree, entry) for entry in entries]
     last_round = tree.current_round()
     revision = tree.current_revision().revision
     written, unchanged = _append_round(tree, entries)
@@ -669,16 +678,16 @@ def _with_the_marks_on_file(tree: QuestionTree, entry: AnswerDraft) -> AnswerDra
 
 
 def checked_round(
-    theme_id: str, answers: list[dict], base_dir: Path, *, marks_given: bool = False
+    theme_id: str, answers: list[dict], base_dir: Path
 ) -> tuple[RoundCheck, QuestionTree | None]:
     """What ``answer`` gives back before it saves, and the tree it would save.
 
     The tree is ``None`` when a violation refuses the round, and ``written`` is
     then empty. The one path to the violations of an answer, written or not, so
-    ``check_draft`` reports what a write would. *marks_given* is for the
-    confirmation and the proposal only (``_candidate``).
+    ``check_draft`` reports what a write would. *answers* are written with
+    the marks they hold (``_candidate``).
     """
-    candidate = _candidate(theme_id, answers, base_dir, marks_given=marks_given)
+    candidate = _candidate(theme_id, answers, base_dir)
     being_written = {w["node_id"] for w in candidate.written}
     violations = [
         reported(v)
@@ -749,7 +758,13 @@ def changes(
     analysed it: the proposal of the round rewrites each of them (US-7 AC 3).
     """
     on_file = load_tree_model(theme_id, base_dir)
-    shown = on_file if answers is None else _candidate(theme_id, answers, base_dir).tree
+    shown = (
+        on_file
+        if answers is None
+        else _candidate(
+            theme_id, payload_answers(theme_id, answers, base_dir), base_dir
+        ).tree
+    )
     # Of the answer on file, with drafts too: a draft is not what was left open.
     return changes_of(shown) | {
         "analysed_since": analysed_since_as_json(on_file, base_dir)
@@ -850,62 +865,89 @@ def _join(args: argparse.Namespace, base: Path, payload: dict) -> dict[str, Any]
 
 _Handler = Callable[[argparse.Namespace, Path, dict], Any]
 
-# name -> (handler, whether the command reads a JSON payload from stdin)
-_COMMANDS: dict[str, tuple[_Handler, bool]] = {
-    "create": (lambda a, base, p: create_tree(base_dir=base, **p), True),
-    "add-node": (lambda a, base, p: add_node(a.theme, base_dir=base, **p), True),
-    "link": (
+
+# The flags a command may refuse, in the order they are checked: with two wrong,
+# the first is named. The value is what the refusal says after the commands.
+_FLAGS: dict[str, str] = {
+    "with_answers": "",
+    "upload": "",
+    "with_reply": "",
+    "dry_run": ": no other command checks without writing",
+}
+
+
+class _Command(NamedTuple):
+    handler: _Handler
+    # Whether the command reads a JSON payload from stdin.
+    takes_payload: bool
+    # The flags of _FLAGS the command takes; any other is refused before it runs.
+    flags: frozenset[str] = frozenset()
+
+
+_COMMANDS: dict[str, _Command] = {
+    "create": _Command(lambda a, base, p: create_tree(base_dir=base, **p), True),
+    "add-node": _Command(
+        lambda a, base, p: add_node(a.theme, base_dir=base, **p), True
+    ),
+    "link": _Command(
         lambda a, base, p: link_design(
             a.theme, _required(a, "node"), _required(a, "design"), base_dir=base
         ),
         False,
     ),
-    "link-derived": (
+    "link-derived": _Command(
         lambda a, base, p: link_derived_design(
             a.theme, _required(a, "design"), base_dir=base
         ),
         False,
     ),
-    "decide": (lambda a, base, p: decide(a.theme, base_dir=base, **p), True),
-    "delegate": (lambda a, base, p: delegate(a.theme, base_dir=base, **p), True),
-    "judge": (lambda a, base, p: judge(a.theme, base_dir=base, **p), True),
-    "end-delegation": (
+    "decide": _Command(lambda a, base, p: decide(a.theme, base_dir=base, **p), True),
+    "delegate": _Command(
+        lambda a, base, p: delegate(a.theme, base_dir=base, **p), True
+    ),
+    "judge": _Command(lambda a, base, p: judge(a.theme, base_dir=base, **p), True),
+    "end-delegation": _Command(
         lambda a, base, p: end_delegation(a.theme, base_dir=base),
         False,
     ),
-    "candidates": (lambda a, base, p: candidates(a.theme, base_dir=base), False),
-    "candidate": (
+    "candidates": _Command(
+        lambda a, base, p: candidates(a.theme, base_dir=base), False
+    ),
+    "candidate": _Command(
         lambda a, base, p: candidate(a.theme, _required(a, "node"), base_dir=base, **p),
         True,
     ),
-    "hear": (
+    "hear": _Command(
         lambda a, base, p: hear(a.theme, _required(a, "node"), base_dir=base, **p),
         True,
     ),
-    "copy-hearing": (
+    "copy-hearing": _Command(
         lambda a, base, p: copy_hearing(
             a.theme, _required(a, "node"), _required(a, "design"), base_dir=base
         ),
         False,
     ),
-    "revise-root": (lambda a, base, p: revise_root(a.theme, base_dir=base, **p), True),
-    "answer": (
+    "revise-root": _Command(
+        lambda a, base, p: revise_root(a.theme, base_dir=base, **p), True
+    ),
+    "answer": _Command(
         lambda a, base, p: (check_draft if a.dry_run else answer)(
             a.theme, base_dir=base, **p
         ),
         True,
+        frozenset({"dry_run"}),
     ),
-    "propose": (_propose, True),
-    "confirm": (_confirm, True),
-    "join": (_join, True),
-    "get": (_get, False),
-    "position": (_position, False),
-    "handover": (lambda a, base, p: handover(a.theme, base_dir=base), False),
-    "progress": (lambda a, base, p: progress(a.theme, base_dir=base), False),
-    "changes": (_changes, False),
-    "render": (_render, False),
-    "chat": (_chat, False),
-    "report": (_report, False),
+    "propose": _Command(_propose, True),
+    "confirm": _Command(_confirm, True, frozenset({"dry_run"})),
+    "join": _Command(_join, True),
+    "get": _Command(_get, False),
+    "position": _Command(_position, False),
+    "handover": _Command(lambda a, base, p: handover(a.theme, base_dir=base), False),
+    "progress": _Command(lambda a, base, p: progress(a.theme, base_dir=base), False),
+    "changes": _Command(_changes, False, frozenset({"with_answers"})),
+    "render": _Command(_render, False, frozenset({"upload"})),
+    "chat": _Command(_chat, False, frozenset({"with_reply"})),
+    "report": _Command(_report, False),
 }
 
 # 3, not 1: 1 stays "the call or a file is wrong", and a caller must
@@ -921,6 +963,16 @@ _NOTHING_WRITTEN: dict[str, Callable[[dict], bool]] = {
 }
 
 
+def _refuse_flags_of_other_commands(
+    args: argparse.Namespace, flags: frozenset[str]
+) -> None:
+    for flag, why in _FLAGS.items():
+        if getattr(args, flag) and flag not in flags:
+            takers = " and ".join(n for n, c in _COMMANDS.items() if flag in c.flags)
+            option = "--" + flag.replace("_", "-")
+            raise ValueError(f"{option} goes with {takers} only{why}")
+
+
 def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tree_io")
     parser.add_argument("command", choices=list(_COMMANDS))
@@ -934,20 +986,10 @@ def _main(argv: list[str] | None = None) -> int:
     parser.add_argument("--upload", action="store_true")
     args = parser.parse_args(argv)
     base = resolve_base_dir(Path(args.base_dir))
-    handler, takes_payload = _COMMANDS[args.command]
+    handler, takes_payload, flags = _COMMANDS[args.command]
 
     try:
-        if args.with_answers and args.command != "changes":
-            raise ValueError("--with-answers goes with changes only")
-        if args.upload and args.command != "render":
-            raise ValueError("--upload goes with render only")
-        if args.with_reply and args.command != "chat":
-            raise ValueError("--with-reply goes with chat only")
-        if args.dry_run and args.command not in ("answer", "confirm"):
-            raise ValueError(
-                "--dry-run goes with answer and confirm only: no other command "
-                "checks without writing"
-            )
+        _refuse_flags_of_other_commands(args, flags)
         payload = read_payload() if takes_payload else {}
         if args.command not in ("create", "render") and args.theme is None:
             raise ValueError(f"--theme is required for {args.command}")

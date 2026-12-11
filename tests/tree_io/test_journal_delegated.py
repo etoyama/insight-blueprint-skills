@@ -217,7 +217,7 @@ class TestNotUsedYetDelegated:
         assert event["metadata"] == {"not_used_yet": True, "delegated": judgment_id}
         reading = design_journal.stage_reading("LIB-H01", awaiting)
         assert reading.stage is AnalysisStage.not_used_yet
-        assert reading.not_used_reason == "分母に指摘が出た"
+        assert reading.not_used.reason == "分母に指摘が出た"
 
     def test_an_id_of_no_judgment_is_refused_and_nothing_is_written(
         self, awaiting: Path

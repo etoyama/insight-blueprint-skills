@@ -159,7 +159,7 @@ class TestNothingIsWrittenUntilTheReplyFits:
         )
 
         assert result["violations"] == []
-        assert design_journal.stage_reading("GYM-H02", proposed).not_used_reason is None
+        assert design_journal.stage_reading("GYM-H02", proposed).not_used is None
 
 
 class TestAnAnalysisNotUsedYet:

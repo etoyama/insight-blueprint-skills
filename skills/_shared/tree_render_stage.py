@@ -89,8 +89,8 @@ def stage_notes(design: DesignSummary) -> list[Html]:
     notes = [el("p", f"{WHAT_IS_ASKED}: {ask}") for ask in design.asks]
     if design.stop_reason is not None:
         notes.append(el("p", f"{STOP_REASON}: {design.stop_reason}"))
-    if design.not_used_reason is not None:
-        said = f"{design.not_used_reason}{delegated_mark(design.not_used_delegated)}"
+    if design.not_used is not None:
+        said = f"{design.not_used.reason}{delegated_mark(design.not_used.delegated)}"
         notes.append(el("p", f"{NOT_USED_REASON}: {said}"))
     return notes
 

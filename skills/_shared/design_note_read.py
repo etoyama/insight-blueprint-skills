@@ -388,6 +388,7 @@ def load_design_note(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> Desig
     )
     raw = journal_events(design_id, base_dir)
     reading = StageReading.of(design.status, raw, design.analysis_started_at)
+    not_used = reading.not_used
     events = tuple(_note_event(e) for e in raw)
     base = Path(base_dir)
     notebook = read_own_text(notebook_path(design_id, base))
@@ -421,13 +422,12 @@ def load_design_note(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> Desig
             design_id, base / "designs" / f"{design_id}_reviews.yaml", base
         ),
         stop_reason=reading.stop_reason,
-        not_used_reason=reading.not_used_reason,
-        not_used_delegated=reading.not_used_delegated,
+        not_used=not_used,
         # At most one of the two is held, by the stage (StageReading).
         stage_line=note_stage_line(
             reading.stage,
-            reading.stop_reason or reading.not_used_reason,
-            reading.not_used_delegated,
+            reading.stop_reason or (None if not_used is None else not_used.reason),
+            None if not_used is None else not_used.delegated,
         ),
         asks=tuple(ask.content for ask in reading.asks),
         check=NoteCheck.of(check_reading(design_id, base_dir)),

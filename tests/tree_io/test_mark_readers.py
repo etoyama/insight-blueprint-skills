@@ -14,24 +14,12 @@ import pytest
 
 from skills._shared import design_io, design_journal, proposal_io, tree_io
 from skills._shared.delegated_words import DELEGATED_MARK
-from skills._shared.delegation_io import delegate, judge
+from skills._shared.delegation_io import delegate
 from skills._shared.tree_check import check_marks
 from skills._shared.tree_read import load_tree_model
 from tests import _strength_tree as gym
-from tests.tree_io._support import ALL_GATES, passing_checks
-from tests.tree_io.test_confirm_delegated import CHOICES, REASON
-
-
-def _judge(base: Path, gate: str, target: str) -> str:
-    written = judge(
-        gym.THEME,
-        gate=gate,
-        targets=[target],
-        reason=REASON,
-        checks=passing_checks(gate, [target]),
-        base_dir=base,
-    )
-    return written["id"]
+from tests.tree_io._delegated_theme import CHOICES, judged
+from tests.tree_io._support import ALL_GATES
 
 
 @pytest.fixture(scope="module")
@@ -53,27 +41,27 @@ def marked(tmp_path_factory: pytest.TempPathFactory) -> Path:
         gym.THEME,
         round=2,
         choices=CHOICES,
-        delegated=_judge(base, "strength", "2"),
+        delegated=judged(base, "strength", "2"),
         base_dir=base,
     )
     design_io.conclude_delegated(
         "GYM-H01",
         "入会から間もない月の退会が多い",
-        delegated=_judge(base, "endings", "GYM-H01"),
+        delegated=judged(base, "endings", "GYM-H01"),
         base_dir=base,
     )
     design_io.not_used_yet(
         "GYM-H02",
         "声をかけた店が少ない",
         base,
-        delegated=_judge(base, "endings", "GYM-H02"),
+        delegated=judged(base, "endings", "GYM-H02"),
     )
     tree_io.decide(
         gym.THEME,
         kind="return",
         node_id="GYM-Q05",
         reason="休会の制度を見る",
-        delegated=_judge(base, "next_question", "GYM-Q05"),
+        delegated=judged(base, "next_question", "GYM-Q05"),
         base_dir=base,
     )
     return base

@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 
-from insight_blueprint.models.analysis_stage import AnalysisStage
+from insight_blueprint.models.analysis_stage import AnalysisStage, NotUsed
 from insight_blueprint.models.design import DesignForm, DesignStatus
 from insight_blueprint.models.journal import HEARING
 from insight_blueprint.models.tree import (
@@ -66,8 +66,7 @@ class DesignSummary:
     stage: AnalysisStage
     comments_after_analysis: int = 0  # review comments of the result review
     stop_reason: str | None = None  # as DesignNote.stop_reason
-    not_used_reason: str | None = None  # as DesignNote.not_used_reason
-    not_used_delegated: str | None = None  # as DesignNote.not_used_delegated
+    not_used: NotUsed | None = None  # as DesignNote.not_used
     asks: tuple[str, ...] = ()  # as DesignNote.asks
     check: NoteCheck = field(default_factory=NoteCheck)  # as DesignNote.check
 
@@ -87,8 +86,7 @@ class DesignSummary:
             stage=note.stage,
             comments_after_analysis=comments_after_analysis(note.reviews),
             stop_reason=note.stop_reason,
-            not_used_reason=note.not_used_reason,
-            not_used_delegated=note.not_used_delegated,
+            not_used=note.not_used,
             asks=note.asks,
             check=note.check,
         )
