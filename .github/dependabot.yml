@@ -1,8 +1,7 @@
 version: 2
 updates:
-  # Versions are pinned in uv.lock. pyproject.toml's ">=" ranges already admit the latest
-  # releases, so "pip" never had anything to bump. lockfile-only keeps those lower bounds
-  # as they are, because raising them would narrow what the plugin's users can install.
+  # The plugin env is built from uv.lock, so Dependabot moves only the lock.
+  # The ">=" floors in pyproject.toml stay a human decision.
   - package-ecosystem: "uv"
     directory: "/"
     schedule:
