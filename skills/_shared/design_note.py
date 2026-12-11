@@ -51,6 +51,7 @@ from skills._shared.design_note_words import (
     opening_heading,
     statement_of,
     status_word,
+    step_text,
 )
 from skills._shared.notebook_files import CodeCell
 from skills._shared.verdict_table import (
@@ -381,7 +382,7 @@ def _method(design: AnalysisDesign, anchor: str) -> Html:
         el("p", f"手法: {methodology.method}"),
         el("p", f"パッケージ: {methodology.package}") if methodology.package else None,
         el("p", f"理由: {methodology.reason}") if methodology.reason else None,
-        el("ol", *(el("li", str(step)) for step in steps))
+        el("ol", *(el("li", step_text(step)) for step in steps))
         if isinstance(steps, list)
         else None,
     )

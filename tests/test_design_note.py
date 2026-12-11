@@ -203,6 +203,21 @@ class TestSections:
         assert "二値の結果だから" in html
         assert html.index("取消を除く</li>") < html.index("回帰を当てる</li>")
 
+    def test_a_step_written_as_a_description_shows_its_description(self) -> None:
+        # /analysis-design writes each step as {"description": ...} (its SKILL.md, #296).
+        design = _design(
+            methodology={
+                "method": "OLS",
+                "steps": [{"description": "取消を除く"}, "回帰を当てる"],
+            }
+        )
+
+        html = str(render_note(_note(design=design)))
+
+        assert "<li>取消を除く</li>" in html
+        assert "description" not in html
+        assert html.index("取消を除く</li>") < html.index("回帰を当てる</li>")
+
     def test_a_missing_methodology_says_it_is_not_written(self) -> None:
         html = str(render_note(_note()))
 

@@ -11,12 +11,12 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import NamedTuple, cast
+from typing import NamedTuple
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
 from insight_blueprint.models.design import AnalysisDesign, Metric, MetricTier
 from insight_blueprint.models.tree import QuestionTree, TreeDecisionKind
-from skills._shared.design_note_words import intent_word, statement_of
+from skills._shared.design_note_words import intent_word, statement_of, step_text
 
 
 class HandoverRow(StrEnum):
@@ -67,18 +67,9 @@ class ChartPlan(NamedTuple):
 Value = str | tuple[str, ...] | tuple[ChartPlan, ...] | Absent
 
 
-def _step_text(step: object) -> str:
-    """A step of ``methodology.steps`` as written: its description, or itself."""
-    if isinstance(step, dict):
-        description = cast("dict[str, object]", step).get("description")
-        if isinstance(description, str):
-            return description
-    return str(step)
-
-
 def _steps(steps: object) -> tuple[str, ...] | Absent:
     if isinstance(steps, list) and steps:
-        return tuple(_step_text(s) for s in steps)
+        return tuple(step_text(s) for s in steps)
     # A query written as one text is still the query the analyst reads.
     if isinstance(steps, str) and steps:
         return (steps,)

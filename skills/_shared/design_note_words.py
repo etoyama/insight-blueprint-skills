@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import cast
 
 from insight_blueprint.models.design import (
     AnalysisDesign,
@@ -138,6 +139,19 @@ def statement_of(design: AnalysisDesign) -> tuple[str, str]:
     if not design.form().judges:
         return design.exploration_question or "", design.exploration_background or ""
     return design.hypothesis_statement or "", design.hypothesis_background or ""
+
+
+def step_text(step: object) -> str:
+    """A step of ``methodology.steps`` as written: its description, or itself.
+
+    ``/analysis-design`` writes a step as ``{"description": ...}``; the note and
+    the check before handing over both show the description (#296).
+    """
+    if isinstance(step, dict):
+        description = cast("dict[str, object]", step).get("description")
+        if isinstance(description, str):
+            return description
+    return str(step)
 
 
 def opening_heading(form: DesignForm) -> str:
