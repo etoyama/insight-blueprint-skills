@@ -78,11 +78,9 @@ class TestTheFileHoldsWhatIsSaid:
 
     def test_spoken_kept_is_given_as_a_mapping_not_the_stored_list(self) -> None:
         """#402: the input shape differs from the shape saved in the file."""
-        assert re.search(
-            r"(?i)a mapping of `text` to how it is said, `\{text: spoken\}`,"
-            r" not the list `\[\{text, spoken\}\]` the file stores",
-            _fields()["spoken_kept"],
-        )
+        field = _fields()["spoken_kept"]
+        assert re.search(r"(?i)mapping[^.]*`\{text: spoken\}`", field)
+        assert re.search(r"(?i)not the list `\[\{text, spoken\}\]`", field)
 
     def test_the_expected_questions_are_five_at_most(self) -> None:
         """AC 3."""

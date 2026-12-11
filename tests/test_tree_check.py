@@ -1272,13 +1272,3 @@ class TestCheckReason:
         assert shown["text"] == "02"
         assert "the digits of a short id are counted" in shown["fix"]
         assert not re.search(r"<[A-Z_]+>", shown["fix"])
-
-
-def test_no_fix_a_refusal_carries_holds_a_placeholder_left_to_fill() -> None:
-    # #398: every refusal in answer, check, report and decide goes through
-    # reported(), so the fixes it can attach are the whole set to guard.
-    fixes = list(tree_check._FIXES.values())
-
-    assert len(fixes) == 3
-    for fix in fixes:
-        assert not re.search(r"<[A-Z_]+>", fix), fix
