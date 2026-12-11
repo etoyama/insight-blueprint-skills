@@ -614,10 +614,11 @@ def _parsed(answers: list[dict]) -> list[AnswerDraft]:
 
 
 def payload_answers(theme_id: str, answers: list[dict], base_dir: Path) -> list[dict]:
-    """*answers* a payload gave, each statement with the mark the tree holds for it.
+    """*answers* with the marks the tree holds put back on their statements.
 
-    Every path that takes statements from a payload passes them through here
-    before ``checked_round``. Nothing stops a new path from forgetting it (#410).
+    A statement the current answer of its node holds with a mark, given without
+    it, takes that mark. A statement that carries a mark the current answer
+    does not hold for it is refused (``_with_the_marks_on_file``). See #410.
     """
     entries = _parsed(answers)
     tree = load_tree_model(theme_id, base_dir)
@@ -627,8 +628,7 @@ def payload_answers(theme_id: str, answers: list[dict], base_dir: Path) -> list[
 def _candidate(theme_id: str, answers: list[dict], base_dir: Path) -> _Candidate:
     """The tree as ``answer`` would leave it, not yet checked against the journals.
 
-    The statements are written with the marks they hold: a caller that took
-    them from a payload gives them through ``payload_answers``.
+    The statements are written with the marks they carry in *answers*.
     """
     entries = _parsed(answers)
     tree = load_tree_model(theme_id, base_dir)
