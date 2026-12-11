@@ -1,14 +1,12 @@
 version: 2
 updates:
-  - package-ecosystem: "pip"
+  # Dependencies are locked in uv.lock. With "pip", which reads only pyproject.toml's lower bounds, no PR ever came.
+  - package-ecosystem: "uv"
     directory: "/"
     schedule:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 10
-    labels:
-      - "dependencies"
-      - "python"
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -16,6 +14,3 @@ updates:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 5
-    labels:
-      - "dependencies"
-      - "ci"
