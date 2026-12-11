@@ -102,17 +102,7 @@ Epic 37（[#325](https://github.com/etoyama/insight-blueprint-skills/issues/325)
 - 文ごとの前と後は、出来事ごとの答えの変化（`AnswerChange`）と別の導き方になる。同じ文かどうかの比べ方を `answer` と揃えることで、食い違いを抑える。
   順番だけを入れ替えた答えの扱い（#279）は、この ADR では決めない。
 - 検査と書き込みの間に journal が変わると、通った下書きが書くときに拒まれることがある。そのときは、今の手順のとおりに直して検査し直す。
-- `tree_io answer --dry-run` は書き込みのロックを取らず、論点ツリーのファイルと journal を別々に読む。2つは同じ時点のものとは限らない
-  （Epic 37 の [Decision `the-draft-check-takes-no-write-lock`](../design/epic-37-check-the-draft-before-asking.md#decision-the-draft-check-takes-no-write-lock)）。
-  今の手順で答えを書くのは `tree_io confirm` だけで、分析者の返事の前に `tree_io answer` を回すことは禁じている（`theme-ask.md`）。
-  `confirm` は、この回の案を書いた後に別の書き手が振り返りの回を進めていれば拒む（[ADR-0081](0081-the-proposal-of-a-round-is-kept-in-one-file-and-left-out-of-the-upload.md)）。
-  `tree_io answer` を直接呼ぶ道は振り返りの回を比べない。下書きの検査と書き込みの間に別の書き手が答えを書くと、分析者に見せた「前」と、書くときに比べる前の答えが違いうる。
-  書く文が見せた文と同じになるのは、手順が検査したのと同じ下書きを渡すときだけで、コードは保証しない（この節の1つ目の項目）。違反は書くときにもう一度検査される。
-  `confirm` の道にも穴が残る。この回の案は振り返りの回を持つが、主題の版を持たない。案を書いてから確定するまでに主題を見直すと、選んだ文が、分析者の見ていない主題への答えとして記録される。
-  `DraftCheck.root_revision` は返すが、どの段も比べていない。
-  先送りする直しは2つ。この回の案に主題の版を持たせて `confirm` で比べることと、検査した振り返りの回と主題の版を `tree_io answer` に渡し、違えば拒むことである。
-  論点ツリーを書くのは対話エージェントだけなので（[ADR-0062](0062-only-the-dialogue-agent-writes-shared-records-and-read-to-write-is-locked.md)）、この2つのずれは、今は手順の外で命令を回したときにしか起きない。
-  論点ツリーの書き手を増やすときに、先送りした2つを足す。コードの直しは #335 で追う（#335 のトリアージで足した、2026-12-12）。
+- `tree_io answer` と `tree_io confirm` は下書きを検査してから書くまでの間に主題の版が変わったかを確かめない。直しは #335 で追う。
 
 ## Alternatives considered
 
