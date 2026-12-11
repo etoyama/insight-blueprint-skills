@@ -102,6 +102,7 @@ Epic 37（[#325](https://github.com/etoyama/insight-blueprint-skills/issues/325)
 - 文ごとの前と後は、出来事ごとの答えの変化（`AnswerChange`）と別の導き方になる。同じ文かどうかの比べ方を `answer` と揃えることで、食い違いを抑える。
   順番だけを入れ替えた答えの扱い（#279）は、この ADR では決めない。
 - 検査と書き込みの間に journal が変わると、通った下書きが書くときに拒まれることがある。そのときは、今の手順のとおりに直して検査し直す。
+- `tree_io answer` と `tree_io confirm` は下書きを検査してから書くまでの間に主題の版が変わったかを確かめない。直しは #335 で追う。
 
 ## Alternatives considered
 
