@@ -2050,3 +2050,12 @@ class TestEpic34DeferredTheGatheringOfTheWords:
             "Consequences",
         ):
             assert f"- {field}: " in decision, field
+
+
+class TestReviewFixesAreReviewedAgain:
+    """ADR-0091 holds the rule; CLAUDE.md §9 only points at it, so this test
+    guards the pointer and nothing of the rule's wording."""
+
+    def test_code_review_points_at_the_rule_for_fixes_and_single_prs(self) -> None:
+        review = section(_read("CLAUDE.md"), "## 9.")
+        assert "](docs/adr/0091-review-again-after-fixing-findings.md)" in review

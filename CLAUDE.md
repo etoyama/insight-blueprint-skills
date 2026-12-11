@@ -111,4 +111,6 @@ Epic PR を開く前に、次の手順でレビューする。
 3. レビューの出力は PR のコメントに残し、ファイルとしてコミットしない。直す指摘は Story のコミットで直し、
    残す判断は ADR・DesignDoc の Decisions・issue のどれかに移す。
 
+単発の PR への当て方と、指摘を直した後の扱いは [ADR-0091](docs/adr/0091-review-again-after-fixing-findings.md) に従う。
+
 `.claude/docs/research/` は Epic 09 までのレビュー出力で、凍結している（追記しない）。
