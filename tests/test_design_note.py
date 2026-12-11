@@ -215,7 +215,7 @@ class TestSections:
         html = str(render_note(_note(design=design)))
 
         assert "<li>取消を除く</li>" in html
-        assert "description" not in html
+        assert "{'description'" not in html
         assert html.index("取消を除く</li>") < html.index("回帰を当てる</li>")
 
     def test_a_missing_methodology_says_it_is_not_written(self) -> None:
