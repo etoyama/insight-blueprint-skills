@@ -577,8 +577,9 @@ def check_draft(
 def draft_check(theme_id: str, answers: list[dict], base_dir: Path) -> DraftCheck:
     """What ``check_draft`` gives back for *answers* as ``checked_round`` takes them.
 
-    Apart from ``check_draft``, whose arguments are a payload: a payload must
-    not be able to say that its marks are given.
+    *answers* are trusted with the marks they hold, and are written so by a write.
+    ``check_draft`` passes a payload through ``payload_answers`` first; the dry run
+    of the confirmation calls this with the marks it gives itself.
     """
     # No write lock: nothing is written, and each file is replaced whole when it is.
     check, tree = checked_round(theme_id, answers, base_dir)
@@ -616,9 +617,13 @@ def _parsed(answers: list[dict]) -> list[AnswerDraft]:
 def payload_answers(theme_id: str, answers: list[dict], base_dir: Path) -> list[dict]:
     """*answers* a payload gave, each statement with the mark the tree holds for it.
 
-    Every path that takes statements from a caller passes them through here
-    before ``checked_round``: only the confirmation writes the statements of a
-    delegated judgment as it gives them (see ``_with_the_marks_on_file``).
+    Every path that takes statements from a payload passes them through here
+    before ``checked_round``. Two paths in ``proposal_io`` do not: ``confirm``
+    (its dry run too), which alone writes the statements of a delegated judgment
+    with the marks it gives them, and the check of a proposal, which writes
+    nothing and checks statements taken from the tree (see
+    ``_with_the_marks_on_file``). Nothing but this convention makes a new path
+    call it.
     """
     entries = _parsed(answers)
     tree = load_tree_model(theme_id, base_dir)
