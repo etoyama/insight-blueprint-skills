@@ -1,12 +1,15 @@
 version: 2
 updates:
-  # Dependencies are locked in uv.lock. With "pip", which reads only pyproject.toml's lower bounds, no PR ever came.
+  # Versions are pinned in uv.lock. pyproject.toml's ">=" ranges already admit the latest
+  # releases, so "pip" never had anything to bump. lockfile-only keeps those lower bounds
+  # as they are, because raising them would narrow what the plugin's users can install.
   - package-ecosystem: "uv"
     directory: "/"
     schedule:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 10
+    versioning-strategy: lockfile-only
 
   - package-ecosystem: "github-actions"
     directory: "/"
