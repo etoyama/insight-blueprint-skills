@@ -4,7 +4,7 @@
 The body of issue #410 was once overwritten with nothing. This hook splits the
 Bash command into words the way a shell would and exits 2 when a
 ``gh ... issue|pr`` call, within its own part of the command (up to the next
-``;``, ``&``, ``|``, ``<``, ``>`` or parenthesis), names with
+``;``, ``&``, ``|``, ``<``, ``>``, parenthesis or newline), names with
 ``--body-file``/``-F`` a file that already exists and holds only whitespace.
 
 It refuses only that. A path the hook does not find as written (a variable,
@@ -23,13 +23,15 @@ from pathlib import Path
 
 EXIT_ALLOW = 0
 EXIT_BLOCK = 2
-_SEPARATORS = set("();<>|&")
+_SEPARATORS = set("();<>|&\n")
 
 
 def _words(command: str) -> list[str]:
+    # A newline ends a command like ";" does, so it is kept as a separator word.
     lexer = shlex.shlex(
-        command.replace("\\\n", " "), posix=True, punctuation_chars=True
+        command.replace("\\\n", " "), posix=True, punctuation_chars="();<>|&\n"
     )
+    lexer.whitespace = " \t\r"
     lexer.whitespace_split = True
     return list(lexer)
 

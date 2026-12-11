@@ -70,6 +70,7 @@ class TestAnExistingEmptyBodyFileIsRefused:
             'gh issue edit 1 --body-file "my body.md"',
             "URL=$(gh pr create --title t --body-file empty.md)",
             "git status && gh issue edit 1 \\\n  --body-file empty.md",
+            "git status\ngh issue edit 1 --body-file empty.md",
         ):
             assert run_hook(command, tmp_path).returncode == 2, command
 
@@ -123,6 +124,7 @@ class TestWhatTheHookCannotJudgeIsLetThrough:
             "gh pr diff 416 --name-only | grep -F empty.md",
             "git commit -F empty.md && gh pr create --body-file full.md",
             "gh pr create --title 'Handle -F empty.md' --body-file full.md",
+            "gh pr view 1\ngit commit -F empty.md",
         ):
             assert run_hook(command, tmp_path).returncode == 0, command
 
