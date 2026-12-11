@@ -212,7 +212,7 @@ def judge(
         record = Delegation.model_validate(record.model_dump(mode="json"))
         found = check_reason(tree, judgment.reason, base_dir)
         if found:
-            return {"violations": [reported(v, tree) for v in found]}
+            return {"violations": [reported(v) for v in found]}
         _write(record, base_dir)
         # Which targets a check held back is read here, so the procedure goes
         # by this output and never by the reviewer's words (ADR-0088 2, ADR-0089 2).

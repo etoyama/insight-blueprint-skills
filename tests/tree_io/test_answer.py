@@ -180,22 +180,6 @@ class TestAnswer:
             }
         ]
 
-    def test_a_short_id_of_a_linked_design_is_answered_with_the_full_id(
-        self, world: Path
-    ) -> None:
-        # #398: every command that refuses a number names the theme, not a placeholder.
-        # LIB-H02 is linked on LIB-Q03; the cited event of LIB-H01 holds no 02.
-        result = tree_io.answer(
-            "LIB", answers=[_entry("LIB-Q02", "H02 は期限切れ152件")], base_dir=world
-        )
-
-        (shown,) = result["violations"]
-        assert shown["text"] == "02"
-        assert shown["fix"] == (
-            f"{tree_check.NUMBER_FIX} If 02 is the number of the design H02, write "
-            "its full id, LIB-H02: the full id of a linked design is not counted."
-        )
-
     def test_a_number_not_cited_says_how_to_fix_it(self, world: Path) -> None:
         # Epic 35, US-6 AC 4: cite the event that records it, or take it out.
         result = tree_io.answer(

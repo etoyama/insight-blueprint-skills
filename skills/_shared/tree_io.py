@@ -369,8 +369,7 @@ def decide(
         # Checked before the journals are read, so a malformed cite never reaches a path.
         candidate_tree = _checked(tree, theme_id)
         violations = [
-            reported(v, candidate_tree)
-            for v in check_last_decision(candidate_tree, base_dir)
+            reported(v) for v in check_last_decision(candidate_tree, base_dir)
         ]
         if violations:
             return {"violations": violations}
@@ -682,7 +681,7 @@ def checked_round(
     candidate = _candidate(theme_id, answers, base_dir, marks_given=marks_given)
     being_written = {w["node_id"] for w in candidate.written}
     violations = [
-        reported(v, candidate.tree)
+        reported(v)
         for v in (check_tree(candidate.tree, base_dir) if being_written else [])
         if v.node_id in being_written
     ]

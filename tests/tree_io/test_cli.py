@@ -292,30 +292,6 @@ class TestCli:
         }
         assert path.read_bytes() == before
 
-    def test_decide_names_the_full_id_of_a_linked_design_written_short(
-        self, world: Path
-    ) -> None:
-        self._started(world)
-
-        done = self._run(
-            world,
-            "decide",
-            "--theme",
-            "LIB",
-            payload={
-                "kind": "return",
-                "node_id": "LIB-Q03",
-                "reason": "H02 の結果で戻る",
-                "cites": ["LIB-H01-E01"],
-            },
-        )
-
-        assert done.returncode == 3, done.stderr
-        (shown,) = json.loads(done.stdout)["violations"]
-        assert shown["text"] == "02"
-        assert "write its full id, LIB-H02" in shown["fix"]
-        assert "<THEME>" not in shown["fix"]
-
     def test_a_command_without_its_theme_says_so(self, tree: Path) -> None:
         missing = self._run(tree, "progress")
         assert missing.returncode != 0

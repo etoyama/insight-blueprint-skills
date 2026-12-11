@@ -206,7 +206,7 @@ def report(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, Any]:
                 "kind": ReportStop.violations,
                 "message": f"The answers of theme '{theme_id}' have "
                 f"{len(violations)} violation(s) of the cited-answer check",
-                "violations": [reported(v, tree) for v in violations],
+                "violations": [reported(v) for v in violations],
             }
         )
     if reasons or root_answer is None:

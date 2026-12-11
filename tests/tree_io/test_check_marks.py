@@ -144,7 +144,7 @@ class TestEveryMarkNamesAJudgmentOnRecord:
     def test_a_violation_says_that_no_rewrite_repairs_it(self, marked: Path) -> None:
         delegation_path("LIB", marked).unlink()
 
-        shown = tree_check.reported(_found(marked)[0], load_tree_model("LIB", marked))
+        shown = tree_check.reported(_found(marked)[0])
 
         assert shown == {
             "where": "decision 2",

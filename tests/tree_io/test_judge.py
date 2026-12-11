@@ -15,7 +15,6 @@ from ruamel.yaml import YAML
 
 from skills._shared import tree_io
 from skills._shared.delegation_io import delegate, end_delegation, judge
-from skills._shared.tree_check import NUMBER_FIX
 from skills._shared.tree_delegation import delegation_path, load_delegation
 from tests.tree_io._support import ALL_GATES, _run_cli, passing_checks
 
@@ -260,50 +259,6 @@ class TestTheReasonIsRequiredAndChecked:
         ]
         assert _bytes(delegated) == before
 
-    def test_a_short_id_of_a_linked_design_is_refused_with_its_full_id(
-        self, delegated: Path
-    ) -> None:
-        """#398: the refusal names the full id of this theme, never a placeholder."""
-        before = _bytes(delegated)
-
-        result = _judge(
-            delegated, "endings", ["LIB-H01"], problem="H02 の結果を取消後で見るか"
-        )
-
-        assert [(v["kind"], v["text"]) for v in result["violations"]] == [
-            ("number-not-cited", "02")
-        ]
-        fix = result["violations"][0]["fix"]
-        assert "write its full id, LIB-H02" in fix and "<THEME>" not in fix
-        assert _bytes(delegated) == before
-
-    def test_the_reason_rewritten_as_the_fix_says_is_written(
-        self, delegated: Path
-    ) -> None:
-        _judge(delegated, "endings", ["LIB-H01"], problem="H02 の結果を取消後で見るか")
-
-        written = _judge(
-            delegated, "endings", ["LIB-H01"], problem="LIB-H02 の結果を取消後で見るか"
-        )
-
-        assert written["id"] == "LIB-J01"
-
-    def test_a_short_id_of_a_design_not_linked_is_not_told_to_write_it_in_full(
-        self, delegated: Path
-    ) -> None:
-        # LIB-H07 is on no node, so its full id is counted as well (ADR-0065).
-        result = _judge(
-            delegated, "endings", ["LIB-H01"], problem="H07 の結果を取消後で見るか"
-        )
-        in_full = _judge(
-            delegated, "endings", ["LIB-H01"], problem="LIB-H07 の結果を取消後で見るか"
-        )
-
-        assert result["violations"][0]["fix"] == NUMBER_FIX
-        assert [(v["kind"], v["text"]) for v in in_full["violations"]] == [
-            ("number-not-cited", "07")
-        ]
-
     def test_a_reason_without_a_number_is_written_without_a_cite(
         self, delegated: Path
     ) -> None:
@@ -355,17 +310,6 @@ class TestTheCommand:
         assert run.returncode == 3
         assert json.loads(run.stdout)["violations"]
         assert _bytes(delegated) == before
-
-    def test_a_short_design_id_exits_3_and_the_fix_names_the_full_id(
-        self, delegated: Path
-    ) -> None:
-        run = self._run(
-            delegated, self._payload(reason=_reason(problem="H02 の結果を見るか"))
-        )
-
-        assert run.returncode == 3
-        fix = json.loads(run.stdout)["violations"][0]["fix"]
-        assert "write its full id, LIB-H02" in fix and "<THEME>" not in fix
 
     def test_a_judgment_not_delegated_exits_1(self, delegated: Path) -> None:
         end_delegation("LIB", base_dir=delegated)
