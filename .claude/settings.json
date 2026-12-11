@@ -9,6 +9,15 @@
             "command": "uv run python hooks/validate-design.py"
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/check_gh_body_file.py\""
+          }
+        ]
       }
     ]
   },
