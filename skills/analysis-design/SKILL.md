@@ -137,6 +137,8 @@ Before any other field of the design, ask one question:
 
 The skill's arguments: `$ARGUMENTS` (may be empty). If they contain a theme id (a word that fully matches `[A-Z][A-Z0-9]*`),
 use that word as `theme_id`. The rest is free text: do not use it as the id.
+If the arguments are not empty but no word matches, or two or more words match, ask the analyst for the
+`theme_id`: never fall back to the default `DEFAULT` without asking.
 
 #### Decision context (asked with the question or the hypothesis)
 
