@@ -145,7 +145,7 @@ def step_text(step: object) -> str:
     """A step of ``methodology.steps`` as written: its description, or itself.
 
     ``/analysis-design`` writes a step as ``{"description": ...}``; the note and
-    the check before handing over both show the description (#296).
+    the check before handing over read a step the same way (#296).
     """
     if isinstance(step, dict):
         description = cast("dict[str, object]", step).get("description")
