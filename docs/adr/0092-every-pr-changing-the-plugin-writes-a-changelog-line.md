@@ -12,8 +12,9 @@ CHANGELOG に行を書く決まりは、[FLOW-0007](flow/0007-story-done-include
 
 比較の土台にした事実と、確かめた方法:
 
-- v0.20.0..v0.26.1 の `main` のコミット（`git log --first-parent`）のうち、配布物（`skills/`・`src/`・`hooks/`・`bin/`・`.claude-plugin/`）を変えたものは26本。そのうち18本は CHANGELOG も変え、8本は変えていない。各コミットの変えたファイルを `git show --name-only` で数えた。
-- 8本の内訳は、コミットの題と本文を読んで分けた。利用者に効く変更を書き漏らしたものが2本（#407、#408）、効くかどうかの判断が要るものが1本（#388。hook と読み手の守りを ADR の決まりに戻した）、効かないものが5本（リファクタ4本、ADR 1本）。
+- v0.20.0..v0.26.1 の `main` のコミット（`git log --first-parent`）のうち、`skills/`・`src/`・`hooks/`・`bin/`・`.claude-plugin/` のどれかを変えたものは26本。そのうち18本は CHANGELOG も変え、8本は変えていない。各コミットの変えたファイルを `git show --name-only` で数えた。
+- 26本のうち7本はリリースの PR で、`.claude-plugin/` の版だけを変え、CHANGELOG も必ず変えている。`skills/`・`src/`・`hooks/`・`bin/` を変えたのは残りの19本。
+- CHANGELOG を変えていない8本の内訳は、コミットの題と本文を読んで分けた。利用者に効く変更を書き漏らしたものが2本（#407、#408）、効くかどうかの判断が要るものが1本（#388。hook と読み手の守りを ADR の決まりに戻した）、効かないものが5本（リファクタ4本、ADR 1本）。
 - Dependabot の PR は `uv.lock` だけを変える。
 - [ADR-0091](0091-review-again-after-fixing-findings.md) は、`gh` の呼び出しを止める PreToolUse hook を `scripts/` に置いている。
 
@@ -31,7 +32,7 @@ CHANGELOG に行を書く決まりは、[FLOW-0007](flow/0007-story-done-include
 | M1 | 単発の PR も、行を書く決まりの対象に入る | Must | - | - | 課題2 |
 | W1 | 書き漏れを、人の記憶に頼らずに見つける | Want | 解決 | 高（Claude の推測。人間が B を選んで追認） | 課題1 |
 | W2 | 漏れた PR の中で直せる（作者の文脈があるうちに書ける） | Want | 解決 | 中（Claude の推測） | 課題1 |
-| W3 | 利用者に効かない PR が払う手間 | Want | 費用 | 中（Claude の推測） | 26本中5本が効かない |
+| W3 | 利用者に効かない PR が払う手間 | Want | 費用 | 中（Claude の推測） | 課題1を解く費用（Context の19本中5本） |
 | W4 | 作る量と保守する量 | Want | 費用 | 低（Claude の推測） | YAGNI |
 
 | Must | A. 決まりの文だけ広げる | B. CI で確かめる | C. hook で確かめる | D. リリースの時に突き合わせる | 何もしない |
@@ -40,9 +41,9 @@ CHANGELOG に行を書く決まりは、[FLOW-0007](flow/0007-story-done-include
 
 | Want | A | B | C | D |
 |---|---|---|---|---|
-| W1 | 見つけない。今回と同じく記憶に頼る | すべての PR で見つける。26本に当てると、#407・#408・#388 で落ちる | Claude が `gh pr create` で出す PR だけを見る。ほかの経路で出す PR は見ない | すべての PR で見つける |
+| W1 | 見つけない。今回と同じく記憶に頼る | すべての PR で見つける。19本に当てると8本が落ちる。書き漏らしの2本（#407・#408）と判断が要る1本（#388）を捕まえ、残る5本はラベルで外す | Claude が `gh pr create` で出す PR だけを見る。ほかの経路で出す PR は見ない | すべての PR で見つける |
 | W2 | — | PR の中で直せる | PR を作るときに直せる | マージから数日たってから書く |
-| W3 | なし | 26本中5本（約2割）が、ラベルを付けて理由を書く | B と同じ判定なので、外す印が要る | 印は要らない。一覧を見て、効かないものを人が飛ばす |
+| W3 | なし | 19本中5本（約4本に1本）が、ラベルを付けて理由を書く | B と同じ判定なので、外す印が要る | 印は要らない。一覧を見て、効かないものを人が飛ばす |
 | W4 | 文1か所 | スクリプト・テスト・workflow 1つ・ラベル1つ | hook とテスト、settings.json に1つ | スクリプトとテスト、RELEASE.md に1行 |
 
 - 差がつく基準: W1・W2・W3。W4 は B・C・D でほぼ同じ。
@@ -60,7 +61,7 @@ CHANGELOG に行を書く決まりは、[FLOW-0007](flow/0007-story-done-include
 B を採る。人間が B を選んだ（2026-12-12）。決め手は W1 と W2。
 
 - `skills/`・`src/`・`hooks/`・`bin/` を変える PR は、単発の PR も、CHANGELOG の `[Unreleased]` に1行書く。
-- `.github/workflows/changelog.yml` が、PR の差分（`git diff --name-only BASE...HEAD`）を `scripts/check_changelog.py` で確かめる。配布物を変えて `CHANGELOG.md` を変えていない PR は落ちる。
+- `.github/workflows/changelog.yml` が `scripts/check_changelog.py` を走らせる。CI が checkout する、PR を今の base に merge したコミットを、その第1親と比べる。`skills/`・`src/`・`hooks/`・`bin/` を変えて `CHANGELOG.md` を変えていない PR は落ちる。
 - 利用者に効かない PR は、ラベル `no-changelog` を付けて検査を外し、PR 説明に理由を1行書く。ラベルを付け外しすると、検査が走り直す。
 - 検査はパスだけで判定する。変更が利用者に効くかどうかは、作者が行を書くかラベルを付けるかで決める。
 - CLAUDE.md の `## 4. Development Workflow` と CONTRIBUTING の「Pull Requests from Outside」には、この ADR を指す1行だけを置く。
@@ -74,9 +75,11 @@ B を採る。人間が B を選んだ（2026-12-12）。決め手は W1 と W2�
 
 ### Negative
 
-- 利用者に効かない PR（過去の比率で約2割）は、ラベルを付けて理由を書く手間を払う。
+- 利用者に効かない PR（過去の比率で約4本に1本）は、ラベルを付けて理由を書く手間を払う。
 - ラベルの判断が正しいかは、マージする人間しか見ない。
-- `.claude-plugin/` と `pyproject.toml`・`uv.lock` の変更は見ない。依存の更新が利用者の環境を変えても、行は求めない。
+- `.claude-plugin/` は見ない。版を変えるのはリリースの PR だけで、その PR は CHANGELOG を必ず変える。
+- `pyproject.toml`・`uv.lock` の変更は見ない。依存の更新が利用者の環境を変えても、行は求めない。
+- conflict のある PR には merge のコミットができないので、検査は走らない。
 - この検査は `main` の必須チェックにしていない。落ちていてもマージはできる。止めるのは、チェックの結果を見てマージする人間だけ。
 
 ## Alternatives considered

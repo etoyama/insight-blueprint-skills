@@ -181,8 +181,7 @@ cp <clone>/main.settings.local.json.bak <main>/.claude/settings.local.json
 - 外から来る入力は、入れ物の型だけでなく要素まで、Pydantic のモデルで検証する
   （リストなら、リストであることに加えて、各要素をモデルに通す）。
 - 直す前に失敗することを確かめたテストを付け、`uv run poe all` を通す。
-- `skills/`・`src/`・`hooks/`・`bin/` を変える PR は、CHANGELOG に1行書くか、利用者に効かない理由を PR 説明に書く。
-  後者はメンテナがラベル `no-changelog` を付ける（[ADR-0092](docs/adr/0092-every-pr-changing-the-plugin-writes-a-changelog-line.md)）。
+- plugin を変える PR は CHANGELOG に1行書く（[ADR-0092](docs/adr/0092-every-pr-changing-the-plugin-writes-a-changelog-line.md)）。
 - AI で書いたなら、使った道具を PR 説明に書く。
 - fork からの PR は「Allow edits from maintainers」を有効にする。メンテナが push できないときは、
   コミットを作者名のまま別の PR に取り込み、元の PR を閉じることがある。

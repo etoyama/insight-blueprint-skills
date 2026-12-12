@@ -14,12 +14,13 @@ jobs:
   changelog:
     runs-on: ubuntu-latest
     steps:
+      # The merge commit and its first parent, the base branch as it is now.
+      # pull_request.base.sha is not moved when the base branch moves on.
       - uses: actions/checkout@v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: 2
 
       - name: Check that the PR writes a CHANGELOG line
         env:
           PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: python3 scripts/check_changelog.py --base "$BASE_SHA"
+        run: python3 scripts/check_changelog.py

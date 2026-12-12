@@ -498,10 +498,9 @@ class TestAdrs:
         workflow = section(_read("CLAUDE.md"), "## 4.")
         assert "](docs/adr/0092-" in workflow
 
-    def test_outside_prs_are_told_how_the_changelog_check_passes(self) -> None:
+    def test_outside_prs_are_pointed_at_the_changelog_rule(self) -> None:
         outside = section(_read("CONTRIBUTING.md"), "## Pull Requests from Outside")
-        assert "`no-changelog`" in outside
-        assert "docs/adr/0092-" in outside
+        assert "](docs/adr/0092-" in outside
 
     def test_architecture_domain_model_cites_its_adr(self) -> None:
         assert "adr/0011-" in words.section(

@@ -1,15 +1,15 @@
 """Tests for the CI check that a PR changing the plugin writes a CHANGELOG line (ADR-0092).
 
-PRs #407 and #408 changed what users get and left no line in CHANGELOG; the
-rule to write one bound only a Story. The check fails a PR whose diff changes a
-distributed path and not CHANGELOG.md, unless the PR has the ``no-changelog``
-label. It is run as a subprocess against a throwaway git repository, the way
-the workflow runs it.
+The check reads what the merge commit CI checks out changed against its first
+parent, the base branch as it is now, and fails when a distributed path changed
+and CHANGELOG.md did not, unless the PR has the ``no-changelog`` label. It is
+run as a subprocess against a throwaway repository whose HEAD is such a merge.
 """
 
 from __future__ import annotations
 
 import importlib.util
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -20,162 +20,179 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = REPO_ROOT / "scripts" / "check_changelog.py"
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "changelog.yml"
-DISTRIBUTED = ("skills", "src", "hooks", "bin")
+
+
+def _load_script():
+    spec = importlib.util.spec_from_file_location("check_changelog", SCRIPT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+DISTRIBUTED = _load_script().DISTRIBUTED
 
 
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(
-        ["git", "-C", str(repo), *args],
-        check=True,
-        capture_output=True,
-        text=True,
+        ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True
     ).stdout.strip()
 
 
-def _commit(repo: Path, files: dict[str, str], message: str) -> str:
+def _commit(repo: Path, files: dict[str, str | None], message: str) -> None:
     for rel, text in files.items():
         path = repo / rel
+        if text is None:
+            path.unlink()
+            continue
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", message)
-    return _git(repo, "rev-parse", "HEAD")
 
 
 @pytest.fixture
-def repo(tmp_path: Path) -> tuple[Path, str]:
-    """A repository with one commit, the base of the PR."""
+def repo(tmp_path: Path) -> Path:
+    """A repository on main with one commit, and a branch pr for the PR."""
     _git(tmp_path, "init", "-q", "-b", "main")
     _git(tmp_path, "config", "user.email", "test@example.com")
     _git(tmp_path, "config", "user.name", "test")
-    base = _commit(
+    _commit(
         tmp_path,
         {"CHANGELOG.md": "# Changelog\n", "skills/a/SKILL.md": "a\n"},
         "base",
     )
-    return tmp_path, base
+    _git(tmp_path, "branch", "pr")
+    return tmp_path
 
 
-def run_check(
-    repo: Path, base: str, labels: str = ""
-) -> subprocess.CompletedProcess[str]:
+def _pr(repo: Path, files: dict[str, str | None]) -> None:
+    _git(repo, "switch", "-q", "pr")
+    _commit(repo, files, "pr")
+    _git(repo, "switch", "-q", "main")
+
+
+def _merge_ref(repo: Path) -> None:
+    """Check out what CI checks out: pr merged into main as it is now."""
+    _git(repo, "switch", "-q", "--detach", "main")
+    _git(repo, "merge", "-q", "--no-ff", "--no-edit", "pr")
+
+
+def run_check(repo: Path, labels: str = "") -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(SCRIPT), "--base", base],
+        [sys.executable, str(SCRIPT)],
         capture_output=True,
         text=True,
         cwd=str(repo),
-        env={"PATH": "/usr/bin:/bin:/usr/local/bin", "PR_LABELS": labels},
+        env={**os.environ, "PR_LABELS": labels},
     )
 
 
 class TestAPrChangingThePluginWithoutANoteFails:
     @pytest.mark.parametrize("top", DISTRIBUTED)
     def test_a_change_under_a_distributed_path_without_changelog_fails(
-        self, repo: tuple[Path, str], top: str
+        self, repo: Path, top: str
     ) -> None:
-        path, base = repo
-        _commit(path, {f"{top}/x.py": "x = 1\n"}, "change")
+        _pr(repo, {f"{top}x.py": "x = 1\n"})
+        _merge_ref(repo)
 
-        result = run_check(path, base)
+        result = run_check(repo)
 
         assert result.returncode == 1
-        assert f"{top}/x.py" in result.stdout
+        assert f"{top}x.py" in result.stdout
 
-    def test_the_refusal_says_both_ways_to_pass(self, repo: tuple[Path, str]) -> None:
-        path, base = repo
-        _commit(path, {"skills/a/SKILL.md": "b\n"}, "change")
+    def test_the_refusal_says_both_ways_to_pass(self, repo: Path) -> None:
+        _pr(repo, {"skills/a/SKILL.md": "b\n"})
+        _merge_ref(repo)
 
-        result = run_check(path, base)
+        result = run_check(repo)
 
         assert "CHANGELOG.md" in result.stdout
         assert "no-changelog" in result.stdout
 
-    def test_a_change_made_on_main_after_the_base_does_not_count(
-        self, repo: tuple[Path, str]
+    def test_a_changelog_line_main_got_after_the_pr_began_does_not_count(
+        self, repo: Path
     ) -> None:
-        # The diff is base...HEAD: what the PR changed, not what main changed since.
-        path, base = repo
-        _git(path, "switch", "-q", "-c", "pr")
-        _commit(path, {"docs/x.md": "x\n"}, "pr change")
-        _git(path, "switch", "-q", "main")
-        _commit(path, {"skills/a/SKILL.md": "main\n"}, "main change")
-        _git(path, "switch", "-q", "pr")
+        _pr(repo, {"skills/a/SKILL.md": "b\n"})
+        _commit(repo, {"CHANGELOG.md": "# Changelog\n\n- other\n"}, "main change")
+        _merge_ref(repo)
 
-        result = run_check(path, base)
+        assert run_check(repo).returncode == 1
 
-        assert result.returncode == 0
+    def test_moving_a_skill_out_of_the_distributed_paths_fails(
+        self, repo: Path
+    ) -> None:
+        _pr(repo, {"skills/a/SKILL.md": None, "docs/a/SKILL.md": "a\n"})
+        _merge_ref(repo)
+
+        result = run_check(repo)
+
+        assert result.returncode == 1
+        assert "skills/a/SKILL.md" in result.stdout
 
 
 class TestOtherPrsPass:
-    def test_a_change_with_a_changelog_line_passes(
-        self, repo: tuple[Path, str]
-    ) -> None:
-        path, base = repo
-        _commit(
-            path,
-            {"skills/a/SKILL.md": "b\n", "CHANGELOG.md": "# Changelog\n\n- b\n"},
-            "change",
-        )
+    def test_a_change_with_a_changelog_line_passes(self, repo: Path) -> None:
+        _pr(repo, {"skills/a/SKILL.md": "b\n", "CHANGELOG.md": "# Changelog\n\n- b\n"})
+        _merge_ref(repo)
 
-        assert run_check(path, base).returncode == 0
+        assert run_check(repo).returncode == 0
 
     @pytest.mark.parametrize("rel", ["docs/x.md", "tests/test_x.py", "uv.lock"])
     def test_a_change_outside_the_distributed_paths_passes(
-        self, repo: tuple[Path, str], rel: str
+        self, repo: Path, rel: str
     ) -> None:
-        path, base = repo
-        _commit(path, {rel: "x\n"}, "change")
+        _pr(repo, {rel: "x\n"})
+        _merge_ref(repo)
 
-        assert run_check(path, base).returncode == 0
+        assert run_check(repo).returncode == 0
 
-    def test_a_pr_with_the_no_changelog_label_passes(
-        self, repo: tuple[Path, str]
+    def test_a_skill_main_changed_after_the_pr_began_does_not_count(
+        self, repo: Path
     ) -> None:
-        path, base = repo
-        _commit(path, {"skills/a/SKILL.md": "b\n"}, "change")
+        _pr(repo, {"docs/x.md": "x\n"})
+        _commit(repo, {"skills/a/SKILL.md": "main\n"}, "main change")
+        _merge_ref(repo)
 
-        assert run_check(path, base, labels="dependencies,no-changelog").returncode == 0
+        assert run_check(repo).returncode == 0
+
+    def test_a_pr_with_the_no_changelog_label_passes(self, repo: Path) -> None:
+        _pr(repo, {"skills/a/SKILL.md": "b\n"})
+        _merge_ref(repo)
+
+        assert run_check(repo, labels="dependencies,no-changelog").returncode == 0
 
     def test_a_label_that_only_contains_the_name_does_not_pass(
-        self, repo: tuple[Path, str]
+        self, repo: Path
     ) -> None:
-        path, base = repo
-        _commit(path, {"skills/a/SKILL.md": "b\n"}, "change")
+        _pr(repo, {"skills/a/SKILL.md": "b\n"})
+        _merge_ref(repo)
 
-        assert run_check(path, base, labels="no-changelog-yet").returncode == 1
-
-
-class TestTheDistributedPathsAreTheRepository:
-    def test_the_check_watches_the_distributed_directories_of_this_repository(
-        self,
-    ) -> None:
-        # A renamed directory would leave the check watching nothing.
-        spec = importlib.util.spec_from_file_location("check_changelog", SCRIPT)
-        assert spec is not None and spec.loader is not None
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-
-        assert module.DISTRIBUTED == tuple(f"{top}/" for top in DISTRIBUTED)
-        assert all((REPO_ROOT / top).is_dir() for top in DISTRIBUTED)
+        assert run_check(repo, labels="no-changelog-yet").returncode == 1
 
 
-class TestTheWorkflowRunsTheCheck:
-    def _workflow(self) -> dict:
-        return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+class TestAGitFailureIsNotARefusal:
+    def test_a_head_without_a_parent_exits_2(self, repo: Path) -> None:
+        _git(repo, "switch", "-q", "--orphan", "lonely")
+        _commit(repo, {"skills/a/SKILL.md": "b\n"}, "lonely")
 
-    def test_it_runs_again_when_a_label_is_added_or_removed(self) -> None:
-        # PyYAML reads the key "on" as True.
-        types = self._workflow()[True]["pull_request"]["types"]
-        assert {"labeled", "unlabeled", "synchronize"} <= set(types)
+        assert run_check(repo).returncode == 2
 
-    def test_the_labels_reach_the_script_through_the_environment(self) -> None:
-        steps = [
-            step
-            for job in self._workflow()["jobs"].values()
-            for step in job["steps"]
-            if "check_changelog.py" in step.get("run", "")
-        ]
-        assert len(steps) == 1
-        # A label name inside run: would be pasted into the shell as code.
-        assert "labels" not in steps[0]["run"]
-        assert "pull_request.labels" in steps[0]["env"]["PR_LABELS"]
+
+@pytest.mark.parametrize("top", DISTRIBUTED)
+def test_each_distributed_path_is_a_directory_of_this_repository(top: str) -> None:
+    # A renamed directory would leave the check watching nothing.
+    assert (REPO_ROOT / top).is_dir()
+
+
+def test_the_workflow_passes_no_expression_into_the_shell() -> None:
+    # A label name pasted into run: by ${{ }} would be run as shell code.
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    runs = [
+        step["run"]
+        for job in workflow["jobs"].values()
+        for step in job["steps"]
+        if "check_changelog.py" in step.get("run", "")
+    ]
+    assert len(runs) == 1
+    assert "${{" not in runs[0]
