@@ -20,13 +20,15 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = REPO_ROOT / "scripts" / "check_changelog.py"
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "changelog.yml"
 
-# CI runs a plain git with core.quotePath at its default. The caller's GIT_*
-# go too: a pre-commit hook in a worktree sets GIT_DIR to that worktree.
-GIT_ENV = {
-    **{k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
-    "GIT_CONFIG_GLOBAL": os.devnull,
-    "GIT_CONFIG_NOSYSTEM": "1",
-}
+
+def _git_env() -> dict[str, str]:
+    # CI runs a plain git with core.quotePath at its default. The caller's GIT_*
+    # go too: a pre-commit hook in a worktree sets GIT_DIR to that worktree.
+    return {
+        **{k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -35,7 +37,7 @@ def _git(repo: Path, *args: str) -> str:
         check=True,
         capture_output=True,
         text=True,
-        env=GIT_ENV,
+        env=_git_env(),
     ).stdout.strip()
 
 
@@ -84,7 +86,7 @@ def run_check(repo: Path, labels: str = "") -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         cwd=str(repo),
-        env={**GIT_ENV, "PR_LABELS": labels},
+        env={**_git_env(), "PR_LABELS": labels},
     )
 
 
@@ -195,7 +197,7 @@ class TestAHeadItCannotReadIsNotARefusal:
 def test_a_git_dir_from_the_caller_stays_untouched(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # A commit in a worktree runs the pre-commit pytest with GIT_DIR and
+    # Checks the fixtures, not the check: a commit in a worktree runs the pre-commit pytest with GIT_DIR and
     # GIT_INDEX_FILE set to the worktree's absolute paths.
     caller = tmp_path / "caller.git"
     monkeypatch.setenv("GIT_DIR", str(caller))
