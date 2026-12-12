@@ -61,6 +61,10 @@ packages = ["src/insight_blueprint"]
 [tool.ruff]
 target-version = "py311"
 line-length = 88
+# Ruff 0.16+ formats Python blocks in Markdown by default. The blocks in SKILL.md
+# are text an agent reads (pinned by structure tests), and docs/adr and
+# .claude/docs/research hold accepted or frozen text, so ruff leaves .md alone.
+extend-exclude = ["*.md"]
 # .claude/hooks/ is intentionally linted: the pre-write hook is the sole
 # design-validation enforcement point post-MCP, so it must stay under the CI
 # lint/type authority (CLAUDE.md §10). The repo's .claude/ holds no other .py.
