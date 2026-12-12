@@ -19,7 +19,7 @@ jobs:
         with:
           enable-cache: true
 
-      - run: uv sync --all-extras
+      - run: uv sync --all-extras --locked
 
       - name: Lint
         run: uv run poe lint
@@ -43,7 +43,7 @@ jobs:
           enable-cache: true
           python-version: "3.11"
 
-      - run: uv sync --all-extras
+      - run: uv sync --all-extras --locked
 
       - name: Test
         run: uv run poe test
