@@ -1,14 +1,11 @@
 """Tests for the CI check that a PR changing the plugin writes a CHANGELOG line (ADR-0092).
 
-The check reads what the merge commit CI checks out changed against its first
-parent, the base branch as it is now, and fails when a distributed path changed
-and CHANGELOG.md did not, unless the PR has the ``no-changelog`` label. It is
-run as a subprocess against a throwaway repository whose HEAD is such a merge.
+The check is run as a subprocess against a throwaway repository whose HEAD is
+the merge commit CI checks out, with the user's git config shut out.
 """
 
 from __future__ import annotations
 
-import importlib.util
 import os
 import subprocess
 import sys
@@ -17,25 +14,23 @@ from pathlib import Path
 import pytest
 import yaml
 
+from scripts.check_changelog import DISTRIBUTED
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = REPO_ROOT / "scripts" / "check_changelog.py"
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "changelog.yml"
 
-
-def _load_script():
-    spec = importlib.util.spec_from_file_location("check_changelog", SCRIPT)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-DISTRIBUTED = _load_script().DISTRIBUTED
+# CI runs a plain git: core.quotePath and rename detection at their defaults.
+GIT_ENV = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
 
 
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(
-        ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True
+        ["git", "-C", str(repo), *args],
+        check=True,
+        capture_output=True,
+        text=True,
+        env={**os.environ, **GIT_ENV},
     ).stdout.strip()
 
 
@@ -84,7 +79,7 @@ def run_check(repo: Path, labels: str = "") -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         cwd=str(repo),
-        env={**os.environ, "PR_LABELS": labels},
+        env={**os.environ, **GIT_ENV, "PR_LABELS": labels},
     )
 
 
@@ -118,6 +113,16 @@ class TestAPrChangingThePluginWithoutANoteFails:
         _merge_ref(repo)
 
         assert run_check(repo).returncode == 1
+
+    def test_a_path_git_would_quote_still_counts(self, repo: Path) -> None:
+        # A plain git quotes a non-ASCII path ("skills/\345...") in --name-only.
+        _pr(repo, {"skills/分析/SKILL.md": "a\n"})
+        _merge_ref(repo)
+
+        result = run_check(repo)
+
+        assert result.returncode == 1
+        assert "skills/分析/SKILL.md" in result.stdout
 
     def test_moving_a_skill_out_of_the_distributed_paths_fails(
         self, repo: Path
@@ -171,10 +176,19 @@ class TestOtherPrsPass:
         assert run_check(repo, labels="no-changelog-yet").returncode == 1
 
 
-class TestAGitFailureIsNotARefusal:
+class TestAHeadItCannotReadIsNotARefusal:
     def test_a_head_without_a_parent_exits_2(self, repo: Path) -> None:
         _git(repo, "switch", "-q", "--orphan", "lonely")
         _commit(repo, {"skills/a/SKILL.md": "b\n"}, "lonely")
+
+        assert run_check(repo).returncode == 2
+
+    def test_a_head_that_is_not_a_merge_exits_2(self, repo: Path) -> None:
+        # On the PR's tip, HEAD^1 is its own last commit: the verdict would be
+        # about that commit alone.
+        _pr(repo, {"skills/a/SKILL.md": "b\n"})
+        _git(repo, "switch", "-q", "pr")
+        _commit(repo, {"docs/x.md": "x\n"}, "docs only")
 
         assert run_check(repo).returncode == 2
 

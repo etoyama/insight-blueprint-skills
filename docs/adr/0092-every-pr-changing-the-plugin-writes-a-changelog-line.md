@@ -13,10 +13,9 @@ CHANGELOG に行を書く決まりは、[FLOW-0007](flow/0007-story-done-include
 比較の土台にした事実と、確かめた方法:
 
 - v0.20.0..v0.26.1 の `main` のコミット（`git log --first-parent`）のうち、`skills/`・`src/`・`hooks/`・`bin/`・`.claude-plugin/` のどれかを変えたものは26本。そのうち18本は CHANGELOG も変え、8本は変えていない。各コミットの変えたファイルを `git show --name-only` で数えた。
-- 26本のうち7本はリリースの PR で、`.claude-plugin/` の版だけを変え、CHANGELOG も必ず変えている。`skills/`・`src/`・`hooks/`・`bin/` を変えたのは残りの19本。
+- 26本のうち7本はリリースの PR で、配布物のディレクトリでは `.claude-plugin/` の版だけを変え、CHANGELOG も必ず変えている。`skills/`・`src/`・`hooks/`・`bin/` を変えたのは残りの19本。
 - CHANGELOG を変えていない8本の内訳は、コミットの題と本文を読んで分けた。利用者に効く変更を書き漏らしたものが2本（#407、#408）、効くかどうかの判断が要るものが1本（#388。hook と読み手の守りを ADR の決まりに戻した）、効かないものが5本（リファクタ4本、ADR 1本）。
 - Dependabot の PR は `uv.lock` だけを変える。
-- [ADR-0091](0091-review-again-after-fixing-findings.md) は、`gh` の呼び出しを止める PreToolUse hook を `scripts/` に置いている。
 
 ## Problem
 
@@ -33,7 +32,7 @@ CHANGELOG に行を書く決まりは、[FLOW-0007](flow/0007-story-done-include
 | W1 | 書き漏れを、人の記憶に頼らずに見つける | Want | 解決 | 高（Claude の推測。人間が B を選んで追認） | 課題1 |
 | W2 | 漏れた PR の中で直せる（作者の文脈があるうちに書ける） | Want | 解決 | 中（Claude の推測） | 課題1 |
 | W3 | 利用者に効かない PR が払う手間 | Want | 費用 | 中（Claude の推測） | 課題1を解く費用（Context の19本中5本） |
-| W4 | 作る量と保守する量 | Want | 費用 | 低（Claude の推測） | YAGNI |
+| W4 | 作る量と保守する量 | Want | 費用 | 低（Claude の推測） | `.claude/rules/coding-principles.md`（YAGNI） |
 
 | Must | A. 決まりの文だけ広げる | B. CI で確かめる | C. hook で確かめる | D. リリースの時に突き合わせる | 何もしない |
 |---|---|---|---|---|---|
@@ -77,7 +76,9 @@ B を採る。人間が B を選んだ（2026-12-12）。決め手は W1 と W2�
 
 - 利用者に効かない PR（過去の比率で約4本に1本）は、ラベルを付けて理由を書く手間を払う。
 - ラベルの判断が正しいかは、マージする人間しか見ない。
-- `.claude-plugin/` は見ない。版を変えるのはリリースの PR だけで、その PR は CHANGELOG を必ず変える。
+- `.claude-plugin/` の版の変更が CHANGELOG を伴わなくても通る。守っているのはリリースの手順（docs/RELEASE.md）だけ。
+- `CHANGELOG.md` を消したり、リネームしたりした PR も「変えた」として通る。止めるのは、差分を見てマージする人間だけ。
+- merge のコミットでない HEAD では、結論を出さずに exit 2 で終える。過去のコミットに当てて確かめることはできない。
 - `pyproject.toml`・`uv.lock` の変更は見ない。依存の更新が利用者の環境を変えても、行は求めない。
 - conflict のある PR には merge のコミットができないので、検査は走らない。
 - この検査は `main` の必須チェックにしていない。落ちていてもマージはできる。止めるのは、チェックの結果を見てマージする人間だけ。

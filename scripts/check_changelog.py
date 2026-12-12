@@ -25,16 +25,23 @@ def main() -> int:
     labels = {name.strip() for name in os.environ.get("PR_LABELS", "").split(",")}
     if SKIP_LABEL in labels:
         return 0
+    # On anything but a merge, HEAD^1 is the last commit alone, and the verdict
+    # would be about that commit.
+    merge = subprocess.run(["git", "rev-parse", "--verify", "-q", "HEAD^2"])
+    if merge.returncode != 0:
+        print("HEAD is not a merge commit: run this on the merge CI checks out.")
+        return 2
     # --no-renames: a skill moved out of skills/ is a skill users lose, and the
     # old path shows only when a rename is read as a delete and an add.
     diff = subprocess.run(
-        ["git", "diff", "--name-only", "--no-renames", "HEAD^1", "HEAD"],
+        # -z: a plain git quotes a non-ASCII path in a list split by newlines.
+        ["git", "diff", "--name-only", "-z", "--no-renames", "HEAD^1", "HEAD"],
         stdout=subprocess.PIPE,
         text=True,
     )
     if diff.returncode != 0:
         return 2
-    files = diff.stdout.splitlines()
+    files = [f for f in diff.stdout.split("\0") if f]
     distributed = [f for f in files if f.startswith(DISTRIBUTED)]
     if not distributed or CHANGELOG in files:
         return 0
