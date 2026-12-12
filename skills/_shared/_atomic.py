@@ -9,12 +9,12 @@ from __future__ import annotations
 import os
 import tempfile
 import threading
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from filelock import FileLock
+from filelock import BaseFileLock, FileLock
 from ruamel.yaml import YAML
 
 
@@ -74,7 +74,7 @@ def atomic_write_text(path: Path, text: str) -> None:
 # One lock per .insight base dir, kept for the life of the process: a FileLock
 # instance counts how often its holder took it, so a writer that calls another
 # writer under the lock takes it again instead of waiting on itself.
-_WRITE_LOCKS: dict[Path, FileLock] = {}
+_WRITE_LOCKS: dict[Path, BaseFileLock] = {}
 # Two threads that met a new base dir at once would each build a FileLock, and
 # a nested writer of the first would then wait on the second: on its own lock.
 _WRITE_LOCKS_GUARD = threading.Lock()
@@ -83,7 +83,7 @@ WRITE_LOCK_NAME = ".write.lock"
 
 
 @contextmanager
-def write_lock(base_dir: Path) -> Iterator[None]:
+def write_lock(base_dir: Path) -> Generator[None]:
     """Hold the lock of *base_dir* from reading a record to writing it back (ADR-0062).
 
     The lock of ``atomic_write_yaml`` covers only the moment of the write: two

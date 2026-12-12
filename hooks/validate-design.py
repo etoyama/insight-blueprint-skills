@@ -222,7 +222,7 @@ def evaluate(tool_name: str, tool_input: dict) -> list[str]:
     )
 
     file_path = extract_target_path(tool_input)
-    if not is_guarded_file(file_path):
+    if file_path is None or not is_guarded_file(file_path):
         return []
     if is_check_file(file_path):
         # Refused whatever it holds, so nothing is read or parsed.
@@ -232,7 +232,7 @@ def evaluate(tool_name: str, tool_input: dict) -> list[str]:
         # written for them.
         return validate_delegation_write()
 
-    path = Path(file_path)  # type: ignore[arg-type]
+    path = Path(file_path)
     current_text = path.read_text(encoding="utf-8") if path.exists() else None
 
     new_text = reconstruct_content(tool_name, tool_input, current_text or "")

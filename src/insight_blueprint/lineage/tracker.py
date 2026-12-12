@@ -10,7 +10,7 @@ from uuid import uuid4
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    import pandas as pd  # type: ignore[import-not-found]
+    import pandas as pd
 
 
 @dataclass(frozen=True)

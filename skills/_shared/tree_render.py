@@ -425,8 +425,9 @@ def _derivation(context: Context) -> Html:
     designs = context.designs
     children: dict[str, list[str]] = {}
     for design in designs.values():
-        if design.parent_id in designs:
-            children.setdefault(design.parent_id, []).append(design.id)
+        parent_id = design.parent_id
+        if parent_id is not None and parent_id in designs:
+            children.setdefault(parent_id, []).append(design.id)
     shown: set[str] = set()
 
     def branch(design_id: str) -> Html:

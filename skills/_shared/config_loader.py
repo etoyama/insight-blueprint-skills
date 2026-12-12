@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from ruamel.yaml import YAML
 
@@ -32,11 +33,11 @@ def load_premortem_config(path: Path) -> PremortemConfig:
     if not isinstance(raw, dict):
         return PremortemConfig()
 
-    overrides: dict[str, object] = {}
+    overrides: dict[str, Any] = {}
     premortem_section = raw.get("premortem")
     if isinstance(premortem_section, dict):
         for yaml_key, field_name in _PREMORTEM_KEY_MAP.items():
             if yaml_key in premortem_section:
                 overrides[field_name] = premortem_section[yaml_key]
 
-    return PremortemConfig(**overrides)  # type: ignore[arg-type]
+    return PremortemConfig(**overrides)
