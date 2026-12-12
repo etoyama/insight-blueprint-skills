@@ -7,7 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.26.1] - 2026-12-12
+
+### Changed
+
+- **A skill reads its arguments from one quoted line.** Every skill that takes `$ARGUMENTS` now shows them as
+  one line, 「The skill's arguments: …」, and picks out ids and the like in the sentences after it, so free text
+  the analyst types after the command no longer breaks the sentence it was put into. What each skill reads
+  from the arguments is unchanged (#237).
+
 ### Fixed
+
+- **A refusal for an input of the wrong shape or an id written short says how to fix it.** `tree_io propose`
+  refuses `spoken_kept` given as a list by name, asking for a mapping `{text: spoken}`, instead of failing
+  with a traceback (#402). A number refused because it is the short id of a linked design (`H05`) is now
+  refused with the full id to write (`<theme_id>-H05`), and the fix of every refused number names the theme
+  instead of `<THEME>` (#398).
 
 - **The analysis note shows each step of the method as written, not as a Python dict.** `/analysis-design`
   writes a step of `methodology.steps` as `{"description": ...}`; the note's method section now shows its
@@ -1444,7 +1459,8 @@ Version bumps and maintenance releases. See git history for details:
 - YAML direct edit resilience (extra field preservation + corrupt file isolation)
 - SQLite FTS5 full-text search index
 
-[unreleased]: https://github.com/etoyama/insight-blueprint-skills/compare/v0.26.0...HEAD
+[unreleased]: https://github.com/etoyama/insight-blueprint-skills/compare/v0.26.1...HEAD
+[0.26.1]: https://github.com/etoyama/insight-blueprint-skills/compare/v0.26.0...v0.26.1
 [0.26.0]: https://github.com/etoyama/insight-blueprint-skills/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/etoyama/insight-blueprint-skills/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/etoyama/insight-blueprint-skills/compare/v0.23.0...v0.24.0
