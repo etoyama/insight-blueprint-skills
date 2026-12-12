@@ -79,6 +79,10 @@ ignore = [
 ]
 
 [tool.ruff.format]
+# Ruff 0.16+ formats Python blocks in Markdown by default. In skills/ those blocks
+# are text an agent reads, so reformatting them changes what users get; the rest
+# are accepted ADRs and frozen research. The formatter leaves .md alone.
+exclude = ["*.md"]
 quote-style = "double"
 
 # ============================================================
