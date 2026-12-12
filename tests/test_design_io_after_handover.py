@@ -427,7 +427,7 @@ class TestJournalAppend:
         design_id = _design(insight)
 
         with pytest.raises(ValueError):
-            design_journal.append_journal_events(design_id, events, insight)  # type: ignore[arg-type]
+            design_journal.append_journal_events(design_id, events, insight)
 
         assert design_journal.journal_events(design_id, insight) == []
 

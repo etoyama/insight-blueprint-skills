@@ -109,7 +109,7 @@ def _refuse_marks(event_fields: dict) -> None:
 
 
 def append_journal_events(
-    design_id: str, events: list[dict], base_dir: Path = DEFAULT_BASE_DIR
+    design_id: str, events: object, base_dir: Path = DEFAULT_BASE_DIR
 ) -> list[dict]:
     """Append *events* to the journal of *design_id*, in order, and return them as written.
 
