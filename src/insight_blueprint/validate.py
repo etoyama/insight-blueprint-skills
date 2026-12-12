@@ -6,9 +6,8 @@ This module is the single source of truth for design-document integrity
 ``core/reviews.py``.
 
 It must stay **pure**: no file/network I/O, no service-layer imports. The
-pre-write hook (``.claude/hooks/validate-design.py``) and the MCP review
-service both call these functions; the hook owns all I/O and passes plain
-dicts in.
+callers, the pre-write hook (``hooks/validate-design.py``) and
+``skills/_shared/``, own all I/O.
 """
 
 from __future__ import annotations
