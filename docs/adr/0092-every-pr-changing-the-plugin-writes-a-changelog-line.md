@@ -57,7 +57,7 @@ CHANGELOG に行を書く決まりは、[FLOW-0007](flow/0007-story-done-include
 
 ## Decision
 
-B を採る。人間が B を選んだ（2026-12-12）。決め手は W1 と W2。
+B を採る。人間が B を選んだ（2026-12-12）。W1 で A と C を落とし、B と D は W2 で決めた。
 
 - `skills/`・`src/`・`hooks/`・`bin/` を変える PR は、単発の PR も、CHANGELOG の `[Unreleased]` に1行書く。
 - `.github/workflows/changelog.yml` が `scripts/check_changelog.py` を走らせる。CI が checkout する、PR を今の base に merge したコミットを、その第1親と比べる。`skills/`・`src/`・`hooks/`・`bin/` を変えて `CHANGELOG.md` を変えていない PR は落ちる。

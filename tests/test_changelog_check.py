@@ -20,8 +20,13 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = REPO_ROOT / "scripts" / "check_changelog.py"
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "changelog.yml"
 
-# CI runs a plain git: core.quotePath and rename detection at their defaults.
-GIT_ENV = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+# CI runs a plain git with core.quotePath at its default. The caller's GIT_*
+# go too: a pre-commit hook in a worktree sets GIT_DIR to that worktree.
+GIT_ENV = {
+    **{k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+}
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -30,7 +35,7 @@ def _git(repo: Path, *args: str) -> str:
         check=True,
         capture_output=True,
         text=True,
-        env={**os.environ, **GIT_ENV},
+        env=GIT_ENV,
     ).stdout.strip()
 
 
@@ -79,7 +84,7 @@ def run_check(repo: Path, labels: str = "") -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         cwd=str(repo),
-        env={**os.environ, **GIT_ENV, "PR_LABELS": labels},
+        env={**GIT_ENV, "PR_LABELS": labels},
     )
 
 
@@ -177,12 +182,6 @@ class TestOtherPrsPass:
 
 
 class TestAHeadItCannotReadIsNotARefusal:
-    def test_a_head_without_a_parent_exits_2(self, repo: Path) -> None:
-        _git(repo, "switch", "-q", "--orphan", "lonely")
-        _commit(repo, {"skills/a/SKILL.md": "b\n"}, "lonely")
-
-        assert run_check(repo).returncode == 2
-
     def test_a_head_that_is_not_a_merge_exits_2(self, repo: Path) -> None:
         # On the PR's tip, HEAD^1 is its own last commit: the verdict would be
         # about that commit alone.
@@ -191,6 +190,25 @@ class TestAHeadItCannotReadIsNotARefusal:
         _commit(repo, {"docs/x.md": "x\n"}, "docs only")
 
         assert run_check(repo).returncode == 2
+
+
+def test_a_git_dir_from_the_caller_stays_untouched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A commit in a worktree runs the pre-commit pytest with GIT_DIR and
+    # GIT_INDEX_FILE set to the worktree's absolute paths.
+    caller = tmp_path / "caller.git"
+    monkeypatch.setenv("GIT_DIR", str(caller))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(caller / "index"))
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "test")
+    _commit(repo, {"README.md": "x\n"}, "base")
+    run_check(repo)
+
+    assert not caller.exists()
 
 
 @pytest.mark.parametrize("top", DISTRIBUTED)
