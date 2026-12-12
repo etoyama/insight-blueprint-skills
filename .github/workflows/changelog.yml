@@ -1,0 +1,26 @@
+name: CHANGELOG
+
+# A PR that changes the plugin writes a CHANGELOG line or carries the
+# no-changelog label (ADR-0092). Its own workflow, so adding a label reruns
+# this check and not the whole test suite.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  changelog:
+    runs-on: ubuntu-latest
+    steps:
+      # The merge commit and its first parent, the base branch as it is now.
+      # pull_request.base.sha is not moved when the base branch moves on.
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Check that the PR writes a CHANGELOG line
+        env:
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: python3 scripts/check_changelog.py

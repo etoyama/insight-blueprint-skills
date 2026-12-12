@@ -91,6 +91,7 @@ cross-epic な設計判断・長期制約・`docs/ARCHITECTURE.md` への変更�
 | [0089](0089-a-delegated-analysis-with-a-flagged-result-is-not-used-yet.md) | 任された分析で結果のレビューが分母・粒度・主指標に触れたら、任されて「まだ使わない」にする（ADR-0080 を改める） | Accepted |
 | [0090](0090-run-a-flow-across-stories-end-to-end-before-the-gate.md) | Story をまたぐ流れは、Epic のゲートの前に端から端まで通す | Accepted |
 | [0091](0091-review-again-after-fixing-findings.md) | レビューの指摘は主張を減らして直し、最新のコミットにレビューを回し直して「マージ可」を得てから人間に渡す | Accepted |
+| [0092](0092-every-pr-changing-the-plugin-writes-a-changelog-line.md) | plugin を変える PR は、単発の PR も CHANGELOG に行を書く。CI で確かめ、利用者に効かない PR はラベルで外す | Accepted |
 
 - ADR-0001〜0008 は旧形式のまま残す。ADR-0009 からは新形式（Problem と Decision Analysis の節を持つ）で書く。
 - 開発フローの決定の出典は [flow/](flow/README.md) にある。repo-template の ADR のコピーで、`FLOW-000N` と表記する。
