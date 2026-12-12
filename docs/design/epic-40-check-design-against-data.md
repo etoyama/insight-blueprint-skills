@@ -82,8 +82,18 @@ AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
 - [ ] AC 1: 任せる前の確認の節は、分析設計ごとに、データの確かめの数と自己点検の結果を出す。数と値は記録からコードが出す。
   流さなかったデータソースは理由を出す。
 - [ ] AC 2: 範囲を変えた分析設計は、ページとチャットの確認の文が、直す前と後の値と一緒に示す。
-- [ ] AC 3: 任せる前の確認が任されているとき、範囲を変えた印を持つ分析設計は、レビューの指摘の有無に関わらず、分析者に残る（ADR-0095 の 4）。
+- [ ] AC 3: 任せる前の確認が任されていても、範囲を直すことが任されていなければ、範囲を変えた印を持つ分析設計は、レビューの指摘の有無に関わらず、分析者に残る（ADR-0095 の 5）。
 - [ ] AC 4: 任せる前のレビュー（`design_review`）は、設計の事前確認の記録を読む。データの確かめが返した値と、直す前と後の値を、分析設計と照らす。
+  範囲を変えた分析設計では、直した分析設計が、結んだ論点に答えなくなる点を挙げる。
+
+### US-5: 分析者が、データに合わせて範囲を直すことも任せられる
+
+分析者として、データに無い期間を読んでいた分析設計のために回が止まらないよう、範囲を直すことも任せたい。任せるかは自分で選びたい。
+
+- [ ] AC 1: 範囲を直すことは、分析者が任せる範囲を聞く問いで名指しで選んだときだけ、任されている。任せる前の確認を任せずに、これだけを任せることはできない（ADR-0095 の 4）。
+- [ ] AC 2: 範囲を直すことも任されているとき、範囲を変えた印を持つ分析設計は、任せる前のレビューを通して任される。
+  論点に答えなくなる点か、分母・粒度・主指標に触れる点が出た分析設計だけが、分析者に残る（ADR-0095 の 6）。
+- [ ] AC 3: 範囲を変えて任せた分析設計は、任された判断の理由に直す前と後の値を持つ。戻ったときの画面は、その分析設計を先に並べ、直す前と後の値を出す。
 
 ## Stories
 
@@ -95,11 +105,12 @@ Story issue は初版の承認の後に PM が起票する。下は起票の案�
 | （起票前）40.2 自己点検と直しを記録する | 2 | US-2、US-3 | US-2 AC 1〜3、US-3 AC 2 | 40.1 |
 | （起票前）40.3 費用のかかるデータソースは、見積もりが上限より下のときだけ流す | 2 | US-1 | US-1 AC 5 の残り | 40.1 |
 | （起票前）40.4 `tree_io handover` が事前確認の済んでいない分析設計を挙げ、ページに結果を出す | 3 | US-3、US-4 | US-3 AC 1・4、US-4 AC 1・2 | 40.2 |
-| （起票前）40.5 Step 3H の手順に事前確認を入れ、範囲を変えた分析設計を分析者に残す | 3 | US-1、US-2、US-4 | US-1 AC 1、US-2 AC 4・5、US-4 AC 3 | 40.2 |
-| （起票前）40.6 任せる前のレビューが記録を読む。流れを端から端まで通す | 4 | US-4 | US-4 AC 4 | 40.4、40.5 |
+| （起票前）40.5 Step 3H の手順に事前確認を入れる | 3 | US-1、US-2 | US-1 AC 1、US-2 AC 4・5 | 40.2 |
+| （起票前）40.6 範囲を直すことを任せられるようにし、任せていなければ分析者に残す | 3 | US-4、US-5 | US-4 AC 3、US-5 AC 1〜3 | 40.2 |
+| （起票前）40.7 任せる前のレビューが記録を読む。流れを端から端まで通す | 4 | US-4 | US-4 AC 4 | 40.4、40.5、40.6 |
 
 40.4 は画面を初めて変える Story なので、その後に人間が実物の画面と言い回しの一覧を読む（FLOW-0019）。
-40.6 は、合成のテーマで Step 3H の流れ（分析設計を書く、データの確かめ、自己点検、`handover`、レビュー）を端から端まで通すテストを置く
+40.7 は、合成のテーマで Step 3H の流れ（分析設計を書く、データの確かめ、自己点検、`handover`、レビュー）を端から端まで通すテストを置く
 （[ADR-0090](../adr/0090-run-a-flow-across-stories-end-to-end-before-the-gate.md)）。
 
 Story ごとに触る所:
@@ -110,18 +121,19 @@ Story ごとに触る所:
 | 40.2 | 記録の型とモジュール（自己点検、直し、範囲を変えた印、古さ）、`skills/_shared/design_io.py`（命令を足す） |
 | 40.3 | データソースを読むモジュール、`.insight/config.example.yaml`（上限） |
 | 40.4 | `skills/_shared/tree_read.py`（`handover`）、`skills/_shared/handover.py`、`tree_render_handover.py`、`tree_words.py`、`docs/UBIQUITOUS_LANGUAGE.md`（分析者に見せる言葉） |
-| 40.5 | `skills/analysis-auto/references/handover.md`（Step 3H の 2 と 3、分析者のコメントの後。4 と 7 の「before any data is touched」は、分析がデータに触る前、と読める文に直す）、`skills/analysis-auto/SKILL.md`（Gate policy の check before handing over の行と、その下の説明）、`skills/analysis-design/SKILL.md`（Step 2.6 の Step 3H 向けの段落）、`skills/analysis-auto/references/delegation.md`（The check before handing over）、`skills/_shared/delegation_io.py`（`judge`） |
-| 40.6 | `skills/analysis-review/references/delegated-review.md`、`tests/integration/`、`docs/ARCHITECTURE.md`（シーケンス図と Domain Model の全体図）、`docs/UBIQUITOUS_LANGUAGE.md`（分析者への確認、計算の点検、比べ先、任せる前の確認の定義にある「データに触る前」を書き直す） |
+| 40.5 | `skills/analysis-auto/references/handover.md`（Step 3H の 2 と 3、分析者のコメントの後。4 と 7 の「before any data is touched」は、分析がデータに触る前、と読める文に直す）、`skills/analysis-auto/SKILL.md`（Gate policy の check before handing over の行と、その下の説明）、`skills/analysis-design/SKILL.md`（Step 2.6 の Step 3H 向けの段落） |
+| 40.6 | `src/insight_blueprint/models/delegation.py`（`DelegatedGate` の5つ目と、レビューの点が触れるもの）、`skills/_shared/delegation_io.py`（`delegate`、`judge`）、`skills/analysis-auto/references/delegation.md`（任せる範囲を聞く問い、The judgments の表、The check before handing over）、`skills/_shared/delegated_words.py` と戻ったときの画面の節を作るモジュール、`docs/UBIQUITOUS_LANGUAGE.md`（任せる範囲、任された判断） |
+| 40.7 | `skills/analysis-review/references/delegated-review.md`、`tests/integration/`、`docs/ARCHITECTURE.md`（シーケンス図と Domain Model の全体図）、`docs/UBIQUITOUS_LANGUAGE.md`（分析者への確認、計算の点検、比べ先、任せる前の確認の定義にある「データに触る前」を書き直す） |
 
 ## Ubiquitous Language
 
 - 追加: 設計の事前確認、データの確かめ、列の集計、流さなかった理由、自己点検、自己点検の観点、直し、範囲を変えた印
-- 変更: 任せる前の確認（事前確認の済んだ分析設計だけを並べる）、判断の確かめ（任せる前のレビューが事前確認の記録を読む。範囲を変えた印でも分析者に残す）
+- 変更: 任せる前の確認（事前確認の済んだ分析設計だけを並べる）、判断の確かめ（任せる前のレビューが事前確認の記録を読む。範囲を変えた印でも分析者に残す）、任せる範囲（任せられる判断に、データに合わせて範囲を直すことを足す）
 - コード上の名前は Story で入れる。初版の案は Domain Model の図のとおり。
 
 ## Scope
 
-- Epic 範囲内: #400（設計の事前確認）、#237 の F15（自己点検の観点の1つ）。
+- Epic 範囲内: #400（設計の事前確認）、#237 の F15（自己点検の観点の1つ）、任せられる判断に範囲を直すことを足すこと（ADR-0095）。
   [docs/PRD.md](../PRD.md) のコアバリュー「分析設計」と、[docs/ARCHITECTURE.md](../ARCHITECTURE.md) の `/analysis-auto` の Step 3H、`design_io`、`tree_io handover`、検証 hook を前進させる。
 - Epic 範囲外:
   - #399（分析者に残した分析設計を、直した後にレビューし直して任せる道）。別の Epic に委ねる。
@@ -159,7 +171,7 @@ flowchart TD
     A -->|任された確認| RV[書いていないエージェント<br/>delegated-review.md]
     RV -->|記録を読む| R
     A --> J[tree_io judge]
-    J -->|範囲を変えた印があれば<br/>分析者に残す| R
+    J -->|範囲を変えた印があり、範囲を直すことが<br/>任されていなければ分析者に残す| R
     HK[hooks/validate-design.py] -.手で書くのを止める.-> R
 ```
 
@@ -314,7 +326,7 @@ sequenceDiagram
         A->>R: design_review（分析設計と、事前確認の記録）
         R-->>A: 指摘
         A->>T: judge（指摘）
-        T-->>A: held_back（分母・粒度・主指標に触れる指摘、または範囲を変えた印）
+        T-->>A: held_back（分母・粒度・主指標に触れる指摘。範囲を変えた分析設計は、範囲を直すことが<br/>任されていなければ必ず、任されていれば論点に答えなくなる指摘が出たとき）
         A->>U: 残した分析設計だけを、戻ったときに聞く
     end
     A->>A: premortem → 任せる（今までどおり）
@@ -331,8 +343,8 @@ premortem、分析ノートの実行、実行エージェントの確認は、�
   ADR-0007 と ADR-0063 の「確認の前にデータに触らない」を、まとめて任せる流れについて置き換える。
 - [ADR-0094: データの確かめは、plugin の命令が `connection` を自分の中で読み、データソースの列ごとの集計だけを返す](../adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md):
   命令は分析設計の id だけを受け取る。費用のかかるデータソースは、見積もりが上限より下のときだけ流す。
-- [ADR-0095: データとの食い違いは対話エージェントが直し、範囲を変えた分析設計は必ず分析者に残す](../adr/0095-the-dialogue-agent-fixes-a-mismatch-with-the-data-and-a-design-whose-scope-changed-stays-with-the-analyst.md):
-  ADR-0088 の 2 に、分析者に残す条件を足す。
+- [ADR-0095: データとの食い違いは対話エージェントが直し、範囲を変えた分析設計は、分析者が任せていなければ分析者に残す](../adr/0095-the-dialogue-agent-fixes-a-mismatch-with-the-data-and-a-design-whose-scope-changed-stays-with-the-analyst.md):
+  ADR-0088 の 2 に、分析者に残す条件を足す。ADR-0085 の 1 に、任せられる判断（データに合わせて範囲を直すこと）を足す。
 
 ### Decision: the-precheck-runs-only-in-step-3h
 
@@ -394,8 +406,10 @@ premortem、分析ノートの実行、実行エージェントの確認は、�
 | Story 40.4 | ☐ | ☐ | ☐ |
 | Story 40.5 | ☐ | ☐ | ☐ |
 | Story 40.6 | ☐ | ☐ | ☐ |
+| Story 40.7 | ☐ | ☐ | ☐ |
 | Story をまたぐ流れ | —（通しテストは Integration に書く） | ☐ | ☐ |
 
 ## Story Timeline
 
 - 2026-12-13 — 初版: 人間が論点を決めた（確認の前に見てよい範囲、確かめを流す道、流れ、記録の置き場、`handover` の止め方、直す範囲、自己点検の観点）
+- 2026-12-13 — 人間が見本を読んだ: 指摘 1 件（今直した 1 件。範囲を変えた分析設計も任せられるよう、任せられる判断を1つ足した。ADR-0095 の 4〜6、US-5、Story 40.6）。Domain Model 図と、範囲を変えた印を付ける条件は承認
