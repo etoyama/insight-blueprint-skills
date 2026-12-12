@@ -1,0 +1,401 @@
+# Epic 40: 分析設計を出す前に、エージェントがデータと設計の食い違いを自分で確かめる
+
+<!-- 初版。人間の承認を待っている。 -->
+
+## Background
+
+本書がこの Epic の要求と背景の正本（[FLOW-0001](../adr/flow/0001-designdoc-owns-requirements.md)）。
+Epic issue（[#433](https://github.com/etoyama/insight-blueprint-skills/issues/433)）には要約と本書へのリンクだけを置く。
+
+- 解く課題: 分析者は `/analysis-auto` に論点をまとめて任せ、席を外す。対話エージェントが書いた分析設計がデータと食い違っていても、
+  今は実行の段まで誰も気づかない。実行エージェントはそこで止まり、分析者を呼び戻す。
+  - 課題1: データに無い期間や列を読む分析設計に、任せる前に気づく段が無い。Epic 39 の実データの試行（FISCAL）で、分析設計 FISCAL-H13 は
+    `silver.budget_formation` の2016〜2026年度を読むと書いた。データには2026年度の42行しか無かった。任せる前のレビューは別の点を指摘して通し、
+    実行の段で分析者への確認で止まった（[#400](https://github.com/etoyama/insight-blueprint-skills/issues/400)）。
+    catalog のデータソースは期間を持たず、premortem はクエリを流さないので、分析設計、premortem、任せる前のレビューのどれでも気づけない。
+  - 課題2: 分析設計の中の食い違いを、書き手が出す前に直す段が無い。同じ試行では、任せる前のレビューが4本とも分析者に残した。
+    指摘の多くは分析設計の中の食い違いだった（主指標と `data_scope` で分母が違う、背景と集計で数え方が違う）。
+    残した分析設計は、直した後も分析者が読む（[#399](https://github.com/etoyama/insight-blueprint-skills/issues/399)）。任せる効果は、最初の確認（任せる前の確認）でほとんど消えた。
+  - 課題3: 全数のデータ（標本ではなく対象の全件）に検定や信頼区間を当てる分析設計を、skill のどこも注意しない
+    （[#237](https://github.com/etoyama/insight-blueprint-skills/issues/237) の F15）。
+- PRD の要件: [docs/PRD.md](../PRD.md) のコアバリュー「分析設計」と、非機能要件「分析者に届く数と結論は、記録に書いてあるものに限る」。
+- 既存手段が不十分な理由:
+  - 今の手順は任せる前の確認の前にデータに触らない（`handover.md` の Step 3H の 2、[ADR-0007](../adr/0007-upstream-judgment-gates.md)、
+    [ADR-0063](../adr/0063-designs-to-hand-over-are-saved-then-read-side-by-side-on-the-page.md)）。
+  - 対話エージェントは `connection` を読めず、データソースへの問い合わせも走らせない
+    （[ADR-0018](../adr/0018-catalog-io-omits-connection-by-default.md)、[ADR-0034](../adr/0034-credential-check-joins-nested-keys.md)）。
+  - 任せる前のレビュー（[ADR-0088](../adr/0088-the-check-before-handing-over-is-delegated-after-a-review.md)）は分析設計だけを読み、データを見ない。
+  - 実行エージェントの確認（[ADR-0064](../adr/0064-a-handed-over-analysis-asks-before-changing-what-was-read-and-can-be-stopped.md)）は食い違いを止めるが、
+    止まるのは任せた後で、分析者は席にいない。
+
+### 起票の経緯
+
+親の issue は #400 で、2026-12-09 の人間のコメントで「設計の事前確認」に広げた。#237 の F15 は 2026-12-10 のトリアージで #400 に移した。
+人間は 2026-12-13 に、確認の前にデータを見てよい範囲を決めた（[ADR-0093](../adr/0093-the-dialogue-agent-may-see-the-data-before-the-check-but-not-the-answer.md)）。
+書き手の自己点検は書いていないエージェントのレビューの代わりにしない（#400 のコメント）。事前確認は呼び戻しを減らすためのもので、任せる前の確認は残す。
+
+## User Stories
+
+AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
+
+### US-1: 任せる分析設計が読むデータを、任せる前に確かめてある
+
+分析者として、任せる分析設計が読むデータに、分析設計の前提（期間、対象、列）があるかを、任せる前に確かめておいてほしい。
+席を外した後に、データに無い期間のために呼び戻されないようにするためである。
+
+- [ ] AC 1: まとめて任せる流れ（Step 3H）では、対話エージェントは任せる前の確認を求める前に、任せる分析設計ごとにデータの確かめを流す。
+- [ ] AC 2: データの確かめが返すのは、データソースごとの行数と、列ごとの集計だけである。群で分けた集計も、列をまたぐ集計も返さない。
+  流す命令は分析設計の id のほかに何も受け取らない（[ADR-0094](../adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md) の 2・3）。
+- [ ] AC 3: `connection` の値は対話エージェントの文脈に入らない。命令の出力にも、エラーの文にも、記録にも出ない。
+- [ ] AC 4: データの確かめはデータソースに書き込まない。
+- [ ] AC 5: 手元のデータソース（DuckDB、CSV）は上限なしで流す。費用のかかるデータソースは、流す前の見積もりが上限より下のときだけ流す。
+  流さなかったデータソースは、理由が記録に残る。
+
+### US-2: 対話エージェントが、出す前に分析設計を自己点検して直す
+
+分析者として、対話エージェントに、分析設計を出す前に食い違いを自分で探して直してほしい。任せる前のレビューで残る分析設計を減らすためである。
+
+- [ ] AC 1: 対話エージェントはデータの確かめの後に、5つの観点で分析設計を自己点検する。観点は、分母、粒度、主指標、データとの照らし合わせ、全数と推測統計である。
+  観点が1つでも欠けた自己点検は記録できない。データの確かめが流さなかったデータソースについては、データとの照らし合わせと全数と推測統計を「確かめられない」と記録する。
+- [ ] AC 2: 自己点検で分析設計を直したら、直した欄ごとに、直す前と後の値が記録に残る。値は命令が書き、対話エージェントは書き写さない。
+- [ ] AC 3: データとの照らし合わせで分析設計を直したら、その分析設計は範囲を変えた印を持つ。どの観点でも、データソースか対象を変える直しは同じ印を持つ。
+  印は命令が直しから読み、対話エージェントは書かない。自己点検をやり直しても、印は消えない
+  （[ADR-0095](../adr/0095-the-dialogue-agent-fixes-a-mismatch-with-the-data-and-a-design-whose-scope-changed-stays-with-the-analyst.md) の 3）。
+- [ ] AC 4: 対象がデータの全件で、手法が検定や信頼区間を使う分析設計では、対話エージェントは手法を変えず、何を母集団と見るかを分析設計の手法の欄に書く。
+  対象・粒度・分母（`data_scope`）は書き換えない。
+- [ ] AC 5: 自己点検は、任せる前のレビューの代わりにならない。任された確認では、自己点検の結果に関わらず、書いていないエージェントのレビューを通す。
+
+### US-3: 事前確認の済んでいない分析設計は、任せる前の確認に出ない
+
+分析者として、任せる前の確認に並ぶ分析設計は、どれも事前確認が済んでいてほしい。確かめたものと確かめていないものが、同じ顔で並ばないようにするためである。
+
+- [ ] AC 1: 設計の事前確認の記録が無い分析設計、自己点検の無い分析設計、記録が古い分析設計を、`tree_io handover` が挙げる。
+  挙がっている間、対話エージェントは任せる前の確認を求めない。
+- [ ] AC 2: 記録は、確かめた後に分析設計の確かめに効く欄（データソース、`data_scope`、抽出、指標、手法）が変わると、古いと読む。
+- [ ] AC 3: 記録を書くのは命令だけである。記録を手で足す・書き換えることは、検証 hook が止める。
+- [ ] AC 4: 流せなかったデータソースを読む分析設計も、流さなかった理由の記録と自己点検があれば、任せる前の確認に出せる。
+
+### US-4: 分析者と、書いていないエージェントが、確かめた結果を読める
+
+分析者として、任せる前の確認で、何を確かめ、何を直したかを分析設計の横で読みたい。直された分析設計を、元の問いと見比べて任せるかを決めるためである。
+
+- [ ] AC 1: 任せる前の確認の節は、分析設計ごとに、データの確かめの数と自己点検の結果を出す。数と値は記録からコードが出す。
+  流さなかったデータソースは理由を出す。
+- [ ] AC 2: 範囲を変えた分析設計は、ページとチャットの確認の文が、直す前と後の値と一緒に示す。
+- [ ] AC 3: 任せる前の確認が任されているとき、範囲を変えた印を持つ分析設計は、レビューの指摘の有無に関わらず、分析者に残る（ADR-0095 の 4）。
+- [ ] AC 4: 任せる前のレビュー（`design_review`）は、設計の事前確認の記録を読む。データの確かめが返した値と、直す前と後の値を、分析設計と照らす。
+
+## Stories
+
+Story issue は初版の承認の後に PM が起票する。下は起票の案で、同じファイルを触る Story は同じ波に置かない。
+
+| Story issue | 波 | User Story | 扱う AC | 前提 |
+|---|---|---|---|---|
+| （起票前）40.1 データの確かめを流して記録する（手元のデータソース） | 1 | US-1、US-3 | US-1 AC 2〜4、US-1 AC 5 のうち手元のデータソースと理由の記録、US-3 AC 3 | — |
+| （起票前）40.2 自己点検と直しを記録する | 2 | US-2、US-3 | US-2 AC 1〜3、US-3 AC 2 | 40.1 |
+| （起票前）40.3 費用のかかるデータソースは、見積もりが上限より下のときだけ流す | 2 | US-1 | US-1 AC 5 の残り | 40.1 |
+| （起票前）40.4 `tree_io handover` が事前確認の済んでいない分析設計を挙げ、ページに結果を出す | 3 | US-3、US-4 | US-3 AC 1・4、US-4 AC 1・2 | 40.2 |
+| （起票前）40.5 Step 3H の手順に事前確認を入れ、範囲を変えた分析設計を分析者に残す | 3 | US-1、US-2、US-4 | US-1 AC 1、US-2 AC 4・5、US-4 AC 3 | 40.2 |
+| （起票前）40.6 任せる前のレビューが記録を読む。流れを端から端まで通す | 4 | US-4 | US-4 AC 4 | 40.4、40.5 |
+
+40.4 は画面を初めて変える Story なので、その後に人間が実物の画面と言い回しの一覧を読む（FLOW-0019）。
+40.6 は、合成のテーマで Step 3H の流れ（分析設計を書く、データの確かめ、自己点検、`handover`、レビュー）を端から端まで通すテストを置く
+（[ADR-0090](../adr/0090-run-a-flow-across-stories-end-to-end-before-the-gate.md)）。
+
+Story ごとに触る所:
+
+| Story | 触る所 |
+|---|---|
+| 40.1 | `src/insight_blueprint/models/`（記録の型）、`skills/_shared/` に新しいモジュール（データソースを読む、記録を読み書きする）、`skills/_shared/design_io.py`（命令を足す）、`hooks/validate-design.py` と `validate.py`、`pyproject.toml`（ドライバ） |
+| 40.2 | 記録の型とモジュール（自己点検、直し、範囲を変えた印、古さ）、`skills/_shared/design_io.py`（命令を足す） |
+| 40.3 | データソースを読むモジュール、`.insight/config.example.yaml`（上限） |
+| 40.4 | `skills/_shared/tree_read.py`（`handover`）、`skills/_shared/handover.py`、`tree_render_handover.py`、`tree_words.py`、`docs/UBIQUITOUS_LANGUAGE.md`（分析者に見せる言葉） |
+| 40.5 | `skills/analysis-auto/references/handover.md`（Step 3H の 2 と 3、分析者のコメントの後。4 と 7 の「before any data is touched」は、分析がデータに触る前、と読める文に直す）、`skills/analysis-auto/SKILL.md`（Gate policy の check before handing over の行と、その下の説明）、`skills/analysis-design/SKILL.md`（Step 2.6 の Step 3H 向けの段落）、`skills/analysis-auto/references/delegation.md`（The check before handing over）、`skills/_shared/delegation_io.py`（`judge`） |
+| 40.6 | `skills/analysis-review/references/delegated-review.md`、`tests/integration/`、`docs/ARCHITECTURE.md`（シーケンス図と Domain Model の全体図）、`docs/UBIQUITOUS_LANGUAGE.md`（分析者への確認、計算の点検、比べ先、任せる前の確認の定義にある「データに触る前」を書き直す） |
+
+## Ubiquitous Language
+
+- 追加: 設計の事前確認、データの確かめ、列の集計、流さなかった理由、自己点検、自己点検の観点、直し、範囲を変えた印
+- 変更: 任せる前の確認（事前確認の済んだ分析設計だけを並べる）、判断の確かめ（任せる前のレビューが事前確認の記録を読む。範囲を変えた印でも分析者に残す）
+- コード上の名前は Story で入れる。初版の案は Domain Model の図のとおり。
+
+## Scope
+
+- Epic 範囲内: #400（設計の事前確認）、#237 の F15（自己点検の観点の1つ）。
+  [docs/PRD.md](../PRD.md) のコアバリュー「分析設計」と、[docs/ARCHITECTURE.md](../ARCHITECTURE.md) の `/analysis-auto` の Step 3H、`design_io`、`tree_io handover`、検証 hook を前進させる。
+- Epic 範囲外:
+  - #399（分析者に残した分析設計を、直した後にレビューし直して任せる道）。別の Epic に委ねる。
+  - #401（実行エージェントが比べ先を足す）。実行の側の話で、事前確認とは別である。
+  - 抽出の絞り込みを掛けた後の行数を確かめること。データの確かめは列ごとの集計だけを返す（ADR-0094）。実行エージェントの確認（ADR-0064）に残る。
+  - catalog のデータソースに期間を持たせること（#400 の最初の案。人間が退けた）。
+- 触らない所:
+  - 論点を1つだけ調べる巡回（`skills/analysis-auto/SKILL.md` の Step 3 の4つの確認）と、単体で起動した `/analysis-design` の流れ
+    （理由: 人間が、事前確認を Step 3H だけに入れると決めた。Decision: the-precheck-runs-only-in-step-3h）。
+  - premortem の順番と中身（理由: ADR-0093 の 7。premortem は今までどおり任せる前の確認の後に回す）。
+  - 実行エージェントのブリーフ（`execution-brief.md`）の「データに触る前に止まる」（理由: ADR-0064 を変えない。任せた後の確認は残す）。
+  - `tests/skills/test_connection_guard_structure.py` と `test_connection_boundary_structure.py` が守る規則
+    （理由: `--with-connection` を書く skill は増やさない。命令は `connection` をプロセスの中で読む）。
+
+## Architecture
+
+設計の事前確認は、データの確かめと自己点検の2つからなる。どちらも命令が、分析設計ごとに1つの記録に書く。
+`tree_io handover` とページ、任せる前のレビューは、その記録を読む。
+
+```mermaid
+flowchart TD
+    A[対話エージェント<br/>skills/analysis-auto/references/handover.md<br/>Step 3H] -->|1 分析設計を書く| DC[design_io create / update]
+    DC --> D[(designs/&#123;id&#125;_hypothesis.yaml)]
+    A -->|2 データの確かめ<br/>分析設計の id だけを渡す| P[design_io の命令<br/>データの確かめ]
+    P -->|connection を<br/>プロセスの中で読む| C[(catalog/sources/&#123;id&#125;.yaml)]
+    P -->|読み取り専用<br/>列ごとの集計だけ| S[(データソース<br/>DuckDB / CSV / 費用のかかるもの)]
+    P -->|上限を読む| CF[(config.yaml)]
+    P -->|行数と列の集計、<br/>流さなかった理由を書く| R[(designs/&#123;id&#125;_precheck.yaml)]
+    P -.->|同じ内容を返す<br/>connection は出さない| A
+    A -->|3 自己点検<br/>観点ごとの結果と直し| SC[design_io の命令<br/>自己点検]
+    SC -->|直しを分析設計に書く| D
+    SC -->|直す前と後、範囲を変えた印、<br/>読んだ欄の digest を書く| R
+    A -->|4 任せる前の確認| H[tree_io handover / render]
+    H -->|記録が無い・古い分析設計を挙げる<br/>数と直しをページに出す| R
+    A -->|任された確認| RV[書いていないエージェント<br/>delegated-review.md]
+    RV -->|記録を読む| R
+    A --> J[tree_io judge]
+    J -->|範囲を変えた印があれば<br/>分析者に残す| R
+    HK[hooks/validate-design.py] -.手で書くのを止める.-> R
+```
+
+## Domain Model
+
+設計の事前確認は、分析設計ごとに1つの記録である。計算の点検の記録（`DesignCheck`）と同じ作りで、命令だけが書く。
+クラス名は初版の案で、Story で入れるときに用語集に足す。
+
+```mermaid
+classDiagram
+    class DesignPrecheck {
+        <<Aggregate Root>>
+        +design_id
+        +probe: DataProbe
+        +self_check: SelfCheck 無いことがある
+        +reading(design) 済んだ・古い・足りないを読む。書かない
+        +scope_changed() 直しから読む。書かない
+    }
+    class DataProbe {
+        <<Value Object>>
+        +source_ids 流したときの分析設計のデータソース
+        +probed_at
+        +sources: SourceProbe[]
+    }
+    class SourceProbe {
+        <<Value Object>>
+        +source_id
+        +rows 流したとき
+        +columns: ColumnProfile[] 流したとき
+        +not_probed: NotProbed 流さなかったとき
+    }
+    class ColumnProfile {
+        <<Value Object>>
+        +name
+        +min
+        +max
+        +nulls
+        +distinct
+        +values 種類が少ないとき
+        +quartiles 数の列のとき
+    }
+    class NotProbed {
+        <<Value Object>>
+        over_limit / no_estimate / unsupported / unreadable
+        +estimate 見積もりが取れたとき
+        +limit
+    }
+    class SelfCheck {
+        <<Value Object>>
+        +design_digest 直した後の、確かめに効く欄
+        +checked_at
+        +items: SelfCheckItem[] 観点ごとに1つ
+    }
+    class SelfCheckItem {
+        <<Value Object>>
+        +lens: SelfCheckLens
+        +result: agrees / fixed / not_checkable
+        +note
+        +changes: FieldChange[] 書き直しても消えない
+    }
+    class SelfCheckLens {
+        <<Value Object>>
+        denominator / grain / primary_metric / data_fit / census_inference
+    }
+    class FieldChange {
+        <<Value Object>>
+        +field
+        +before
+        +after
+    }
+    class AnalysisDesign {
+        +source_ids
+        +data_scope
+        +methodology
+        +metrics
+    }
+    DesignPrecheck "1" *-- "1" DataProbe
+    DesignPrecheck "1" *-- "0..1" SelfCheck
+    DataProbe "1" *-- "1..*" SourceProbe : データソースごとに1つ
+    SourceProbe "1" *-- "0..*" ColumnProfile
+    SourceProbe "1" *-- "0..1" NotProbed
+    SelfCheck "1" *-- "5" SelfCheckItem
+    SelfCheckItem --> SelfCheckLens
+    SelfCheckItem "1" *-- "0..*" FieldChange
+    DesignPrecheck ..> AnalysisDesign : id で指す。欄を覚えて古さを読む
+```
+
+| 型 | 種類 | 不変条件 |
+|---|---|---|
+| `DesignPrecheck` | 集約ルート | 分析設計ごとに1つ。命令だけが書く。データの確かめを必ず持ち、自己点検はデータの確かめの後にだけ書ける。済んだと読むのは、データの確かめのデータソースが分析設計の今の `source_ids` と同じで、自己点検の digest が分析設計の今の欄と同じときだけ。書けるのは分析設計が実行前の間だけ |
+| `DataProbe` | 値オブジェクト | 分析設計のデータソースごとに `SourceProbe` をちょうど1つ持つ。流し直すと前のものを置き換える |
+| `SourceProbe` | 値オブジェクト | 行数と列の集計を持つか、流さなかった理由を持つか、どちらか一方。`connection` の値を持たない |
+| `ColumnProfile` | 値オブジェクト | 列1つの集計。ほかの列の値で分けた集計を持たない |
+| `NotProbed` | 値オブジェクト | 理由は、上限を超えた、見積もりを取れない、対応していない種類、読めなかった、のどれか1つ。上限を超えたときは見積もりと上限を持つ |
+| `SelfCheck` | 値オブジェクト | 5つの観点をちょうど1つずつ持つ。自己点検をやり直すと、結果と digest は新しいものに置き換わる。直しは消えず、観点ごとに足される |
+| `SelfCheckItem` | 値オブジェクト | 結果は、分析設計どおり、直した、確かめられない、のどれか1つ。直したときは、何が食い違っていたかの文（`note`）が空でなく、直しを1つ以上持つ。確かめられないのは、データの確かめがそのデータソースを流さなかったときの、データとの照らし合わせと全数と推測統計だけである |
+| `FieldChange` | 値オブジェクト | 直す前と後の値は、命令が分析設計から読んで書く。前と後は同じでない |
+
+範囲を変えた印は保存せず、直しから読む。次のどちらかの直しを持つ分析設計は、範囲を変えたと読む。
+
+- 観点がデータとの照らし合わせ（`data_fit`）の直し。
+- どの観点でも、データソース（`source_ids`）か対象（`data_scope.population`）を変える直し。
+
+直しは自己点検をやり直しても消えないので、印は分析者がその分析設計を任せるか外すまで残る。
+
+### State Diagram
+
+設計の事前確認の読み（`reading`）は保存せず、記録と分析設計から導く。
+
+```mermaid
+stateDiagram-v2
+    [*] --> 記録が無い
+    記録が無い --> 自己点検が無い: データの確かめ
+    自己点検が無い --> 済んだ: 自己点検
+    済んだ --> 古い: 分析設計の確かめに効く欄が変わる
+    古い --> 済んだ: 自己点検（データソースが変わったら、先にデータの確かめ）
+    済んだ --> [*]: 任せる前の確認に出る
+```
+
+## Sequence Diagram
+
+```mermaid
+sequenceDiagram
+    actor U as 分析者
+    participant A as 対話エージェント
+    participant D as design_io
+    participant S as データソース
+    participant T as tree_io
+    participant R as 書いていないエージェント
+    A->>D: create（分析設計を in_review で保存）
+    A->>D: データの確かめ（分析設計の id）
+    D->>S: 見積もり（費用のかかるデータソースだけ）
+    alt 手元のデータソース、または見積もりが上限より下
+        D->>S: 列ごとの集計（読み取り専用）
+        S-->>D: 行数、最小、最大、空の数、値の種類
+    else 上限を超えた・見積もれない・対応していない
+        Note over D: 流さず、理由を記録に書く
+    end
+    D-->>A: 記録と同じ内容（connection は出ない）
+    A->>A: 5つの観点で自己点検
+    A->>D: 自己点検（観点ごとの結果と、直しの中身）
+    Note over D: 直しを分析設計に書き、直す前と後を記録に書く。<br/>データとの照らし合わせの直しは、範囲を変えたと読む
+    A->>T: render / handover
+    T-->>A: design_ids、事前確認の済んでいない分析設計、範囲を変えた分析設計
+    alt 済んでいない分析設計がある
+        A->>D: データの確かめ・自己点検をやり直す
+    else 任せる前の確認が任されていない
+        A->>U: 【KEEP】任せる前の確認（範囲を変えた分析設計と、直す前と後を確認の文に書く）
+        U-->>A: 任せる / コメント / 外す
+        Note over A,D: コメントで分析設計を直したら、記録は古くなる。<br/>自己点検をやり直してから、もう一度確認を求める
+    else 任せる前の確認が任されている
+        A->>R: design_review（分析設計と、事前確認の記録）
+        R-->>A: 指摘
+        A->>T: judge（指摘）
+        T-->>A: held_back（分母・粒度・主指標に触れる指摘、または範囲を変えた印）
+        A->>U: 残した分析設計だけを、戻ったときに聞く
+    end
+    A->>A: premortem → 任せる（今までどおり）
+```
+
+境界の補足: データソースに触るのは `design_io` のデータの確かめだけで、対話エージェントは結果だけを受け取る。
+premortem、分析ノートの実行、実行エージェントの確認は、この図の後に今までどおり続く。
+
+## Decisions
+
+### Cross-epic decisions (links to ADR)
+
+- [ADR-0093: 任せる前の確認の前に、対話エージェントはデータを見てよい。分析設計が答える値だけは計算しない](../adr/0093-the-dialogue-agent-may-see-the-data-before-the-check-but-not-the-answer.md):
+  ADR-0007 と ADR-0063 の「確認の前にデータに触らない」を、まとめて任せる流れについて置き換える。
+- [ADR-0094: データの確かめは、plugin の命令が `connection` を自分の中で読み、データソースの列ごとの集計だけを返す](../adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md):
+  命令は分析設計の id だけを受け取る。費用のかかるデータソースは、見積もりが上限より下のときだけ流す。
+- [ADR-0095: データとの食い違いは対話エージェントが直し、範囲を変えた分析設計は必ず分析者に残す](../adr/0095-the-dialogue-agent-fixes-a-mismatch-with-the-data-and-a-design-whose-scope-changed-stays-with-the-analyst.md):
+  ADR-0088 の 2 に、分析者に残す条件を足す。
+
+### Decision: the-precheck-runs-only-in-step-3h
+
+- What: 設計の事前確認は、まとめて任せる流れ（Step 3H）だけに入れる。論点を1つだけ調べる巡回と、単体の `/analysis-design` は変えない。
+- Why: 呼び戻しが起きるのは、分析者が席を外している Step 3H だけである。ほかの2つの流れでは、分析者が4つの確認に1つずつ答え、実行の失敗をその場で読む。
+- Criteria: M1 まとめて任せる分析設計は、任せる前の確認の前に事前確認を通る（#400 のコメント）。W1 呼び戻しが減る（高、人間）。
+  W2 どの流れで書いた分析設計も同じ確かめを通る（中、Claude の推測）。W3 変える手順とテストの量（中、Claude の推測）。決め手は W3 で、W1 は3案でほぼ同じだった。
+- Affected modules: `skills/analysis-auto/references/handover.md`、`skills/analysis-design/SKILL.md` の Step 3H 向けの段落。
+- Alternatives considered: 論点を1つだけ調べる巡回にも入れる（4つの確認は `create` の前で、記録を書く相手の id がまだ無い。順番の作り直しが要る）。
+  単体の `/analysis-design` にも入れる（[ADR-0005](../adr/0005-selective-autonomous-chaining.md) の「単体の流れは変えない」に触れる）。
+- Consequences: 論点を1つだけ調べる巡回と単体の流れで書いた分析設計は、事前確認の記録を持たない。同じ食い違いが起きたら issue にする。
+  人間が選んだ（2026-12-13）。
+
+### Decision: the-precheck-is-one-record-per-design-written-by-commands
+
+- What: 確かめた結果は、分析設計ごとに1つの新しい記録（`{id}_precheck.yaml`）に置く。データの確かめを流す命令が、返った値と流さなかった理由を自分で書く。
+  自己点検の結果と直しも、命令が同じ記録に書く。検証 hook が手書きを止める。記録は分析設計の欄の digest を覚え、欄が変わると古いと読む。
+- Why: 対話エージェントが数を書き写すと、記録に無い数が分析者に届く。分析設計を直した後に、前の確かめが今の分析設計に当たっているかも分からなくなる。
+- Criteria: M1 分析者に届く確かめの数は、命令が書いた記録からコードが出す（PRD 非機能要件）。M2 手書きを検証 hook が拒める（[ADR-0086](../adr/0086-delegation-and-reasons-are-kept-in-one-file-per-theme.md) の前例）。
+  W1 分析設計を直した後、確かめが古いことが分かる（高、Claude の推測）。W2 レビューが1か所で読める（高、人間）。W3 足す型・命令・hook の量（中、Claude の推測）。決め手は W1 と W2。
+- Affected modules: `src/insight_blueprint/models/`、`skills/_shared/design_io.py`、`hooks/validate-design.py`、`validate.py`。
+- Alternatives considered: journal の出来事（答えの文が確かめの数を根拠として引用できてしまう）。分析設計の YAML の欄（`design_io update` が同じファイルを書く）。
+  catalog のデータソース（分析設計の変更と結びつかず、自己点検の置き場が別に要る）。
+- Consequences: 記録の種類が1つ増える。計算の点検の記録（`{id}_check.yaml`）と取り違えないよう、名前と用語を分ける。
+  記録が読む欄の外（背景の文など）を直しても、古いとは読まない。人間が選んだ（2026-12-13）。
+
+### Decision: handover-names-the-designs-whose-precheck-is-not-done
+
+- What: `tree_io handover` は、設計の事前確認が済んでいない分析設計（記録が無い、自己点検が無い、古い）を挙げる。`no_data_scope` と同じ扱いで、
+  挙がっている間、手順は任せる前の確認を求めない。流さなかった理由の記録と自己点検があれば、済んだと読む。
+- Why: 手順の文だけでは、対話エージェントが事前確認を飛ばしても任せる前の確認に進める（ADR-0007 の Negative と同じ弱点）。
+- Criteria: M1 流せないデータソースを読む分析設計も、任せる前の確認に出せる（ADR-0093 の 4）。W1 飛ばした分析設計が確認に出ない（高、Claude の推測）。
+  W2 コードとテストの量（低、Claude の推測）。決め手は W1。
+- Affected modules: `skills/_shared/tree_read.py`、`skills/_shared/handover.py`、`skills/analysis-auto/references/handover.md`。
+- Alternatives considered: 手順の文だけにして、ページに「確かめていない」と出す。
+- Consequences: 分析者のコメントで分析設計を直すたびに、自己点検のやり直しが要る。`handover` を読まずに `design_io transition` で実行へ移す道は塞がない
+  （今の `no_data_scope` と同じ）。人間が選んだ（2026-12-13）。
+
+### Decision: the-self-check-has-five-lenses
+
+- What: 自己点検の観点は5つにする。分母、粒度、主指標（任せる前のレビューが分析設計を残す3つ）、データとの照らし合わせ（対象と期間がデータにあるか、
+  使う列があるか、分母の列が0以下にならないか）、全数と推測統計（#237 の F15）。全数と推測統計に当たったら、手法は変えず、何を母集団と見るかを分析設計に書く。
+- Why: レビューと同じ観点で先に直せば、残る分析設計が減る。データの確かめで行数が手に入るこの段が、対象が全件かを読める最初の所である。
+- Criteria: M1 レビューが分析設計を残す3つの観点を全部持つ（#400 のコメント）。W1 レビューで残る分析設計が減る（高、人間）。
+  W2 全数に推測統計を当てる分析設計に、走る前に気づける（中、Claude の推測）。W3 観点が増えて形だけになる（中、Claude の推測）。決め手は W2。
+- Affected modules: 記録の型、`skills/analysis-auto/references/handover.md`。
+- Alternatives considered: 4つだけにして F15 を issue に戻す。`/analysis-review` の Step 3 の観点を全部見る（書き手がレビューと同じ仕事を2回し、
+  書き手の点検をレビューの代わりにしない決定と紛れる）。
+- Consequences: 全数と推測統計は、任せる前のレビューの `touches` に入れない。書き手が見落とすと、誰も拾わない。F15 の元の事例は確かめていない。
+  人間が選んだ（2026-12-13）。
+
+## Test Design Matrix
+
+| Story \ Layer | Unit | Integration | E2E |
+|---|---|---|---|
+| Story 40.1 | ☐ | ☐ | ☐ |
+| Story 40.2 | ☐ | ☐ | ☐ |
+| Story 40.3 | ☐ | ☐ | ☐ |
+| Story 40.4 | ☐ | ☐ | ☐ |
+| Story 40.5 | ☐ | ☐ | ☐ |
+| Story 40.6 | ☐ | ☐ | ☐ |
+| Story をまたぐ流れ | —（通しテストは Integration に書く） | ☐ | ☐ |
+
+## Story Timeline
+
+- 2026-12-13 — 初版: 人間が論点を決めた（確認の前に見てよい範囲、確かめを流す道、流れ、記録の置き場、`handover` の止め方、直す範囲、自己点検の観点）
