@@ -493,6 +493,16 @@ class TestAdrs:
     def test_claude_md_points_at_the_single_pr_rule(self) -> None:
         assert "docs/adr/0012-" in _read("CLAUDE.md")
 
+    def test_claude_md_points_at_the_changelog_rule_for_every_pr(self) -> None:
+        # ADR-0092 holds the rule; CLAUDE.md only points at it.
+        workflow = section(_read("CLAUDE.md"), "## 4.")
+        assert "](docs/adr/0092-" in workflow
+
+    def test_outside_prs_are_told_how_the_changelog_check_passes(self) -> None:
+        outside = section(_read("CONTRIBUTING.md"), "## Pull Requests from Outside")
+        assert "`no-changelog`" in outside
+        assert "docs/adr/0092-" in outside
+
     def test_architecture_domain_model_cites_its_adr(self) -> None:
         assert "adr/0011-" in words.section(
             _read("docs/ARCHITECTURE.md"), "Domain Model"

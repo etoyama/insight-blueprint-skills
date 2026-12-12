@@ -50,6 +50,7 @@ GitHub issue 駆動の2階層。定義の正本は [docs/WORKFLOW.md](docs/WORKF
   リリースはタグ駆動（`v*`）で、`main` へのマージはリリースではない。
 - Test Design Matrix 全✓ が Epic PR のレビューゲート。✓ と「—（理由）」の読み方は [ADR-0010](docs/adr/0010-skill-tdd-structure-tests.md)。
 - Epic 以外の単発の PR は、定めた振る舞いを変えない変更だけ（[ADR-0012](docs/adr/0012-single-pr-scope.md)）。
+- plugin を変える PR は、単発の PR も CHANGELOG に行を書く（[ADR-0092](docs/adr/0092-every-pr-changing-the-plugin-writes-a-changelog-line.md)）。
 - Epic 10 までの DesignDoc と ADR-0001〜0008 は旧形式のまま凍結する
   （[ADR-0009](docs/adr/0009-adopt-repo-template-flow.md)）。閉じた Epic の DesignDoc には追記しない。
 - Epic のリリースまで終えたら、振り返りを1回回し、反映する束を人間が選ぶ（[FLOW-0010](docs/adr/flow/0010-retrospective-after-epic.md)）。
