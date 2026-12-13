@@ -164,12 +164,20 @@ def _finite_quartiles(spread: object) -> tuple[float, float, float] | None:
     return (spread[0], spread[1], spread[2])
 
 
-def _local_file(written: object, root: Path) -> Path:
-    """The file *written* names, relative to *root*. A URL is not a file."""
+def _local_file(written: object, root: Path, *, from_catalog: bool = True) -> Path:
+    """The file *written* names, relative to *root*. A URL is not a file.
+
+    A path the catalog writes (*from_catalog*) must lead into *root*, links
+    followed: a catalog file that came from elsewhere would otherwise have any
+    file of this machine described into the record. A path read from a variable
+    is the analyst's own word, and may lead anywhere (ADR-0096 6).
+    """
     if not isinstance(written, str) or not written:
         raise _Refused(NotProbedReason.unsupported)
-    path = Path(written).expanduser()
-    path = path if path.is_absolute() else root / path
+    # No expansion of "~": a catalog names a file of the project, not of a home.
+    path = (root / written).resolve()
+    if from_catalog and not path.is_relative_to(root.resolve()):
+        raise _Refused(NotProbedReason.outside_project)
     if not path.is_file():
         raise _Refused(NotProbedReason.unreadable)
     return path
@@ -189,14 +197,15 @@ def _is_duckdb(source: Mapping[str, Any], connection: Mapping[str, Any]) -> bool
 
 def _duckdb_path(connection: Mapping[str, Any], root: Path) -> Path:
     written = connection.get("database_path")
-    if written is None:
-        env = connection.get("database_path_env")
-        if not isinstance(env, str):
-            raise _Refused(NotProbedReason.unsupported)
-        written = os.environ.get(env)
-        if written is None:
-            raise _Refused(NotProbedReason.unreadable)
-    return _local_file(written, root)
+    if written is not None:
+        return _local_file(written, root)
+    env = connection.get("database_path_env")
+    if not isinstance(env, str):
+        raise _Refused(NotProbedReason.unsupported)
+    named = os.environ.get(env)
+    if named is None:
+        raise _Refused(NotProbedReason.unreadable)
+    return _local_file(named, root, from_catalog=False)
 
 
 def _read_duckdb(

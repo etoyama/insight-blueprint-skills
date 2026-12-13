@@ -91,7 +91,7 @@ flowchart TD
   答えの変化、上の論点での引用、引用していない下の結果も項目に無く、保存しない。`tree_changes` が論点ツリーだけから導き、`tree_io render` の表示に出す。同じ値を `tree_io changes` が JSON で返す（[ADR-0056](adr/0056-answer-changes-are-derived-from-cites-and-shown-on-both-cards.md)）。
   引用していない下の結果は前の回の一覧にもあったか（`shown_before`）も持つ。`tree_io changes --with-answers` は、標準入力の答えを書いた後の論点ツリーとして同じ値を導き、何も書かない（[ADR-0069](adr/0069-evidence-is-recommended-and-results-shown-before-are-folded.md)）。
   計算の点検の記録（`.insight/designs/{id}_check.yaml`）は `design_io check` だけが書く。指標・図・cell の並びは、命令が書くときに分析設計・verdict・notebook を照らして決める。標準入力では、ほかの項目と、読み手が読んだ verdict・分析設計・notebook の名前（`verdict_digest`・`design_digest`・`notebook_digest`）を受け取り、書くときのものと違えば断る。点検が済んでいるかは項目に無く、保存しない。`design_check.check_reading` が、記録が覚えた verdict・分析設計・notebook と、いまのものを比べて導き、`design_io checked` が同じ値を JSON で返す。分析設計の状態も journal も書かない（[ADR-0070](adr/0070-the-computation-is-checked-against-the-design-before-the-analyst-reads.md)）。
-  設計の事前確認の記録（`.insight/designs/{id}_precheck.yaml`）は `design_io probe` だけが書く。命令は分析設計の id だけを受け取り、標準入力を読まない。分析設計の `source_ids` のデータソースを1つずつ `source_probe.probe_source` に渡し、返った行数と列の集計、または流さなかった理由を、`design_precheck.record_probe` が記録に書いて同じ内容を JSON で返す。`connection` を読むのは `source_probe` だけで、ドライバの例外の文は捨てる。データソースを読む間は `.insight/` の書き込みロックを持たず、書く前に分析設計を読み直す。分析を始めた分析設計には書かない（[ADR-0094](adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md)）。
+  設計の事前確認の記録（`.insight/designs/{id}_precheck.yaml`）は `design_io probe` だけが書く。命令は分析設計の id だけを受け取り、標準入力を読まない。分析設計の `source_ids` のデータソースを1つずつ `source_probe.probe_source` に渡し、返った行数と列の集計、または流さなかった理由を、`design_precheck.record_probe` が記録に書いて同じ内容を JSON で返す。`connection` を読むのは `source_probe` だけで、ドライバの例外の文は捨てる。catalog に書かれたパスは、リンクをたどった先が分析のリポジトリの中にあるときだけ読み、外のファイルは環境変数が指すときだけ読む（[ADR-0096](adr/0096-the-data-probe-reads-local-sources-with-duckdb-as-a-dependency-of-the-plugin.md)）。データソースを読む間は `.insight/` の書き込みロックを持たず、書く前に分析設計を読み直す。分析を始めた分析設計には書かない（[ADR-0094](adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md)）。
 - **pre-write hook（`hooks/validate-design.py`, plugin 同梱 `hooks/hooks.json`）** —
   `.insight/designs/*_hypothesis.yaml` と `.insight/themes/*_tree.yaml` への Write/Edit/MultiEdit を plugin の uv 環境で `validate.py`
   にかけ、違反を `exit 2` でブロックする I/O 殻。論点ツリーでは、ファイル名のテーマと中身の `theme_id` が同じことも確かめる。
@@ -703,6 +703,7 @@ classDiagram
         <<enumeration>>
         unsupported
         unreadable
+        outside_project
     }
     class ReviewComment {
         <<Entity>>

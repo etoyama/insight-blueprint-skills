@@ -221,7 +221,7 @@ classDiagram
     }
     class NotProbedReason {
         <<Value Object>>
-        over_limit / no_estimate / unsupported / unreadable
+        over_limit / no_estimate / unsupported / unreadable / outside_project
     }
     class SelfCheck {
         <<Value Object>>
@@ -270,7 +270,7 @@ classDiagram
 | `DataProbe` | 値オブジェクト | 分析設計のデータソースごとに `SourceProbe` をちょうど1つ持つ。流し直すと前のものを置き換える |
 | `SourceProbe` | 値オブジェクト | 行数と列の集計を持つか、流さなかった理由を持つか、どちらか一方。`connection` の値を持たない |
 | `ColumnProfile` | 値オブジェクト | 列1つの集計。ほかの列の値で分けた集計も、ほかの列の値との組も持たない。値の一覧は数でない列だけが持つ |
-| `NotProbed` | 値オブジェクト | 理由は、上限を超えた、見積もりを取れない、対応していない種類、読めなかった、のどれか1つ。上限を超えたときは見積もりと上限を持つ |
+| `NotProbed` | 値オブジェクト | 理由は、上限を超えた、見積もりを取れない、対応していない種類、読めなかった、catalog に書かれたパスが分析のリポジトリの外を指す、のどれか1つ。上限を超えたときは見積もりと上限を持つ |
 | `SelfCheck` | 値オブジェクト | 5つの観点をちょうど1つずつ持つ。自己点検をやり直すと、結果と digest は新しいものに置き換わる。直しは消えず、観点ごとに足される |
 | `SelfCheckItem` | 値オブジェクト | 結果は、分析設計どおり、直した、確かめられない、のどれか1つ。直したときは、何が食い違っていたかの文（`note`）が空でなく、直しを1つ以上持つ。確かめられないのは、データの確かめがそのデータソースを流さなかったときの、データとの照らし合わせと全数と推測統計だけである |
 | `FieldChange` | 値オブジェクト | 直す前と後の値は、命令が分析設計から読んで書く。前と後は同じでない |
@@ -351,7 +351,7 @@ premortem、分析ノートの実行、実行エージェントの確認は、�
 - [ADR-0095: データとの食い違いは対話エージェントが直し、範囲を変えた分析設計は、分析者が任せていなければ分析者に残す](../adr/0095-the-dialogue-agent-fixes-a-mismatch-with-the-data-and-a-design-whose-scope-changed-stays-with-the-analyst.md):
   ADR-0088 の 2 に、分析者に残す条件を足す。ADR-0085 の 1 に、任せられる判断（データに合わせて範囲を直すこと）を足す。
 - [ADR-0096: データの確かめは手元のデータソースを duckdb で読み、duckdb を plugin の依存に入れる](../adr/0096-the-data-probe-reads-local-sources-with-duckdb-as-a-dependency-of-the-plugin.md):
-  CSV も duckdb で読む。命令が読む `connection` の形は、CSV と DuckDB のファイルの2つ（Story 40.1）。
+  CSV も duckdb で読む。命令が読む `connection` の形は、CSV と DuckDB のファイルの2つ。catalog に書かれたパスは分析のリポジトリの中だけを読む（Story 40.1）。
 
 ### Decision: the-precheck-runs-only-in-step-3h
 
@@ -458,4 +458,4 @@ Story 40.1 で決めた。
 - 2026-12-13 — 人間が初版と Domain Model 図を承認した
 - 2026-12-13 — Story を起票した（#434〜#440）。40.6 は戻ったときの画面の行が 40.4 と重なるので波4に、40.7 は波5に移した
 - 2026-12-13 — Story 40.1 completed: `design_io probe` が、手元のデータソース（DuckDB のファイル、CSV）の行数と列の集計を `{id}_precheck.yaml` に書く。検証 hook が記録への手書きを止める。duckdb を plugin の依存に入れた（ADR-0096）。civic-insight のデータソース `civic-watch-budget-formation` に流し、行数 42 と `fiscal_year` の最小・最大 2026 が記録に出ること、`connection` の値が出力と記録に出ないこと、DuckDB のファイルが変わらないことを確かめた
-- 2026-12-13 — Story 40.1: Domain Model 図に `NotProbedReason` を足した（流さなかった理由の種類を、`NotProbed` の中の文字列から別の型に分けた。人間の承認待ち）
+- 2026-12-13 — Story 40.1: Domain Model 図に `NotProbedReason` を足した（流さなかった理由の種類を、`NotProbed` の中の文字列から別の型に分け、`outside_project` を足した。人間の承認待ち）

@@ -403,3 +403,80 @@ class TestASourceThatCannotBeReadGivesAReason:
         self, tmp_path: Path, source: dict
     ) -> None:
         assert self._reason(source, tmp_path) is NotProbedReason.unsupported
+
+
+class TestAPathWrittenInTheCatalogStaysInsideTheProject:
+    """ADR-0096 6: a catalog file from elsewhere cannot point the probe at any file."""
+
+    @pytest.fixture
+    def root(self, tmp_path: Path) -> Path:
+        path = tmp_path / "project"
+        path.mkdir()
+        return path
+
+    @pytest.fixture
+    def outside(self, tmp_path: Path) -> Path:
+        path = tmp_path / "elsewhere" / "notes.csv"
+        path.parent.mkdir()
+        path.write_text("secret\nvalue\n", encoding="utf-8")
+        return path
+
+    def _reason(self, source: dict, root: Path) -> NotProbedReason:
+        probe = probe_source("s", source, root)
+        assert probe.rows is None and probe.columns is None
+        assert probe.not_probed is not None
+        return probe.not_probed.reason
+
+    def _csv(self, file_path: str) -> dict:
+        return {"type": "csv", "connection": {"file_path": file_path}}
+
+    def test_a_csv_named_by_an_absolute_path_outside_is_not_read(
+        self, root: Path, outside: Path
+    ) -> None:
+        reason = self._reason(self._csv(str(outside)), root)
+        assert reason is NotProbedReason.outside_project
+
+    def test_a_csv_reached_by_leaving_the_project_with_dots_is_not_read(
+        self, root: Path, outside: Path
+    ) -> None:
+        reason = self._reason(self._csv("../elsewhere/notes.csv"), root)
+        assert reason is NotProbedReason.outside_project
+
+    def test_a_link_inside_the_project_to_a_file_outside_is_not_read(
+        self, root: Path, outside: Path
+    ) -> None:
+        (root / "data.csv").symlink_to(outside)
+        reason = self._reason(self._csv("data.csv"), root)
+        assert reason is NotProbedReason.outside_project
+
+    def test_a_path_under_the_home_sign_is_read_as_a_name_in_the_project(
+        self, root: Path
+    ) -> None:
+        # No file of that name is in the project; the home folder is not looked in.
+        reason = self._reason(self._csv("~/.profile"), root)
+        assert reason is NotProbedReason.unreadable
+
+    def test_a_duckdb_file_named_by_a_path_outside_is_not_read(
+        self, root: Path, tmp_path: Path
+    ) -> None:
+        db = _duck(tmp_path / "out.duckdb", "CREATE TABLE t AS SELECT 1 AS a")
+        source = _source(provider="duckdb", database_path=str(db), table="t")
+        assert self._reason(source, root) is NotProbedReason.outside_project
+
+    def test_a_duckdb_file_outside_is_read_when_the_analysts_variable_names_it(
+        self, root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        db = _duck(tmp_path / "out.duckdb", "CREATE TABLE t AS SELECT 1 AS a")
+        monkeypatch.setenv("PROBE_TEST_DB", str(db))
+        source = _source(
+            provider="duckdb", database_path_env="PROBE_TEST_DB", table="t"
+        )
+        assert probe_source("s", source, root).rows == 1
+
+    def test_a_file_inside_the_project_named_by_an_absolute_path_is_read(
+        self, root: Path
+    ) -> None:
+        inside = root / "data" / "a.csv"
+        inside.parent.mkdir()
+        inside.write_text("a\n1\n", encoding="utf-8")
+        assert probe_source("s", self._csv(str(inside)), root).rows == 1

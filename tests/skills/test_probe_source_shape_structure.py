@@ -72,3 +72,12 @@ class TestTheProbeReadsTheShapesTheSkillShows:
         )
         assert probe.not_probed is not None
         assert probe.not_probed.reason is NotProbedReason.unreadable
+
+    def test_the_sql_workflow_says_a_written_path_is_read_only_inside_the_project(
+        self,
+    ) -> None:
+        workflow = unwrap(
+            section(_read_skill("catalog-register"), "## SQL Source Workflow")
+        )
+        assert "read only when it leads into the project" in workflow
+        assert "only through `database_path_env`" in workflow

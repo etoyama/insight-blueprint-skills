@@ -32,6 +32,9 @@ class NotProbedReason(StrEnum):
     unsupported = "unsupported"
     # The file, the environment variable or the table is not there, or does not open.
     unreadable = "unreadable"
+    # The catalog names a file outside the project by its path. Only a variable
+    # the analyst set may name one there (ADR-0096 6).
+    outside_project = "outside_project"
 
 
 class NotProbed(BaseModel):
