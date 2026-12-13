@@ -295,9 +295,9 @@ Story 40.2 が足した決まり（図の形は変えていない）:
   データの確かめを流し直すと、前の自己点検は残るが、新しいデータの確かめを読んでいないので、記録は古いと読む。
 - 済んだ・古い・自己点検が無い・記録が無い（`state`）は `design_precheck.precheck_reading` が返す。40.4 の `tree_io handover` とページはこれを読む。
 
-### 委任の型に足したもの（Story 40.6）
+### 任せた記録の型に足したもの（Story 40.6）
 
-初版の図は委任の型を描いていない。Story 40.6 が足したものを、ここに描く。全体は [docs/ARCHITECTURE.md](../ARCHITECTURE.md) の Domain Model の全体図にある。
+初版の図は、任せた記録の型（`Delegation` とその中の型）を描いていない。Story 40.6 が足したものを、ここに描く。全体は [docs/ARCHITECTURE.md](../ARCHITECTURE.md) の Domain Model の全体図にある。
 
 ```mermaid
 classDiagram
