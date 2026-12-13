@@ -113,10 +113,10 @@ flowchart LR
    計画外の判断は Decisions（Epic-scoped）か ADR（cross-epic）へ、完了は Story Timeline へ、
    テストは Test Design Matrix へ反映する。新しい語は §7 に従って UBIQUITOUS_LANGUAGE に足す。
    Domain Model 図を追加・修正したら、PR 説明に変更を書いて人間の承認を得る。
-   Story を完了にする前に、次の2つを行う（決定: [FLOW-0007](adr/flow/0007-story-done-includes-release-note-and-bug-review.md)）。
+   Story を完了にする前に、次の3つを行う（決定: [FLOW-0007](adr/flow/0007-story-done-includes-release-note-and-bug-review.md)）。
    - 利用者に効く変更があれば、リリースノートに1行書く。このリポジトリでは CHANGELOG の `[Unreleased]` に書く。
    - Story の差分に、バグ・セキュリティの観点のレビューを1本回す。文がコードの出力に無い条件で出し分けていないかも見る（決定: [FLOW-0027](adr/flow/0027-story-review-checks-the-text-decides-nothing-the-output-decides.md)）。直すものは Story の中で直す。
-     コード品質の観点は、Epic 完了の前にまとめて見る。
+   - 同じ差分に、コード品質の観点のレビューを並べて回す。触ったファイルの大きさと層の向きを必ず見る（決定: [FLOW-0029](adr/flow/0029-story-review-adds-code-quality.md)）。直すものは Story の中で直す。Epic のゲートの2観点のレビューは残す。
 
    利用者が読む画面（HTML、レポート、CLI の出力など、利用者が言葉を読む所）を変える Epic では、
    画面を初めて変える Story が入った後に、**人間が実物の画面を読む**

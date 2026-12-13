@@ -148,7 +148,7 @@ PM が epic ブランチの上で作業するときは、`git switch --detach or
   - 止まるときは、3件目に手を付ける前に、それまでの判断、3件目の中身、残りの見通しを PM に送り、返事を待つ。「知らせる」だけでは止まらない。Epic 34 では、子が知らせたうえで計画外の判断を11項目進めた。
   - PM は、そのまま進める、Story を分ける、モデルを上げる、人間に聞く、のどれかを返す。Story の範囲や AC が変わるなら、人間に聞く。
 - Domain Model 図を変えたら、そのセッションで人間の承認を取ること。PR まで溜めない。PR の説明にも変更を書く（WORKFLOW §4 の4）。
-- Story の完了の条件（WORKFLOW §4 の4）。CHANGELOG の `[Unreleased]` の行と、バグ・セキュリティの観点のレビューを含める。レビューには、文（手順、画面の言葉を組む所、チャットに出す所）がコードの出力に無い条件で出し分けていないかの観点を必ず入れ、上の「同じ値を出す所」の一覧を渡して所ごとに答えさせる（[FLOW-0027](../../../docs/adr/flow/0027-story-review-checks-the-text-decides-nothing-the-output-decides.md)）。無人で走るもの（スケジュール実行など）を作る・変える Story では、本番の時刻の1回を無人で通すことも含める（下の5）。
+- Story の完了の条件（WORKFLOW §4 の4）。CHANGELOG の `[Unreleased]` の行と、バグ・セキュリティの観点のレビューを含める。レビューには、文（手順、画面の言葉を組む所、チャットに出す所）がコードの出力に無い条件で出し分けていないかの観点を必ず入れ、上の「同じ値を出す所」の一覧を渡して所ごとに答えさせる（[FLOW-0027](../../../docs/adr/flow/0027-story-review-checks-the-text-decides-nothing-the-output-decides.md)）。コード品質の観点のレビューもバグ・セキュリティと並べて回す（例: pstack の `thermos`）。その依頼には触ったファイルの大きさ（今の行数と、派生先の目安の行数）と、層の向き（I/O をしない型や関数が I/O をするモジュールに置かれていないか、import が決めた向きに逆らっていないか）を必ず入れる（[FLOW-0029](../../../docs/adr/flow/0029-story-review-adds-code-quality.md)）。無人で走るもの（スケジュール実行など）を作る・変える Story では、本番の時刻の1回を無人で通すことも含める（下の5）。
 - ブランチの扱い。自分のブランチから `git push origin HEAD:<epic ブランチ>` で epic ブランチに積む。force-push しない。`main` には push しない。
 - 完了の形と、次の作業に引き継ぐこと（共有ノートに書く）。扱う AC の一部を後の Story に渡すなら、DesignDoc の Stories 表の「扱う AC」を、渡す Story と受ける Story の両方の行で、同じコミットで書き換え、PM への報告にも書くこと（[FLOW-0028](../../../docs/adr/flow/0028-move-an-ac-in-the-stories-table.md)）。
 
