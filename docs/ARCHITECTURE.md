@@ -91,7 +91,8 @@ flowchart TD
   答えの変化、上の論点での引用、引用していない下の結果も項目に無く、保存しない。`tree_changes` が論点ツリーだけから導き、`tree_io render` の表示に出す。同じ値を `tree_io changes` が JSON で返す（[ADR-0056](adr/0056-answer-changes-are-derived-from-cites-and-shown-on-both-cards.md)）。
   引用していない下の結果は前の回の一覧にもあったか（`shown_before`）も持つ。`tree_io changes --with-answers` は、標準入力の答えを書いた後の論点ツリーとして同じ値を導き、何も書かない（[ADR-0069](adr/0069-evidence-is-recommended-and-results-shown-before-are-folded.md)）。
   計算の点検の記録（`.insight/designs/{id}_check.yaml`）は `design_io check` だけが書く。指標・図・cell の並びは、命令が書くときに分析設計・verdict・notebook を照らして決める。標準入力では、ほかの項目と、読み手が読んだ verdict・分析設計・notebook の名前（`verdict_digest`・`design_digest`・`notebook_digest`）を受け取り、書くときのものと違えば断る。点検が済んでいるかは項目に無く、保存しない。`design_check.check_reading` が、記録が覚えた verdict・分析設計・notebook と、いまのものを比べて導き、`design_io checked` が同じ値を JSON で返す。分析設計の状態も journal も書かない（[ADR-0070](adr/0070-the-computation-is-checked-against-the-design-before-the-analyst-reads.md)）。
-  設計の事前確認の記録（`.insight/designs/{id}_precheck.yaml`）は `design_io probe` だけが書く。命令は分析設計の id だけを受け取り、標準入力を読まない。分析設計の `source_ids` のデータソースを1つずつ `source_probe.probe_source` に渡し、返った行数と列の集計、または流さなかった理由を、`design_precheck.record_probe` が記録に書いて同じ内容を JSON で返す。`connection` を読むのは `source_probe` だけで、ドライバの例外の文は捨てる。catalog に書かれたパスは、リンクをたどった先が分析のリポジトリの中にあるときだけ読み、外のファイルは環境変数が指すときだけ読む。隠しファイルと、CSV の名前でないファイルは読まない（[ADR-0096](adr/0096-the-data-probe-reads-local-sources-with-duckdb-as-a-dependency-of-the-plugin.md)）。BigQuery のデータソースは、`config.yaml` の `probe.bigquery_projects` に分析者が書いた project のものだけを読む（一覧に無ければ `bq` を呼ばず、理由 `project_not_listed` を残す）。読むときは分析者の環境の `bq` で、全部の列の集計を1つの問い合わせにまとめ、dry run の読む量（見積もり）が `config.yaml` の `probe.max_bytes_processed` より下のときだけ流す。流すときは同じ値を `--maximum_bytes_billed` にも渡す。上限が無ければ0とみなし、流さない。上限以上なら見積もりと上限を、見積もりを取れなければ理由だけを記録に残す（[ADR-0098](adr/0098-the-data-probe-reads-bigquery-through-the-analysts-bq-below-a-limit-of-bytes.md)）。データソースを読む間は `.insight/` の書き込みロックを持たず、書く前に分析設計を読み直す。分析を始めた分析設計には書かない（[ADR-0094](adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md)）。
+  設計の事前確認の記録（`.insight/designs/{id}_precheck.yaml`）は `design_io probe` と `design_io self-check` だけが書く。`design_io probe` は分析設計の id だけを受け取り、標準入力を読まない。分析設計の `source_ids` のデータソースを1つずつ `source_probe.probe_source` に渡し、返った行数と列の集計、または流さなかった理由を、`design_precheck.record_probe` が記録に書いて同じ内容を JSON で返す。`connection` を読むのは `source_probe` だけで、ドライバの例外の文は捨てる。catalog に書かれたパスは、リンクをたどった先が分析のリポジトリの中にあるときだけ読み、外のファイルは環境変数が指すときだけ読む。隠しファイルと、CSV の名前でないファイルは読まない（[ADR-0096](adr/0096-the-data-probe-reads-local-sources-with-duckdb-as-a-dependency-of-the-plugin.md)）。BigQuery のデータソースは、`config.yaml` の `probe.bigquery_projects` に分析者が書いた project のものだけを読む（一覧に無ければ `bq` を呼ばず、理由 `project_not_listed` を残す）。読むときは分析者の環境の `bq` で、全部の列の集計を1つの問い合わせにまとめ、dry run の読む量（見積もり）が `config.yaml` の `probe.max_bytes_processed` より下のときだけ流す。流すときは同じ値を `--maximum_bytes_billed` にも渡す。上限が無ければ0とみなし、流さない。上限以上なら見積もりと上限を、見積もりを取れなければ理由だけを記録に残す（[ADR-0098](adr/0098-the-data-probe-reads-bigquery-through-the-analysts-bq-below-a-limit-of-bytes.md)）。データソースを読む間は `.insight/` の書き込みロックを持たず、書く前に分析設計を読み直す。分析を始めた分析設計には書かない（[ADR-0094](adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md)）。流し直すとデータの確かめだけを置き換え、自己点検と直しは残す。
+  `design_io self-check` は、標準入力で5つの観点ごとの結果（`agrees`・`fixed`・`not_checkable`）と、直した観点の文と直し（分析設計の欄と新しい値の対応）を受け取る。直しを `design_io update` と同じ検証に通して分析設計に書き、直す前と後の値を分析設計から読んで、欄ごとに同じ記録に書く。前と後の値、範囲を変えた印は標準入力で受け取らない。前の自己点検の直しは消さずに、観点ごとに足す。データの確かめの記録が無いとき、記録のデータソースが分析設計の今の `source_ids` と違うとき、分析を始めた分析設計には書かない。済んだか・古いか（`state`）と範囲を変えた印（`scope_changed`）は保存しない。`design_precheck.precheck_reading` が、記録と今の分析設計から導く。古いと読むのは、分析設計の `source_ids`・`data_scope`・`metrics`・`methodology` のどれかが自己点検の後に変わったときと、自己点検の後にデータの確かめを流し直したときである（[ADR-0095](adr/0095-the-dialogue-agent-fixes-a-mismatch-with-the-data-and-a-design-whose-scope-changed-stays-with-the-analyst.md)）。
 - **pre-write hook（`hooks/validate-design.py`, plugin 同梱 `hooks/hooks.json`）** —
   `.insight/designs/*_hypothesis.yaml` と `.insight/themes/*_tree.yaml` への Write/Edit/MultiEdit を plugin の uv 環境で `validate.py`
   にかけ、違反を `exit 2` でブロックする I/O 殻。論点ツリーでは、ファイル名のテーマと中身の `theme_id` が同じことも確かめる。
@@ -102,7 +103,7 @@ flowchart TD
   `.insight/themes/*_tree.yaml` では、答えの文と論点ツリーの決定が持つ任された判断の印（`delegated`）が、書き込みの前と後で同じことも確かめる。印は `tree_io confirm` と `tree_io decide` だけが書く。この回の案（`*_proposal.yaml`）は印を持てない。印が指す判断が任せた記録にあるかは、ツリーの検査（`tree_check --theme`）が照らす（[ADR-0086](adr/0086-delegation-and-reasons-are-kept-in-one-file-per-theme.md)、[epic-39](design/epic-39-keep-going-when-delegated.md)）。
   `.insight/themes/*_delegation.yaml`（任せた記録）への Write/Edit/MultiEdit も、中身を読まずにすべて止める。記録は `tree_io delegate`・`tree_io end-delegation`・`tree_io judge` だけが Python から書く（[ADR-0086](adr/0086-delegation-and-reasons-are-kept-in-one-file-per-theme.md)）。
   `.insight/designs/*_check.yaml`（計算の点検の記録）への Write/Edit/MultiEdit は、中身を読まずにすべて止める。記録は `design_io check` だけが Python から書く（[ADR-0070](adr/0070-the-computation-is-checked-against-the-design-before-the-analyst-reads.md)）。利用者の install 先プロジェクトでも効く
-  `.insight/designs/*_precheck.yaml`（設計の事前確認の記録）への Write/Edit/MultiEdit も、中身を読まずにすべて止める。記録は `design_io probe` だけが Python から書く（[ADR-0094](adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md)）。
+  `.insight/designs/*_precheck.yaml`（設計の事前確認の記録）への Write/Edit/MultiEdit も、中身を読まずにすべて止める。記録は `design_io probe` と `design_io self-check` だけが Python から書く（[ADR-0094](adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md)）。
   （この repo の `.claude/settings.json` は dev 用に同スクリプトを配線）。
 - **Skill-managed YAML（`.insight/`）** — designs / journals / themes / catalog / knowledge。skill が直接管理する。
   論点ツリー（`themes/{theme_id}_tree.yaml`）は `tree_io` を通して書く。
@@ -197,7 +198,7 @@ insight-blueprint-skills/          ← リポジトリルート（＝ plugin 配
 │   ├── {id}_journal.yaml           # journal イベント（pre-write hook が印だけ検証）
 │   ├── {id}_reviews.yaml           # review バッチ
 │   ├── {id}_check.yaml             # 計算の点検の記録。design_io check だけが書く（pre-write hook が手の書き込みを止める）
-│   ├── {id}_precheck.yaml          # 設計の事前確認の記録。design_io probe だけが書く（pre-write hook が手の書き込みを止める）
+│   ├── {id}_precheck.yaml          # 設計の事前確認の記録。design_io probe と design_io self-check だけが書く（pre-write hook が手の書き込みを止める）
 │   └── {id}_revision.yaml          # /analysis-revision の修正追跡
 ├── themes/
 │   ├── {theme_id}_tree.yaml        # 論点ツリーの正本。tree_io が書く（pre-write hook が検証）
@@ -671,6 +672,34 @@ classDiagram
         <<Entity>>
         design_id
         probe
+        self_check
+    }
+    class SelfCheck {
+        <<Value Object>>
+        design_digest
+        checked_at
+        items
+    }
+    class SelfCheckItem {
+        <<Value Object>>
+        lens
+        result
+        note
+        changes
+    }
+    class SelfCheckLens {
+        <<enumeration>>
+        denominator
+        grain
+        primary_metric
+        data_fit
+        census_inference
+    }
+    class FieldChange {
+        <<Value Object>>
+        field
+        before
+        after
     }
     class DataProbe {
         <<Value Object>>
@@ -1080,6 +1109,10 @@ classDiagram
     CheckItem --> CheckSubject
     CheckItem --> CheckResult
     DesignPrecheck "1" *-- "1" DataProbe
+    DesignPrecheck "1" *-- "0..1" SelfCheck
+    SelfCheck "1" *-- "5" SelfCheckItem
+    SelfCheckItem --> SelfCheckLens
+    SelfCheckItem "1" *-- "0..*" FieldChange
     DesignPrecheck ..> AnalysisDesign : design_id（分析設計ごとに0か1つ）
     DataProbe "1" *-- "1..*" SourceProbe
     SourceProbe "1" *-- "0..*" ColumnProfile
@@ -1159,7 +1192,7 @@ classDiagram
 | `AnalysisDesign` | 集約ルート | `status` は `VALID_TRANSITIONS` の遷移でだけ変わる。`methodology` があれば `method` は空でない。`decision_context` があれば `decision_maker` と `decision` はどちらも空でない（[ADR-0014](adr/0014-analysis-design-decision-context.md)）。探索の問いと検証仮説のどちらか一方だけを持ち、形が1つに決まる。探索は `explored` でだけ終わり、検証と旧形式の探索は判定の3つでだけ終わる（[ADR-0048](adr/0048-intent-decides-the-form-and-the-end-of-a-design.md)、[ADR-0049](adr/0049-legacy-exploration-stays-readable-and-is-marked.md)） |
 | `ReviewBatch` | 集約ルート | `comments` は1件以上。1つのバッチは `status_after` への遷移を1回だけ起こす |
 | `DesignCheck` | エンティティ | 分析設計ごとに0か1つ。`design_io check` だけが書き、書き直すと前の記録を置き換える。点検の項目は、判定の基準を除く8つをちょうど1つずつ持ち、判定の基準は検証の分析設計のときだけ持つ。点検した verdict をファイルの中身のハッシュ（`verdict_digest`）で、点検した分析設計を、点検の項目が読む欄のハッシュ（`design_digest`）で、点検した notebook を `{id}.py` の中身のハッシュ（`notebook_digest`）で覚え、どれかがいまのものと違えば済んでいないと読む。分析設計の状態を変えない（[ADR-0070](adr/0070-the-computation-is-checked-against-the-design-before-the-analyst-reads.md)） |
-| `DesignPrecheck` | エンティティ | 分析設計ごとに0か1つ。`design_io probe` だけが書き、流し直すと前の記録を置き換える。データの確かめ（`DataProbe`）は、流したときの分析設計のデータソースごとに `SourceProbe` をちょうど1つ、同じ順で持つ。`SourceProbe` は、行数と列の集計を持つか、流さなかった理由（`NotProbed`）を持つか、どちらか一方。列の集計（`ColumnProfile`）は列1つだけから計算した値で、四分位（数の列）と値の一覧（数でない列で、種類が12以下。文字の列でも、値の半分以上が数に読めれば持たない）を両方は持たない。列の名前と文字の値は40字で切る。どの型も知らない項目を拒むので、`connection` の値を持てない。分析を始めた分析設計には書かない（[ADR-0094](adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md)） |
+| `DesignPrecheck` | エンティティ | 分析設計ごとに0か1つ。`design_io probe` と `design_io self-check` だけが書く。データの確かめを流し直すと、前のデータの確かめだけを置き換える。自己点検（`SelfCheck`）は、5つの観点（`SelfCheckLens`）の項目をちょうど1つずつ、決まった順で持つ。項目（`SelfCheckItem`）の結果は `agrees`・`fixed`・`not_checkable` のどれかで、`fixed` は文（`note`）と直し（`FieldChange`）を1つ以上持つ。`not_checkable` を持てるのは `data_fit` と `census_inference` だけで、自己点検がそのデータの確かめを読んだものなら、全部のデータソースを流したときは持てず、1つも流さなかったときは2つとも `not_checkable` である。直しは前と後の値が違い、自己点検をやり直しても、データの確かめを流し直しても消えない。範囲を変えた印は保存せず、`data_fit` の直しか、`source_ids`・`data_scope`・`data_scope.population` の直しがあれば、変えたと読む（[ADR-0095](adr/0095-the-dialogue-agent-fixes-a-mismatch-with-the-data-and-a-design-whose-scope-changed-stays-with-the-analyst.md)）。データの確かめ（`DataProbe`）は、流したときの分析設計のデータソースごとに `SourceProbe` をちょうど1つ、同じ順で持つ。`SourceProbe` は、行数と列の集計を持つか、流さなかった理由（`NotProbed`）を持つか、どちらか一方。列の集計（`ColumnProfile`）は列1つだけから計算した値で、四分位（数の列）と値の一覧（数でない列で、種類が12以下。文字の列でも、値の半分以上が数に読めれば持たない）を両方は持たない。列の名前と文字の値は40字で切る。どの型も知らない項目を拒むので、`connection` の値を持てない。分析を始めた分析設計には書かない（[ADR-0094](adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md)） |
 | `CheckItem` | 値オブジェクト | 合っている以外の結果は、文（`note`）を持つ。食い違う項目は、根拠にした cell の名前も持つ（cell の並びの項目は除く）。指標・図・cell の並びの項目はコードが決め、標準入力では受け取らない |
 | `DataSource` | 集約ルート | `type` は空でない open string（[ADR-0004](adr/0004-open-string-catalog-taxonomy.md)） |
 | `DomainKnowledge` | 集約ルート | 1つの `source_id` に属する。`category` は空でない open string |

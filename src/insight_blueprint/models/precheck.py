@@ -10,7 +10,7 @@ its only writer, and the record lives in ``.insight/designs/{id}_precheck.yaml``
 
 After the probe the dialogue agent checks the design itself, in five lenses
 (``SelfCheckLens``), and ``design_io self-check`` keeps the result and the
-fixes it made, the value before and after, in the same record (ADR-0094).
+fixes it made, the value before and after, in the same record (ADR-0095 2).
 """
 
 from __future__ import annotations

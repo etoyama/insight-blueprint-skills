@@ -702,7 +702,8 @@ _COMMANDS: dict[str, tuple[_Handler, bool]] = {
     # The precheck of the data (ADR-0094): reads the sources of the design, and
     # is the only writer of its record. It reads no stdin.
     "probe": (_probe, False),
-    # The self-check of the design against that record, and its fixes (ADR-0094).
+    # The self-check of the design against that record, and its fixes (ADR-0095 2):
+    # the other writer of the record. It reads the items on stdin.
     "self-check": (_self_check, True),
     "journal-append": (
         lambda a, base, p: design_journal.append_journal_events(

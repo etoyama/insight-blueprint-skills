@@ -26,6 +26,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A source over the limit is recorded with the estimate and the limit, one whose estimate cannot be had with
   the reason only. The plugin handles no credentials and adds no dependency. Not yet tried against BigQuery
   itself (#436, #441).
+- **`design_io self-check` records the self-check of a design and the fixes it made.** After the probe, the
+  dialogue agent answers five lenses (denominator, grain, primary metric, fit with the data, census and
+  inference) as `agrees`, `fixed` or `not_checkable`; a self-check that lacks a lens is refused. A fix names a
+  field of the design and its new value only: the command writes the design under the checks of
+  `design_io update` and reads the values before and after from the design into
+  `.insight/designs/{id}_precheck.yaml`. Fixes are kept when the self-check or the probe is run again. The
+  record now reads as stale once `source_ids`, `data_scope`, `metrics` or `methodology` of the design change,
+  and as one whose scope changed when a fix was made for the fit with the data or changed the sources or
+  the population. No skill runs the command yet (#435).
 
 ## [0.26.1] - 2026-12-12
 

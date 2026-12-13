@@ -130,6 +130,7 @@ Story ごとに触る所:
 - 変更: 任せる前の確認（事前確認の済んだ分析設計だけを並べる）、判断の確かめ（任せる前のレビューが事前確認の記録を読む。範囲を変えた印でも分析者に残す）、任せる範囲（任せられる判断に、データに合わせて範囲を直すことを足す）
 - コード上の名前は Story で入れる。初版の案は Domain Model の図のとおり。
   Story 40.1 が入れた名前: `DesignPrecheck`、`DataProbe`、`SourceProbe`、`ColumnProfile`、`NotProbed`、`NotProbedReason`、`design_io probe`、`{id}_precheck.yaml`。
+  Story 40.2 が入れた名前: `SelfCheck`、`SelfCheckItem`、`SelfCheckLens`、`FieldChange`、`design_io self-check`、`DesignPrecheck.scope_changed`、`design_precheck.precheck_reading`。
   Story 40.3 が入れた名前: `over_limit`、`no_estimate`、`project_not_listed`、`probe.max_bytes_processed`、`probe.bigquery_projects`（流さなかった理由の行に足した）。
 
 ## Scope
@@ -282,6 +283,14 @@ classDiagram
 - どの観点でも、データソース（`source_ids`）か対象（`data_scope.population`）を変える直し。
 
 直しは自己点検をやり直しても消えないので、印は分析者がその分析設計を任せるか外すまで残る。
+
+Story 40.2 が足した決まり（図の形は変えていない）:
+
+- 直しの欄の名前（`FieldChange.field`）は、分析設計の欄の名前である。前と後がどちらも対応の形の欄（`data_scope`、`methodology`）は、変わったキーごとに1つの直しにし、
+  `data_scope.population` のように書く。対象を変える直しは、`data_scope.population` か、`data_scope` を丸ごと足す・消す直し（`data_scope`）である。
+- 「確かめられない」の決まり（上の表の `SelfCheckItem`）は、自己点検がそのデータの確かめを読んだもの（`checked_at` が `probed_at` より後）のときだけ当てる。
+  データの確かめを流し直すと、前の自己点検は残るが、新しいデータの確かめを読んでいないので、記録は古いと読む。
+- 済んだ・古い・自己点検が無い・記録が無い（`state`）は `design_precheck.precheck_reading` が返す。40.4 の `tree_io handover` とページはこれを読む。
 
 ### State Diagram
 
@@ -442,12 +451,58 @@ Story 40.1 で決めた。
 - Alternatives considered: catalog に無いデータソースを「読めなかった」と記録する（登録の漏れが、ファイルが無いことと同じ顔で記録に残り、任せる前の確認まで進む）。
 - Consequences: データソースを1つも持たない分析設計は、設計の事前確認の記録を持てない。Story 40.4 の `tree_io handover` は、その分析設計を挙げ続ける。
 
+### Decision: a-fix-names-a-field-and-its-new-value-and-the-command-reads-before-and-after
+
+Story 40.2 で決めた。
+
+- What: 自己点検を書く命令は `design_io self-check --id <id>` で、標準入力に5つの観点の項目（`lens`、`result`、`note`、`changes`）を受け取る。
+  `changes` は、分析設計の欄の名前から新しい値への対応で、`design_io update` の入力と同じ形である。命令は全部の観点の `changes` を1つにまとめ、
+  `design_io update` と同じ検証（`design_io._updated`）に通して分析設計を書く。直す前と後の値は、書く前と後の分析設計（検証を通した形）を比べて命令が作る。
+  項目は知らないキーを拒むので、`before`・`after`・`field`・範囲を変えた印を入力に書くと断る。`changes` に書ける欄は、分析設計の中身の欄
+  （`title`、仮説と探索の問いと背景、`metrics`、`explanatory`、`chart`、`source_ids`、`methodology`、`data_scope`）に限り、`status` や `id` は断る。
+  結果が `fixed` でない項目の `changes`、何も変えない `fixed`、2つの観点が同じ欄を直す入力も断る。分析設計と記録は、全部の検証の後に続けて書く（`_write_design` の `written_first`）。
+- Why: 対話エージェントが前と後の値を書き写すと、記録の値と分析設計の値がずれても誰も気づけない（US-2 AC 2）。新しい値だけを受け取れば、前の値は分析設計にあるものしか記録に入らない。
+- Criteria: M1 前と後の値は命令が分析設計から読む（US-2 AC 2、ADR-0095 の 2）。M2 直しは `design_io update` と同じ検証を通る（PM のブリーフ）。
+  W1 対話エージェントが覚える入力の形が少ない（中、Claude の推測）。W2 ページが直す前と後を短く出せる（中、US-4 AC 2）。
+  比べた案は、(a) `update` と同じ形の対応を観点ごとに受け取る、(b) `data_scope.population` のような欄の道と値の組を受け取る、(c) 先に `design_io update` で直させ、命令は前の digest との差から直しを読む、の3つ。
+  (c) は、直しがどの観点のものかが分からず、最初の自己点検の前の値をどこにも持てないので M1 を満たさない。(b) は `metrics` のような並びの中を指す道の決まりが要る。
+  決め手は W1 で、(a) を採った。W2 は、対応の形の欄をキーごとの直しに分けて満たす。
+- Affected modules: `skills/_shared/design_io.py`、`skills/_shared/design_precheck.py`、`src/insight_blueprint/models/precheck.py`。
+- Alternatives considered: 直しごとに時刻を持たせる（Domain Model の図に無く、使う読み手がまだ無い）。
+- Consequences: `metrics` のような並びの欄は、1つの指標の1語を直しても、並び全体の前と後が記録に残る。ページに出すときの切り方は Story 40.4 で決める。
+  自己点検の結果の種類（`agrees`・`fixed`・`not_checkable`）は、図のとおり型の中の値にし、別の型（enum）にしていない。
+  対話エージェントがデータの確かめを読んだ後に、`design_io self-check` を通さず `design_io update` で範囲を直す道は塞いでいない。
+  その直しは記録に残らず、範囲を変えた印も付かない（記録は古いと読むので、自己点検のやり直しは要る）。手順の文（Story 40.5）が、直しは `self-check` で書くと決める。
+  分析者のコメントでの直しも `design_io update` を通る（ADR-0095 の 8）ので、命令の側では2つを見分けられない。
+
+### Decision: the-precheck-reads-as-stale-by-four-fields-and-by-the-order-of-its-two-parts
+
+Story 40.2 で決めた。
+
+- What: 記録が覚える分析設計の digest は、`source_ids`・`data_scope`・`metrics`・`methodology` の4つの欄から作る（`precheck_digest`）。
+  US-3 AC 2 の「抽出」は `metrics` の中（`data_source`、`filter`、`grouping`）にあり、「指標」と同じ欄である。作り方は計算の点検の `design_digest` と同じで、
+  検証を通した形を読むので、省いていた既定値を書き足しただけの書き込みでは変わらない。
+  読み（`state`）は4つで、記録が無い（`no_record`）、自己点検が無い（`no_self_check`）、古い（`stale`）、済んだ（`done`）。古いと読むのは、
+  データの確かめのデータソースが分析設計の今の `source_ids` と違うとき（先にデータの確かめが要る。`needs_probe`）、自己点検の digest が今の分析設計と違うとき、
+  自己点検がデータの確かめより前のときである。`design_io probe` を流し直すと、データの確かめだけを置き換え、自己点検と直しは残す。
+  `design_io self-check` は、記録のデータソースが分析設計の `source_ids` と違う間は断る。
+- Why: 分析者のコメントで分析設計を直した後に、前の確かめが今の分析設計に当たっているかを読めるようにする（US-3 AC 2）。
+  流し直しで自己点検を消すと、直しと範囲を変えた印も消える（US-2 AC 3）。残したまま済んだと読むと、新しいデータを見ていない自己点検が通る。
+- Criteria: M1 確かめに効く欄が変わると古いと読む（US-3 AC 2）。M2 直しと印は、やり直しても流し直しても消えない（US-2 AC 3）。
+  W1 背景の文を直しただけでは、やり直しを求めない（中、Decision: the-precheck-is-one-record-per-design-written-by-commands の Consequences）。
+  W2 Domain Model の図を変えない（中、PM のブリーフ）。比べた案は、流し直しで自己点検を消して直しだけを別の欄に移す（図が変わる）、
+  自己点検に読んだデータの確かめの時刻を持たせる（図が変わる）、今ある2つの時刻の順で読む、の3つ。決め手は W2。
+- Affected modules: `src/insight_blueprint/models/precheck.py`、`src/insight_blueprint/models/check.py`（digest の作りを `fields_digest` に分けた）、`skills/_shared/design_precheck.py`。
+- Alternatives considered: 説明変数（`explanatory`）と図（`chart`）も digest に入れる（AC の欄に無く、自己点検の5つの観点が読まない）。
+- Consequences: 説明変数や図の仕様だけを直しても、古いとは読まない。自己点検の直しで `source_ids` を変えると、その自己点検は書けるが、記録はすぐ古いと読む。
+  データの確かめと自己点検をもう一度流す（State Diagram の「データソースが変わったら、先にデータの確かめ」）。
+
 ## Test Design Matrix
 
 | Story \ Layer | Unit | Integration | E2E |
 |---|---|---|---|
 | Story 40.1 | ✓ | ✓ | —（命令を呼ぶ skill がまだ無い。流れを通すテストは Story 40.7） |
-| Story 40.2 | ☐ | ☐ | ☐ |
+| Story 40.2 | ✓ | ✓ | —（命令を呼ぶ skill がまだ無い。流れを通すテストは Story 40.7） |
 | Story 40.3 | ✓ | ✓ | —（命令を呼ぶ skill がまだ無い。実際の BigQuery での確かめは #441 に回した） |
 | Story 40.4 | ☐ | ☐ | ☐ |
 | Story 40.5 | ☐ | ☐ | ☐ |
