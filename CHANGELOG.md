@@ -36,6 +36,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and as one whose scope changed when a fix was made for the fit with the data or changed the sources or
   the population. No skill runs the command yet (#435).
 
+### Changed
+
+- **A round of several nodes checks each design against its data before the check before handing over.**
+  `/analysis-auto` Step 3H now runs `design_io probe` and `design_io self-check` for every design it hands
+  over, and asks for the check, or has the designs reviewed when it is delegated, only once every precheck is
+  done. The dialogue agent computes nothing the design answers, writes every fix it makes after the probe
+  through the self-check, keeps the method of a test on every row and writes what the rows are a sample of,
+  and goes on without a source the probe did not read. The self-check does not replace the review of an
+  agent that did not write the designs (#438).
+
 ## [0.26.1] - 2026-12-12
 
 ### Changed
