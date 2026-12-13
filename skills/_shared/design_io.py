@@ -700,7 +700,7 @@ _COMMANDS: dict[str, tuple[_Handler, bool]] = {
     "check": (_check, True),
     "checked": (_check, False),
     # The precheck of the data (ADR-0094): reads the sources of the design, and
-    # is the only writer of its record. It reads no stdin.
+    # writes its record. It reads no stdin.
     "probe": (_probe, False),
     # The self-check of the design against that record, and its fixes (ADR-0095 2):
     # the other writer of the record. It reads the items on stdin.

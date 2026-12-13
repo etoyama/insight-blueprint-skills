@@ -5,8 +5,8 @@ and, column by column, the range, the empty values, the number of distinct
 values, the values of a column that holds few, and the quartiles of a number.
 Every figure is computed from one column alone. A value of a column is never
 returned together with another column or with an aggregate of one, so the record
-cannot hold what an analysis design answers (ADR-0094 3). ``design_io probe`` is
-its only writer, and the record lives in ``.insight/designs/{id}_precheck.yaml``.
+cannot hold what an analysis design answers (ADR-0094 3). ``design_io probe``
+writes it, and the record lives in ``.insight/designs/{id}_precheck.yaml``.
 
 After the probe the dialogue agent checks the design itself, in five lenses
 (``SelfCheckLens``), and ``design_io self-check`` keeps the result and the

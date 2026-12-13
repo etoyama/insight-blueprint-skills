@@ -1048,18 +1048,42 @@ class TestSelfCheckRefuses:
         design_id = _probed(insight, data_dir)
         _record(insight, design_id).write_text("design_id: [", encoding="utf-8")
         before = _unchanged(insight, design_id)
-        with pytest.raises(ValueError, match="remove the file"):
+        # The reading says the same: no record, probe first.
+        with pytest.raises(ValueError, match="design_io probe"):
             _self_check(insight, design_id)
         assert _unchanged(insight, design_id) == before
 
-    def test_the_probe_of_a_record_that_does_not_read_is_refused_and_writes_nothing(
+    def test_a_probe_replaces_a_record_that_does_not_read(
         self, insight: Path, data_dir: Path
     ) -> None:
+        # The reading sends the agent to the probe, so the probe has to go through.
         design_id = _probed(insight, data_dir)
         _record(insight, design_id).write_text("design_id: [", encoding="utf-8")
-        with pytest.raises(ValueError, match="remove the file"):
-            design_precheck.record_probe(design_id, insight)
-        assert _record(insight, design_id).read_text(encoding="utf-8") == "design_id: ["
+        reading = design_precheck.precheck_reading(design_id, insight)
+        assert (reading.state, reading.needs_probe) == ("no_record", True)
+        design_precheck.record_probe(design_id, insight)
+        assert (
+            design_precheck.precheck_reading(design_id, insight).state
+            == "no_self_check"
+        )
+
+    def test_a_self_check_made_before_the_probe_is_written_is_older_than_the_probe(
+        self, insight: Path, data_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # It read the earlier probe, so it is not done for the one written after it.
+        # The probe waits for the lock after the data is read; the self-check
+        # takes it first.
+        design_id = _probed(insight, data_dir)
+        real = design_precheck.write_lock
+
+        def checked_first(base: Path):
+            _self_check(insight, design_id)
+            return real(base)
+
+        monkeypatch.setattr(design_precheck, "write_lock", checked_first)
+        design_precheck.record_probe(design_id, insight)
+        assert _on_file(insight, design_id).self_check is not None
+        assert design_precheck.precheck_reading(design_id, insight).state == "stale"
 
 
 class TestTheSelfCheckCommand:

@@ -474,6 +474,9 @@ Story 40.2 で決めた。
   対話エージェントがデータの確かめを読んだ後に、`design_io self-check` を通さず `design_io update` で範囲を直す道は塞いでいない。
   その直しは記録に残らず、範囲を変えた印も付かない（記録は古いと読むので、自己点検のやり直しは要る）。手順の文（Story 40.5）が、直しは `self-check` で書くと決める。
   分析者のコメントでの直しも `design_io update` を通る（ADR-0095 の 8）ので、命令の側では2つを見分けられない。
+  `changes` に書ける欄のうち、digest に入らない欄（題、仮説と探索の問いと背景、説明変数、図の仕様）は、自己点検で直した後に `design_io update` で書き換えても、記録は古いと読まない。
+  そのとき、記録の直した後の値は、分析設計の今の値と違う。直しは「自己点検がそのとき何を変えたか」の記録で、今の値は分析設計から読む（ページに出すときの扱いは Story 40.4）。
+  指標の中の抽出（`metrics` の `filter` など）だけを狭める直しは、データとの照らし合わせの観点で書けば印が付き、ほかの観点で書けば付かない（初版で人間が承認した条件のとおり）。
 
 ### Decision: the-precheck-reads-as-stale-by-four-fields-and-by-the-order-of-its-two-parts
 
@@ -496,6 +499,8 @@ Story 40.2 で決めた。
 - Alternatives considered: 説明変数（`explanatory`）と図（`chart`）も digest に入れる（AC の欄に無く、自己点検の5つの観点が読まない）。
 - Consequences: 説明変数や図の仕様だけを直しても、古いとは読まない。自己点検の直しで `source_ids` を変えると、その自己点検は書けるが、記録はすぐ古いと読む。
   データの確かめと自己点検をもう一度流す（State Diagram の「データソースが変わったら、先にデータの確かめ」）。
+  読めない記録は記録が無いと読み、`design_io probe` が丸ごと置き換える。その記録にあった直しと範囲を変えた印は失われる。
+  記録は検証 hook が手書きを止めるので、読めなくなるのは hook の外（シェルからの書き込み）で壊したときだけである。
 
 ## Test Design Matrix
 
@@ -519,6 +524,8 @@ Story 40.2 で決めた。
 - 2026-12-13 — Story 40.1 completed: `design_io probe` が、手元のデータソース（DuckDB のファイル、CSV）の行数と列の集計を `{id}_precheck.yaml` に書く。検証 hook が記録への手書きを止める。duckdb を plugin の依存に入れた（ADR-0096）。civic-insight のデータソース `civic-watch-budget-formation` に流し、行数 42 と `fiscal_year` の最小・最大 2026 が記録に出ること、`connection` の値が出力と記録に出ないこと、DuckDB のファイルが変わらないことを確かめた
 - 2026-12-13 — Story 40.1: Domain Model 図に `NotProbedReason` を足した（流さなかった理由の種類を、`NotProbed` の中の文字列から別の型に分け、`outside_project`・`hidden_file`・`not_a_data_file` を足した）
 - 2026-12-13 — Story 40.1: バグ・セキュリティのレビューの指摘で、ADR-0094 の 3 に、承認の後に1文足した（文字の型に入った数は値の一覧を返さない。返す値を減らす向き）。ADR-0096 の 6〜8 も同じレビューと自動のセキュリティレビューの指摘で足した（PM の判断）
+- 2026-12-13 — Story 40.2 completed: `design_io self-check` が、5つの観点の自己点検と直しを `{id}_precheck.yaml` に書く。直しは欄と新しい値だけを受け取り、直す前と後は命令が分析設計から読む。記録の読み（`precheck_reading`）が、済んだ・古い・自己点検が無い・記録が無いと、範囲を変えた印を返す。Domain Model の図の形は変えていない。civic-insight の FISCAL-H01 の写しで、データの確かめ（3つのデータソース）→ 自己点検 → 直しのある自己点検 → やり直し → 流し直しを通し、直しと印が残ること、流し直しの後は古いと読むことを確かめた
+- 2026-12-13 — Story 40.2: バグ・セキュリティのレビューの指摘（Low 3件）で、データの確かめの時刻を書き込みのロックの中で取り、読めない記録を `design_io probe` が置き換えるようにし、digest に入らない欄の直しの読み方を Decisions に書いた
 - 2026-12-13 — Story 40.1: 2巡目のレビューで、ADR-0096 と ADR-0094 の Negative を実際の振る舞いに合わせた（全部の列が文字の CSV は1行目を必ず見出しと読む。パーセントと通貨記号の付いた数は値の一覧に出る）
 - 2026-12-13 — 人間が Story 40.1 の Domain Model 図の変更（`NotProbedReason`）を承認した
 - 2026-12-13 — Story 40.3 completed: `design_io probe` が BigQuery のデータソースを、分析者の環境の `bq` で、dry run の読む量が `probe.max_bytes_processed` より下のときだけ流す。上限以上は見積もりと上限を、見積もりを取れなければ理由を記録に残す（ADR-0098）。`bq` は差し替えのテストだけで確かめた

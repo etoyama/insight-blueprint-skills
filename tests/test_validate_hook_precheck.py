@@ -1,4 +1,4 @@
-"""The record of a precheck is written only by ``design_io probe`` (Epic 40, ADR-0094 6).
+"""The record of a precheck is written only by ``design_io probe`` and ``design_io self-check`` (Epic 40, ADR-0094 6).
 
 Rule 9: every Write, Edit and MultiEdit to ``.insight/designs/*_precheck.yaml``
 is refused by the hook, and the message names both commands that write it.

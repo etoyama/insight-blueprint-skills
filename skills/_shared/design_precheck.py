@@ -90,9 +90,9 @@ def record_probe(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> DesignPre
     The record replaces an earlier one's probe and keeps its self-check, which is
     then older than the probe: the reading is stale until it is done again.
     Raises ValueError, and writes nothing, when the design is missing, names no
-    source, names one the catalog lacks, its analysis has started, or the earlier
-    record does not read. A source that cannot be read is no failure: its
-    reason is in the record.
+    source, names one the catalog lacks, or its analysis has started. An earlier
+    record that does not read is replaced whole. A source that cannot be read is
+    no failure: its reason is in the record.
     """
     if not SAFE_ID_PATTERN.fullmatch(design_id):
         raise ValueError(f"Invalid design_id '{design_id}': must match [a-zA-Z0-9_-]+")
@@ -103,7 +103,6 @@ def record_probe(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> DesignPre
     config = load_probe_config(base / "config.yaml")
     # No lock while the sources are read: a source may take a long time.
     probes = [probe_source(i, sources[i], root, config=config) for i in ids]
-    probe = DataProbe(source_ids=ids, probed_at=now_jst(), sources=probes)
     with write_lock(base):
         # The design may have changed while the sources were read.
         if _source_ids(design_id, base) != ids:
@@ -117,11 +116,18 @@ def record_probe(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> DesignPre
                 f"{design_id}: a source in the catalog changed while the data was "
                 "read; probe again"
             )
-        # Read in this lock, so a self-check made while the sources were read is kept.
-        earlier = load_precheck(design_id, base)
+        # Read in this lock, so a self-check made while the sources were read is
+        # kept. A record that does not read holds nothing to keep: it is replaced,
+        # as the reading says (no record, probe first).
+        try:
+            earlier = load_precheck(design_id, base)
+        except ValueError:
+            earlier = None
         precheck = DesignPrecheck(
             design_id=design_id,
-            probe=probe,
+            # The time is taken in the lock: a self-check written before this
+            # probe is older than it, and reads as stale.
+            probe=DataProbe(source_ids=ids, probed_at=now_jst(), sources=probes),
             self_check=earlier.self_check if earlier else None,
         )
         atomic_write_yaml(record_path(design_id, base), precheck_json(precheck))
@@ -134,7 +140,8 @@ def load_precheck(
     """The record of *design_id* as on file; None when there is none.
 
     Raises ValueError for a file that is a link or does not read as the record
-    of this design. Nothing of the file is quoted: it is rewritten by probing again.
+    of this design. Nothing of the file is quoted. ``record_probe`` replaces such
+    a file.
     """
     path = record_path(design_id, Path(base_dir))
     if not path.exists() and not path.is_symlink():
@@ -147,8 +154,8 @@ def load_precheck(
             raise ValueError("the record is of another design")
     except (ValueError, YAMLError, OSError):
         raise ValueError(
-            f"{path.name} does not read as the record of a precheck: remove the "
-            f"file, then run design_io probe --id {design_id}"
+            f"{path.name} does not read as the record of a precheck: run "
+            f"design_io probe --id {design_id} to write it again"
         ) from None
     return record
 
