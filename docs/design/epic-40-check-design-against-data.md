@@ -448,7 +448,7 @@ Story 40.1 で決めた。
 |---|---|---|---|
 | Story 40.1 | ✓ | ✓ | —（命令を呼ぶ skill がまだ無い。流れを通すテストは Story 40.7） |
 | Story 40.2 | ☐ | ☐ | ☐ |
-| Story 40.3 | ✓ | ✓ | —（命令を呼ぶ skill がまだ無い。実データの BigQuery での確かめは Epic のゲートの前に回す） |
+| Story 40.3 | ✓ | ✓ | —（命令を呼ぶ skill がまだ無い。実際の BigQuery での確かめは #441 に回した） |
 | Story 40.4 | ☐ | ☐ | ☐ |
 | Story 40.5 | ☐ | ☐ | ☐ |
 | Story 40.6 | ☐ | ☐ | ☐ |
@@ -468,5 +468,7 @@ Story 40.1 で決めた。
 - 2026-12-13 — 人間が Story 40.1 の Domain Model 図の変更（`NotProbedReason`）を承認した
 - 2026-12-13 — Story 40.3 completed: `design_io probe` が BigQuery のデータソースを、分析者の環境の `bq` で、dry run の読む量が `probe.max_bytes_processed` より下のときだけ流す。上限以上は見積もりと上限を、見積もりを取れなければ理由を記録に残す（ADR-0098）。`bq` は差し替えのテストだけで確かめた
 - 2026-12-13 — Story 40.3: 実データで使ってみる段を省いた（この Mac の gcloud の認証が切れていて、dry run も流せなかった。Epic のゲートの前に、BigQuery を持つ人が公開データセットか自分の表で確かめる。確かめられなければ BigQuery を「対応していない」に戻す）
-- 2026-12-13 — Story 40.3: push の後の自動のセキュリティレビューの指摘で、読んでよい BigQuery の project を分析者の config（`probe.bigquery_projects`）に書く形を足した。一覧に無い project は `bq` を呼ばずに `project_not_listed` と記録する。Domain Model 図の `NotProbedReason` に `project_not_listed` を、ARCHITECTURE の全体図に `ProbeConfig`（`PremortemConfig` と同じ置き場）を足した（PM が人間の承認を取る）
+- 2026-12-13 — Story 40.3: push の後の自動のセキュリティレビューの指摘で、読んでよい BigQuery の project を分析者の config（`probe.bigquery_projects`）に書く形を足した。一覧に無い project は `bq` を呼ばずに `project_not_listed` と記録する。Domain Model 図の `NotProbedReason` に `project_not_listed` を、ARCHITECTURE の全体図に `ProbeConfig`（`PremortemConfig` と同じ置き場）を足した
 - 2026-12-13 — 人間が Story 40.3 の Domain Model 図の変更を承認した（`NotProbed` の `estimate` の条件の文を「上限を超えたとき」に直した。`NotProbedReason` に `project_not_listed` を足した）
+- 2026-12-13 — 人間が ARCHITECTURE の全体図の `ProbeConfig` の箱を承認した
+- 2026-12-13 — 人間が、BigQuery を実際の BigQuery で確かめないまま出すと決めた（確かめる人がいない。ADR-0094 の Negative と ADR-0098 を書き換えた。確かめは #441）
