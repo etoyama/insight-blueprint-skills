@@ -526,8 +526,9 @@ def _on_file(insight: Path, design_id: str) -> DesignPrecheck:
     return DesignPrecheck.model_validate(read_yaml(_record(insight, design_id)))
 
 
-def _self_check(insight: Path, design_id: str, payload: dict | None = None):
-    return design_io.self_check_design(design_id, payload or _payload(), insight)
+def _self_check(insight: Path, design_id: str, payload: object = None):
+    given = _payload() if payload is None else payload
+    return design_io.self_check_design(design_id, given, insight)
 
 
 def _changes(insight: Path, design_id: str, lens: str) -> list:
@@ -696,7 +697,7 @@ class TestWhatTheAgentMayGive:
         design_id = _probed(insight, data_dir)
         before = _unchanged(insight, design_id)
         with pytest.raises(ValueError):
-            _self_check(insight, design_id, payload)  # type: ignore[arg-type]
+            _self_check(insight, design_id, payload)
         assert _unchanged(insight, design_id) == before
 
     @pytest.mark.parametrize("field", ["status", "id", "before", "analysis_started_at"])

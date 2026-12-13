@@ -339,16 +339,14 @@ def self_check_design(
         precheck = design_precheck.self_checked(
             earlier, items, before, after, now_jst()
         )
-        record = {
-            design_precheck.record_path(
-                design_id, base_dir
-            ): design_precheck.precheck_json(precheck)
-        }
+        path = design_precheck.record_path(design_id, base_dir)
+        contents = design_precheck.precheck_json(precheck)
         if changes:
-            _write_design(design_id, current, data, base_dir, written_first=record)
+            _write_design(
+                design_id, current, data, base_dir, written_first={path: contents}
+            )
         else:
-            for path, contents in record.items():
-                atomic_write_yaml(path, contents)
+            atomic_write_yaml(path, contents)
         return design_precheck.reading_of(design_id, data, precheck)
 
 
