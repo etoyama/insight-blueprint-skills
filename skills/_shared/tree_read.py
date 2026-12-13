@@ -57,6 +57,14 @@ from skills._shared.handover import (
     differing_rows,
     to_hand_over,
 )
+from skills._shared.handover_words import (
+    HANDOVER_ROW_WORDS,
+)
+from skills._shared.precheck_words import (
+    change_label,
+    change_texts,
+    not_probed_text,
+)
 from skills._shared.strength_screen import (
     confirmed_of,
     screen_of,
@@ -95,11 +103,7 @@ from skills._shared.tree_render import (
     render_tree_html,
 )
 from skills._shared.tree_words import (
-    HANDOVER_ROW_WORDS,
-    change_label,
-    change_texts,
     judgment_rows,
-    not_probed_text,
 )
 
 

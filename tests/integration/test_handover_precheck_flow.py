@@ -31,7 +31,9 @@ from skills._shared import design_io, design_precheck, tree_io
 from skills._shared.delegated_words import NARROWED_LEAD
 from skills._shared.delegation_io import delegate
 from skills._shared.design_files import load_design
-from skills._shared.tree_words import ASK_ANALYST_LEAD
+from skills._shared.precheck_words import (
+    ASK_ANALYST_LEAD,
+)
 from tests.skills._auto import handover_part
 from tests.skills._shown import run_shown_design_commands
 from tests.skills._skill_text import references

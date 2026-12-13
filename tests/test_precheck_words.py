@@ -18,11 +18,14 @@ from insight_blueprint.models.precheck import (
     NotProbedReason,
     SelfCheckLens,
 )
+from skills._shared.design_precheck import FIXABLE_FIELDS
 from skills._shared.handover import HandoverRow
-from skills._shared.tree_words import (
+from skills._shared.handover_words import (
     HANDOVER_ROW_WORDS,
-    LENS_WORDS,
     NOT_WRITTEN,
+)
+from skills._shared.precheck_words import (
+    LENS_WORDS,
     RESULT_WORDS,
     byte_size,
     change_label,
@@ -115,6 +118,12 @@ class TestAFix:
     ) -> None:
         assert change_label(field) == HANDOVER_ROW_WORDS[row]
 
+    @pytest.mark.parametrize("field", FIXABLE_FIELDS)
+    def test_every_field_a_self_check_fixes_is_named_in_the_analysts_word(
+        self, field: str
+    ) -> None:
+        assert change_label(field) != field
+
     def test_a_field_without_a_word_is_named_as_written(self) -> None:
         assert change_label("methodology.window") == "methodology.window"
 
@@ -184,7 +193,9 @@ class TestTheLensesAndResults:
 
 class TestAListFixedOnOneSide:
     def test_an_item_only_added_says_none_left_it(self) -> None:
-        from skills._shared.tree_words import NO_VALUE
+        from skills._shared.precheck_words import (
+            NO_VALUE,
+        )
 
         change = FieldChange(field="source_ids", before=["a"], after=["a", "b"])
 

@@ -26,8 +26,10 @@ import pytest
 
 from insight_blueprint.models.precheck import NotProbed, NotProbedReason
 from skills._shared import source_probe
+from skills._shared.precheck_words import (
+    not_probed_text,
+)
 from skills._shared.source_probe import probe_source
-from skills._shared.tree_words import not_probed_text
 from tests.skills._auto import handover_part
 from tests.skills._markdown import table_rows
 from tests.test_source_probe_bigquery import _probe as _probe_bigquery

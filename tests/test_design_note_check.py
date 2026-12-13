@@ -535,6 +535,8 @@ def test_the_screen_reads_the_check_only_through_check_reading() -> None:
         "tree_render_derived.py",
         "theme_report.py",
         "tree_words.py",
+        "precheck_words.py",
+        "handover_words.py",
     ]
     shared = REPO_ROOT / "skills" / "_shared"
     for name in screens:

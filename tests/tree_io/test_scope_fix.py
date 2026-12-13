@@ -26,13 +26,13 @@ import pytest
 from skills._shared import design_io, tree_io
 from skills._shared.delegation_io import delegate, end_delegation, judge
 from skills._shared.handover import AskWhy
-from skills._shared.tree_delegation import load_delegation
-from skills._shared.tree_words import (
+from skills._shared.precheck_words import (
     ASK_ANALYST_LEAD,
     ASK_WHY_WORDS,
     SCOPE_CHANGED_MARK,
     change_label,
 )
+from skills._shared.tree_delegation import load_delegation
 from tests._tree_page import Element, by_id, has_class, parse, squash
 from tests.tree_io._support import (
     _add,

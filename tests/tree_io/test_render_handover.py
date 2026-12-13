@@ -15,7 +15,12 @@ import pytest
 
 from skills._shared import design_io, tree_io
 from skills._shared.handover import HandoverRow
-from skills._shared.tree_words import DIFFERS_WORD, HANDOVER_ROW_WORDS
+from skills._shared.handover_words import (
+    HANDOVER_ROW_WORDS,
+)
+from skills._shared.tree_words import (
+    DIFFERS_WORD,
+)
 from tests._tree_page import Element, by_id, has_class, parse, squash
 from tests.tree_io._support import _add, _rendered, _run_cli
 

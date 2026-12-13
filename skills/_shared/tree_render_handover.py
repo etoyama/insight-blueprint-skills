@@ -19,23 +19,15 @@ from skills._shared.handover import (
     HandoverRow,
     differing_rows,
 )
-from skills._shared.tree_render_parts import Context, join_links, link_to
-from skills._shared.tree_words import (
-    ABSENT_WORDS,
+from skills._shared.handover_words import (
+    HANDOVER_ROW_WORDS,
+)
+from skills._shared.precheck_words import (
     ASK_ANALYST_LEAD,
     ASK_WHY_WORDS,
     CHANGES_CAPTION,
     CHANGES_HEADS,
-    COMMENT_WORD,
-    DIFFERS_WORD,
-    GATHER_BUTTON,
-    GATHERED_HEAD,
-    GATHERED_NOTE,
-    HANDOVER_LEAD,
-    HANDOVER_ROW_WORDS,
     LENS_WORDS,
-    LINKED_NODES,
-    NO_COMMENT,
     PRECHECK_LEAD,
     PRECHECK_STATE_WORDS,
     PRECHECK_WAITING,
@@ -47,12 +39,24 @@ from skills._shared.tree_words import (
     UPLOAD_PROBE_NOTE,
     change_label,
     change_texts,
-    chart_text,
     columns_summary,
-    handover_heading,
     not_probed_text,
     profile_cells,
     rows_text,
+)
+from skills._shared.tree_render_parts import Context, join_links, link_to
+from skills._shared.tree_words import (
+    ABSENT_WORDS,
+    COMMENT_WORD,
+    DIFFERS_WORD,
+    GATHER_BUTTON,
+    GATHERED_HEAD,
+    GATHERED_NOTE,
+    HANDOVER_LEAD,
+    LINKED_NODES,
+    NO_COMMENT,
+    chart_text,
+    handover_heading,
 )
 
 HANDOVER_CSS = """.handover {

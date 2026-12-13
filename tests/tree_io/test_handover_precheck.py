@@ -22,7 +22,7 @@ import pytest
 from insight_blueprint.models.delegation import DelegatedGate
 from insight_blueprint.models.precheck import NotProbed, SelfCheckLens
 from skills._shared import catalog_io, design_io, design_precheck, tree_io
-from skills._shared.tree_words import (
+from skills._shared.precheck_words import (
     SCOPE_CHANGED_MARK,
     not_probed_text,
 )

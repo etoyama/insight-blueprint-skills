@@ -23,7 +23,7 @@ from insight_blueprint.models.precheck import (
     reading_of,
 )
 from skills._shared.handover import HandoverDesign
-from skills._shared.tree_words import (
+from skills._shared.precheck_words import (
     LENS_WORDS,
     PRECHECK_STATE_WORDS,
     PROBE_ROW,
@@ -387,7 +387,9 @@ class TestThePageToUpload:
     """The page /tree-upload sends shows no value of a column (review of Story 40.4, M1)."""
 
     def test_it_keeps_the_rows_and_drops_the_figures_of_each_column(self) -> None:
-        from skills._shared.tree_words import UPLOAD_PROBE_NOTE
+        from skills._shared.precheck_words import (
+            UPLOAD_PROBE_NOTE,
+        )
 
         root = parse(
             render(
@@ -410,7 +412,9 @@ class TestThePageToUpload:
 
 class TestTheLeadWhileOneIsNotDone:
     def test_it_says_the_check_waits_while_a_design_is_not_done(self) -> None:
-        from skills._shared.tree_words import PRECHECK_WAITING
+        from skills._shared.precheck_words import (
+            PRECHECK_WAITING,
+        )
 
         waiting = _root(
             HandoverDesign.of(exploration("LIB-H05")),
@@ -425,7 +429,9 @@ class TestTheLeadWhileOneIsNotDone:
 
 
 def test_the_lead_names_the_conditions_of_the_mark() -> None:
-    from skills._shared.tree_words import PRECHECK_LEAD
+    from skills._shared.precheck_words import (
+        PRECHECK_LEAD,
+    )
 
     assert LENS_WORDS[SelfCheckLens.data_fit] in PRECHECK_LEAD
     assert "データソースか対象" in PRECHECK_LEAD
