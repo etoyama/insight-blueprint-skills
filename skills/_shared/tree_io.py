@@ -11,7 +11,7 @@ A round of answers (``answer``, ``check_draft``, ``changes``) lives in ``tree_ro
 and the check-then-save every writer uses in ``tree_write`` (ADR-0099).
 
 Progress is never written. What is derived from the tree (``progress``,
-``position``, ``changes``, ``handover``, the generated view ``render`` writes) lives in
+``position``, ``changes_of``, ``handover``, the generated view ``render`` writes) lives in
 ``tree_read``; the CLI here runs those commands too.
 
 Usage from a skill (CLI):

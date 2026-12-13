@@ -18,6 +18,7 @@ from insight_blueprint.models.proposal import StrengthChoice
 from skills._shared import design_journal, proposal_io, tree_io
 from skills._shared._atomic import atomic_write_yaml
 from skills._shared.tree_proposal import load_proposal, proposal_path, subject_draft
+from skills._shared.tree_write import dump_model
 from tests.tree_io._support import _finish, _run_cli
 
 E1, E2 = "LIB-H01-E01", "LIB-H02-E01"
@@ -431,7 +432,7 @@ class TestALongKeptStatementReadsBack:
         assert written is not None
         path = proposal_path("LIB", world)
 
-        atomic_write_yaml(path, tree_io.dump_model(written))
+        atomic_write_yaml(path, dump_model(written))
 
         assert load_proposal("LIB", world) == written
 

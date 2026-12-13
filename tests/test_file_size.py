@@ -11,7 +11,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MAX_LINES = 1000
-GLOBS = ("skills/_shared/*.py", "src/**/*.py", "hooks/*.py")
+GLOBS = ("skills/**/*.py", "src/**/*.py", "hooks/*.py")
 
 
 def _modules() -> list[Path]:

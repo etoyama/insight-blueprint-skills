@@ -15,6 +15,7 @@ from pydantic import ValidationError
 
 from insight_blueprint.models.proposal import ProposedSentence
 from skills._shared import design_journal, proposal_io, tree_io
+from skills._shared.tree_write import save_checked
 from tests.tree_io._support import _finish
 from tests.tree_io.test_propose import E1, _sentence
 
@@ -111,7 +112,7 @@ class TestAStatementThatSeemsToSayMore:
         for statement in answer.statements:
             if statement.text == MARKED:
                 statement.delegated = "LIB-J01"
-        tree_io.save_checked(tree, "LIB", answered)
+        save_checked(tree, "LIB", answered)
 
         written = _propose(answered, _sentence(replaces=MARKED, raised_for=SAYS_MORE))
 
