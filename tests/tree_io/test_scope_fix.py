@@ -9,7 +9,11 @@ Epic 40, Story 40.6. Test list, by the rules of US-4 AC 3 and US-5 AC 1-3 (ADR-0
   the values before and after from the record, and only a review that touched what
   is counted or the scope holds it back;
 - nobody writes the values before and after but the command;
-- ``ask_analyst`` names a design a review held back as well, each with why.
+- ``ask_analyst`` names a design a review held back as well, each with why;
+- the section of the check on the page lists the designs of ``ask_analyst`` with
+  why, from the same reading, and lists none when there is none;
+- on return the page lists first a judgment that handed over a narrowed design,
+  with the values before and after as the check showed them.
 Synthetic data only.
 """
 
@@ -21,8 +25,24 @@ import pytest
 
 from skills._shared import design_io, tree_io
 from skills._shared.delegation_io import delegate, end_delegation, judge
+from skills._shared.handover import AskWhy
 from skills._shared.tree_delegation import load_delegation
-from tests.tree_io._support import _add, _judgment, _run_cli, passing_checks
+from skills._shared.tree_words import (
+    ASK_ANALYST_LEAD,
+    ASK_WHY_WORDS,
+    CHANGES_HEADS,
+    SCOPE_CHANGE_HEADS,
+    SCOPE_CHANGED_MARK,
+    change_label,
+)
+from tests._tree_page import Element, by_id, has_class, parse, squash
+from tests.tree_io._support import (
+    _add,
+    _judgment,
+    _rendered,
+    _run_cli,
+    passing_checks,
+)
 from tests.tree_io.test_handover_precheck import (
     NARROWED,
     SCOPE,
@@ -264,3 +284,121 @@ class TestAskAnalystNamesOnlyWhatTheCheckShows:
 
         assert out["scope_changed"] == []
         assert out["ask_analyst"] == []
+
+
+def _handover_section(base: Path) -> Element:
+    return by_id(parse(_rendered(base)), "handover")
+
+
+def _asked_on_page(base: Path) -> list[str]:
+    section = _handover_section(base)
+    return [
+        squash(item.text())
+        for box in section.walk()
+        if has_class(box, "ask-analyst")
+        for item in box.walk()
+        if item.tag == "li"
+    ]
+
+
+class TestThePageListsTheDesignsTheAnalystIsAskedAbout:
+    """The section of the check reads what ``ask_analyst`` reads."""
+
+    def test_a_narrowed_design_is_listed_with_why(self, narrowed: Path) -> None:
+        _delegated(narrowed, "handover_check")
+
+        (line,) = _asked_on_page(narrowed)
+
+        assert line.startswith("LIB-H02")
+        assert ASK_WHY_WORDS[AskWhy.scope_changed] in line
+        assert ASK_ANALYST_LEAD in squash(_handover_section(narrowed).text())
+
+    def test_with_fixing_delegated_none_is_listed(self, narrowed: Path) -> None:
+        _delegated(narrowed, "handover_check", "scope_fix")
+
+        assert _asked_on_page(narrowed) == []
+        assert ASK_ANALYST_LEAD not in squash(_handover_section(narrowed).text())
+
+    def test_a_design_a_review_held_back_is_listed_with_why(
+        self, narrowed: Path
+    ) -> None:
+        _delegated(narrowed, "handover_check", "scope_fix")
+        _judgment(
+            narrowed,
+            "handover_check",
+            ["LIB-H01", "LIB-H02"],
+            _on_the_scope("LIB-H02"),
+        )
+
+        (line,) = _asked_on_page(narrowed)
+
+        assert line.startswith("LIB-H02")
+        assert ASK_WHY_WORDS[AskWhy.left_for_analyst] in line
+        assert ASK_WHY_WORDS[AskWhy.scope_changed] not in line
+
+
+def _judgment_rows(base: Path) -> list[list[str]]:
+    """The rows of the judgments the analyst reads first, each as the text of its cells."""
+    section = by_id(parse(_rendered(base)), "judgments")
+    folded = [e for e in section.walk() if e.tag == "details"]
+    return [
+        [squash(cell.text()) for cell in row.children if cell.tag == "td"]
+        for row in section.walk()
+        if row.tag == "tr"
+        and any(c.tag == "td" for c in row.children)
+        and not any(row.is_inside(f) for f in folded)
+        # A row of the table of fixes inside a cell is not a judgment.
+        and not any(row.is_inside(cell) for cell in section.walk() if cell.tag == "td")
+    ]
+
+
+_ON_THE_GRAIN = [
+    {
+        "kind": "design_review",
+        "target": "LIB-H01",
+        "points": [{"text": "粒度が混ざっている", "touches": ["grain"]}],
+    }
+]
+
+
+class TestOnReturnANarrowedDesignHandedOverIsReadFirst:
+    """US-5 AC 3 (ADR-0095 6)."""
+
+    def test_its_judgment_shows_the_values_before_and_after(
+        self, narrowed: Path
+    ) -> None:
+        _delegated(narrowed, "handover_check", "scope_fix")
+        _judgment(narrowed, "handover_check", ["LIB-H01", "LIB-H02"])
+
+        (row,) = _judgment_rows(narrowed)
+
+        what = row[1]
+        assert f"LIB-H02（{SCOPE_CHANGED_MARK}）" in what
+        assert f"LIB-H01（{SCOPE_CHANGED_MARK}）" not in what
+        for words in (change_label("data_scope.population"), BEFORE, AFTER):
+            assert words in what
+
+    def test_it_comes_before_a_judgment_a_check_held_back(self, narrowed: Path) -> None:
+        _delegated(narrowed, "handover_check", "scope_fix")
+        _judgment(narrowed, "handover_check", ["LIB-H01"], _ON_THE_GRAIN)
+        _judgment(narrowed, "handover_check", ["LIB-H02"])
+
+        rows = _judgment_rows(narrowed)
+
+        assert [row[0] for row in rows] == ["LIB-J02", "LIB-J01"]
+
+    def test_a_narrowed_design_a_review_held_back_is_not_said_as_handed_over(
+        self, narrowed: Path
+    ) -> None:
+        _delegated(narrowed, "handover_check", "scope_fix")
+        _judgment(narrowed, "handover_check", ["LIB-H01"])
+        _judgment(narrowed, "handover_check", ["LIB-H02"], _on_the_scope("LIB-H02")[1:])
+
+        rows = _judgment_rows(narrowed)
+
+        # Held first, as before: nothing narrowed was handed over.
+        assert [row[0] for row in rows] == ["LIB-J02", "LIB-J01"]
+        assert BEFORE in rows[0][1] and AFTER in rows[0][1]
+
+    def test_the_fixes_are_headed_as_the_check_heads_them(self) -> None:
+        assert SCOPE_CHANGE_HEADS == ("分析設計", *CHANGES_HEADS)

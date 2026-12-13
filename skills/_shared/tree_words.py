@@ -54,6 +54,8 @@ from skills._shared.delegated_words import (
     NOT_PASSED,
     NOTHING_FOUND,
     JudgmentRow,
+    ScopeChangeRow,
+    ScopeChangeTable,
     delegated_mark,
 )
 from skills._shared.design_note import (
@@ -74,7 +76,13 @@ from skills._shared.design_note_words import (
     status_word,
     step_text,
 )
-from skills._shared.handover import COMPARED_ROWS, Absent, ChartPlan, HandoverRow
+from skills._shared.handover import (
+    COMPARED_ROWS,
+    Absent,
+    AskWhy,
+    ChartPlan,
+    HandoverRow,
+)
 from skills._shared.tree_changes import ChangeKind
 
 # The words the page says of the subject (ADR-0055); YAML and code say root.
@@ -358,6 +366,8 @@ RESULT_WORDS = {
     "not_checkable": "確かめられなかった（確かめていないデータソースがある）",
 }
 CHANGES_HEADS = ("欄", "直す前", "直した後")
+# The same heads under a judgment that took designs narrowed, design by design.
+SCOPE_CHANGE_HEADS = (DESIGN_TAG.removesuffix("・"), *CHANGES_HEADS)
 CHANGES_CAPTION = "この観点で直した所（エージェントが読み直すたびに足し、消さない）"
 PRECHECK_LEAD = (
     f"「{PROBE_ROW}」は、エージェントが分析設計を書いた後に読み取った、"
@@ -368,6 +378,16 @@ PRECHECK_LEAD = (
     "分析設計を直したか、どの点を見たときでもデータソースか対象を直した分析設計に付く。"
     f"直した欄は「{SELF_CHECK_ROW}」の表で読む。"
 )
+# Why a design waits for the analyst though the check is delegated (handover.AskWhy).
+ASK_ANALYST_LEAD = "次の分析設計は、分析を任せる前の確認が任されていても、エージェントが任せずに残し、分析者に聞く。"
+ASK_WHY_WORDS = {
+    AskWhy.left_for_analyst: (
+        "任せる前のレビューが、分母・粒度・主指標か、直した範囲に触れる点を挙げた。"
+    ),
+    AskWhy.scope_changed: (
+        "データに合わせて範囲を直した分析設計で、範囲を直すことは任されていない。"
+    ),
+}
 PRECHECK_WAITING = (
     "エージェントがまだ確かめ終えていない分析設計がある。"
     "確かめ終えるまで、エージェントはこの確認への答えを求めない。"
@@ -726,8 +746,32 @@ def _check_line(gate: DelegatedGate, check: JudgmentCheck) -> str:
 
 
 def _judged(judgment: DelegatedJudgment) -> str:
-    targets = (_target(judgment.gate, t) for t in judgment.targets)
+    narrowed = {changed.target for changed in judgment.scope_changes}
+    targets = (
+        _target(judgment.gate, t)
+        + (f"（{SCOPE_CHANGED_MARK}）" if t in narrowed else "")
+        for t in judgment.targets
+    )
     return f"{GATE_WORDS[judgment.gate]}: {'、'.join(targets)}"
+
+
+def _scope_change_table(judgment: DelegatedJudgment) -> ScopeChangeTable | None:
+    # The same words as the check before the hand-over showed (change_texts).
+    rows = tuple(
+        ScopeChangeRow(
+            changed.target, change_label(change.field), *change_texts(change)
+        )
+        for changed in judgment.scope_changes
+        for change in changed.changes
+    )
+    return ScopeChangeTable(SCOPE_CHANGE_HEADS, rows) if rows else None
+
+
+def _narrowed_handed_over(judgment: DelegatedJudgment) -> bool:
+    return any(
+        (check := judgment.check_of(changed.target)) is not None and check.passed
+        for changed in judgment.scope_changes
+    )
 
 
 def judgment_rows(
@@ -746,7 +790,17 @@ def judgment_rows(
             continue
         checks = tuple(_check_line(judgment.gate, c) for c in judgment.checks)
         held = record is not None and record.still_held(judgment)
-        rows.append(JudgmentRow(judgment_id, _judged(judgment), judgment, checks, held))
+        rows.append(
+            JudgmentRow(
+                judgment_id,
+                _judged(judgment),
+                judgment,
+                checks,
+                held,
+                _scope_change_table(judgment),
+                _narrowed_handed_over(judgment),
+            )
+        )
     return tuple(rows)
 
 

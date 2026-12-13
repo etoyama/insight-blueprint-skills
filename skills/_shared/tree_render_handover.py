@@ -22,6 +22,8 @@ from skills._shared.handover import (
 from skills._shared.tree_render_parts import Context, join_links, link_to
 from skills._shared.tree_words import (
     ABSENT_WORDS,
+    ASK_ANALYST_LEAD,
+    ASK_WHY_WORDS,
     CHANGES_CAPTION,
     CHANGES_HEADS,
     COMMENT_WORD,
@@ -302,6 +304,28 @@ def _comment_row(designs: Sequence[HandoverDesign]) -> Html:
     )
 
 
+def _ask_analyst(designs: Sequence[HandoverDesign]) -> Html | None:
+    """The designs the analyst is asked about though the check is delegated, with why.
+
+    Read from ``HandoverDesign.ask``, as ``ask_analyst`` of ``tree_io handover`` is.
+    """
+    asked = [d for d in designs if d.ask]
+    if not asked:
+        return None
+    return el(
+        "div",
+        el("p", ASK_ANALYST_LEAD),
+        el(
+            "ul",
+            join(
+                el("li", f"{d.id}: {''.join(ASK_WHY_WORDS[why] for why in d.ask)}")
+                for d in asked
+            ),
+        ),
+        class_="ask-analyst notice",
+    )
+
+
 def handover_section(
     context: Context, designs: Sequence[HandoverDesign], *, upload: bool = False
 ) -> Html | None:
@@ -337,6 +361,7 @@ def handover_section(
                 el("p", PRECHECK_WAITING, class_="notice")
                 if not all(d.precheck_done for d in designs)
                 else None,
+                _ask_analyst(designs),
                 el("div", table, class_="scroll"),
                 el("button", GATHER_BUTTON, type="button", id="handover-gather"),
                 el(
