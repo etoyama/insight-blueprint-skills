@@ -57,7 +57,7 @@ The whole point is *reduce friction, keep judgment*. The driver enforces:
 | design ② methodology | **confirm the method + metrics + explanatory roles (treatment/confounder/…), and for a confirmation the criterion of the verdict in the primary metric's `comparison`**, after explaining the metrics as `/analysis-design` Step 2 "Metrics explained" does: one sentence for each metric, and the five parts for a metric built from two or more quantities that is new to the theme | auto-drafting these fields from the Framing Brief |
 | design ③ data-extraction | **confirm the data-acquisition plan** — the actual query text (`methodology.steps`, with each table as `{source:ID}`) for SQL sources, or the data source id + columns + filter for CSV/others, plus expected grain & rough row scale | auto-drafting the query / column selection from the catalog schema |
 | design ④ charts | **confirm the planned `chart[]` specs (intent / type / x / y)** | auto-drafting chart specs from the direction |
-| check before handing over | **the designs of a round of several nodes, read side by side on the page: hand them over as they are, comment on a design, or leave a design out** — asked once for all of them (Step 3H) | drafting the designs, saving them `in_review`, linking them, rebuilding the page |
+| check before handing over | **the designs of a round of several nodes, read side by side on the page: hand them over as they are, comment on a design, or leave a design out** — asked once for all of them (Step 3H) | drafting the designs, saving them `in_review`, linking them, the precheck of each design (`design_io probe`, `design_io self-check`), rebuilding the page |
 | confirmation after handing over | **what a handed-over analysis cannot go on without changing: answer it, or stop that analysis** — asked for one analysis at a time, while the others go on (Step 3H) | rebuilding the page on every return, recording the answer, running premortem again |
 | endings | **how the analyses of `ask_first` end (a confirmation, and an analysis whose check found a difference): the three questions of `/analysis-reflection` Step 3 for each of them, and for a design whose computation differs from its design, whether it is read as it is or computed again** — asked once for all of them (Step 3H) | the check of the computation of each analysis as it comes back, the summary and 読むもの of each design, and after the reply the conclusions and the terminal transitions |
 | review (optional) | **the verdict** (revision_requested vs approve) | running the critique itself |
@@ -79,7 +79,10 @@ adjust it, rather than collapsing the whole design into a single "looks good?". 
 (data-extraction) is where the *actual data pull* — the SQL query or the CSV file+columns+filter —
 gets a seat, so premortem then estimates cost against the **confirmed** query.
 The four beats belong to a round of one node; a round of several nodes has the check before
-handing over in their place (Step 3H). The **reflection** row is that of a round of one node
+handing over in their place (Step 3H). Before that check, the driver probes the data of each
+design and self-checks it, and computes nothing the design answers
+([ADR-0093](../../docs/adr/0093-the-dialogue-agent-may-see-the-data-before-the-check-but-not-the-answer.md)):
+the only data a round of several nodes reads before premortem. The **reflection** row is that of a round of one node
 as well: a round of several nodes asks the **endings** in its place.
 
 A KEEP gate whose judgment `delegation.gates` holds is answered by the driver without asking:
