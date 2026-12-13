@@ -24,12 +24,12 @@ Story 40.3（[#436](https://github.com/etoyama/insight-blueprint-skills/issues/4
 - BigQuery は1つの問い合わせの中で、列ごとに読む量を1回だけ数える。全部の列の集計を1つの SELECT にまとめれば、その dry run の読む量が流す問い合わせの全部の量になる。
 - この Mac の gcloud は認証が切れていた（`gcloud projects list` が `invalid_grant`）。実際の BigQuery には dry run も流していない。
 - `/catalog-register` の BigQuery の見本の `connection` は `provider`・`project_id`・`dataset`・`table` を持つ（`skills/catalog-register/SKILL.md` を読んだ）。
-- `design_precheck.record_probe` は `.insight` のフォルダを知っているが、`source_probe.probe_source` は分析のリポジトリのルートしか受け取らない。
+- `design_precheck.record_probe` は `.insight` のフォルダの場所を持つが、`source_probe.probe_source` は分析のリポジトリのルートしか受け取らない。
   `INSIGHT_BASE_DIR` が `.insight` 以外の名前を指すと、ルートから `config.yaml` の場所を復元できない（`skills/_shared/design_files.py` と `design_precheck.py` を読んだ）。
 
 ## Problem
 
-- 課題1: plugin の env に BigQuery を読む道が無い。無ければ、BigQuery を読む分析設計は確かめないまま任せる前の確認に出る（ADR-0094 の A1 の悪い結果）。
+- 課題1: plugin の env に BigQuery を読む手段が無い。無ければ、BigQuery を読む分析設計は確かめないまま任せる前の確認に出る（ADR-0094 の A1 の悪い結果）。
 - 課題2: 対話エージェントは分析者に聞かずに命令を流す。見積もりと上限のどちらかが外れると、分析者の知らない費用が出る。
 - 課題3: plugin は認証情報の値を扱わない（[ADR-0023](0023-catalog-holds-no-credentials.md)、[ADR-0034](0034-credential-check-joins-nested-keys.md)）。
   BigQuery の client の例外の文は、project や表の名前、ときにトークンを含む。
@@ -63,7 +63,7 @@ Story 40.3（[#436](https://github.com/etoyama/insight-blueprint-skills/issues/4
 
 | Want | A | B | C |
 |---|---|---|---|
-| W1 | 手元の認証（`gcloud auth application-default login`）があれば読める | `bq` が入って認証してあれば読める。`gcloud` を使う分析者はすでに持っている | plugin の env に分析者が自分で入れる道が無い。実際には読めない |
+| W1 | 手元の認証（`gcloud auth application-default login`）があれば読める | `bq` が入って認証してあれば読める。`gcloud` を使う分析者はすでに持っている | plugin の env に分析者が自分で入れる手段が無い。実際には読めない |
 | W2 | トークンが plugin のプロセスのメモリに入る（client が持つ） | トークンは `bq` のプロセスの中だけにある | A と同じ |
 | W3 | 26 パッケージ・67MB。`grpcio` と `cryptography` の wheel が要る | 0 | 0 |
 | W4 | API は文書で確かめた（`QueryJobConfig.dry_run`、`total_bytes_processed`、`maximum_bytes_billed`） | 出力の JSON の形を `bq` 2.1.28 のソースで確かめた。版が変わると形が変わりうる | A と同じ |
@@ -76,7 +76,7 @@ Story 40.3（[#436](https://github.com/etoyama/insight-blueprint-skills/issues/4
 | A | BigQuery を使わない全員に 67MB と native の wheel が入り、wheel の無い環境で plugin の命令が全部動かなくなる | CI の `uv sync --locked` |
 | B | `bq` の版が変わり JSON の形が変わると、見積もりが読めなくなる | 読めなければ「見積もりを取れない」で流さない（安全の側に倒れる）。Epic のゲートで実データで確かめる |
 | B | `bq` の初回の対話（既定の project を聞く）で止まる | `--headless` を付け、stdin を閉じ、時間の上限を置く |
-| C | 道を作っても誰も通れない | 無い |
+| C | 読む処理を作っても、実際に読める利用者がいない | 無い |
 | 何もしない | BigQuery を読む分析設計は確かめないまま任せる前の確認に出る | 流さなかった理由を記録に残す |
 
 ### 読んでよい project（課題5）
@@ -121,7 +121,7 @@ B を採る。決め手は W2 と W3 である（PM と子セッションの判�
 
 - plugin を入れる量は変わらない。BigQuery を使う分析者は、すでに持っている `bq` の認証で確かめられる。
 - 認証情報もトークンも plugin のプロセスに入らない。
-- 見積もりと流す問い合わせが同じ文なので、上限を超えるのに流れる道は、BigQuery 自身の見積もりの外れだけである。そこも `--maximum_bytes_billed` が止める。
+- 見積もりと流す問い合わせが同じ文なので、上限を超えるのに流れるのは、BigQuery 自身の見積もりが外れたときだけである。そこも `--maximum_bytes_billed` が止める。
 
 ### Negative
 

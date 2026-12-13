@@ -65,7 +65,7 @@ AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
 
 ### US-3: 事前確認の済んでいない分析設計は、任せる前の確認に出ない
 
-分析者として、任せる前の確認に並ぶ分析設計は、どれも事前確認が済んでいてほしい。確かめたものと確かめていないものが、同じ顔で並ばないようにするためである。
+分析者として、任せる前の確認に並ぶ分析設計は、どれも事前確認が済んでいてほしい。確かめたものと確かめていないものが、区別なく並ばないようにするためである。
 
 - [ ] AC 1: 設計の事前確認の記録が無い分析設計、自己点検の無い分析設計、記録が古い分析設計を、`tree_io handover` が挙げる。
   挙がっている間、対話エージェントは任せる前の確認を求めない。
@@ -142,7 +142,7 @@ Story ごとに触る所:
 - Epic 範囲内: #400（設計の事前確認）、#237 の F15（自己点検の観点の1つ）、任せられる判断に範囲を直すことを足すこと（ADR-0095）。
   [docs/PRD.md](../PRD.md) のコアバリュー「分析設計」と、[docs/ARCHITECTURE.md](../ARCHITECTURE.md) の `/analysis-auto` の Step 3H、`design_io`、`tree_io handover`、検証 hook を前進させる。
 - Epic 範囲外:
-  - #399（分析者に残した分析設計を、直した後にレビューし直して任せる道）。別の Epic に委ねる。
+  - #399（分析者に残した分析設計を、直した後にレビューし直して任せる流れ）。別の Epic に委ねる。
   - #401（実行エージェントが比べ先を足す）。実行の側の話で、事前確認とは別である。
   - 抽出の絞り込みを掛けた後の行数を確かめること。データの確かめは列ごとの集計だけを返す（ADR-0094）。実行エージェントの確認（ADR-0064）に残る。
   - catalog のデータソースに期間を持たせること（#400 の最初の案。人間が退けた）。
@@ -447,7 +447,7 @@ premortem、分析ノートの実行、実行エージェントの確認は、�
 ### Decision: the-precheck-is-one-record-per-design-written-by-commands
 
 - What: 確かめた結果は、分析設計ごとに1つの新しい記録（`{id}_precheck.yaml`）に置く。データの確かめを流す命令が、返った値と流さなかった理由を自分で書く。
-  自己点検の結果と直しも、命令が同じ記録に書く。検証 hook が手書きを止める。記録は分析設計の欄の digest を覚え、欄が変わると古いと読む。
+  自己点検の結果と直しも、命令が同じ記録に書く。検証 hook が手書きを止める。記録は分析設計の欄の digest を持ち、欄が変わると古いと読む。
 - Why: 対話エージェントが数を書き写すと、記録に無い数が分析者に届く。分析設計を直した後に、前の確かめが今の分析設計に当たっているかも分からなくなる。
 - Criteria: M1 分析者に届く確かめの数は、命令が書いた記録からコードが出す（PRD 非機能要件）。M2 手書きを検証 hook が拒める（[ADR-0086](../adr/0086-delegation-and-reasons-are-kept-in-one-file-per-theme.md) の前例）。
   W1 分析設計を直した後、確かめが古いことが分かる（高、Claude の推測）。W2 レビューが1か所で読める（高、人間）。W3 足す型・命令・hook の量（中、Claude の推測）。決め手は W1 と W2。
@@ -515,7 +515,7 @@ Story 40.1 で決めた。
 - Criteria: M1 データの確かめは、分析設計のデータソースごとに結果をちょうど1つ持つ（Domain Model の `DataProbe`）。
   M2 書けるのは分析設計が実行前の間だけ（Domain Model の `DesignPrecheck`）。W1 対話エージェントが、直せる誤りをその場で知る（中、Claude の推測）。
 - Affected modules: `skills/_shared/design_precheck.py`。
-- Alternatives considered: catalog に無いデータソースを「読めなかった」と記録する（登録の漏れが、ファイルが無いことと同じ顔で記録に残り、任せる前の確認まで進む）。
+- Alternatives considered: catalog に無いデータソースを「読めなかった」と記録する（登録の漏れが、ファイルが無いときと区別できない形で記録に残り、任せる前の確認まで進む）。
 - Consequences: データソースを1つも持たない分析設計は、設計の事前確認の記録を持てない。Story 40.4 の `tree_io handover` は、その分析設計を挙げ続ける。
 
 ### Decision: a-fix-names-a-field-and-its-new-value-and-the-command-reads-before-and-after
@@ -549,7 +549,7 @@ Story 40.2 で決めた。
 
 Story 40.2 で決めた。
 
-- What: 記録が覚える分析設計の digest は、`source_ids`・`data_scope`・`metrics`・`methodology` の4つの欄から作る（`precheck_digest`）。
+- What: 記録が持つ分析設計の digest は、`source_ids`・`data_scope`・`metrics`・`methodology` の4つの欄から作る（`precheck_digest`）。
   US-3 AC 2 の「抽出」は `metrics` の中（`data_source`、`filter`、`grouping`）にあり、「指標」と同じ欄である。作り方は計算の点検の `design_digest` と同じで、
   検証を通した形を読むので、省いていた既定値を書き足しただけの書き込みでは変わらない。
   読み（`state`）は4つで、記録が無い（`no_record`）、自己点検が無い（`no_self_check`）、古い（`stale`）、済んだ（`done`）。古いと読むのは、
@@ -623,7 +623,7 @@ Story 40.4 で決めた。
   済んでいない分析設計は、2行とも済んでいないことの文だけを出し、記録の数も印も出さない。
   直しは記録にある全部を、記録の順に出す（同じ欄を2回直したら2行）。並びの欄（`metrics`、`source_ids`、`methodology.steps`）は、出た項目と入った項目だけを出す。
   列の表は四分位を出さず、最小・最大・空の数・値の種類の数を出す。集計済みの表の主指標の列の最小と最大も、そのまま出す。
-- Why: 確かめたものと確かめていないものを同じ顔で並べない（US-3）。数と値は記録からコードが出し、チャットの確認の文もページと同じ文を書き写す（US-4 AC 1・2）。
+- Why: 確かめたものと確かめていないものを区別なく並べない（US-3）。数と値は記録からコードが出し、チャットの確認の文もページと同じ文を書き写す（US-4 AC 1・2）。
   `needs_probe` があれば、手順の文は「probe からやり直すか、self-check だけか」を出力から決められる。
 - Criteria: M1 数と値は記録からコードが出す（US-4 AC 1）。M2 済んでいない分析設計は確認を求めない（US-3 AC 1）。W1 チャットとページが同じ文を言う（高、ADR-0063 の 5 の前例）。
   W2 直しの中で変わった所が読める（中、40.2 の引き継ぎ）。W3 見本との違いが少ない（中、人間が承認した見本）。決め手は W1。
@@ -658,7 +658,7 @@ Story 40.6 で決めた。
 
 ### Decision: judge-refuses-a-narrowed-design-and-handover-names-whom-the-analyst-is-asked-about
 
-Story 40.6 で決めた（`tree_io judge` で断ることは PM の決め）。
+Story 40.6 で決めた（`tree_io judge` で断ることは PM の決定）。
 
 - What: `tree_io judge` は、任せる前の確認の判断の対象に、範囲を変えた印を持つ分析設計があり、効いている範囲に `scope_fix` が無ければ、判断を断って何も書かない（`left_for_analyst` の分析設計を断るのと同じ形）。
   印は `precheck_reading(...).scope_changed` で読み、事前確認が古くなった分析設計でも印があれば断る。
@@ -759,7 +759,7 @@ Story 40.7 で決めた（40.3 のレビューの N-4。PM が DA で決めた�
 - Affected modules: `src/insight_blueprint/models/precheck.py`、`skills/_shared/source_probe.py`、`skills/_shared/tree_words.py`、`skills/analysis-auto/references/handover.md`（理由の表）、ADR-0098（決定の 8 を足した）。
 - Alternatives considered: 分析設計1つ全体で上限を持つ（データソースの数で待つ時間が変わるが、どのデータソースで止めたかが記録に残らない）。
 - Consequences: Domain Model の `NotProbedReason` に `timed_out` が増えた（人間の承認が要る）。BigQuery の本番の問い合わせの時間切れは、今まで `unreadable` だった。
-  上限より大きいが正しいデータソースは、毎回流れない。理由の文に分を出すので、分析者には分かる。声が出たら設定にする。
+  上限より大きいが正しいデータソースは、毎回流れない。理由の文に分を出すので、分析者には分かる。困る利用者が出たら設定にする。
   dry run と schema の時間切れは、今までどおり `no_estimate` である。BigQuery の時間切れは `bq` のプロセスを止めるだけで、job は BigQuery の側で走り続け、`--maximum_bytes_billed` の上限までは課金されうる。
 
 ## Test Design Matrix
@@ -777,7 +777,7 @@ Story 40.7 で決めた（40.3 のレビューの N-4。PM が DA で決めた�
 
 ## Story Timeline
 
-- 2026-12-13 — 初版: 人間が論点を決めた（確認の前に見てよい範囲、確かめを流す道、流れ、記録の置き場、`handover` の止め方、直す範囲、自己点検の観点）
+- 2026-12-13 — 初版: 人間が論点を決めた（確認の前に見てよい範囲、確かめを流す方法、流れ、記録の置き場、`handover` の止め方、直す範囲、自己点検の観点）
 - 2026-12-13 — 人間が見本を読んだ: 指摘 1 件（今直した 1 件。範囲を変えた分析設計も任せられるよう、任せられる判断を1つ足した。ADR-0095 の 4〜6、US-5、Story 40.6）。Domain Model 図と、範囲を変えた印を付ける条件は承認
 - 2026-12-13 — 人間が初版と Domain Model 図を承認した
 - 2026-12-13 — Story を起票した（#434〜#440）。40.6 は戻ったときの画面の行が 40.4 と重なるので波4に、40.7 は波5に移した
