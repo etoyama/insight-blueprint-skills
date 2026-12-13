@@ -719,7 +719,7 @@ def handover(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, Any]
     whether the probe is to run again (``needs_probe``); the driver asks for
     no check while it names one (US-3 AC 1). Of the designs it does not name,
     ``scope_changed`` gives each whose fixes moved what the data has to hold,
-    with each such fix as the page says it (``label``, ``before``, ``after``),
+    with each such fix as the chat says it (``label``, ``before``, ``after``),
     and ``not_probed`` each source the probe did not read, with its ``reason``
     and the page's sentence for it (``why``). The chat says these as written.
     """

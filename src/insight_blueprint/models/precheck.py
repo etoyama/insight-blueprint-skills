@@ -191,7 +191,8 @@ NEEDS_DATA = (SelfCheckLens.data_fit, SelfCheckLens.census_inference)
 SelfCheckResult = Literal["agrees", "fixed", "not_checkable"]
 
 # The keys of the data scope that say how a row is counted, not which rows: a
-# fix of one under its own lens is a mismatch inside the design (ADR-0095 3).
+# fix of one under any lens but data_fit is a mismatch inside the design
+# (ADR-0095 3).
 COUNTING_KEYS = ("data_scope.grain", "data_scope.denominator")
 
 # The fields of a design its digest remembers: what a self-check reads.
