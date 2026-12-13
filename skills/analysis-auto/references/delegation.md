@@ -188,8 +188,9 @@ precheck: never write `scope_changes` yourself, in the judgment or in its reason
 1. Start one review agent for a `design_review`: a subagent that did not write the
    designs, never yourself and never an execution agent. Give it the brief of
    [delegated-review.md](../../analysis-review/references/delegated-review.md) with those
-   designs. It reads them side by side, writes nothing and returns
-   the points of each design.
+   designs and the theme, so that it reads the record of the precheck of each and the
+   `scope_changed` of `tree_io handover` too. It reads them side by side, writes nothing and
+   returns the points of each design.
 2. Write the judgment with what the agent returned as its `checks`, one `design_review` for
    each design, unchanged: never add, drop or judge points yourself.
 

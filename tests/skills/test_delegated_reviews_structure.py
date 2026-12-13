@@ -303,6 +303,7 @@ class TestTheReviewSkillBriefsTheAgent:
             "denominator",
             "grain",
             "primary_metric",
+            "scope",
         }
 
     def test_the_brief_writes_nothing(self) -> None:

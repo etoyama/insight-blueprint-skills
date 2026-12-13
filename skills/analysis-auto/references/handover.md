@@ -353,7 +353,8 @@ echo '{"items": [{"lens": "denominator", "result": "agrees"}, {"lens": "grain", 
   input right and run it again.
 - This self-check never stands in for the review of an agent that did not write the
   designs: a delegated check has every design of its judgment reviewed as
-  [delegation.md](delegation.md) says, whatever the self-check found.
+  [delegation.md](delegation.md) says, whatever the self-check found. That review reads
+  the record this precheck wrote, the values before and after of its fixes among them.
 
 #### Stopping an analysis
 
