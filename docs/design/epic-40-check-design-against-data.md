@@ -748,15 +748,15 @@ Story 40.7 で決めた。
 
 ### Decision: a-read-past-its-time-is-left-unread-as-timed-out
 
-Story 40.7 で決めた（40.3 のレビューの N-4。PM に DA を送った）。
+Story 40.7 で決めた（40.3 のレビューの N-4。PM が DA で決めた）。
 
 - What: `design_io probe` は、手元のデータソース（DuckDB・CSV）の読み取りを1つあたり300秒で止める（DuckDB の `interrupt`。文字コードを写す段も同じ締め切りを見る）。BigQuery は今までの `bq` の時間（本番の問い合わせは900秒）のまま、時間切れを同じ理由にする。
-  時間切れのデータソースは流さず、理由 `timed_out`（`NotProbedReason` に足した）を記録に残す。命令は失敗にしない。上限は固定で、設定にしない（定数は `models/precheck.py` の `LOCAL_READ_SECONDS`・`BIGQUERY_READ_SECONDS`）。
+  時間切れのデータソースは流さず、理由 `timed_out`（`NotProbedReason` に足した）を記録に残す。命令は失敗にしない。上限は固定で、設定にしない（定数は `source_probe.py` の `LOCAL_READ_SECONDS`・`BIGQUERY_READ_SECONDS` の1か所に置き、理由の文の分はこの定数から組む）。
 - Why: `bq` には時間の上限があったが、手元のデータソースには無く、大きいファイルで命令が戻らなかった。
 - Criteria: M1 命令がいつか戻り、データソースを流さずに理由を残す（N-4、US-1 AC 5）。W1 分析者が読む理由の文と、`handover.md` の理由の表が正しい（高、Claude の推測）。W2 足す型と設定の量（中、YAGNI）。
   上限の決め方は固定と設定（`probe.max_seconds`）を比べ、W2 で固定を採った。流さなくても任せる前の確認に出せる（US-3 AC 4）ので、回は止まらない。
   記録に残す理由では、`timed_out` を足す案と、`unreadable`・`no_estimate` を使い回す案を比べた。使い回すと、理由の文（「ファイルか表が無い」「見積もれなかった」）と理由の表（分析者が直す所）が誤る。決め手は W1。
-- Affected modules: `src/insight_blueprint/models/precheck.py`、`skills/_shared/source_probe.py`、`skills/_shared/tree_words.py`、`skills/analysis-auto/references/handover.md`（理由の表）。
+- Affected modules: `src/insight_blueprint/models/precheck.py`、`skills/_shared/source_probe.py`、`skills/_shared/tree_words.py`、`skills/analysis-auto/references/handover.md`（理由の表）、ADR-0098（決定の 8 を足した）。
 - Alternatives considered: 分析設計1つ全体で上限を持つ（データソースの数で待つ時間が変わるが、どのデータソースで止めたかが記録に残らない）。
 - Consequences: Domain Model の `NotProbedReason` に `timed_out` が増えた（人間の承認が要る）。BigQuery の本番の問い合わせの時間切れは、今まで `unreadable` だった。
   上限より大きいが正しいデータソースは、毎回流れない。理由の文に分を出すので、分析者には分かる。声が出たら設定にする。
@@ -805,3 +805,6 @@ Story 40.7 で決めた（40.3 のレビューの N-4。PM に DA を送った�
 - 2026-12-13 — Story 40.6: 実データで使ってみた（civic-insight の FISCAL の写し。記録はどちらのリポジトリにも残していない）: 範囲を試しに直した FISCAL-H13 を、`scope_fix` を任せないときと任せたときで delegate・judge・handover・ページまで通した。findings 1 件（Story で直した 1 件: 直す前と後を表のセルに出すと読めなかったので、表の上の一覧にした）。3つの判断だけの既存の任せた記録は、そのまま読めた
 - 2026-12-13 — 人間が実物の画面と言い回しの一覧を読んだ: 指摘 0 件（読んだのは任せる前の確認の節。FISCAL の写しと、合成の分析設計で描いた流さなかったデータソースと済んでいない状態、`tree_words.py` の言い回しの一覧）
 - 2026-12-13 — 人間が Story 40.6 の Domain Model 図の変更（`DelegatedGate.scope_fix`、`ScopeChanged`、`DelegatedJudgment.scope_changes`、`Counted.scope`）を承認した
+- 2026-12-13 — Story 40.7 completed: 任せる前のレビューが設計の事前確認の記録（データの確かめの値と直す前と後）を読み、範囲を変えた分析設計を `tree_io handover` の `scope_changed` から読んで、結んだ論点に答えなくなる点に `touches: ["scope"]` を付ける。Step 3H の流れを事前確認からページまでつなぐ通しのテストを置いた（ADR-0090）。`design_io probe` は時間の上限を超えたデータソースを `timed_out` で流さない（40.3 のレビューの N-4）
+- 2026-12-13 — Story 40.7: Domain Model の `NotProbedReason` に `timed_out` を足した（PM が人間の承認を取る）
+- 2026-12-13 — Story 40.7: 実データで使ってみた（civic-insight の FISCAL の写し。どちらのリポジトリも変えていない）: 書いていないエージェントにレビューのブリーフだけを渡し、FISCAL-H12・H13 をレビューさせた。記録の `probe.sources` と直しの直す前と後を読み、`scope_changed` から FISCAL-H13 を拾い、直した後の範囲が論点 Q12 に答えるかを判断した。findings 1 件（Story で直した 1 件: 結んだ論点の問いを読む命令がブリーフに無く、エージェントが命令を探した。`tree_io get` の `question` を読むと書いた）
