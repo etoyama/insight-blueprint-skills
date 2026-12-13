@@ -31,7 +31,7 @@ from datetime import date, datetime, time
 from decimal import Decimal
 from pathlib import Path
 from time import monotonic
-from typing import Any
+from typing import Any, NamedTuple
 
 import duckdb
 
@@ -229,24 +229,62 @@ def _column(
     ).fetchone()
     assert row is not None
     nulls, distinct, low, high, spread, numbers, held = row
-    holds_numbers = is_number or (held > 0 and numbers >= NUMERIC_TEXT_SHARE * held)
-    values: list[Scalar] | None = None
-    # A number lists none of its values, however few: a table of one row per
-    # group would otherwise show the figure of each group (ADR-0094 3).
-    if not holds_numbers and distinct <= MAX_LISTED_VALUES:
-        listed = con.execute(
+
+    def listed() -> list[object]:
+        found = con.execute(
             f"SELECT DISTINCT {column} FROM {table} WHERE {column} IS NOT NULL "
             f"ORDER BY {column}"
         ).fetchall()
-        values = [v for (raw,) in listed if (v := _scalar(raw)) is not None]
+        return [raw for (raw,) in found]
+
+    gathered = _Gathered(
+        int(nulls), int(distinct), low, high, spread, is_number, numbers, held
+    )
+    return _profile_of(name, gathered, listed)
+
+
+class _Gathered(NamedTuple):
+    """The figures read of one column that orders, before the rules of the record."""
+
+    nulls: int
+    distinct: int
+    low: object
+    high: object
+    # The three quartiles of a number, as read; anything else is no quartiles.
+    spread: object
+    is_number: bool
+    # Of a text: how many of its values read as a number, and how many are not null.
+    numbers: int
+    held: int
+
+
+def _profile_of(
+    name: str, gathered: _Gathered, listed: Callable[[], list[object] | None]
+) -> ColumnProfile:
+    """The column as the record holds it: the one place of the rules of ADR-0094 3.
+
+    *listed* reads the values of the column, and is called only when the column
+    may list them.
+    """
+    g = gathered
+    holds_numbers = g.is_number or (
+        g.held > 0 and g.numbers >= NUMERIC_TEXT_SHARE * g.held
+    )
+    values: list[Scalar] | None = None
+    # A number lists none of its values, however few: a table of one row per
+    # group would otherwise show the figure of each group (ADR-0094 3).
+    if not holds_numbers and g.distinct <= MAX_LISTED_VALUES:
+        raw = listed()
+        if raw is not None:
+            values = [v for item in raw if (v := _scalar(item)) is not None]
     return ColumnProfile(
         name=_text(name),
-        min=_scalar(low),
-        max=_scalar(high),
-        nulls=int(nulls),
-        distinct=int(distinct),
+        min=_scalar(g.low),
+        max=_scalar(g.high),
+        nulls=g.nulls,
+        distinct=g.distinct,
         values=values,
-        quartiles=_finite_quartiles(spread),
+        quartiles=_finite_quartiles(g.spread) if g.is_number else None,
     )
 
 
@@ -314,10 +352,10 @@ def _read_duckdb(
     config: ProbeConfig,
 ) -> tuple[int, list[ColumnProfile]]:
     path = _duckdb_path(connection, root)
-    # Read-only, so no statement can change the file (ADR-0094 4); without
-    # external access, so a view in the file cannot reach a URL or another file.
+    # Read-only, so no statement can change the file (ADR-0094 4).
     with _connected(str(path), _deadline(), read_only=True) as con:
-        # Set after the open: a view in the file cannot reach a URL or another file.
+        # Without external access, a view in the file cannot reach a URL or
+        # another file.
         con.execute("SET enable_external_access = false")
         table = _quote(str(connection["table"]))
         schema = connection.get("schema")
@@ -489,6 +527,7 @@ def _bq_column(column: str, kind: str, mode: str) -> str:
     )
     held = f"COUNT({column})" if kind == "STRING" else "0"
     # The values of a number never leave BigQuery, nor those of a text of numbers.
+    # A second guard: what the answer may list is decided by _profile_of.
     listed = "NULL"
     if not is_number:
         as_text = (
@@ -558,31 +597,25 @@ def _bq_column_profile(
     if mode == "REPEATED" or kind not in _BQ_ORDERED:
         return ColumnProfile(name=_text(name), nulls=nulls)
     is_number = kind in _BQ_NUMBERS
-    distinct = int(figures["distinct_values"])
-    held, numbers = int(figures["held"]), int(figures["numbers"])
-    holds_numbers = is_number or (held > 0 and numbers >= NUMERIC_TEXT_SHARE * held)
-    # The rule is kept here too: what BigQuery listed is used only when it may be.
-    listed = figures.get("listed")
-    values: list[Scalar] | None = None
-    if not holds_numbers and distinct <= MAX_LISTED_VALUES and isinstance(listed, list):
-        values = [v for raw in listed if (v := _scalar(raw)) is not None]
     spread = figures.get("spread")
-    quartiles = (
-        _finite_quartiles([_bq_float(q) for q in spread[1:4]])
-        if is_number and isinstance(spread, list) and len(spread) == 5
-        else None
-    )
     low, high = figures.get("low"), figures.get("high")
     if is_number:
         low, high = _bq_number(low), _bq_number(high)
-    return ColumnProfile(
-        name=_text(name),
-        min=_scalar(low),
-        max=_scalar(high),
-        nulls=nulls,
-        distinct=distinct,
-        values=values,
-        quartiles=quartiles,
+    gathered = _Gathered(
+        nulls,
+        int(figures["distinct_values"]),
+        low,
+        high,
+        [_bq_float(q) for q in spread[1:4]]
+        if isinstance(spread, list) and len(spread) == 5
+        else None,
+        is_number,
+        int(figures["numbers"]),
+        int(figures["held"]),
+    )
+    listed = figures.get("listed")
+    return _profile_of(
+        name, gathered, lambda: listed if isinstance(listed, list) else None
     )
 
 
