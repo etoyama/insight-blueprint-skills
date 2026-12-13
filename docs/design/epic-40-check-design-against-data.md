@@ -461,3 +461,4 @@ Story 40.1 で決めた。
 - 2026-12-13 — Story 40.1 completed: `design_io probe` が、手元のデータソース（DuckDB のファイル、CSV）の行数と列の集計を `{id}_precheck.yaml` に書く。検証 hook が記録への手書きを止める。duckdb を plugin の依存に入れた（ADR-0096）。civic-insight のデータソース `civic-watch-budget-formation` に流し、行数 42 と `fiscal_year` の最小・最大 2026 が記録に出ること、`connection` の値が出力と記録に出ないこと、DuckDB のファイルが変わらないことを確かめた
 - 2026-12-13 — Story 40.1: Domain Model 図に `NotProbedReason` を足した（流さなかった理由の種類を、`NotProbed` の中の文字列から別の型に分け、`outside_project`・`hidden_file`・`not_a_data_file` を足した。人間の承認待ち）
 - 2026-12-13 — Story 40.1: バグ・セキュリティのレビューの指摘で、ADR-0094 の 3 に、承認の後に1文足した（文字の型に入った数は値の一覧を返さない。返す値を減らす向き）。ADR-0096 の 6〜8 も同じレビューと自動のセキュリティレビューの指摘で足した（PM の判断）
+- 2026-12-13 — Story 40.1: 2巡目のレビューで、ADR-0096 と ADR-0094 の Negative を実際の振る舞いに合わせた（全部の列が文字の CSV は1行目を必ず見出しと読む。パーセントと通貨記号の付いた数は値の一覧に出る）
