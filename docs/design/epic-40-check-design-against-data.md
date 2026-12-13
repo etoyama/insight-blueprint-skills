@@ -130,6 +130,7 @@ Story ごとに触る所:
 - 変更: 任せる前の確認（事前確認の済んだ分析設計だけを並べる）、判断の確かめ（任せる前のレビューが事前確認の記録を読む。範囲を変えた印でも分析者に残す）、任せる範囲（任せられる判断に、データに合わせて範囲を直すことを足す）
 - コード上の名前は Story で入れる。初版の案は Domain Model の図のとおり。
   Story 40.1 が入れた名前: `DesignPrecheck`、`DataProbe`、`SourceProbe`、`ColumnProfile`、`NotProbed`、`NotProbedReason`、`design_io probe`、`{id}_precheck.yaml`。
+  Story 40.3 が入れた名前: `over_limit`、`no_estimate`、`probe.max_bytes_processed`（流さなかった理由の行に足した）。
 
 ## Scope
 
@@ -352,6 +353,8 @@ premortem、分析ノートの実行、実行エージェントの確認は、�
   ADR-0088 の 2 に、分析者に残す条件を足す。ADR-0085 の 1 に、任せられる判断（データに合わせて範囲を直すこと）を足す。
 - [ADR-0096: データの確かめは手元のデータソースを duckdb で読み、duckdb を plugin の依存に入れる](../adr/0096-the-data-probe-reads-local-sources-with-duckdb-as-a-dependency-of-the-plugin.md):
   CSV も duckdb で読む。命令が読む `connection` の形は、CSV と DuckDB のファイルの2つ。catalog に書かれたパスは分析のリポジトリの中だけを読み、隠しファイルと、CSV の名前でないファイルは読まない（Story 40.1）。
+- [ADR-0098: データの確かめは BigQuery を分析者の環境の `bq` で読み、読む量の見積もりがバイトの上限より下のときだけ流す](../adr/0098-the-data-probe-reads-bigquery-through-the-analysts-bq-below-a-limit-of-bytes.md):
+  BigQuery の client を依存に入れない。上限は `probe.max_bytes_processed`（バイト）で、無ければ0。全部の列の集計を1つの SELECT にまとめ、その dry run を見積もりにする（Story 40.3）。
 
 ### Decision: the-precheck-runs-only-in-step-3h
 
@@ -445,7 +448,7 @@ Story 40.1 で決めた。
 |---|---|---|---|
 | Story 40.1 | ✓ | ✓ | —（命令を呼ぶ skill がまだ無い。流れを通すテストは Story 40.7） |
 | Story 40.2 | ☐ | ☐ | ☐ |
-| Story 40.3 | ☐ | ☐ | ☐ |
+| Story 40.3 | ✓ | ✓ | —（命令を呼ぶ skill がまだ無い。実データの BigQuery での確かめは Epic のゲートの前に回す） |
 | Story 40.4 | ☐ | ☐ | ☐ |
 | Story 40.5 | ☐ | ☐ | ☐ |
 | Story 40.6 | ☐ | ☐ | ☐ |
@@ -463,3 +466,5 @@ Story 40.1 で決めた。
 - 2026-12-13 — Story 40.1: バグ・セキュリティのレビューの指摘で、ADR-0094 の 3 に、承認の後に1文足した（文字の型に入った数は値の一覧を返さない。返す値を減らす向き）。ADR-0096 の 6〜8 も同じレビューと自動のセキュリティレビューの指摘で足した（PM の判断）
 - 2026-12-13 — Story 40.1: 2巡目のレビューで、ADR-0096 と ADR-0094 の Negative を実際の振る舞いに合わせた（全部の列が文字の CSV は1行目を必ず見出しと読む。パーセントと通貨記号の付いた数は値の一覧に出る）
 - 2026-12-13 — 人間が Story 40.1 の Domain Model 図の変更（`NotProbedReason`）を承認した
+- 2026-12-13 — Story 40.3 completed: `design_io probe` が BigQuery のデータソースを、分析者の環境の `bq` で、dry run の読む量が `probe.max_bytes_processed` より下のときだけ流す。上限以上は見積もりと上限を、見積もりを取れなければ理由を記録に残す（ADR-0098）。`bq` は差し替えのテストだけで確かめた
+- 2026-12-13 — Story 40.3: 実データで使ってみる段を省いた（この Mac の gcloud の認証が切れていて、dry run も流せなかった。Epic のゲートの前に、BigQuery を持つ人が公開データセットか自分の表で確かめる。確かめられなければ BigQuery を「対応していない」に戻す）

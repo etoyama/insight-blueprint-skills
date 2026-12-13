@@ -88,3 +88,35 @@ class TestTheProbeReadsTheShapesTheSkillShows:
         )
         assert "A hidden file" in workflow
         assert "`.csv`, `.tsv` or `.txt`" in workflow
+
+
+class TestTheProbeReadsTheBigQuerySampleBelowALimit:
+    """Story 40.3 (ADR-0098): the BigQuery sample is a kind the probe reads."""
+
+    def test_the_bigquery_sample_is_a_kind_the_probe_reads(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        from skills._shared import source_probe
+
+        def no_bq(args: list[str], timeout: float) -> str:
+            raise FileNotFoundError("bq")
+
+        monkeypatch.setattr(source_probe, "_run_bq", no_bq)
+        source = {
+            "type": "sql",
+            "connection": _sample("## SQL Source Workflow", "bigquery"),
+        }
+        probe = probe_source("sample", source, tmp_path, limit=1)
+        # Without bq the estimate cannot be had; the kind is one the probe reads.
+        assert probe.not_probed is not None
+        assert probe.not_probed.reason is NotProbedReason.no_estimate
+
+    def test_the_sql_workflow_says_a_bigquery_source_is_read_below_the_limit(
+        self,
+    ) -> None:
+        workflow = unwrap(
+            section(_read_skill("catalog-register"), "## SQL Source Workflow")
+        )
+        assert "`probe.max_bytes_processed`" in workflow
+        assert "`bq`" in workflow
+        assert "ADR-0098" in workflow

@@ -1,4 +1,4 @@
-"""Load PremortemConfig from .insight/config.yaml with default merging."""
+"""Read .insight/config.yaml: the premortem thresholds and the limit of the probe."""
 
 from __future__ import annotations
 
@@ -14,6 +14,34 @@ _PREMORTEM_KEY_MAP: dict[str, str] = {
     "static_rows_high": "static_rows_high",
     "static_rows_medium": "static_rows_medium",
 }
+
+
+def _raw(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return {}
+    with path.open("r", encoding="utf-8") as f:
+        raw = YAML(typ="safe").load(f)
+    return raw if isinstance(raw, dict) else {}
+
+
+def load_probe_limit(path: Path) -> int:
+    """The bytes one costly source may be read for by ``design_io probe`` (ADR-0098).
+
+    Zero when the file, the ``probe`` section or the key is absent: no costly
+    source is read until the analyst writes a limit. A value that is not a count
+    of bytes raises ValueError rather than fall back, so a typo is not read as a
+    limit the analyst did not mean.
+    """
+    section = _raw(Path(path)).get("probe")
+    if not isinstance(section, dict) or "max_bytes_processed" not in section:
+        return 0
+    value = section["max_bytes_processed"]
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(
+            "config.yaml: probe.max_bytes_processed is a count of bytes, "
+            "an integer of 0 or more"
+        )
+    return value
 
 
 def load_premortem_config(path: Path) -> PremortemConfig:

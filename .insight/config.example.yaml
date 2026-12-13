@@ -20,3 +20,14 @@ premortem:
 
   # estimated_rows above this (and at or below static_rows_high) triggers MEDIUM.
   static_rows_medium: 1000000
+
+# =========================================================================
+# design_io probe -- the precheck of the data a design reads
+# =========================================================================
+#
+# A costly source (BigQuery) is read only when the estimate of the bytes its one
+# query reads (a dry run) is below this. Bytes, per source. Default 0: no costly
+# source is read. A local source (DuckDB, CSV) has no limit. See ADR-0098.
+probe:
+  # e.g. 1000000000 reads a source whose query reads less than 1 GB.
+  max_bytes_processed: 0

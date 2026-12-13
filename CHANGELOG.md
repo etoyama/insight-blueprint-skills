@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file is read as a CSV only when its name ends in `.csv`, `.tsv` or `.txt`. The `connection` of a source never
   reaches the output, an error or the record, and the validation hook refuses a hand write of the record.
   The plugin now depends on `duckdb`. No skill runs the command yet (#434).
+- **`design_io probe` reads a BigQuery source only when the estimate is below a limit.** Through the analyst's
+  own `bq`, the command takes the bytes its one query reads (a dry run) and runs the query only when they are
+  below `probe.max_bytes_processed` in `.insight/config.yaml`; with no limit written, no BigQuery source is read.
+  A source over the limit is recorded with the estimate and the limit, one whose estimate cannot be had with
+  the reason only. The plugin handles no credentials and adds no dependency. Not yet tried against BigQuery
+  itself (#436).
 
 ## [0.26.1] - 2026-12-12
 

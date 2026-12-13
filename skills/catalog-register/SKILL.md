@@ -241,6 +241,14 @@ a source before a design is handed over, reads a DuckDB source in this shape and
 the shape of the CSV workflow; a source in another shape is recorded as not read
 ([ADR-0094](../../docs/adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md)).
 
+A BigQuery source in the shape above (`provider`, `project_id`, `dataset`, `table`) is read by
+`design_io probe` through the analyst's own `bq`, which holds the credentials and the project the
+job runs in. The command first takes the estimate of the bytes its one query reads (a dry run, not
+billed) and runs the query only when the estimate is below `probe.max_bytes_processed` in
+`.insight/config.yaml`. With no limit written there, no BigQuery source is read; the record keeps the
+estimate and the limit, so the analyst sees how large a limit the source needs
+([ADR-0098](../../docs/adr/0098-the-data-probe-reads-bigquery-through-the-analysts-bq-below-a-limit-of-bytes.md)).
+
 ---
 
 ## catalog_io Reference

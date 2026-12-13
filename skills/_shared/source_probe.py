@@ -8,14 +8,21 @@ on, so it is dropped here and never travels up to a log or a record.
 Every figure is computed from one column alone (ADR-0094 3). No caller can give
 a query, a column or a filter: the SQL is built from this module's own text,
 with each name quoted and each path passed as an argument.
+
+A costly source (BigQuery) is read through the ``bq`` of the analyst's
+environment, and only when the estimate of its one query is below the limit
+(ADR-0094 5, ADR-0098). No key or token passes through this process.
 """
 
 from __future__ import annotations
 
 import codecs
+import json
 import math
 import os
+import re
 import shutil
+import subprocess
 import tempfile
 from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
@@ -74,11 +81,17 @@ _DUCKDB_ENCODINGS = {"utf-8": "utf-8", "utf-16": "utf-16", "iso8859-1": "latin-1
 
 
 class _Refused(Exception):
-    """A source this module does not read. Carries a reason and nothing else."""
+    """A source this module does not read. Carries why, and nothing of the source."""
 
-    def __init__(self, reason: NotProbedReason) -> None:
+    def __init__(
+        self,
+        reason: NotProbedReason,
+        *,
+        estimate: int | None = None,
+        limit: int | None = None,
+    ) -> None:
         super().__init__(reason.value)
-        self.reason = reason
+        self.not_probed = NotProbed(reason=reason, estimate=estimate, limit=limit)
 
 
 @contextmanager
@@ -244,7 +257,7 @@ def _duckdb_path(connection: Mapping[str, Any], root: Path) -> Path:
 
 
 def _read_duckdb(
-    source: Mapping[str, Any], connection: Mapping[str, Any], root: Path
+    source: Mapping[str, Any], connection: Mapping[str, Any], root: Path, limit: int
 ) -> tuple[int, list[ColumnProfile]]:
     path = _duckdb_path(connection, root)
     # Read-only, so no statement can change the file (ADR-0094 4); without
@@ -290,7 +303,7 @@ def _readable_by_duckdb(path: Path, encoding: str) -> Generator[tuple[Path, str]
 
 
 def _read_csv(
-    source: Mapping[str, Any], connection: Mapping[str, Any], root: Path
+    source: Mapping[str, Any], connection: Mapping[str, Any], root: Path, limit: int
 ) -> tuple[int, list[ColumnProfile]]:
     path = _local_file(connection.get("file_path"), root)
     if path.suffix.lower() not in _CSV_SUFFIXES:
@@ -310,25 +323,247 @@ def _read_csv(
             return _profile(con, _quote(_CSV_VIEW))
 
 
+# -- BigQuery ---------------------------------------------------------------
+
+# Seconds a call of bq may take. The schema and the dry run are quick; the query
+# reads the table.
+_BQ_QUICK = 120
+_BQ_QUERY = 900
+# The names BigQuery gives its projects, datasets and tables. A name of any other
+# shape is not sent: it is placed in a statement and in an argument of bq.
+_BQ_PROJECT = re.compile(r"(?:[a-z0-9.-]+:)?[a-z][a-z0-9-]*[a-z0-9]")
+_BQ_DATASET = re.compile(r"[A-Za-z0-9_]+")
+_BQ_TABLE = re.compile(r"\w[\w\- ]*")
+_BQ_NUMBERS = frozenset(
+    "INTEGER INT64 FLOAT FLOAT64 NUMERIC BIGNUMERIC DECIMAL BIGDECIMAL".split()
+)
+_BQ_ORDERED = _BQ_NUMBERS | {
+    "STRING",
+    "BOOLEAN",
+    "BOOL",
+    "DATE",
+    "DATETIME",
+    "TIME",
+    "TIMESTAMP",
+}
+# The estimate is used only when the bytes cannot be more than it says.
+_BQ_ACCURATE = frozenset({"PRECISE", "UPPER_BOUND"})
+
+
+def _is_bigquery(source: Mapping[str, Any], connection: Mapping[str, Any]) -> bool:
+    provider = connection.get("provider")
+    return isinstance(provider, str) and provider.lower() == "bigquery"
+
+
+def _run_bq(args: list[str], timeout: float) -> str:
+    """What ``bq`` prints for *args*, as JSON. Raises on any failure.
+
+    The analyst's ``bq`` holds the credentials and the project the job runs in;
+    nothing of them passes through here. Its error text names what it failed on,
+    and the caller drops it.
+    """
+    bq = shutil.which("bq")
+    if bq is None:
+        raise FileNotFoundError("bq")
+    done = subprocess.run(
+        [bq, "--headless", "--quiet", "--format=json", *args],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=True,
+    )
+    return done.stdout
+
+
+def _bq_table(connection: Mapping[str, Any]) -> tuple[str, str, str]:
+    names = (
+        (connection.get("project_id"), _BQ_PROJECT),
+        (connection.get("dataset"), _BQ_DATASET),
+        (connection.get("table"), _BQ_TABLE),
+    )
+    if not all(isinstance(n, str) and shape.fullmatch(n) for n, shape in names):
+        raise _Refused(NotProbedReason.unsupported)
+    project, dataset, table = (str(n) for n, _ in names)
+    return project, dataset, table
+
+
+def _bq_quote(name: str) -> str:
+    return "`" + name.replace("\\", "\\\\").replace("`", "\\`") + "`"
+
+
+def _bq_fields(shown: object) -> list[tuple[str, str, str]]:
+    if not isinstance(shown, list) or not shown:
+        raise ValueError("schema")
+    fields = []
+    for field in shown:
+        if not isinstance(field, dict):
+            raise ValueError("schema")
+        name, kind = field.get("name"), field.get("type")
+        if not isinstance(name, str) or not isinstance(kind, str):
+            raise ValueError("schema")
+        fields.append((name, kind.upper(), str(field.get("mode", "NULLABLE")).upper()))
+    return fields
+
+
+def _bq_column(column: str, kind: str, mode: str) -> str:
+    """The figures of one column, from that column alone (ADR-0094 3)."""
+    if mode == "REPEATED":
+        # BigQuery holds no NULL array: an empty one stands for it.
+        return "STRUCT(0 AS nulls)"
+    if kind not in _BQ_ORDERED:
+        return f"STRUCT(COUNTIF({column} IS NULL) AS nulls)"
+    is_number = kind in _BQ_NUMBERS
+    spread = f"APPROX_QUANTILES(CAST({column} AS FLOAT64), 4)" if is_number else "NULL"
+    numbers = (
+        f"COUNTIF(SAFE_CAST({column} AS FLOAT64) IS NOT NULL)"
+        if kind == "STRING"
+        else "0"
+    )
+    held = f"COUNT({column})" if kind == "STRING" else "0"
+    # The values of a number never leave BigQuery, nor those of a text of numbers.
+    listed = "NULL"
+    if not is_number:
+        as_text = (
+            f" AND (COUNT({column}) = 0 OR COUNTIF(SAFE_CAST({column} AS FLOAT64) "
+            f"IS NOT NULL) < {NUMERIC_TEXT_SHARE} * COUNT({column}))"
+            if kind == "STRING"
+            else ""
+        )
+        listed = (
+            f"IF(COUNT(DISTINCT {column}) <= {MAX_LISTED_VALUES}{as_text}, "
+            f"ARRAY_AGG(DISTINCT {column} IGNORE NULLS ORDER BY {column} "
+            f"LIMIT {MAX_LISTED_VALUES}), NULL)"
+        )
+    return (
+        f"STRUCT(COUNTIF({column} IS NULL) AS nulls, "
+        f"COUNT(DISTINCT {column}) AS distinct_values, MIN({column}) AS low, "
+        f"MAX({column}) AS high, {spread} AS spread, {numbers} AS numbers, "
+        f"{held} AS held, {listed} AS listed)"
+    )
+
+
+def _bq_sql(table: str, fields: list[tuple[str, str, str]]) -> str:
+    """One SELECT for every figure of *table*, so its dry run is its whole cost."""
+    columns = ",\n".join(
+        f"  -- c{i}\n  {_bq_column(_bq_quote(name), kind, mode)} AS c{i}"
+        for i, (name, kind, mode) in enumerate(fields)
+    )
+    return (
+        "SELECT TO_JSON_STRING(t) AS probe FROM (\n"
+        f"SELECT COUNT(*) AS n,\n{columns}\nFROM {table}\n) AS t"
+    )
+
+
+def _bq_estimate(sql: str) -> int:
+    """The bytes the dry run of *sql* says it reads. Raises when it says nothing sure."""
+    job = json.loads(
+        _run_bq(["query", "--use_legacy_sql=false", "--dry_run", sql], _BQ_QUICK)
+    )
+    query = job["statistics"]["query"]
+    if query.get("totalBytesProcessedAccuracy", "PRECISE") not in _BQ_ACCURATE:
+        raise ValueError("estimate")
+    estimate = int(query["totalBytesProcessed"])
+    if estimate < 0:
+        raise ValueError("estimate")
+    return estimate
+
+
+def _bq_profile(
+    fields: list[tuple[str, str, str]], answer: object
+) -> tuple[int, list[ColumnProfile]]:
+    if not isinstance(answer, list) or len(answer) != 1:
+        raise ValueError("answer")
+    row = json.loads(answer[0]["probe"])
+    rows = row["n"]
+    if isinstance(rows, bool) or not isinstance(rows, int):
+        raise ValueError("answer")
+    return rows, [
+        _bq_column_profile(name, kind, mode, row[f"c{i}"])
+        for i, (name, kind, mode) in enumerate(fields)
+    ]
+
+
+def _bq_column_profile(
+    name: str, kind: str, mode: str, figures: dict[str, Any]
+) -> ColumnProfile:
+    nulls = int(figures["nulls"])
+    if mode == "REPEATED" or kind not in _BQ_ORDERED:
+        return ColumnProfile(name=_text(name), nulls=nulls)
+    is_number = kind in _BQ_NUMBERS
+    distinct = int(figures["distinct_values"])
+    held, numbers = int(figures["held"]), int(figures["numbers"])
+    holds_numbers = is_number or (held > 0 and numbers >= NUMERIC_TEXT_SHARE * held)
+    # The rule is kept here too: what BigQuery listed is used only when it may be.
+    listed = figures.get("listed")
+    values: list[Scalar] | None = None
+    if not holds_numbers and distinct <= MAX_LISTED_VALUES and isinstance(listed, list):
+        values = [v for raw in listed if (v := _scalar(raw)) is not None]
+    spread = figures.get("spread")
+    quartiles = (
+        _finite_quartiles(spread[1:4])
+        if is_number and isinstance(spread, list) and len(spread) == 5
+        else None
+    )
+    return ColumnProfile(
+        name=_text(name),
+        min=_scalar(figures.get("low")),
+        max=_scalar(figures.get("high")),
+        nulls=nulls,
+        distinct=distinct,
+        values=values,
+        quartiles=quartiles,
+    )
+
+
+def _read_bigquery(
+    source: Mapping[str, Any], connection: Mapping[str, Any], root: Path, limit: int
+) -> tuple[int, list[ColumnProfile]]:
+    """Read *connection*'s table only when the estimate of its query is below *limit*."""
+    project, dataset, table = _bq_table(connection)
+    try:
+        fields = _bq_fields(
+            json.loads(
+                _run_bq(["show", "--schema", f"{project}:{dataset}.{table}"], _BQ_QUICK)
+            )
+        )
+        sql = _bq_sql(_bq_quote(f"{project}.{dataset}.{table}"), fields)
+        estimate = _bq_estimate(sql)
+    except Exception:  # noqa: BLE001 - bq's message names the table and the project
+        raise _Refused(NotProbedReason.no_estimate) from None
+    if estimate >= limit:
+        raise _Refused(NotProbedReason.over_limit, estimate=estimate, limit=limit)
+    # BigQuery refuses the job too if it would bill more than the limit.
+    answer = _run_bq(
+        ["query", "--use_legacy_sql=false", f"--maximum_bytes_billed={limit}", sql],
+        _BQ_QUERY,
+    )
+    return _bq_profile(fields, json.loads(answer))
+
+
 # One row per kind of source: whether the connection is of that kind, and how to
 # read it. A new kind of source is a new row.
 _Read = Callable[
-    [Mapping[str, Any], Mapping[str, Any], Path], tuple[int, list[ColumnProfile]]
+    [Mapping[str, Any], Mapping[str, Any], Path, int], tuple[int, list[ColumnProfile]]
 ]
 _READERS: tuple[
     tuple[Callable[[Mapping[str, Any], Mapping[str, Any]], bool], _Read], ...
 ] = (
     (_is_csv, _read_csv),
     (_is_duckdb, _read_duckdb),
+    (_is_bigquery, _read_bigquery),
 )
 
 
-def probe_source(source_id: str, source: Mapping[str, Any], root: Path) -> SourceProbe:
+def probe_source(
+    source_id: str, source: Mapping[str, Any], root: Path, *, limit: int = 0
+) -> SourceProbe:
     """Describe the columns of *source*, a catalog source as it is on file.
 
     *root* is what a relative path is read from (the folder that holds
-    ``.insight``). Raises nothing: a source that cannot be read comes back with
-    its reason, and the text of the driver's error is dropped.
+    ``.insight``). *limit* is the bytes a costly source may be read for; a local
+    source has none. Raises nothing: a source that cannot be read comes back
+    with its reason, and the text of the driver's error is dropped.
     """
     connection = source.get("connection")
     if not isinstance(connection, Mapping):
@@ -337,9 +572,9 @@ def probe_source(source_id: str, source: Mapping[str, Any], root: Path) -> Sourc
         if not is_kind(source, connection):
             continue
         try:
-            rows, columns = read(source, connection, root)
+            rows, columns = read(source, connection, root, limit)
         except _Refused as refused:
-            return _not_probed(source_id, refused.reason)
+            return SourceProbe(source_id=source_id, not_probed=refused.not_probed)
         except Exception:  # noqa: BLE001 - a driver's message holds the path it failed on
             return _not_probed(source_id, NotProbedReason.unreadable)
         return SourceProbe(source_id=source_id, rows=rows, columns=columns)
