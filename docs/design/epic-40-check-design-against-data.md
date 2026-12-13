@@ -504,6 +504,47 @@ Story 40.2 で決めた。
   記録は検証 hook が手書きを止め、`design_io self-check` は書く前に、記録がファイルから読み戻せることを確かめる（YAML が変える文字は、ファイルが返す形にしてから比べる）。
   読めなくなるのは、hook の外（シェルからの書き込み）で壊したときと、記録の型が違う版の plugin で読んだときである。
 
+### Decision: the-precheck-runs-at-the-head-of-the-check-while-handover-names-a-design
+
+Story 40.5 で決めた。
+
+- What: Step 3H の事前確認は新しい番号の項目にしない。3 の **check before handing over** の中で、`no_data_scope` の次、任せる前の確認が任されているときの節の前に置く。
+  `tree_io handover` の `precheck_not_done` が空でない間は、確認を求めず、レビューにも回さず、挙がった分析設計ごとに事前確認を流してから、2つの命令をもう一度流す。
+  手順の中身は `handover.md` の新しい節 `#### The precheck of a design` に書く。2 の **designs** は「確認の前に premortem を回さない。データは事前確認が読むものだけ」と書く。
+- Why: 初めての回も、再開した回も、分析者のコメントで分析設計を直した後も、`precheck_not_done` が同じ1つの入口で挙げる（記録が無い、自己点検が無い、古い）。
+  手順が出し分ける条件を、コードの出力のキーに限れる（FLOW-0027）。
+- Criteria: M1 任せる前の確認を求める前に、任せる分析設計ごとに事前確認を通す（US-1 AC 1）。M2 任された確認でも、レビューの前に事前確認を通す（US-2 AC 5）。
+  W1 手順が出し分ける条件がコードの出力にある（高、FLOW-0027）。W2 ほかのファイルが指す項目の番号を変えない（中、Claude の推測。`delegation.md` が「item 3 of Step 3H」と書き、そのファイルは Story 40.6 の領分）。
+  比べた案は、(a) 3 の中に置く、(b) 2 と 3 の間に新しい番号の項目を足す、(c) 見本の 6 のとおり「2b.」と書く、の3つ。(b) は W2 を満たさない。(c) は番号の項目を読む構造テストが項目として読まず、Markdown の並びにもならない。決め手は W1 で、(a) を採った。
+- Affected modules: `skills/analysis-auto/references/handover.md`、`skills/analysis-auto/SKILL.md`（Gate policy の行と、その下の説明）、`skills/analysis-design/SKILL.md`（Step 2.6）。
+- Alternatives considered: 2 の **designs** の終わりで分析設計を書くたびに事前確認を流す（再開した回とコメントの後の流れが別になり、`precheck_not_done` を読む段が結局要る）。
+- Consequences: 手順の文は `tree_io handover` のキー `precheck_not_done`・`scope_changed`・`not_probed` を名指しする。キーを足すのは Story 40.4 で、形は 40.4 が決めたものに合わせた（`precheck_not_done` の各要素の `needs_probe` で、`design_io probe` からやり直すか `design_io self-check` だけをやり直すかを分ける）。40.4 が形を変えたら、手順の文も直す。
+  チャットの確認の文に、範囲を直した分析設計と、読み取れなかったデータソースの行を足した（見本の 2）。文は `handover` の出力の `label`・`before`・`after` と `why` をそのまま書き、対話エージェントは組み直さない。
+  範囲を直すことを任せる判断（`DelegatedGate` の5つ目）はまだ無い。そこで手順の文は、任せる前の確認が任されていても、`scope_changed` の分析設計を任された判断から外し、分析者に聞くと書いた（US-4 AC 3）。
+  任され方の中身と、範囲を直すことも任されたときの扱いは、Story 40.6 が `delegation.md` と手順の文に書く。
+  `needs_probe` が false でも、その分析設計の `design_io probe` の出力が会話に無ければ（再開した回など）、probe から流し直す。自己点検は probe が出した値を読み、ほかに値を出す命令が無いからである。流し直しても自己点検と直しは残る。
+  分析者のコメントが頼んだ変更は、今までどおり `design_io update`（`/analysis-design` の Step 3b）で書く。事前確認で見つけた食い違いの直しだけを self-check の `changes` で書く。
+  確認の後に premortem の結果で分析者が抽出や手法を変えた分析設計は、事前確認をやり直さずに分析へ進む（4 は 3 に戻らず、`design_io transition` は事前確認を見ない）。分析者自身の変更なので塞がない。
+
+### Decision: a-source-not-probed-is-left-to-the-analyst
+
+Story 40.5 で決めた。
+
+- What: データの確かめが流さなかったデータソースがあっても、対話エージェントはその分析設計の事前確認を続ける。`.insight/config.yaml`、catalog、分析設計の `source_ids` を、読ませるために変えない。
+  確認の文で、そのデータソースと理由を言う。分析者に読ませ方を聞かれたら、手順の文の表のとおり、理由ごとに分析者が直す所を言う（`project_not_listed` は一覧に project を足す、
+  `limit` が0の `over_limit` は上限を書く、`limit` が1以上の `over_limit` は上限を上げるか絞ったデータソースにする、`no_estimate` は `bq` が動くか、`outside_project` はファイルを動かすか `database_path_env`、
+  `unreadable` はファイルか環境変数があるか、`unsupported`・`hidden_file`・`not_a_data_file` は直す所が無い）。
+  自己点検では、全部のデータソースが流れなかったときだけ、`data_fit` と `census_inference` を `not_checkable` にする（命令が求める条件のとおり）。
+- Why: 上限と読んでよい project は、分析者が費用と出どころを決める欄である（ADR-0098）。対話エージェントが書き換えると、分析者の知らない読み取りが起きる（ADR-0093 の M2）。
+  流せなかったデータソースを読む分析設計も、理由の記録と自己点検があれば任せる前の確認に出せる（US-3 AC 4）。
+- Criteria: M1 分析者の知らないうちに大きな読み取りが起きない（ADR-0093 の M2）。W1 分析者が何を直せば読めるかを知れる（中、Story 40.3 の引き継ぎ）。
+  W2 手順の文の量（低、Claude の推測）。比べた案は、表を置く、理由だけを言って直し方は言わない、の2つ。決め手は W1。
+- Affected modules: `skills/analysis-auto/references/handover.md`。
+- Alternatives considered: 流せなかったデータソースを読む分析設計を、事前確認の済んでいない分析設計として止める（US-3 AC 4 に反する）。
+- Consequences: 表の `limit` と `estimate` は `design_io probe` の出力から読む。`tree_io handover` の `not_probed` は理由とページの文（`why`）を持ち、`limit` と `estimate` を持たないので、再開した回で直し方を聞かれたら、記録を出す `design_io probe` を流し直すことになる。
+  `design_io probe` が分析設計を断ったとき（catalog に無いデータソース、`source_ids` が空）は、前者は `/catalog-register` で登録するか分析設計を外すかを分析者に聞く（登録はファイルの先頭を読むので、分析者を待つ）。
+  後者は Brief から `design_io update` で `source_ids` を書いてから流し、Brief が会話に無ければ分析者に聞く。後者は事前確認の前の書き込みなので、「事前確認で見つけた食い違いの直しは self-check で書く」に当たらない。
+
 ### Decision: the-check-shows-the-precheck-of-a-design-only-once-it-is-done
 
 Story 40.4 で決めた。
@@ -537,7 +578,7 @@ Story 40.4 で決めた。
 | Story 40.2 | ✓ | ✓ | —（命令を呼ぶ skill がまだ無い。流れを通すテストは Story 40.7） |
 | Story 40.3 | ✓ | ✓ | —（命令を呼ぶ skill がまだ無い。実際の BigQuery での確かめは #441 に回した） |
 | Story 40.4 | ✓ | ✓ | —（`tree_io handover` を読む手順の文は 40.5。流れを通すテストは Story 40.7） |
-| Story 40.5 | ☐ | ☐ | ☐ |
+| Story 40.5 | ✓ | ✓ | —（手順の文だけを変えた。Step 3H の流れを端から端まで通すテストは Story 40.7） |
 | Story 40.6 | ☐ | ☐ | ☐ |
 | Story 40.7 | ☐ | ☐ | ☐ |
 | Story をまたぐ流れ | —（通しテストは Integration に書く） | ☐ | ☐ |
@@ -563,3 +604,6 @@ Story 40.4 で決めた。
 - 2026-12-13 — 人間が ARCHITECTURE の全体図の `ProbeConfig` の箱を承認した
 - 2026-12-13 — 人間が、BigQuery を実際の BigQuery で確かめないまま出すと決めた（確かめる人がいない。ADR-0094 の Negative と ADR-0098 を書き換えた。確かめは #441）
 - 2026-12-13 — Story 40.4 completed: `tree_io handover` が、設計の事前確認の済んでいない分析設計（`precheck_not_done`）、範囲を直した分析設計の直す前と後（`scope_changed`）、流さなかったデータソースの理由（`not_probed`）を返す。任せる前の確認の節に、データの確かめと出す前の読み直しの2行と、範囲を直した印を足した。civic-insight の FISCAL の写し（FISCAL-H12・H13）で probe → self-check → handover → ページを通した
+- 2026-12-13 — Story 40.5 completed: Step 3H の check before handing over が、`tree_io handover` の `precheck_not_done` が空になるまで確認もレビューも求めず、新しい節 The precheck of a design が分析設計ごとに `design_io probe` と `design_io self-check` を通す。データの確かめの後の直しは self-check の `changes` で書き、`design_io update` で直さない。設計が答える値は計算しない。全件に検定を使う分析設計は手法を変えずに母集団を書く。自己点検はレビューの代わりにしない。合成のテーマ（LIB、データソースを CSV で登録）で、手順の文が見せる probe と self-check の入力をそのまま流し、`state: done`・`scope_changed: true` と直す前と後が記録に残ること、記録にファイルのパスが出ないことを確かめた。`handover` のキーは Story 40.4 が足すので、`precheck_not_done` で止まることはまだ確かめていない
+- 2026-12-13 — Story 40.5: バグ・セキュリティのレビュー（1巡目、Medium 3件・Low 8件）の指摘で、再開した回は probe から流し直す、任された確認でも範囲を直した分析設計は分析者に聞く、コメントの変更は `design_io update` で書き食い違いの直しだけを self-check で書く、と手順の文を直した。流さなかった理由の表を、コードの理由に合わせた
+- 2026-12-13 — Story 40.5: 実データで使ってみる段を省いた（変えたのは手順の文だけで、命令は 40.1・40.2 が civic-insight で確かめた。手順の文のとおりに対話エージェントが動くかは、Epic のゲートの前に確かめる）

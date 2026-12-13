@@ -14,6 +14,7 @@ Test list, by the rules of US-3 AC 1, 4 and US-4 AC 1, 2:
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -253,3 +254,65 @@ class TestThePageReadsTheSameRecord:
         assert result.returncode == 0, result.stderr
         out = json.loads(result.stdout)
         assert {"precheck_not_done", "scope_changed", "not_probed"} <= set(out)
+
+
+HANDOVER_MD = (
+    Path(__file__).resolve().parents[2]
+    / "skills"
+    / "analysis-auto"
+    / "references"
+    / "handover.md"
+)
+PRECHECK_KEYS = ("precheck_not_done", "scope_changed", "not_probed")
+# Named in the same sentences, but not read from the output of handover: the
+# command itself, a gate of the delegation and a field of the design.
+NOT_OUTPUT = {"handover", "handover_check", "data_scope"}
+
+
+def _names_the_procedure_reads() -> set[str]:
+    """Every key or value spelled in code in the sentences of the check that name a precheck key."""
+    text = HANDOVER_MD.read_text(encoding="utf-8")
+    # The step that runs handover and asks the check; the precheck section reads
+    # the output of design_io probe, not of handover.
+    step = re.search(
+        r"^3\. \*\*check before handing over\*\*.*?(?=^4\. )", text, re.S | re.M
+    )
+    assert step is not None
+    # Sentence by sentence: a bullet also sums up differing, which is not the precheck's.
+    sentences = re.split(r"(?<=[.:])\s+(?=[A-Z])", step.group(0))
+    spans = [
+        span
+        for sentence in sentences
+        if any(f"`{key}`" in sentence for key in PRECHECK_KEYS)
+        for span in re.findall(r"`([^`]+)`", sentence)
+    ]
+    names = {s for s in spans if re.fullmatch(r"[a-z_]+", s)}
+    names |= {n for s in spans for n in re.findall(r"\{([a-z_]+)\}", s)}
+    return names - NOT_OUTPUT
+
+
+def _keys_and_values(value: object) -> set[str]:
+    if isinstance(value, dict):
+        return set(value) | {
+            found for v in value.values() for found in _keys_and_values(v)
+        }
+    if isinstance(value, list):
+        return {found for v in value for found in _keys_and_values(v)}
+    return {value} if isinstance(value, str) else set()
+
+
+def test_every_key_the_procedure_names_is_in_the_output(handed) -> None:
+    base, first, second = handed
+    shown = _keys_and_values(tree_io.handover("LIB", base_dir=base))
+    design_precheck.record_probe(first, base)
+    shown |= _keys_and_values(tree_io.handover("LIB", base_dir=base))
+    design_io.self_check_design(first, _payload(**NARROWED), base)
+    _checked(base, second, **PARTLY_READ)
+    shown |= _keys_and_values(tree_io.handover("LIB", base_dir=base))
+    design_io.update_design(first, {"data_scope": {**SCOPE, "grain": "本1冊"}}, base)
+    shown |= _keys_and_values(tree_io.handover("LIB", base_dir=base))
+
+    named = _names_the_procedure_reads()
+
+    assert {"state", "needs_probe", "label", "before", "after", "why"} <= named
+    assert named - shown == set()
