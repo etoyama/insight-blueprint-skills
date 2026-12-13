@@ -125,6 +125,22 @@ class TestThePrecheckSeesTheDataOnlyThroughTheProbe:
         assert said_together(precheck, "never compute", "`comparison`")
         assert said_together(precheck, "never compute", "question it explores")
 
+    def test_no_minimum_maximum_or_quartiles_is_written_whatever_the_table(
+        self,
+    ) -> None:
+        precheck = _precheck()
+        # Whether a table holds one row per group is in no output of the code
+        # (FLOW-0027), so the rule carries no such condition (the gate of Epic 40).
+        assert said_together(
+            precheck,
+            "write no",
+            "minimum",
+            "maximum",
+            "quartiles",
+            "whatever the table",
+        )
+        assert "in a table of one row per\n  group, the minimum" not in precheck
+
     def test_no_source_is_read_another_way(self) -> None:
         precheck = _precheck()
         assert said_together(precheck, "no query of your own", "no file of a source")

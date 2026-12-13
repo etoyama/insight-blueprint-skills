@@ -300,9 +300,9 @@ echo '{"items": [{"lens": "denominator", "result": "agrees"}, {"lens": "grain", 
   your own, read no file of a source or of the catalog, and never ask for `connection`.
 - Never compute what the design answers: for a confirmation, the primary metric compared as
   its `comparison` says, by group or in any other cut; for an exploration, the answer to the
-  question it explores. The probe returns no such value; but in a table of one row per
-  group, the minimum and the maximum of a column are the values of two groups, so write
-  neither in a `note` nor in the question.
+  question it explores. The probe returns no such value. Whatever the table, write no
+  minimum, maximum or quartiles of a column in a `note` or in the question: where a table
+  holds one row per group, they are the values of groups.
 - When `design_io probe` refuses a design, show stderr. For a source the catalog lacks, ask
   the analyst whether to register it with `/catalog-register` or to leave the design out:
   registering reads the head of the file, so it waits for the analyst. A design without
