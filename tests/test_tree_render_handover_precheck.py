@@ -427,8 +427,5 @@ class TestTheLeadWhileOneIsNotDone:
 def test_the_lead_names_the_conditions_of_the_mark() -> None:
     from skills._shared.tree_words import PRECHECK_LEAD
 
-    assert (
-        "データとの照らし合わせ" in PRECHECK_LEAD
-        or LENS_WORDS[SelfCheckLens.data_fit] in PRECHECK_LEAD
-    )
+    assert LENS_WORDS[SelfCheckLens.data_fit] in PRECHECK_LEAD
     assert "データソースか対象" in PRECHECK_LEAD

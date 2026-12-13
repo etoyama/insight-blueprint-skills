@@ -316,3 +316,28 @@ def test_every_key_the_procedure_names_is_in_the_output(handed) -> None:
 
     assert {"state", "needs_probe", "label", "before", "after", "why"} <= named
     assert named - shown == set()
+
+
+# A line of the question the chat writes, and the list of the output whose
+# items it fills in: each name in braces is a key of an item of that list.
+TEMPLATE_LINES = {
+    "データに合わせて範囲を直した分析設計:": ("scope_changed", "changes"),
+    "データを読み取れなかったデータソース:": ("not_probed", None),
+}
+
+
+def test_each_line_of_the_question_reads_the_keys_of_its_own_list(handed) -> None:
+    base, first, second = handed
+    _checked(base, first, **NARROWED)
+    _checked(base, second, **PARTLY_READ)
+    out = tree_io.handover("LIB", base_dir=base)
+    text = HANDOVER_MD.read_text(encoding="utf-8")
+
+    for head, (key, inner) in TEMPLATE_LINES.items():
+        (line,) = [ln for ln in text.splitlines() if ln.strip().startswith(head)]
+        names = set(re.findall(r"\{([a-z_]+)\}", line))
+        item = out[key][0]
+        keys = set(item) | (set(item[inner][0]) if inner else set())
+
+        assert names, head
+        assert names - keys == set(), head
