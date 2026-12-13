@@ -20,7 +20,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
-from typing import Any, Literal, Self
+from typing import Any, Literal, NamedTuple, Self
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
@@ -355,9 +355,13 @@ def scope_changes(precheck: DesignPrecheck) -> list[FieldChange]:
     """
     if precheck.self_check is None:
         return []
+    return _scope_changes_of(precheck.self_check)
+
+
+def _scope_changes_of(check: SelfCheck) -> list[FieldChange]:
     return [
         change
-        for item in precheck.self_check.items
+        for item in check.items
         for change in item.changes
         if item.lens is SelfCheckLens.data_fit or change.field in SCOPE_FIELDS
     ]
@@ -378,13 +382,19 @@ def precheck_json(precheck: DesignPrecheck) -> dict[str, Any]:
     return dumped
 
 
+class DonePrecheck(NamedTuple):
+    """A precheck done for the design as it is now: the probe and the self-check of it."""
+
+    probe: DataProbe
+    self_check: SelfCheck
+
+
 @dataclass(frozen=True)
 class PrecheckReading:
     """Whether the precheck of one design is done for the design as it is now.
 
     ``design_precheck.precheck_reading`` and ``design_io.self_check_design``
-    are its makers. The tree
-    handover and the page read it from there.
+    are its makers. The tree handover and the page read it from there.
     """
 
     design_id: str
@@ -394,6 +404,15 @@ class PrecheckReading:
     # Whether a fix moved what the data has to hold; false without a record.
     scope_changed: bool
     precheck: DesignPrecheck | None
+    # What was done, exactly when the state is done: what the check shows.
+    done: DonePrecheck | None = None
+
+    def __post_init__(self) -> None:
+        if (self.state == "done") != (self.done is not None):
+            raise ValueError(
+                f"{self.design_id}: a reading holds what was done exactly when "
+                "it is done"
+            )
 
 
 def reading_of(
@@ -402,12 +421,17 @@ def reading_of(
     """*precheck* read against *design*, the file as read."""
     if precheck is None:
         return PrecheckReading(design_id, "no_record", True, False, None)
+    state = precheck.reading(design)
+    check = precheck.self_check
     return PrecheckReading(
         design_id,
-        precheck.reading(design),
+        state,
         not precheck.reads_sources_of(design),
         precheck.scope_changed(),
         precheck,
+        DonePrecheck(precheck.probe, check)
+        if state == "done" and check is not None
+        else None,
     )
 
 
@@ -430,6 +454,4 @@ def done_scope_changes(reading: PrecheckReading) -> list[FieldChange]:
     refuses a design that has them when fixing the scope is not delegated
     (ADR-0095 5).
     """
-    if reading.state != "done" or reading.precheck is None:
-        return []
-    return scope_changes(reading.precheck)
+    return _scope_changes_of(reading.done.self_check) if reading.done else []

@@ -240,14 +240,12 @@ def _probe_cell(design: HandoverDesign, *, upload: bool) -> Html:
 
 
 def _self_check_cell(design: HandoverDesign) -> Html:
-    if not design.precheck_done:
+    done = design.precheck.done
+    if done is None:
         return el("td", PRECHECK_STATE_WORDS[design.precheck.state])
-    record = design.precheck.precheck
-    # A done reading has a record with its self-check.
-    assert record is not None and record.self_check is not None
     return el(
         "td",
-        el("ul", join(_lens(i) for i in record.self_check.items), class_="self-check"),
+        el("ul", join(_lens(i) for i in done.self_check.items), class_="self-check"),
     )
 
 

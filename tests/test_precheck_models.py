@@ -19,15 +19,18 @@ from insight_blueprint.models.precheck import (
     ColumnProfile,
     DataProbe,
     DesignPrecheck,
+    DonePrecheck,
     FieldChange,
     NotProbed,
     NotProbedReason,
+    PrecheckReading,
     SelfCheck,
     SelfCheckItem,
     SelfCheckLens,
     SourceProbe,
     precheck_digest,
     precheck_json,
+    reading_of,
 )
 
 NOW = datetime.fromisoformat("2026-12-13T10:00:00+09:00")
@@ -486,3 +489,37 @@ class TestTheReading:
         assert precheck.self_check is not None
         precheck.self_check.design_digest = precheck_digest(file)
         assert precheck.reading(file) == "stale"
+
+
+class TestADoneReadingHoldsWhatWasDone:
+    def _record(self) -> tuple[DesignPrecheck, dict]:
+        file = _design()
+        precheck = _precheck([_read()], _items())
+        assert precheck.self_check is not None
+        precheck.self_check.design_digest = precheck_digest(file)
+        return precheck, file
+
+    def test_a_done_reading_holds_the_probe_and_its_self_check(self) -> None:
+        precheck, file = self._record()
+        done = reading_of("LIB-H01", file, precheck).done
+        assert done == DonePrecheck(precheck.probe, precheck.self_check)
+
+    def test_a_reading_that_is_not_done_holds_none(self) -> None:
+        precheck, file = self._record()
+        stale = reading_of(
+            "LIB-H01", {**file, "methodology": {"method": "x"}}, precheck
+        )
+        assert stale.state == "stale"
+        assert stale.done is None
+        assert reading_of("LIB-H01", file, None).done is None
+
+    def test_a_reading_said_done_without_what_was_done_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="done"):
+            PrecheckReading("LIB-H01", "done", False, False, None)
+
+    def test_a_reading_not_done_with_what_was_done_is_refused(self) -> None:
+        precheck, _ = self._record()
+        assert precheck.self_check is not None
+        done = DonePrecheck(precheck.probe, precheck.self_check)
+        with pytest.raises(ValueError, match="done"):
+            PrecheckReading("LIB-H01", "stale", False, False, precheck, done)

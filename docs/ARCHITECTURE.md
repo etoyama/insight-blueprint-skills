@@ -695,6 +695,12 @@ classDiagram
         needs_probe
         scope_changed
         precheck
+        done
+    }
+    class DonePrecheck {
+        <<Value Object>>
+        probe
+        self_check
     }
     class SelfCheck {
         <<Value Object>>
@@ -1147,6 +1153,7 @@ classDiagram
     DesignPrecheck ..> AnalysisDesign : design_id（分析設計ごとに0か1つ）
     DataProbe "1" *-- "1..*" SourceProbe
     PrecheckReading ..> DesignPrecheck : 今の分析設計に照らして読む（保存しない）
+    PrecheckReading "1" *-- "0..1" DonePrecheck : 済んだときだけ持つ
     SourceProbe "1" *-- "0..*" ColumnProfile
     SourceProbe "1" *-- "0..1" NotProbed
     NotProbed --> NotProbedReason

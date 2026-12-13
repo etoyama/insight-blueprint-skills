@@ -180,7 +180,7 @@ class HandoverDesign:
 
     @property
     def precheck_done(self) -> bool:
-        return self.precheck.state == "done"
+        return self.precheck.done is not None
 
     @property
     def scope_changes(self) -> list[FieldChange]:
@@ -190,8 +190,8 @@ class HandoverDesign:
     @property
     def probed(self) -> list[SourceProbe]:
         """What the probe found of each source, once its precheck is done; else none."""
-        record = self.precheck.precheck
-        return list(record.probe.sources) if self.precheck_done and record else []
+        done = self.precheck.done
+        return list(done.probe.sources) if done else []
 
     @property
     def states_scope(self) -> bool:
