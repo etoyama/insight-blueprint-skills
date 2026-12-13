@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`tree_io` is split into `tree_round` and `tree_write`, with no change in behaviour.** The commands of
+  `python -m skills._shared.tree_io` and what they print stay the same. A test now keeps each module of
+  `skills/_shared`, `src` and `hooks` at or under 1000 lines (ADR-0099).
+
 ## [0.27.0] - 2026-12-13
 
 ### Added

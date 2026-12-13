@@ -8,7 +8,8 @@ is built by ``tree_render`` and is never edited.
 
 The final report ``reports/{theme_id}.md`` is written by ``tree_report``.
 
-Writes go through ``tree_io``, which also carries the CLI for these reads.
+Writes go through ``tree_io`` and ``tree_round``, which save through ``tree_write``.
+``tree_io`` also carries the CLI for these reads.
 """
 
 from __future__ import annotations
