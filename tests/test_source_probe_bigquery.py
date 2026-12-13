@@ -553,3 +553,64 @@ class TestTheCommandPassesTheLimit:
         monkeypatch.setattr(design_precheck, "_catalog_source", lambda s, b: {"id": s})
         design_precheck.record_probe("D1", base)
         assert seen == [1234]
+
+
+class TestWhatThePmAskedToHoldInPlace:
+    """The PM's three points on Story 40.3 (2026-12-13)."""
+
+    def test_with_no_limit_the_record_says_limit_zero(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        # The page tells "no limit is set" from "over the limit" by limit: 0 alone.
+        _with(monkeypatch, estimate=5)
+        dumped = probe_source("bq", _bigquery(), tmp_path).model_dump(
+            mode="json", exclude_none=True
+        )
+        assert dumped["not_probed"] == {
+            "reason": "over_limit",
+            "estimate": 5,
+            "limit": 0,
+        }
+
+    def test_an_expired_sign_in_is_no_estimate_and_names_no_account(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        def expired(args: list[str], timeout: float) -> str:
+            raise subprocess.CalledProcessError(
+                1,
+                ["bq", *args],
+                output="",
+                stderr="invalid_grant: analyst@example.com must run gcloud auth login",
+            )
+
+        monkeypatch.setattr(source_probe, "_run_bq", expired)
+        probe = _probe(tmp_path)
+        assert probe.not_probed == NotProbed(reason=NotProbedReason.no_estimate)
+        assert "analyst@example.com" not in probe.model_dump_json()
+
+    def test_without_bq_installed_the_runner_raises_and_the_probe_says_no_estimate(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        monkeypatch.setattr(source_probe.shutil, "which", lambda name: None)
+        with pytest.raises(FileNotFoundError):
+            source_probe._run_bq(["show"], 1)
+        assert _probe(tmp_path).not_probed == NotProbed(
+            reason=NotProbedReason.no_estimate
+        )
+
+    def test_bq_is_called_with_a_list_and_no_shell(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        seen: dict = {}
+
+        def run(argv, **kwargs):
+            seen["argv"], seen["kwargs"] = argv, kwargs
+            return subprocess.CompletedProcess(argv, 0, stdout="[]", stderr="")
+
+        monkeypatch.setattr(source_probe.shutil, "which", lambda name: "/bin/bq")
+        monkeypatch.setattr(source_probe.subprocess, "run", run)
+        source_probe._run_bq(["show", "--schema", "p:d.t"], 1)
+        assert isinstance(seen["argv"], list)
+        assert seen["argv"][-3:] == ["show", "--schema", "p:d.t"]
+        assert not seen["kwargs"].get("shell", False)
+        assert seen["kwargs"]["stdin"] is subprocess.DEVNULL
