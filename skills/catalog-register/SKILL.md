@@ -247,7 +247,8 @@ job runs in. It reads a source only in a project the analyst lists in `probe.big
 `.insight/config.yaml`; a source in any other project is not read at all, so a catalog that came from
 elsewhere cannot name a table for it to read. The command first takes the estimate of the bytes its one query reads (a dry run, not
 billed) and runs the query only when the estimate is below `probe.max_bytes_processed` in
-`.insight/config.yaml`. With no limit written there, no BigQuery source is read; the record keeps the
+`.insight/config.yaml`. The analyst takes two steps: list the project, then read the estimate in the record and write a
+limit. With the project listed and no limit written, no BigQuery source is read; the record keeps the
 estimate and the limit, so the analyst sees how large a limit the source needs
 ([ADR-0098](../../docs/adr/0098-the-data-probe-reads-bigquery-through-the-analysts-bq-below-a-limit-of-bytes.md)).
 
