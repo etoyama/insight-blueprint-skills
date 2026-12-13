@@ -205,6 +205,8 @@ class TestTheReviewComputesNoAnswer:
         )
         assert said_together(review, "one row per group", "values of groups")
         assert "In a table of one row per group, the `min`" not in review
+        assert said_together(review, "write no", "`quartiles`", "whatever the table")
+        assert said_together(review, "does not hold", "words of the design")
 
 
 class TestTheDriverHandsTheReviewTheTheme:
