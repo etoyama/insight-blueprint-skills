@@ -364,7 +364,17 @@ PRECHECK_LEAD = (
     "分析設計が読むデータソースの行数と、列ごとの最小・最大・空の数・値の種類の数である。"
     f"「{SELF_CHECK_ROW}」は、エージェントが分析設計をデータと見比べて読み直した結果で、"
     "直した欄は直す前と後を並べる。"
-    f"「{SCOPE_CHANGED_MARK}」と付いた分析設計は、データに合わせて対象や期間を変えている。"
+    f"「{SCOPE_CHANGED_MARK}」は、エージェントが「{LENS_WORDS[SelfCheckLens.data_fit]}」を見て"
+    "分析設計を直したか、どの点を見たときでもデータソースか対象を直した分析設計に付く。"
+    f"直した欄は「{SELF_CHECK_ROW}」の表で読む。"
+)
+PRECHECK_WAITING = (
+    "エージェントがまだ確かめ終えていない分析設計がある。"
+    "確かめ終えるまで、エージェントはこの確認への答えを求めない。"
+)
+UPLOAD_PROBE_NOTE = (
+    "列ごとの最小・最大・空の数・値の種類の数は、アップロードするページには載せない。"
+    "手元のページで読む。"
 )
 CONFIG_FILE = ".insight/config.yaml"
 _REASON_WORDS = {
@@ -507,7 +517,7 @@ def change_texts(change: FieldChange) -> tuple[tuple[str, ...], tuple[str, ...]]
         if value == [] and cut:
             # Nothing left, or nothing came in, beside the items that stayed.
             return (NO_VALUE,)
-        if value is None or value == []:
+        if value is None or value == [] or value == "":
             return (NOT_WRITTEN,)
         items = value if isinstance(value, list) else [value]
         return tuple(_item_text(change.field, i) for i in items)
@@ -871,8 +881,9 @@ def legend() -> Html:
             f"{COMMENT_WORD}欄に書いた文は、ボタンでこのページの中にまとめて出すだけで、"
             "どこにも送らない。"
             f"「{PROBE_ROW}」と「{SELF_CHECK_ROW}」は、エージェントが確かめた結果を"
-            "命令が書いた記録から出す。エージェントがまだ確かめていない分析設計と、"
-            "確かめた後に変わった分析設計は、記録の数を出さない。"
+            "命令が書いた記録から出す。エージェントが確かめ終えていない分析設計"
+            "（データの確かめが無い、読み直しが無い、確かめた後に変わった）は、"
+            "記録の数を出さない。"
             "確かめていないデータソースには、確かめていない理由を書く。",
         ),
         el(

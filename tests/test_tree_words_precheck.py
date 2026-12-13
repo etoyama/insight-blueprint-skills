@@ -195,3 +195,17 @@ def test_a_figure_in_brackets_is_followed_by_no_space() -> None:
     text = not_probed_text(NotProbed(reason="over_limit", estimate=5_000, limit=1_000))
 
     assert "） " not in text
+
+
+def test_an_empty_text_says_it_was_not_written() -> None:
+    change = FieldChange(field="hypothesis_background", before="", after="x")
+
+    assert change_texts(change) == ((NOT_WRITTEN,), ("x",))
+
+
+def test_the_legend_names_the_design_read_but_not_read_again() -> None:
+    from skills._shared.tree_words import legend
+
+    text = str(legend())
+
+    assert "読み直しが無い" in text

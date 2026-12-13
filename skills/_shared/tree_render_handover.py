@@ -36,11 +36,13 @@ from skills._shared.tree_words import (
     NO_COMMENT,
     PRECHECK_LEAD,
     PRECHECK_STATE_WORDS,
+    PRECHECK_WAITING,
     PROBE_COLUMN_HEADS,
     PROBE_ROW,
     RESULT_WORDS,
     SCOPE_CHANGED_MARK,
     SELF_CHECK_ROW,
+    UPLOAD_PROBE_NOTE,
     change_label,
     change_texts,
     chart_text,
@@ -156,14 +158,19 @@ def _small_table(class_: str, heads: tuple[str, ...], rows: list[Html]) -> Html:
     )
 
 
-def _source(source: SourceProbe) -> Html:
+def _source(source: SourceProbe, *, upload: bool) -> Html:
     name = el("strong", source.source_id)
     if source.not_probed is not None:
         return el("p", name, f": {not_probed_text(source.not_probed)}")
     columns = source.columns or []
+    rows = el("p", name, f": {rows_text(source.rows or 0)}")
+    # The page /tree-upload sends leaves the repository: the values of a column
+    # (its range, the values it lists) stay on the page at hand.
+    if upload:
+        return join([rows, el("p", UPLOAD_PROBE_NOTE, class_="meta")])
     return join(
         [
-            el("p", name, f": {rows_text(source.rows or 0)}"),
+            rows,
             el(
                 "details",
                 el("summary", columns_summary(len(columns))),
@@ -220,30 +227,32 @@ def _lens(item: SelfCheckItem) -> Html:
     )
 
 
-def _probe_cell(design: HandoverDesign) -> Html:
+def _probe_cell(design: HandoverDesign, *, upload: bool) -> Html:
     if not design.precheck_done:
         return el("td", PRECHECK_STATE_WORDS[design.precheck.state])
-    return el("td", join(_source(s) for s in design.probed))
+    return el("td", join(_source(s, upload=upload) for s in design.probed))
 
 
 def _self_check_cell(design: HandoverDesign) -> Html:
-    record = design.precheck.precheck
-    if not design.precheck_done or record is None or record.self_check is None:
+    if not design.precheck_done:
         return el("td", PRECHECK_STATE_WORDS[design.precheck.state])
+    record = design.precheck.precheck
+    # A done reading has a record with its self-check.
+    assert record is not None and record.self_check is not None
     return el(
         "td",
         el("ul", join(_lens(i) for i in record.self_check.items), class_="self-check"),
     )
 
 
-def _precheck_rows(designs: Sequence[HandoverDesign]) -> Html:
+def _precheck_rows(designs: Sequence[HandoverDesign], *, upload: bool) -> Html:
     """The two rows of the precheck: what the probe read and how the design was read again."""
     return join(
         [
             el(
                 "tr",
                 el("th", PROBE_ROW, scope="row"),
-                *(_probe_cell(d) for d in designs),
+                *(_probe_cell(d, upload=upload) for d in designs),
                 data_row="probe",
             ),
             el(
@@ -294,9 +303,12 @@ def _comment_row(designs: Sequence[HandoverDesign]) -> Html:
 
 
 def handover_section(
-    context: Context, designs: Sequence[HandoverDesign]
+    context: Context, designs: Sequence[HandoverDesign], *, upload: bool = False
 ) -> Html | None:
-    """*designs*, chosen by ``handover.to_hand_over``, side by side; none, no section."""
+    """*designs*, chosen by ``handover.to_hand_over``, side by side; none, no section.
+
+    With *upload*, the page ``/tree-upload`` sends: no value of a column the probe read.
+    """
     if not designs:
         return None
     differs = set(differing_rows(designs))
@@ -309,7 +321,7 @@ def handover_section(
         el(
             "tbody",
             join(_row(designs, row, row in differs) for row in HandoverRow),
-            _precheck_rows(designs),
+            _precheck_rows(designs, upload=upload),
             _comment_row(designs),
         ),
     )
@@ -320,6 +332,11 @@ def handover_section(
                 el("h2", handover_heading(len(designs))),
                 el("p", HANDOVER_LEAD),
                 el("p", PRECHECK_LEAD),
+                # Its words come from the readings, which the driver reads too
+                # (precheck_not_done), so the page and the chat do not disagree.
+                el("p", PRECHECK_WAITING, class_="notice")
+                if not all(d.precheck_done for d in designs)
+                else None,
                 el("div", table, class_="scroll"),
                 el("button", GATHER_BUTTON, type="button", id="handover-gather"),
                 el(

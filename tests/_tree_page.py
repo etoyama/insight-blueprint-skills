@@ -319,6 +319,7 @@ def render(
     design_notes: dict[str, Html] | None = None,
     shared: list[str] | None = None,
     handover: list[HandoverDesign] | None = None,
+    upload: bool = False,
 ) -> str:
     shown = make_designs() if designs is None else designs
     return render_tree_html(
@@ -329,6 +330,7 @@ def render(
         stub_design_notes(shown) if design_notes is None else design_notes,
         shared=frozenset(shared or ()),
         handover=handover or [],
+        upload=upload,
     )
 
 

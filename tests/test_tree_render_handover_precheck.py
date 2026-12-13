@@ -33,7 +33,7 @@ from skills._shared.tree_words import (
     not_probed_text,
 )
 from tests._handover import confirmation, exploration, handed_tree
-from tests._tree_page import Element, by_id, page, render, squash
+from tests._tree_page import Element, by_id, page, parse, render, squash
 from tests.test_tree_render_handover import _summaries
 
 PROBED_AT = datetime.fromisoformat("2026-12-13T09:10:00+09:00")
@@ -381,3 +381,54 @@ class TestTheLegend:
 
         assert f"「{PROBE_ROW}」と「{SELF_CHECK_ROW}」は" in legend
         assert "記録の数を出さない" in legend
+
+
+class TestThePageToUpload:
+    """The page /tree-upload sends shows no value of a column (review of Story 40.4, M1)."""
+
+    def test_it_keeps_the_rows_and_drops_the_figures_of_each_column(self) -> None:
+        from skills._shared.tree_words import UPLOAD_PROBE_NOTE
+
+        root = parse(
+            render(
+                tree=handed_tree(),
+                designs=_summaries(),
+                handover=[
+                    _done(exploration("LIB-H05"), HOLDS),
+                    _done(confirmation("LIB-H06"), HOLDS),
+                ],
+                upload=True,
+            )
+        )
+
+        cell = _cells(root, "probe")[0]
+        assert "48,210行" in squash(cell.text())
+        assert UPLOAD_PROBE_NOTE in squash(cell.text())
+        assert not [e for e in cell.walk() if e.tag == "table"]
+        assert "picked_up" not in squash(cell.text())
+
+
+class TestTheLeadWhileOneIsNotDone:
+    def test_it_says_the_check_waits_while_a_design_is_not_done(self) -> None:
+        from skills._shared.tree_words import PRECHECK_WAITING
+
+        waiting = _root(
+            HandoverDesign.of(exploration("LIB-H05")),
+            _done(confirmation("LIB-H06"), HOLDS),
+        )
+        ready = _root(
+            _done(exploration("LIB-H05"), HOLDS), _done(confirmation("LIB-H06"), HOLDS)
+        )
+
+        assert PRECHECK_WAITING in squash(by_id(waiting, "handover").text())
+        assert PRECHECK_WAITING not in squash(by_id(ready, "handover").text())
+
+
+def test_the_lead_names_the_conditions_of_the_mark() -> None:
+    from skills._shared.tree_words import PRECHECK_LEAD
+
+    assert (
+        "データとの照らし合わせ" in PRECHECK_LEAD
+        or LENS_WORDS[SelfCheckLens.data_fit] in PRECHECK_LEAD
+    )
+    assert "データソースか対象" in PRECHECK_LEAD
