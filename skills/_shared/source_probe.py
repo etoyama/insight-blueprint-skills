@@ -44,6 +44,7 @@ from insight_blueprint.models.precheck import (
     Scalar,
     SourceProbe,
 )
+from skills._shared.models import ProbeConfig
 
 # Extensions are never fetched or loaded: a probe of a local source stays local
 # (ADR-0096 3).
@@ -257,7 +258,10 @@ def _duckdb_path(connection: Mapping[str, Any], root: Path) -> Path:
 
 
 def _read_duckdb(
-    source: Mapping[str, Any], connection: Mapping[str, Any], root: Path, limit: int
+    source: Mapping[str, Any],
+    connection: Mapping[str, Any],
+    root: Path,
+    config: ProbeConfig,
 ) -> tuple[int, list[ColumnProfile]]:
     path = _duckdb_path(connection, root)
     # Read-only, so no statement can change the file (ADR-0094 4); without
@@ -303,7 +307,10 @@ def _readable_by_duckdb(path: Path, encoding: str) -> Generator[tuple[Path, str]
 
 
 def _read_csv(
-    source: Mapping[str, Any], connection: Mapping[str, Any], root: Path, limit: int
+    source: Mapping[str, Any],
+    connection: Mapping[str, Any],
+    root: Path,
+    config: ProbeConfig,
 ) -> tuple[int, list[ColumnProfile]]:
     path = _local_file(connection.get("file_path"), root)
     if path.suffix.lower() not in _CSV_SUFFIXES:
@@ -545,10 +552,18 @@ def _bq_float(value: object) -> object:
 
 
 def _read_bigquery(
-    source: Mapping[str, Any], connection: Mapping[str, Any], root: Path, limit: int
+    source: Mapping[str, Any],
+    connection: Mapping[str, Any],
+    root: Path,
+    config: ProbeConfig,
 ) -> tuple[int, list[ColumnProfile]]:
     """Read *connection*'s table only when the estimate of its query is below *limit*."""
     project, dataset, table = _bq_table(connection)
+    # Judged before bq is called at all: not even the schema of a project the
+    # analyst did not list is asked for.
+    if project not in config.bigquery_projects:
+        raise _Refused(NotProbedReason.project_not_listed)
+    limit = config.max_bytes_processed
     try:
         fields = _bq_fields(
             json.loads(
@@ -572,7 +587,8 @@ def _read_bigquery(
 # One row per kind of source: whether the connection is of that kind, and how to
 # read it. A new kind of source is a new row.
 _Read = Callable[
-    [Mapping[str, Any], Mapping[str, Any], Path, int], tuple[int, list[ColumnProfile]]
+    [Mapping[str, Any], Mapping[str, Any], Path, ProbeConfig],
+    tuple[int, list[ColumnProfile]],
 ]
 _READERS: tuple[
     tuple[Callable[[Mapping[str, Any], Mapping[str, Any]], bool], _Read], ...
@@ -584,13 +600,17 @@ _READERS: tuple[
 
 
 def probe_source(
-    source_id: str, source: Mapping[str, Any], root: Path, *, limit: int = 0
+    source_id: str,
+    source: Mapping[str, Any],
+    root: Path,
+    *,
+    config: ProbeConfig = ProbeConfig(),  # noqa: B008 - frozen, so one shared default is safe
 ) -> SourceProbe:
     """Describe the columns of *source*, a catalog source as it is on file.
 
     *root* is what a relative path is read from (the folder that holds
-    ``.insight``). *limit* is the bytes a costly source may be read for; a local
-    source has none. Raises nothing: a source that cannot be read comes back
+    ``.insight``). *config* says what of a costly source may be read; a local
+    source reads none of it. Raises nothing: a source that cannot be read comes back
     with its reason, and the text of the driver's error is dropped.
     """
     connection = source.get("connection")
@@ -600,7 +620,7 @@ def probe_source(
         if not is_kind(source, connection):
             continue
         try:
-            rows, columns = read(source, connection, root, limit)
+            rows, columns = read(source, connection, root, config)
         except _Refused as refused:
             return SourceProbe(source_id=source_id, not_probed=refused.not_probed)
         except Exception:  # noqa: BLE001 - a driver's message holds the path it failed on

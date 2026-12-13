@@ -106,7 +106,13 @@ class TestTheProbeReadsTheBigQuerySampleBelowALimit:
             "type": "sql",
             "connection": _sample("## SQL Source Workflow", "bigquery"),
         }
-        probe = probe_source("sample", source, tmp_path, limit=1)
+        from skills._shared.models import ProbeConfig
+
+        config = ProbeConfig(
+            max_bytes_processed=1,
+            bigquery_projects=frozenset({source["connection"]["project_id"]}),
+        )
+        probe = probe_source("sample", source, tmp_path, config=config)
         # Without bq the estimate cannot be had; the kind is one the probe reads.
         assert probe.not_probed is not None
         assert probe.not_probed.reason is NotProbedReason.no_estimate
@@ -118,5 +124,6 @@ class TestTheProbeReadsTheBigQuerySampleBelowALimit:
             section(_read_skill("catalog-register"), "## SQL Source Workflow")
         )
         assert "`probe.max_bytes_processed`" in workflow
+        assert "`probe.bigquery_projects`" in workflow
         assert "`bq`" in workflow
         assert "ADR-0098" in workflow

@@ -243,7 +243,9 @@ the shape of the CSV workflow, and a BigQuery source as below; a source in anoth
 
 A BigQuery source in the shape above (`provider`, `project_id`, `dataset`, `table`) is read by
 `design_io probe` through the analyst's own `bq`, which holds the credentials and the project the
-job runs in. The command first takes the estimate of the bytes its one query reads (a dry run, not
+job runs in. It reads a source only in a project the analyst lists in `probe.bigquery_projects` in
+`.insight/config.yaml`; a source in any other project is not read at all, so a catalog that came from
+elsewhere cannot name a table for it to read. The command first takes the estimate of the bytes its one query reads (a dry run, not
 billed) and runs the query only when the estimate is below `probe.max_bytes_processed` in
 `.insight/config.yaml`. With no limit written there, no BigQuery source is read; the record keeps the
 estimate and the limit, so the analyst sees how large a limit the source needs

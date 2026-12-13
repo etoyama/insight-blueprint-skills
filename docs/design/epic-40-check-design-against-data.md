@@ -130,7 +130,7 @@ Story ごとに触る所:
 - 変更: 任せる前の確認（事前確認の済んだ分析設計だけを並べる）、判断の確かめ（任せる前のレビューが事前確認の記録を読む。範囲を変えた印でも分析者に残す）、任せる範囲（任せられる判断に、データに合わせて範囲を直すことを足す）
 - コード上の名前は Story で入れる。初版の案は Domain Model の図のとおり。
   Story 40.1 が入れた名前: `DesignPrecheck`、`DataProbe`、`SourceProbe`、`ColumnProfile`、`NotProbed`、`NotProbedReason`、`design_io probe`、`{id}_precheck.yaml`。
-  Story 40.3 が入れた名前: `over_limit`、`no_estimate`、`probe.max_bytes_processed`（流さなかった理由の行に足した）。
+  Story 40.3 が入れた名前: `over_limit`、`no_estimate`、`project_not_listed`、`probe.max_bytes_processed`、`probe.bigquery_projects`（流さなかった理由の行に足した）。
 
 ## Scope
 
@@ -222,7 +222,7 @@ classDiagram
     }
     class NotProbedReason {
         <<Value Object>>
-        over_limit / no_estimate / unsupported / unreadable / outside_project / hidden_file / not_a_data_file
+        over_limit / no_estimate / project_not_listed / unsupported / unreadable / outside_project / hidden_file / not_a_data_file
     }
     class SelfCheck {
         <<Value Object>>
@@ -271,7 +271,7 @@ classDiagram
 | `DataProbe` | 値オブジェクト | 分析設計のデータソースごとに `SourceProbe` をちょうど1つ持つ。流し直すと前のものを置き換える |
 | `SourceProbe` | 値オブジェクト | 行数と列の集計を持つか、流さなかった理由を持つか、どちらか一方。`connection` の値を持たない |
 | `ColumnProfile` | 値オブジェクト | 列1つの集計。ほかの列の値で分けた集計も、ほかの列の値との組も持たない。値の一覧は数でない列だけが持つ |
-| `NotProbed` | 値オブジェクト | 理由は、上限を超えた、見積もりを取れない、対応していない種類、読めなかった、catalog に書かれたパスが分析のリポジトリの外を指す、隠しファイルを指す、CSV として読む名前のファイルでない、のどれか1つ。上限を超えたときは見積もりと上限を持つ |
+| `NotProbed` | 値オブジェクト | 理由は、上限を超えた、見積もりを取れない、分析者の config に無い project を指す、対応していない種類、読めなかった、catalog に書かれたパスが分析のリポジトリの外を指す、隠しファイルを指す、CSV として読む名前のファイルでない、のどれか1つ。上限を超えたときは見積もりと上限を持つ |
 | `SelfCheck` | 値オブジェクト | 5つの観点をちょうど1つずつ持つ。自己点検をやり直すと、結果と digest は新しいものに置き換わる。直しは消えず、観点ごとに足される |
 | `SelfCheckItem` | 値オブジェクト | 結果は、分析設計どおり、直した、確かめられない、のどれか1つ。直したときは、何が食い違っていたかの文（`note`）が空でなく、直しを1つ以上持つ。確かめられないのは、データの確かめがそのデータソースを流さなかったときの、データとの照らし合わせと全数と推測統計だけである |
 | `FieldChange` | 値オブジェクト | 直す前と後の値は、命令が分析設計から読んで書く。前と後は同じでない |
@@ -354,7 +354,7 @@ premortem、分析ノートの実行、実行エージェントの確認は、�
 - [ADR-0096: データの確かめは手元のデータソースを duckdb で読み、duckdb を plugin の依存に入れる](../adr/0096-the-data-probe-reads-local-sources-with-duckdb-as-a-dependency-of-the-plugin.md):
   CSV も duckdb で読む。命令が読む `connection` の形は、CSV と DuckDB のファイルの2つ。catalog に書かれたパスは分析のリポジトリの中だけを読み、隠しファイルと、CSV の名前でないファイルは読まない（Story 40.1）。
 - [ADR-0098: データの確かめは BigQuery を分析者の環境の `bq` で読み、読む量の見積もりがバイトの上限より下のときだけ流す](../adr/0098-the-data-probe-reads-bigquery-through-the-analysts-bq-below-a-limit-of-bytes.md):
-  BigQuery の client を依存に入れない。上限は `probe.max_bytes_processed`（バイト）で、無ければ0。全部の列の集計を1つの SELECT にまとめ、その dry run を見積もりにする（Story 40.3）。
+  BigQuery の client を依存に入れない。上限は `probe.max_bytes_processed`（バイト）で、無ければ0。読んでよい project は `probe.bigquery_projects` で、無ければ空。全部の列の集計を1つの SELECT にまとめ、その dry run を見積もりにする（Story 40.3）。
 
 ### Decision: the-precheck-runs-only-in-step-3h
 
@@ -468,4 +468,5 @@ Story 40.1 で決めた。
 - 2026-12-13 — 人間が Story 40.1 の Domain Model 図の変更（`NotProbedReason`）を承認した
 - 2026-12-13 — Story 40.3 completed: `design_io probe` が BigQuery のデータソースを、分析者の環境の `bq` で、dry run の読む量が `probe.max_bytes_processed` より下のときだけ流す。上限以上は見積もりと上限を、見積もりを取れなければ理由を記録に残す（ADR-0098）。`bq` は差し替えのテストだけで確かめた
 - 2026-12-13 — Story 40.3: 実データで使ってみる段を省いた（この Mac の gcloud の認証が切れていて、dry run も流せなかった。Epic のゲートの前に、BigQuery を持つ人が公開データセットか自分の表で確かめる。確かめられなければ BigQuery を「対応していない」に戻す）
+- 2026-12-13 — Story 40.3: push の後の自動のセキュリティレビューの指摘で、読んでよい BigQuery の project を分析者の config（`probe.bigquery_projects`）に書く形を足した。一覧に無い project は `bq` を呼ばずに `project_not_listed` と記録する。Domain Model 図の `NotProbedReason` に `project_not_listed` を、ARCHITECTURE の全体図に `ProbeConfig`（`PremortemConfig` と同じ置き場）を足した（PM が人間の承認を取る）
 - 2026-12-13 — 人間が Story 40.3 の Domain Model 図の変更を承認した（`NotProbed` の `estimate` の条件の文を「上限を超えたとき」に直した。`NotProbedReason` に `project_not_listed` を足した）

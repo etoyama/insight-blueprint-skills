@@ -29,6 +29,10 @@ premortem:
 # query reads (a dry run) is below this. Bytes, per source. Default 0: no costly
 # source is read. A local source (DuckDB, CSV) has no limit. See ADR-0098.
 probe:
+  # The BigQuery projects a source may be read from, written by the analyst.
+  # A source in a project not listed here is not read at all. Default: none.
+  bigquery_projects: []
+
   # e.g. 1000000000 reads a source whose query reads less than 1 GB. Below
   # 10000000 (10 MB, the least BigQuery bills a query) the query is refused.
   max_bytes_processed: 0

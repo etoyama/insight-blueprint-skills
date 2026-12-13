@@ -50,6 +50,9 @@ class NotProbedReason(StrEnum):
     over_limit = "over_limit"
     # A costly source whose estimate could not be had: it is not read untold.
     no_estimate = "no_estimate"
+    # A BigQuery source in a project the analyst's config does not list. The
+    # analyst lists projects; a catalog from elsewhere cannot (ADR-0098).
+    project_not_listed = "project_not_listed"
 
 
 class NotProbed(BaseModel):

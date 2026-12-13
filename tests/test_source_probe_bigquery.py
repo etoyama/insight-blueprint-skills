@@ -28,7 +28,8 @@ from ruamel.yaml import YAML
 
 from insight_blueprint.models.precheck import NotProbed, NotProbedReason
 from skills._shared import design_precheck, source_probe
-from skills._shared.config_loader import load_probe_limit
+from skills._shared.config_loader import load_probe_config
+from skills._shared.models import ProbeConfig
 from skills._shared.source_probe import probe_source
 
 PROJECT = "secret-project-9"
@@ -181,7 +182,14 @@ def _with(monkeypatch: pytest.MonkeyPatch, **kwargs: object) -> FakeBq:
 
 
 def _probe(tmp_path: Path, limit: int = LIMIT, **more: object):
-    return probe_source("bq", _bigquery(**more), tmp_path, limit=limit)
+    return probe_source("bq", _bigquery(**more), tmp_path, config=_listed(limit))
+
+
+def _listed(limit: int = 0, *projects: str) -> ProbeConfig:
+    """A config that lists PROJECT, or *projects* when given."""
+    return ProbeConfig(
+        max_bytes_processed=limit, bigquery_projects=frozenset(projects or {PROJECT})
+    )
 
 
 def _column(probe, name: str):
@@ -214,7 +222,7 @@ class TestOverTheLimitNothingIsRead:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         fake = _with(monkeypatch, estimate=0)
-        probe = probe_source("bq", _bigquery(), tmp_path)
+        probe = probe_source("bq", _bigquery(), tmp_path, config=_listed())
         assert fake.reads == []
         assert probe.not_probed is not None
         assert probe.not_probed.reason is NotProbedReason.over_limit
@@ -512,17 +520,17 @@ def _config(path: Path, data: object) -> Path:
 
 class TestTheLimitComesFromTheConfig:
     def test_no_file_is_a_limit_of_zero(self, tmp_path: Path) -> None:
-        assert load_probe_limit(tmp_path / "config.yaml") == 0
+        assert load_probe_config(tmp_path / "config.yaml") == ProbeConfig()
 
     def test_no_section_is_a_limit_of_zero(self, tmp_path: Path) -> None:
         path = _config(tmp_path / "config.yaml", {"schema_version": 1})
-        assert load_probe_limit(path) == 0
+        assert load_probe_config(path) == ProbeConfig()
 
     def test_the_bytes_written_are_the_limit(self, tmp_path: Path) -> None:
         path = _config(
             tmp_path / "config.yaml", {"probe": {"max_bytes_processed": 1_000_000_000}}
         )
-        assert load_probe_limit(path) == 1_000_000_000
+        assert load_probe_config(path).max_bytes_processed == 1_000_000_000
 
     @pytest.mark.parametrize("bad", [-1, "1GB", True, 1.5, None])
     def test_a_limit_that_is_not_a_count_of_bytes_is_refused(
@@ -532,7 +540,7 @@ class TestTheLimitComesFromTheConfig:
             tmp_path / "config.yaml", {"probe": {"max_bytes_processed": bad}}
         )
         with pytest.raises(ValueError, match="max_bytes_processed"):
-            load_probe_limit(path)
+            load_probe_config(path)
 
 
 class TestTheCommandPassesTheLimit:
@@ -542,18 +550,21 @@ class TestTheCommandPassesTheLimit:
         base = tmp_path / "ws"
         (base / "designs").mkdir(parents=True)
         (base / "catalog" / "sources").mkdir(parents=True)
-        _config(base / "config.yaml", {"probe": {"max_bytes_processed": 1234}})
-        seen: list[int] = []
+        _config(
+            base / "config.yaml",
+            {"probe": {"max_bytes_processed": 1234, "bigquery_projects": ["p-1"]}},
+        )
+        seen: list[ProbeConfig] = []
 
-        def probe(source_id, source, root, *, limit):
-            seen.append(limit)
+        def probe(source_id, source, root, *, config):
+            seen.append(config)
             return source_probe._not_probed(source_id, NotProbedReason.unsupported)
 
         monkeypatch.setattr(design_precheck, "probe_source", probe)
         monkeypatch.setattr(design_precheck, "_source_ids", lambda d, b: ["s"])
         monkeypatch.setattr(design_precheck, "_catalog_source", lambda s, b: {"id": s})
         design_precheck.record_probe("D1", base)
-        assert seen == [1234]
+        assert seen == [ProbeConfig(1234, frozenset({"p-1"}))]
 
 
 class TestWhatThePmAskedToHoldInPlace:
@@ -564,7 +575,7 @@ class TestWhatThePmAskedToHoldInPlace:
     ) -> None:
         # The page tells "no limit is set" from "over the limit" by limit: 0 alone.
         _with(monkeypatch, estimate=5)
-        dumped = probe_source("bq", _bigquery(), tmp_path).model_dump(
+        dumped = probe_source("bq", _bigquery(), tmp_path, config=_listed()).model_dump(
             mode="json", exclude_none=True
         )
         assert dumped["not_probed"] == {
@@ -661,7 +672,7 @@ class TestARefusalOfTheConfigNamesTheKeyNotTheValue:
             tmp_path / "config.yaml", {"probe": {"max_bytes_processed": "abc-9876"}}
         )
         with pytest.raises(ValueError) as refused:
-            load_probe_limit(path)
+            load_probe_config(path)
         assert "probe.max_bytes_processed" in str(refused.value)
         assert "abc-9876" not in str(refused.value)
 
@@ -671,7 +682,81 @@ class TestARefusalOfTheConfigNamesTheKeyNotTheValue:
         path = tmp_path / "config.yaml"
         path.write_text("probe:\n  max_bytes_processed: [abc-9876\n", encoding="utf-8")
         with pytest.raises(ValueError) as refused:
-            load_probe_limit(path)
+            load_probe_config(path)
         assert "config.yaml" in str(refused.value)
         assert "abc-9876" not in str(refused.value)
         assert refused.value.__cause__ is None
+
+
+class TestOnlyAProjectTheAnalystListedIsRead:
+    """The analyst's config, not the catalog, says which projects may be read."""
+
+    def test_with_no_project_listed_bq_is_never_called(
+        self, bq: FakeBq, tmp_path: Path
+    ) -> None:
+        config = ProbeConfig(max_bytes_processed=LIMIT)
+        probe = probe_source("bq", _bigquery(), tmp_path, config=config)
+        assert probe.not_probed == NotProbed(reason=NotProbedReason.project_not_listed)
+        assert bq.calls == []
+
+    def test_a_project_not_on_the_list_calls_no_show_and_no_dry_run(
+        self, bq: FakeBq, tmp_path: Path
+    ) -> None:
+        config = _listed(LIMIT, "another-project")
+        probe = probe_source("bq", _bigquery(), tmp_path, config=config)
+        assert probe.not_probed == NotProbed(reason=NotProbedReason.project_not_listed)
+        assert bq.calls == []
+
+    @pytest.mark.parametrize(
+        "listed", ["SECRET-PROJECT-9", "secret-project", "secret-project-9 "]
+    )
+    def test_the_list_is_matched_exactly(
+        self, bq: FakeBq, tmp_path: Path, listed: str
+    ) -> None:
+        probe = probe_source("bq", _bigquery(), tmp_path, config=_listed(LIMIT, listed))
+        assert probe.not_probed == NotProbed(reason=NotProbedReason.project_not_listed)
+        assert bq.calls == []
+
+    def test_a_listed_project_is_read(self, bq: FakeBq, tmp_path: Path) -> None:
+        assert _probe(tmp_path).rows == 4
+
+    def test_a_name_of_the_wrong_shape_is_unsupported_even_if_listed(
+        self, bq: FakeBq, tmp_path: Path
+    ) -> None:
+        probe = probe_source(
+            "bq",
+            _bigquery(project_id="-oops"),
+            tmp_path,
+            config=_listed(LIMIT, "-oops"),
+        )
+        assert probe.not_probed == NotProbed(reason=NotProbedReason.unsupported)
+        assert bq.calls == []
+
+    def test_the_record_does_not_name_the_project(
+        self, bq: FakeBq, tmp_path: Path
+    ) -> None:
+        probe = probe_source(
+            "bq", _bigquery(), tmp_path, config=ProbeConfig(max_bytes_processed=LIMIT)
+        )
+        assert PROJECT not in probe.model_dump_json()
+
+
+class TestTheListComesFromTheConfig:
+    def test_no_list_is_an_empty_list(self, tmp_path: Path) -> None:
+        path = _config(tmp_path / "config.yaml", {"probe": {"max_bytes_processed": 1}})
+        assert load_probe_config(path).bigquery_projects == frozenset()
+
+    def test_the_projects_written_are_the_list(self, tmp_path: Path) -> None:
+        path = _config(
+            tmp_path / "config.yaml", {"probe": {"bigquery_projects": ["a-1", "b-2"]}}
+        )
+        assert load_probe_config(path).bigquery_projects == frozenset({"a-1", "b-2"})
+
+    @pytest.mark.parametrize("bad", ["a-1", [1], [None], {"a": 1}, None])
+    def test_a_list_that_is_not_of_names_is_refused_naming_the_key(
+        self, tmp_path: Path, bad: object
+    ) -> None:
+        path = _config(tmp_path / "config.yaml", {"probe": {"bigquery_projects": bad}})
+        with pytest.raises(ValueError, match="probe.bigquery_projects") as refused:
+            load_probe_config(path)
+        assert "a-1" not in str(refused.value)

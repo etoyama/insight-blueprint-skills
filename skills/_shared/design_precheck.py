@@ -16,7 +16,7 @@ from insight_blueprint.models.common import now_jst
 from insight_blueprint.models.precheck import DataProbe, DesignPrecheck
 from insight_blueprint.validate import analysis_started, validate_schema
 from skills._shared._atomic import atomic_write_yaml, write_lock
-from skills._shared.config_loader import load_probe_limit
+from skills._shared.config_loader import load_probe_config
 from skills._shared.design_files import DEFAULT_BASE_DIR, load_design, read_yaml
 from skills._shared.ids import SAFE_ID_PATTERN
 from skills._shared.source_probe import probe_source
@@ -75,9 +75,9 @@ def record_probe(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> DesignPre
     ids = _source_ids(design_id, base)
     sources = {i: _catalog_source(i, base) for i in ids}
     root = base.resolve().parent
-    limit = load_probe_limit(base / "config.yaml")
+    config = load_probe_config(base / "config.yaml")
     # No lock while the sources are read: a source may take a long time.
-    probes = [probe_source(i, sources[i], root, limit=limit) for i in ids]
+    probes = [probe_source(i, sources[i], root, config=config) for i in ids]
     precheck = DesignPrecheck(
         design_id=design_id,
         probe=DataProbe(source_ids=ids, probed_at=now_jst(), sources=probes),

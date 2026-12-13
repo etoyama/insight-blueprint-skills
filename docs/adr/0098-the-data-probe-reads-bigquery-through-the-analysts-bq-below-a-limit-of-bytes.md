@@ -35,6 +35,9 @@ Story 40.3（[#436](https://github.com/etoyama/insight-blueprint-skills/issues/4
   BigQuery の client の例外の文は、project や表の名前、ときにトークンを含む。
 - 課題4: plugin は軽量版である（PRD）。BigQuery を使わない利用者にも依存が入る。
 
+- 課題5: よそから来た catalog は、分析者の認証で読める任意の project の表を名指しできる。対話エージェントは聞かずに命令を流すので、上限を書いた後は、
+  その表の列の最小・最大・値の一覧が記録と文脈に入る（push の後の自動のセキュリティレビューの指摘。手元のファイルには ADR-0096 の 6 が同じ線を引いている）。
+
 扱わない範囲: BigQuery のほかの費用のかかるデータソース（Snowflake など。「対応していない」のまま）。返す値の決まり（ADR-0094 の 3 のまま）。
 
 ## Decision Analysis
@@ -76,6 +79,21 @@ Story 40.3（[#436](https://github.com/etoyama/insight-blueprint-skills/issues/4
 | C | 道を作っても誰も通れない | 無い |
 | 何もしない | BigQuery を読む分析設計は確かめないまま任せる前の確認に出る | 流さなかった理由を記録に残す |
 
+### 読んでよい project（課題5）
+
+課題5は Story 40.3 の push の後に出た。上の表とは別に比べた（PM の判断、2026-12-13）。
+
+| # | 基準 | 区分 | 分類 | 重み（決めた人） | 出典 |
+|---|---|---|---|---|---|
+| M3 | 読んでよい範囲を、catalog の YAML からは広げられない | Must | - | - | 課題5、ADR-0096 の 6 |
+| W5 | catalog の形と `/catalog-register` の見本を変えない | Want | 費用 | 中（PM） | 課題4 |
+
+- D: `.insight/config.yaml` の `probe.bigquery_projects` に、分析者が読んでよい project を書く。一覧に無い project は `bq` を呼ばない。
+- E: DuckDB の `database_path_env` と同じく、表を環境変数で指す形だけを読む。
+- F（何もしない）: ADR の Negative に書き、上限を書いた時点で分析者が受け入れたとみなす。
+
+D と E は M3 を満たし、F は満たさない。上限を書くのは費用を決めるためで、どの表を読ませてよいかを決めるためではない。差がつくのは W5 で、E は catalog の見本と構造テストを変える。D を採る。
+
 ## Decision
 
 B を採る。決め手は W2 と W3 である（PM と子セッションの判断、2026-12-13。[ADR-0094](0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md) の決定の範囲内）。
@@ -91,7 +109,10 @@ B を採る。決め手は W2 と W3 である（PM と子セッションの判�
 4. 見積もりが上限より下のときだけ流す。上限以上なら流さず、見積もりと上限を記録に残す（`over_limit`）。流すときは同じ上限を `--maximum_bytes_billed` にも渡し、BigQuery の側でも止める。
 5. 流すのは `bq show --schema` と SELECT だけで、書き込み先を指す引数を付けない。数の列の四分位は `APPROX_QUANTILES` の近似で、手元のデータソースの `quantile_cont` と同じ値にはならない。
    値の一覧は、数の列と、数が半分以上の文字の列では BigQuery の中で NULL にして返させない。返った後も、手元のデータソースと同じ決まりで確かめてから記録に入れる。
-6. 上限は `design_precheck.record_probe` が読み、`probe_source` に渡す。
+6. 上限と下の 7 の一覧は `design_precheck.record_probe` が `config_loader.load_probe_config` で読み、`ProbeConfig` として `probe_source` に渡す。
+7. 読んでよい project は `.insight/config.yaml` の `probe.bigquery_projects`（project id の一覧）に分析者が書く。無ければ空で、どの BigQuery のデータソースも読まない。
+   catalog の `project_id` が名前の形を通った後、一覧と完全に一致しなければ、`bq` を1度も呼ばずに（`bq show` も dry run も流さずに）「一覧に無い project」（`project_not_listed`）と記録する。
+   `outside_project` とは分けた。分析者がすることが違う（ファイルを動かすか環境変数で指す、と、config の一覧に足す）ので、記録とページがどちらを直すかを言えるようにする。
 
 ## Consequences
 
@@ -117,6 +138,7 @@ B を採る。決め手は W2 と W3 である（PM と子セッションの判�
 ## Alternatives considered
 
 - **上限を金額で書く** — dry run は読む量しか返さず、金額への換算は料金の形と地域で変わる。換算の表を plugin が持つことになる。
+- **一覧に無い project を `outside_project` に含める** — 分析者が直す所が違う。同じ理由では、記録とページがどちらを直せばよいかを言えない。
 - **上限が無いときの理由を別に足す（`no_limit`）** — 0とみなして `over_limit` に見積もりと上限0を残せば、分析者は上限を書けばよいことと、どれだけ要るかを同時に読める。理由の種類を増やさずに済む。
 
 ## Related
