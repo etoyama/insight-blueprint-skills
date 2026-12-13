@@ -468,3 +468,4 @@ Story 40.1 で決めた。
 - 2026-12-13 — 人間が Story 40.1 の Domain Model 図の変更（`NotProbedReason`）を承認した
 - 2026-12-13 — Story 40.3 completed: `design_io probe` が BigQuery のデータソースを、分析者の環境の `bq` で、dry run の読む量が `probe.max_bytes_processed` より下のときだけ流す。上限以上は見積もりと上限を、見積もりを取れなければ理由を記録に残す（ADR-0098）。`bq` は差し替えのテストだけで確かめた
 - 2026-12-13 — Story 40.3: 実データで使ってみる段を省いた（この Mac の gcloud の認証が切れていて、dry run も流せなかった。Epic のゲートの前に、BigQuery を持つ人が公開データセットか自分の表で確かめる。確かめられなければ BigQuery を「対応していない」に戻す）
+- 2026-12-13 — 人間が Story 40.3 の Domain Model 図の変更を承認した（`NotProbed` の `estimate` の条件の文を「上限を超えたとき」に直した。`NotProbedReason` に `project_not_listed` を足した）
