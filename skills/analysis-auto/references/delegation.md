@@ -175,9 +175,10 @@ its scope to fit the data. A design of `scope_changed` is named while `scope_fix
 `delegation.gates`, whatever a review would find
 ([ADR-0095](../../../docs/adr/0095-the-dialogue-agent-fixes-a-mismatch-with-the-data-and-a-design-whose-scope-changed-stays-with-the-analyst.md) 5).
 Never work out yourself which designs these are: `tree_io judge` refuses a judgment that
-names a design of `ask_analyst`. `tree_io judge` refuses a design of `precheck_not_done` as
-well, one whose precheck is not done, so run its precheck first. Ask the analyst about them as item 4 below says, and have
-the other designs reviewed without waiting for the answer.
+names a design of `ask_analyst`. Ask the analyst about the designs of `ask_analyst` as item
+4 below says, and have the other designs reviewed without waiting for the answer.
+`tree_io judge` refuses a design of `precheck_not_done` as well, one whose precheck is not
+done, so run its precheck first.
 
 With `scope_fix` in `delegation.gates`, a design of `scope_changed` is not named: it is
 reviewed and judged with the others (ADR-0095 6). `tree_io judge` keeps the values before

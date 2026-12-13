@@ -165,8 +165,8 @@ class Counted(StrEnum):
 
     Only these were chosen (ADR-0088 2, ADR-0089 2): a wrong one changes what
     every number of the analysis means, so the analyst reads it on return.
-    ``scope`` is a point of a review of designs alone: the scope a fix moved
-    to fit the data no longer answers the question of the design (ADR-0095 6).
+    ``scope`` is a point of a review of designs alone: the period or the
+    population of the design no longer answers its question (ADR-0095 6).
     """
 
     denominator = "denominator"
