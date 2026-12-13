@@ -155,7 +155,8 @@ def load_precheck(
     except (ValueError, YAMLError, OSError):
         raise ValueError(
             f"{path.name} does not read as the record of a precheck: run "
-            f"design_io probe --id {design_id} to write it again"
+            f"design_io probe --id {design_id} to write it again (the self-check "
+            "and the fixes it held are not kept)"
         ) from None
     return record
 

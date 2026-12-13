@@ -52,7 +52,7 @@ from skills._shared import (
     design_precheck,
     tree_delegation,
 )
-from skills._shared._atomic import atomic_write_yaml, write_lock
+from skills._shared._atomic import as_written, atomic_write_yaml, write_lock
 from skills._shared._stdin import read_payload
 from skills._shared.design_files import (
     default_base_dir,
@@ -333,7 +333,13 @@ def self_check_design(
         changes = design_precheck.merged_changes(items)
         # Written as update writes it; what the design holds as it validates is
         # compared, so a default the file left out is no change.
-        data = _updated(design_id, current, changes) if changes else current
+        # Read as the file will hold it: a text YAML does not keep is compared,
+        # and recorded, as what the file gives back.
+        data = (
+            dict(as_written(_updated(design_id, current, changes)))
+            if changes
+            else current
+        )
         before = on_disk.model_dump(mode="json")
         after = validate_schema(data).model_dump(mode="json")
         precheck = design_precheck.self_checked(
@@ -341,6 +347,9 @@ def self_check_design(
         )
         path = design_precheck.record_path(design_id, base_dir)
         contents = design_precheck.precheck_json(precheck)
+        # A record that would not read again is as good as none, and the next
+        # probe would replace it: refuse it before either file is written.
+        design_precheck.DesignPrecheck.model_validate(as_written(contents))
         if changes:
             _write_design(
                 design_id, current, data, base_dir, written_first={path: contents}

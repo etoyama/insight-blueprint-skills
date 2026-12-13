@@ -754,6 +754,27 @@ class TestWhatTheAgentMayGive:
             _self_check(insight, design_id, _payload(grain=_fixed(data_scope=blank)))
         assert _unchanged(insight, design_id) == before
 
+    def test_a_fix_is_read_as_the_file_will_hold_it(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        # YAML gives U+0085 back as a space: the two titles are one on file, so
+        # the fix moves nothing, and a record of it would not read again.
+        design_id = _probed(insight, data_dir)
+        design_io.update_design(design_id, {"title": "Loans "}, insight)
+        before = _unchanged(insight, design_id)
+        with pytest.raises(ValueError, match="as it was"):
+            _self_check(insight, design_id, _payload(grain=_fixed(title="Loans\u0085")))
+        assert _unchanged(insight, design_id) == before
+
+    def test_the_record_of_a_fix_holds_the_value_the_file_gives_back(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        _self_check(insight, design_id, _payload(grain=_fixed(title="Loans\u0085x")))
+        (change,) = _changes(insight, design_id, "grain")
+        on_file = read_yaml(insight / "designs" / f"{design_id}_hypothesis.yaml")
+        assert change.after == on_file["title"]
+
     def test_the_fixes_of_all_lenses_are_written_together(
         self, insight: Path, data_dir: Path
     ) -> None:
