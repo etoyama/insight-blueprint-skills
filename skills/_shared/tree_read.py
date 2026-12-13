@@ -686,12 +686,13 @@ def _handover_designs(
 
 
 def _change_json(change: FieldChange) -> dict[str, str]:
+    # Joined as the judgment rows join them: the chat says a fix on one line.
     before, after = change_texts(change)
     return {
         "field": change.field,
         "label": change_label(change.field),
-        "before": "\n".join(before),
-        "after": "\n".join(after),
+        "before": "／".join(before),
+        "after": "／".join(after),
     }
 
 

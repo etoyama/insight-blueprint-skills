@@ -209,6 +209,27 @@ class TestTheDesignsWhoseScopeChanged:
             }
         ]
 
+    def test_a_value_of_several_lines_stays_on_one_line(self, handed) -> None:
+        # The chat says a fix as one line, label: before → after (handover.md).
+        base, first, second = handed
+        steps = [{"description": "期間を絞る"}, {"description": "予約を数える"}]
+        _checked(
+            base,
+            first,
+            data_fit={
+                "result": "fixed",
+                "note": "ready_on は 2025-04-01 からしか無い",
+                "changes": {"methodology": {"method": "集計", "steps": steps}},
+            },
+        )
+        _checked(base, second, **PARTLY_READ)
+
+        (changed,) = tree_io.handover("LIB", base_dir=base)["scope_changed"]
+
+        (change,) = changed["changes"]
+        assert change["field"] == "methodology.steps"
+        assert change["after"] == "期間を絞る／予約を数える"
+
     def test_a_design_not_done_is_named_only_as_not_done(self, handed) -> None:
         base, first, second = handed
         _checked(base, first, **NARROWED)
