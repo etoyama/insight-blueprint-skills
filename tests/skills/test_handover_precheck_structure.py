@@ -85,13 +85,13 @@ class TestThePrecheckRunsBeforeTheCheck:
             "`design_io probe`",
         )
 
-    def test_a_delegated_check_never_hands_over_a_narrowed_design(self) -> None:
-        """US-4 AC 3 until narrowing the scope can be delegated (Story 40.6)."""
+    def test_a_delegated_check_asks_the_analyst_about_a_narrowed_design(self) -> None:
+        """US-4 AC 3: by ``ask_analyst``, which names it unless fixing is delegated."""
         check = handover_item("check before handing over")
-        assert said_together(check, "leave every design of `scope_changed` out")
         assert said_together(
-            check, "`scope_changed`", "ask the analyst", "whatever is delegated"
+            check, "`ask_analyst`", "`scope_changed`", "`scope_fix` is not in"
         )
+        assert said_together(check, "ask the analyst", "`ask_analyst` alone")
 
     def test_the_precheck_comes_before_the_delegated_review(self) -> None:
         # A delegated check reviews and hands over: the precheck must be done first.
@@ -154,7 +154,7 @@ class TestAFixGoesThroughTheSelfCheck:
         assert said_together(
             precheck,
             "the analyst reads a design of `scope_changed` before it runs",
-            "whatever is delegated",
+            "unless `scope_fix` is in `delegation.gates`",
         )
 
     def test_a_new_source_means_a_new_probe(self) -> None:

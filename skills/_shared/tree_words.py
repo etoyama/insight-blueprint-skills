@@ -695,6 +695,7 @@ DECISION_LABELS = {
 # A gate as the question that delegates it names it (references/delegation.md).
 GATE_WORDS = {
     DelegatedGate.handover_check: "分析を任せる前の確認",
+    DelegatedGate.scope_fix: "データに合わせて分析の範囲を直すこと",
     DelegatedGate.endings: "分析の終え方",
     DelegatedGate.strength: f"{SUBJECT}への答えをどこまで言い切るか",
     DelegatedGate.next_question: NEXT_QUESTION_HEADING,

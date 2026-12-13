@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 
+from insight_blueprint.models.delegation import DelegatedGate
 from insight_blueprint.models.precheck import NotProbed, SelfCheckLens
 from skills._shared import catalog_io, design_io, design_precheck, tree_io
 from skills._shared.tree_words import (
@@ -263,10 +264,10 @@ HANDOVER_MD = (
     / "references"
     / "handover.md"
 )
-PRECHECK_KEYS = ("precheck_not_done", "scope_changed", "not_probed")
+PRECHECK_KEYS = ("precheck_not_done", "scope_changed", "not_probed", "ask_analyst")
 # Named in the same sentences, but not read from the output of handover: the
-# command itself, a gate of the delegation and a field of the design.
-NOT_OUTPUT = {"handover", "handover_check", "data_scope"}
+# command itself, the gates of the delegation and a field of the design.
+NOT_OUTPUT = {"handover", "data_scope"} | {gate.value for gate in DelegatedGate}
 
 
 def _names_the_procedure_reads() -> set[str]:
@@ -315,6 +316,7 @@ def test_every_key_the_procedure_names_is_in_the_output(handed) -> None:
     named = _names_the_procedure_reads()
 
     assert {"state", "needs_probe", "label", "before", "after", "why"} <= named
+    assert {"ask_analyst", "left_for_analyst"} <= named
     assert named - shown == set()
 
 

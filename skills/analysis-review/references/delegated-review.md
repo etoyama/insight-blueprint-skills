@@ -44,14 +44,15 @@ with it. The rest of this part is about `design_review` and
 `result_review`.
 
 Each point says one problem, in Japanese, and names in `touches` what it changes of what the
-analysis counts. `touches` names only `denominator`, `grain` and `primary_metric`, and only
-when the point changes it:
+analysis counts. `touches` names only `denominator`, `grain`, `primary_metric` and `scope`,
+and only when the point changes it:
 
 | `touches` | The point is on |
 |---|---|
 | `denominator` | what a rate or a share divides by: the `denominator` of `data_scope`, or the base of a metric |
 | `grain` | what one row counts: the `grain` of `data_scope`, or a mix of two grains |
 | `primary_metric` | the metric of tier `primary`: what it measures, its aggregation, or its `comparison` |
+| `scope` | only in a `design_review`, of a design whose scope was fixed to fit the data: the period or the population as fixed no longer answers the question the design is linked to |
 
 A point on anything else (a figure, a guardrail, a confounder, a word) has `touches: []`. A
 point that changes what is counted holds the judgment back for the analyst, so never leave

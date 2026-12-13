@@ -93,11 +93,12 @@ def _answer(round_: int, kinds: list[str], at: datetime | None) -> dict:
 
 
 class TestTheScopeNamesGatesTheAnalystMayDelegate:
-    """AC 1: the four judgments, and nothing else."""
+    """AC 1: the judgments the analyst may delegate, and nothing else."""
 
-    def test_the_four_gates(self) -> None:
+    def test_the_gates(self) -> None:
         assert [g.value for g in DelegatedGate] == [
             "handover_check",
+            "scope_fix",
             "endings",
             "strength",
             "next_question",

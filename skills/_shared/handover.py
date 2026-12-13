@@ -8,8 +8,8 @@ holds, and ``tree_words`` says it to the analyst.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import NamedTuple
 
@@ -54,6 +54,18 @@ class Absent(StrEnum):
     not_written = "not_written"
     # An exploration is not judged, so it has no criterion (ADR-0063 3).
     not_judged = "not_judged"
+
+
+class AskWhy(StrEnum):
+    """Why the analyst is asked about a design even when the check is delegated.
+
+    Each is the key of ``tree_io handover`` that holds the detail.
+    """
+
+    # A review held it back (ADR-0088 2).
+    left_for_analyst = "left_for_analyst"
+    # A fix moved its scope, and fixing the scope is not delegated (ADR-0095 5).
+    scope_changed = "scope_changed"
 
 
 class ChartPlan(NamedTuple):
@@ -135,6 +147,9 @@ class HandoverDesign:
     title: str
     values: Mapping[HandoverRow, Value]
     precheck: PrecheckReading = field(compare=False)
+    # Why the analyst is asked about it whatever is delegated; empty, a
+    # delegated check may judge it (``asked``).
+    ask: tuple[AskWhy, ...] = field(default=(), compare=False)
 
     @classmethod
     def of(
@@ -145,6 +160,18 @@ class HandoverDesign:
             design.id, design.model_dump(mode="json"), None
         )
         return cls(design.id, design.title, _values(design), reading)
+
+    def asked(self, left: Collection[str], fixes_scope: bool) -> HandoverDesign:
+        """This design with why the analyst is asked about it, the one place of the rule.
+
+        *left* are the designs a review held back, and *fixes_scope* is whether
+        fixing the scope is delegated now. The page and ``tree_io handover``
+        read ``ask``; ``tree_io judge`` refuses the same designs.
+        """
+        why = [AskWhy.left_for_analyst] if self.id in left else []
+        if self.scope_changes and not fixes_scope:
+            why.append(AskWhy.scope_changed)
+        return replace(self, ask=tuple(why))
 
     @property
     def precheck_done(self) -> bool:

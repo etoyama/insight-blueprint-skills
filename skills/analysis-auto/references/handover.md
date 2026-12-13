@@ -58,12 +58,12 @@ tree_io handover --theme LIB
      the sources, the `data_scope`, the metrics or the method of a design names it in
      `precheck_not_done` again.
    - When `handover_check` is in `delegation.gates`, ask nothing about the designs that
-     neither `left_for_analyst` nor `scope_changed` names: have them reviewed and hand them
-     over as *The check before handing over* of [delegation.md](delegation.md) says, and
-     leave every design of `scope_changed` out of that judgment. The designs of
-     `left_for_analyst` were held back by a review, and those of `scope_changed` were
-     narrowed to the data: ask the analyst about them alone, with the question below,
-     whatever is delegated. With none, ask nothing here.
+     `ask_analyst` does not name: have them reviewed and hand them over as *The check before
+     handing over* of [delegation.md](delegation.md) says. `ask_analyst` names, each with
+     its `why`, the designs of `left_for_analyst`, which a review held back, and the
+     designs of `scope_changed` while `scope_fix` is not in `delegation.gates`, which were
+     narrowed to the data. Ask the analyst about the designs of `ask_analyst` alone, with the
+     question below. With none, ask nothing here.
    - Show the `path` that `render` printed on a line of its own, right before the question,
      in a form the host opens: a code block `open {path}`, with the full path. A path inside
      a sentence is missed.
@@ -342,7 +342,8 @@ echo '{"items": [{"lens": "denominator", "result": "agrees"}, {"lens": "grain", 
   narrow the design to what the data holds. The command marks such a design, and a design
   whose sources or population a fix changed, as `scope_changed`, and the mark stays when the
   self-check runs again. The analyst reads a design of `scope_changed` before it runs,
-  whatever is delegated.
+  unless `scope_fix` is in `delegation.gates`: then a delegated check has it reviewed and
+  judges it with the others, as [delegation.md](delegation.md) says.
 - A design that applies a test or an interval to every row of its population keeps its
   method under `census_inference`: write in `methodology` what the rows are taken as a sample
   of, and leave `data_scope` as it is.

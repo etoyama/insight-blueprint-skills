@@ -90,7 +90,8 @@ A KEEP gate whose judgment `delegation.gates` holds is answered by the driver wi
 and the screen and the decision of the **theme reflection** (`strength`, `next_question`), as
 *Delegated judgments* says. An agent that did not write them reviews the designs before they
 are handed over, and the result before its ending; a design the review held back waits for the
-analyst. Every other KEEP
+analyst. `scope_fix` is no gate of its own: without it in `delegation.gates`, a design of
+`scope_changed` waits for the analyst as well, whatever its review would find. Every other KEEP
 cell stops whatever was delegated.
 
 Ask the analyst nothing outside the KEEP column. If in doubt whether something is a genuine

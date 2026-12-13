@@ -964,6 +964,12 @@ classDiagram
         reason
         created_at
         checks
+        scope_changes
+    }
+    class ScopeChanged {
+        <<Value Object>>
+        target
+        changes
     }
     class JudgmentCheck {
         <<Value Object>>
@@ -987,6 +993,7 @@ classDiagram
         denominator
         grain
         primary_metric
+        scope
     }
     class JudgmentReason {
         <<Value Object>>
@@ -998,6 +1005,7 @@ classDiagram
     class DelegatedGate {
         <<enumeration>>
         handover_check
+        scope_fix
         endings
         strength
         next_question
@@ -1163,6 +1171,8 @@ classDiagram
     DelegatedJudgment --> DelegatedGate : gate（範囲の gates のどれか）
     DelegatedJudgment "1" *-- "1" JudgmentReason : 理由なしには書けない
     DelegatedJudgment "1" *-- "0..*" JudgmentCheck : 書いていないエージェントの確かめ
+    DelegatedJudgment "1" *-- "0..*" ScopeChanged : 範囲を変えて任せた対象の直し
+    ScopeChanged "1" *-- "1..*" FieldChange : 事前確認の記録から judge が写す
     JudgmentCheck --> CheckKind : kind（gate で決まる）
     JudgmentCheck "1" *-- "0..*" CheckPoint : 見つけた点
     CheckPoint --> Counted : touches（0個以上。穴探しの点は持たない）

@@ -25,6 +25,7 @@ from insight_blueprint.models.analysis_stage import (
     OFF_THE_WALK,
     AnalysisStage,
 )
+from insight_blueprint.models.delegation import DelegatedGate
 from insight_blueprint.models.design import AnalysisDesign, DesignStatus
 from insight_blueprint.models.journal import delegated_of
 from insight_blueprint.models.precheck import FieldChange
@@ -50,7 +51,12 @@ from skills._shared.design_journal import journal_events, stage_reading
 from skills._shared.design_note import DesignNote, note_anchor, render_note
 from skills._shared.design_note_read import load_design_note, render_design_note
 from skills._shared.design_precheck import precheck_reading
-from skills._shared.handover import HandoverDesign, differing_rows, to_hand_over
+from skills._shared.handover import (
+    AskWhy,
+    HandoverDesign,
+    differing_rows,
+    to_hand_over,
+)
 from skills._shared.strength_screen import (
     confirmed_of,
     screen_of,
@@ -659,12 +665,18 @@ def _handover_designs(
 ) -> list[HandoverDesign]:
     """The designs the check before a hand-over lays out: the page and the command read these.
 
-    Each with the reading of its precheck (Epic 40), read once here so the page
-    and ``handover`` show the same record.
+    Each with the reading of its precheck (Epic 40) and with why the analyst
+    is asked about it whatever is delegated, read once here so the page and
+    ``handover`` show the same records.
     """
     chosen = to_hand_over(tree, {d: note.stage for d, note in notes.items()})
+    record = load_delegation(tree.theme_id, base_dir)
+    left = [d for d in chosen if record is not None and record.left_for_analyst(d)]
+    gates = delegation_reading(tree, base_dir)["gates"]
     return [
-        HandoverDesign.of(notes[d].design, precheck_reading(d, base_dir))
+        HandoverDesign.of(notes[d].design, precheck_reading(d, base_dir)).asked(
+            left, DelegatedGate.scope_fix in gates
+        )
         for d in chosen
     ]
 
@@ -692,6 +704,10 @@ def handover(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, Any]
     the driver has it written before it asks for the check.
     ``left_for_analyst`` are the designs among them that a delegated check held
     back for the analyst: a review touched what they count (ADR-0088 2).
+    ``ask_analyst`` are the designs the analyst is asked about even when the
+    check is delegated, each with ``why``: ``left_for_analyst``, and
+    ``scope_changed`` while fixing the scope is not delegated (ADR-0095 5). A
+    delegated check judges the others alone: ``tree_io judge`` refuses these.
 
     The precheck of each (Epic 40): ``precheck_not_done`` are the designs whose
     record is missing, has no self-check or is stale, with that ``state`` and
@@ -707,7 +723,6 @@ def handover(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, Any]
     notes = design_notes_of(theme_id, base_dir)
     require_linked_designs_exist(tree, notes)
     designs = _handover_designs(tree, notes, base_dir)
-    record = load_delegation(theme_id, base_dir)
     return {
         "design_ids": [d.id for d in designs],
         "differing": [
@@ -719,10 +734,11 @@ def handover(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, Any]
             for row in differing_rows(designs)
         ],
         "no_data_scope": [d.id for d in designs if not d.states_scope],
-        "left_for_analyst": [
-            d.id
+        "left_for_analyst": [d.id for d in designs if AskWhy.left_for_analyst in d.ask],
+        "ask_analyst": [
+            {"design_id": d.id, "why": [why.value for why in d.ask]}
             for d in designs
-            if record is not None and record.left_for_analyst(d.id)
+            if d.ask
         ],
         "precheck_not_done": [
             {
