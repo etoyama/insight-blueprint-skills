@@ -118,6 +118,21 @@ def _left(deadline: float) -> float:
     return left
 
 
+# Seconds between two interrupts after the deadline: DuckDB drops an interrupt
+# that comes while no statement runs, so it is sent again until the read ends.
+_INTERRUPT_AGAIN = 0.2
+
+
+def _interrupting(
+    con: duckdb.DuckDBPyConnection, deadline: float, done: threading.Event
+) -> None:
+    """Interrupt *con* from *deadline* on, again and again, until *done* is set."""
+    wait = deadline - monotonic()
+    while not done.wait(max(wait, 0)):
+        con.interrupt()
+        wait = _INTERRUPT_AGAIN
+
+
 @contextmanager
 def _connected(
     database: str, deadline: float, **more: Any
@@ -126,21 +141,27 @@ def _connected(
 
     DuckDB spills what does not fit in memory beside the file it opened, which
     would write next to the data source: it is given a folder of its own. A
-    statement still running at *deadline* is interrupted, and the source is
+    statement running at *deadline* or after it is interrupted, and the source is
     refused as ``timed_out``, so the command comes back from any source.
     """
+    _left(deadline)
     with tempfile.TemporaryDirectory() as spill:
         con = duckdb.connect(
             database, config={**_DUCKDB_CONFIG, "temp_directory": spill}, **more
         )
-        timer = threading.Timer(_left(deadline), con.interrupt)
-        timer.start()
+        done = threading.Event()
+        watch = threading.Thread(
+            target=_interrupting, args=(con, deadline, done), daemon=True
+        )
+        watch.start()
         try:
             yield con
         except duckdb.InterruptException:
             raise _Refused(NotProbedReason.timed_out) from None
         finally:
-            timer.cancel()
+            # Joined before the close: no interrupt reaches a closed connection.
+            done.set()
+            watch.join()
             con.close()
 
 

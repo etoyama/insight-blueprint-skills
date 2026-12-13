@@ -81,6 +81,31 @@ class TestALocalSourcePastTheLimit:
         assert probe.rows is None and probe.columns is None
         assert took < LIMIT + 5
 
+    def test_a_deadline_between_two_statements_still_stops_the_next(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The review of Story 40.7 (L1): DuckDB drops an interrupt that comes while
+        # no statement runs, and the profile runs several statements per column.
+        db = _duck(tmp_path / "quick.duckdb", "CREATE TABLE items (n INTEGER)")
+
+        def between(con, table):
+            con.execute("SELECT 1").fetchall()
+            time.sleep(LIMIT * 2)
+            con.execute(
+                "SELECT count(DISTINCT a.range * b.range) "
+                "FROM range(30000) a, range(30000) b"
+            ).fetchall()
+            return 1, []
+
+        monkeypatch.setattr(source_probe, "_profile", between)
+
+        probe, took = _timed(
+            lambda: probe_source("s", _duck_source(db, "items"), tmp_path)
+        )
+
+        assert probe.not_probed == TIMED_OUT
+        assert took < LIMIT * 2 + 3
+
     def test_a_csv_file_is_not_probed(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

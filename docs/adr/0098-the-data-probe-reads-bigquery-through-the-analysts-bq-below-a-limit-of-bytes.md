@@ -113,7 +113,7 @@ B を採る。決め手は W2 と W3 である（PM と子セッションの判�
 7. 読んでよい project は `.insight/config.yaml` の `probe.bigquery_projects`（project id の一覧）に分析者が書く。無ければ空で、どの BigQuery のデータソースも読まない。
    catalog の `project_id` が名前の形を通った後、一覧と完全に一致しなければ、`bq` を1度も呼ばずに（`bq show` も dry run も流さずに）「一覧に無い project」（`project_not_listed`）と記録する。
    `outside_project` とは分けた。分析者がすることが違う（ファイルを動かすか環境変数で指す、と、config の一覧に足す）ので、記録とページがどちらを直すかを言えるようにする。
-8. 流す問い合わせが `bq` に渡した時間（900秒）を超えたら、「読み取りが時間の上限までに終わらなかった」（`timed_out`）と記録する。`bq show` と dry run の時間切れは、2 のとおり `no_estimate` である（Story 40.7 で足した。それまで本番の問い合わせの時間切れは `unreadable` だった）。
+8. 流す問い合わせが `bq` に渡した時間（900秒）を超えたら、「読み取りが時間の上限までに終わらなかった」（`timed_out`）と記録する。`bq show` と dry run の時間切れは、2 のとおり `no_estimate` である（Story 40.7 で足した。それまで本番の問い合わせの時間切れは `unreadable` だった）。時間切れで止まるのは `bq` のプロセスだけで、job は BigQuery の側で走り続け、4 の上限までは課金されうる。
 
 ## Consequences
 

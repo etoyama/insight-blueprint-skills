@@ -405,7 +405,7 @@ sequenceDiagram
         U-->>A: 任せる / コメント / 外す
         Note over A,D: コメントで分析設計を直したら、記録は古くなる。<br/>自己点検をやり直してから、もう一度確認を求める
     else 任せる前の確認が任されている
-        A->>R: design_review（分析設計と、事前確認の記録、handover の scope_changed）
+        A->>R: design_review（分析設計とテーマ。事前確認の記録と handover の scope_changed はレビューが読む）
         R-->>A: 指摘
         A->>T: judge（指摘）
         T-->>A: held_back（分母・粒度・主指標に触れる指摘。範囲を変えた分析設計は、範囲を直すことが<br/>任されていなければ必ず、任されていれば論点に答えなくなる指摘が出たとき）
@@ -722,7 +722,7 @@ Story 40.7 で決めた。
 
 - What: 任せる前のレビュー（`delegated-review.md` の `design_review`）は、データの確かめの値と直す前と後の値を、設計の事前確認の記録のファイル（`.insight/designs/{id}_precheck.yaml`）から読む。
   範囲を変えた分析設計がどれかは `tree_io handover --theme` の `scope_changed` から読み、記録の直しから自分で導かない。直した分析設計が結んだ論点に答えなくなる点には `touches: ["scope"]` を付ける。
-  記録から分析設計が答える値を計算せず、列の最小・最大を点の文に書かない（ADR-0093）。レビューの例の JSON に `scope` の点を1つ足し、3つの値を固定していた構造テストを4つに直した。
+  記録から分析設計が答える値を計算せず、1行1群の表の列の最小・最大・四分位を点の文に書かない（ADR-0093）。レビューの例の JSON に `scope` の点を1つ足し、3つの値を固定していた構造テストを4つに直した。
   対話エージェントはレビューのエージェントに、分析設計に加えてテーマを渡す（`delegation.md` の The check before handing over の 1）。
 - Why: US-4 AC 4 は、レビューがデータの確かめの値と直す前と後の値を分析設計と照らすと決めた。`tree_io handover` の出力には列の集計が無く、記録には範囲を変えた印が無い（印は保存せず、直しから読む）。
 - Criteria: M1 データの確かめの値と直す前と後の両方を読む（US-4 AC 4）。M2 手順の文が出し分ける条件がコードの出力にある（FLOW-0027）。W1 足す命令の数（中、YAGNI）。
@@ -750,7 +750,7 @@ Story 40.7 で決めた。
 
 Story 40.7 で決めた（40.3 のレビューの N-4。PM が DA で決めた）。
 
-- What: `design_io probe` は、手元のデータソース（DuckDB・CSV）の読み取りを1つあたり300秒で止める（DuckDB の `interrupt`。文字コードを写す段も同じ締め切りを見る）。BigQuery は今までの `bq` の時間（本番の問い合わせは900秒）のまま、時間切れを同じ理由にする。
+- What: `design_io probe` は、手元のデータソース（DuckDB・CSV）の読み取りを1つあたり300秒で止める（DuckDB の `interrupt`。文字コードを写す段も同じ締め切りを見る）。BigQuery は今までの `bq` の時間（本番の問い合わせは900秒）のまま、時間切れを同じ理由にする。DuckDB は文の走っていないときに来た `interrupt` を捨てるので、締め切りの後は読み終えるまで `interrupt` を打ち直す。
   時間切れのデータソースは流さず、理由 `timed_out`（`NotProbedReason` に足した）を記録に残す。命令は失敗にしない。上限は固定で、設定にしない（定数は `source_probe.py` の `LOCAL_READ_SECONDS`・`BIGQUERY_READ_SECONDS` の1か所に置き、理由の文の分はこの定数から組む）。
 - Why: `bq` には時間の上限があったが、手元のデータソースには無く、大きいファイルで命令が戻らなかった。
 - Criteria: M1 命令がいつか戻り、データソースを流さずに理由を残す（N-4、US-1 AC 5）。W1 分析者が読む理由の文と、`handover.md` の理由の表が正しい（高、Claude の推測）。W2 足す型と設定の量（中、YAGNI）。
@@ -760,7 +760,7 @@ Story 40.7 で決めた（40.3 のレビューの N-4。PM が DA で決めた�
 - Alternatives considered: 分析設計1つ全体で上限を持つ（データソースの数で待つ時間が変わるが、どのデータソースで止めたかが記録に残らない）。
 - Consequences: Domain Model の `NotProbedReason` に `timed_out` が増えた（人間の承認が要る）。BigQuery の本番の問い合わせの時間切れは、今まで `unreadable` だった。
   上限より大きいが正しいデータソースは、毎回流れない。理由の文に分を出すので、分析者には分かる。声が出たら設定にする。
-  dry run と schema の時間切れは、今までどおり `no_estimate` である。
+  dry run と schema の時間切れは、今までどおり `no_estimate` である。BigQuery の時間切れは `bq` のプロセスを止めるだけで、job は BigQuery の側で走り続け、`--maximum_bytes_billed` の上限までは課金されうる。
 
 ## Test Design Matrix
 

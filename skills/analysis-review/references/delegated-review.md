@@ -28,7 +28,7 @@ Return the points you find, and only those.
   Its `probe.sources` holds, for each source, the `rows` and the `columns` with their `min`
   and `max`, or `not_probed` with the `reason` the source was not read. Its
   `self_check.items` hold, lens by lens, the `result`, the `note` and the `changes`, each a
-  `field` with its value `before` and `after`. Check the design against the ranges and the
+  `field` with its value `before` and `after` (a key is left out when its value was empty). Check the design against the ranges and the
   fixes: a period, a population or a column the design reads that the ranges do not hold,
   and a value `after` that the rest of the design does not follow. Never read a source
   another way, one of `not_probed` among them.
@@ -40,8 +40,9 @@ Return the points you find, and only those.
   design answers: when the design as fixed no longer answers the question of the node, say
   so in a point that touches `scope`.
   Never compute from the record what a design answers: its primary metric compared by group,
-  or the answer to the question it explores. In a table of one row per group, the `min` and
-  the `max` of a column are the values of two groups, so write neither in a point
+  or the answer to the question it explores. In a table of one row per group, the `min`, the
+  `max` and the `quartiles` of a column are the values of groups, so write none of them in a
+  point
   ([ADR-0093](../../../docs/adr/0093-the-dialogue-agent-may-see-the-data-before-the-check-but-not-the-answer.md)).
 - `result_review`: the result of one design, before its ending. Read what Step 3b of
   [the SKILL.md](../SKILL.md) lists, with its lenses: the value and the judgment, the

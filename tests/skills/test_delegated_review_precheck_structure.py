@@ -198,7 +198,9 @@ class TestTheReviewComputesNoAnswer:
     def test_it_writes_no_minimum_or_maximum_in_a_point(self) -> None:
         review = unwrap(_design_review())
 
-        assert said_together(review, "`min`", "`max`", "one row per group", "point")
+        assert said_together(
+            review, "`min`", "`max`", "`quartiles`", "one row per group", "point"
+        )
 
 
 class TestTheDriverHandsTheReviewTheTheme:
