@@ -35,6 +35,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   record now reads as stale once `source_ids`, `data_scope`, `metrics` or `methodology` of the design change,
   and as one whose scope changed when a fix was made for the fit with the data or changed the sources or
   the population. No skill runs the command yet (#435).
+- **The check before handing over shows the precheck of each design.** `tree_io handover` names, in
+  `precheck_not_done`, every design to hand over whose precheck record is missing, has no self-check or is
+  stale, with whether the probe is to run again; of the others it gives the fixes that changed the scope
+  (`scope_changed`, with the values before and after) and each source the probe did not read (`not_probed`,
+  with the reason), worded as the page words them. A design whose source could not be read is done once the
+  reason and the self-check are recorded. On the page, the section 「分析を任せる前の確認」 gains two rows: the
+  row count and the figures of each column the probe read, and the result of each lens with the values before
+  and after every fix; a design whose scope changed is marked at its head. A design whose precheck is not done
+  shows that, and no figure (#437).
 
 ## [0.26.1] - 2026-12-12
 

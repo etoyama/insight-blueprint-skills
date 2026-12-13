@@ -132,6 +132,7 @@ Story ごとに触る所:
   Story 40.1 が入れた名前: `DesignPrecheck`、`DataProbe`、`SourceProbe`、`ColumnProfile`、`NotProbed`、`NotProbedReason`、`design_io probe`、`{id}_precheck.yaml`。
   Story 40.2 が入れた名前: `SelfCheck`、`SelfCheckItem`、`SelfCheckLens`、`FieldChange`、`design_io self-check`、`DesignPrecheck.scope_changed`、`design_precheck.precheck_reading`。
   Story 40.3 が入れた名前: `over_limit`、`no_estimate`、`project_not_listed`、`probe.max_bytes_processed`、`probe.bigquery_projects`（流さなかった理由の行に足した）。
+  Story 40.4 が入れた名前: `precheck_not_done`（`tree_io handover` の出力。`scope_changed`・`not_probed` も同じ出力のキー）、`scope_changes`、`HandoverDesign.precheck`。
 
 ## Scope
 
@@ -503,6 +504,31 @@ Story 40.2 で決めた。
   記録は検証 hook が手書きを止め、`design_io self-check` は書く前に、記録がファイルから読み戻せることを確かめる（YAML が変える文字は、ファイルが返す形にしてから比べる）。
   読めなくなるのは、hook の外（シェルからの書き込み）で壊したときと、記録の型が違う版の plugin で読んだときである。
 
+### Decision: the-check-shows-the-precheck-of-a-design-only-once-it-is-done
+
+Story 40.4 で決めた。
+
+- What: `tree_io handover` の出力に3つのキーを足す。`precheck_not_done` は、記録が無い・自己点検が無い・古い分析設計ごとに `design_id`・`state`・`needs_probe` を持つ。
+  `scope_changed` は、範囲を変えた印の元になった直し（`data_fit` の直しと、どの観点でもデータソースか対象を変える直し。`models/precheck.py` の `scope_changes`）を、
+  `field`・`label`・`before`・`after` で持つ。`not_probed` は、流さなかったデータソースごとに `source_id`・`reason`・`why` を持つ。`label`・`before`・`after`・`why` はページと同じ文で、`tree_words` が作る。
+  `scope_changed` と `not_probed` に出るのは、事前確認が済んだ（`done`）分析設計だけである。
+  ページの任せる前の確認の節は、図の行の後に「データの確かめ」と「出す前の読み直し」の2行を足し、範囲を変えた分析設計の列の見出しに「データに合わせて範囲を直した」と付ける。
+  済んでいない分析設計は、2行とも済んでいないことの文だけを出し、記録の数も印も出さない。
+  直しは記録にある全部を、記録の順に出す（同じ欄を2回直したら2行）。並びの欄（`metrics`、`source_ids`、`methodology.steps`）は、出た項目と入った項目だけを出す。
+  列の表は四分位を出さず、最小・最大・空の数・値の種類の数を出す。集計済みの表の主指標の列の最小と最大も、そのまま出す。
+- Why: 確かめたものと確かめていないものを同じ顔で並べない（US-3）。数と値は記録からコードが出し、チャットの確認の文もページと同じ文を書き写す（US-4 AC 1・2）。
+  `needs_probe` があれば、手順の文は「probe からやり直すか、self-check だけか」を出力から決められる。
+- Criteria: M1 数と値は記録からコードが出す（US-4 AC 1）。M2 済んでいない分析設計は確認を求めない（US-3 AC 1）。W1 チャットとページが同じ文を言う（高、ADR-0063 の 5 の前例）。
+  W2 直しの中で変わった所が読める（中、40.2 の引き継ぎ）。W3 見本との違いが少ない（中、人間が承認した見本）。決め手は W1。
+- Affected modules: `skills/_shared/tree_read.py`（`handover`、`_handover_designs`）、`skills/_shared/handover.py`（`HandoverDesign.precheck`）、`skills/_shared/tree_render_handover.py`、`skills/_shared/tree_words.py`、`src/insight_blueprint/models/precheck.py`（`scope_changes`）。
+- Alternatives considered: `precheck_not_done` を id の並びにする（手順の文がやり直す命令を決めるのに、もう一度記録を読ませることになる）。
+  古い記録の数を「古い」と添えて出す（今の分析設計と合わない数が、確かめた数と同じ表に並ぶ）。並びの欄を全体で出す（指標の抽出だけを狭めた直しが、ほかの指標に紛れる）。
+  集計済みの表の主指標の列の最小と最大を隠す（読み手は分析者で、値は分析のリポジトリの記録に既にある。隠しても対話エージェントの文脈からは消えない）。
+  範囲を変えた印を論点ツリーのカードにも付ける（見本のページにはあったが、確認してほしい点に挙げていない。任せる前の確認の節だけで読める）。
+- Consequences: 見本の行の見出し「出す前の自己点検」は、用語集が「自己点検」を分析者に見せないと決めているので「出す前の読み直し」にした（言い回しの一覧で人間が読む）。
+  `handover` の出力の文は、日本語の文として手順の文がそのまま書く。BigQuery の上限はバイトで config に書くので、文は人が読む単位（1000 ごと）とバイト数を並べる。
+  記録の直した後の値は、digest に入らない欄では分析設計の今の値と違うことがある。ページは直す前と後を記録から、ほかの行を分析設計から読むので、両方が並ぶ。
+
 ## Test Design Matrix
 
 | Story \ Layer | Unit | Integration | E2E |
@@ -510,7 +536,7 @@ Story 40.2 で決めた。
 | Story 40.1 | ✓ | ✓ | —（命令を呼ぶ skill がまだ無い。流れを通すテストは Story 40.7） |
 | Story 40.2 | ✓ | ✓ | —（命令を呼ぶ skill がまだ無い。流れを通すテストは Story 40.7） |
 | Story 40.3 | ✓ | ✓ | —（命令を呼ぶ skill がまだ無い。実際の BigQuery での確かめは #441 に回した） |
-| Story 40.4 | ☐ | ☐ | ☐ |
+| Story 40.4 | ✓ | ✓ | —（`tree_io handover` を読む手順の文は 40.5。流れを通すテストは Story 40.7） |
 | Story 40.5 | ☐ | ☐ | ☐ |
 | Story 40.6 | ☐ | ☐ | ☐ |
 | Story 40.7 | ☐ | ☐ | ☐ |
@@ -536,3 +562,4 @@ Story 40.2 で決めた。
 - 2026-12-13 — 人間が Story 40.3 の Domain Model 図の変更を承認した（`NotProbed` の `estimate` の条件の文を「上限を超えたとき」に直した。`NotProbedReason` に `project_not_listed` を足した）
 - 2026-12-13 — 人間が ARCHITECTURE の全体図の `ProbeConfig` の箱を承認した
 - 2026-12-13 — 人間が、BigQuery を実際の BigQuery で確かめないまま出すと決めた（確かめる人がいない。ADR-0094 の Negative と ADR-0098 を書き換えた。確かめは #441）
+- 2026-12-13 — Story 40.4 completed: `tree_io handover` が、設計の事前確認の済んでいない分析設計（`precheck_not_done`）、範囲を直した分析設計の直す前と後（`scope_changed`）、流さなかったデータソースの理由（`not_probed`）を返す。任せる前の確認の節に、データの確かめと出す前の読み直しの2行と、範囲を直した印を足した。civic-insight の FISCAL の写し（FISCAL-H12・H13）で probe → self-check → handover → ページを通した

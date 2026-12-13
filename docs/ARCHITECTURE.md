@@ -413,7 +413,7 @@ sequenceDiagram
 
         opt 決定が2つ以上の論点を指す（まとめて任せる巡回。下の design から分析設計ごとの結論までの代わりに進む）
             D->>IO: design_io create（論点ごとに in_review、データの範囲つき）→ tree_io link（順に）
-            D->>IO: tree_io render → tree_io handover（任せる前の確認の節と、分析間の違い）
+            D->>IO: tree_io render → tree_io handover（任せる前の確認の節と、分析間の違い、事前確認の済んでいない分析設計）
             D->>U: 【KEEP】分析を任せる前の確認（そのまま任せるか、コメントを返すか、任せない分析設計を止めるか）
             D->>PM: 任せる分析設計の全部を premortem にかける
             D->>IO: design_io transition（in_review→analyzing、順に）

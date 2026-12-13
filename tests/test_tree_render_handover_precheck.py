@@ -367,3 +367,17 @@ class TestWhatTheRecordHoldsIsEscaped:
         for raw in ("<script>a()", "<b>x</b>", "<img src=x", "<i>c</i>", "<s>"):
             assert raw not in html
         assert "&lt;script&gt;a()" in html
+
+
+class TestTheLegend:
+    def test_the_legend_says_where_the_figures_come_from_and_when_none_are_shown(
+        self,
+    ) -> None:
+        root = _root(
+            _done(exploration("LIB-H05"), HOLDS), _done(confirmation("LIB-H06"), HOLDS)
+        )
+
+        legend = squash(by_id(root, "legend").text())
+
+        assert f"「{PROBE_ROW}」と「{SELF_CHECK_ROW}」は" in legend
+        assert "記録の数を出さない" in legend
