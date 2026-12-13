@@ -30,6 +30,7 @@ from insight_blueprint.models.precheck import (
     ELLIPSIS,
     MAX_LISTED_VALUES,
     MAX_TEXT_LENGTH,
+    NUMERIC_TEXT_SHARE,
     ColumnProfile,
     NotProbed,
     NotProbedReason,
@@ -44,6 +45,9 @@ _DUCKDB_CONFIG: dict[str, Any] = {
     "autoload_known_extensions": False,
 }
 _CSV_VIEW = "probe_source"
+# Any text parses as a CSV, a file of settings or keys too, so a file is read
+# as one only by its name (ADR-0096 7).
+_CSV_SUFFIXES = frozenset({".csv", ".tsv", ".txt"})
 _QUARTILES = [0.25, 0.5, 0.75]
 
 _NUMBERS = frozenset(
@@ -53,6 +57,8 @@ _NUMBERS = frozenset(
 # The types that order and compare by value; any other holds no range or count.
 _ORDERED = _NUMBERS | {
     "VARCHAR",
+    "ENUM",
+    "UUID",
     "BOOLEAN",
     "DATE",
     "TIME",
@@ -73,6 +79,23 @@ class _Refused(Exception):
     def __init__(self, reason: NotProbedReason) -> None:
         super().__init__(reason.value)
         self.reason = reason
+
+
+@contextmanager
+def _connected(database: str, **more: Any) -> Generator[duckdb.DuckDBPyConnection]:
+    """A connection to *database* that is closed, and leaves nothing, on the way out.
+
+    DuckDB spills what does not fit in memory beside the file it opened, which
+    would write next to the data source: it is given a folder of its own.
+    """
+    with tempfile.TemporaryDirectory() as spill:
+        con = duckdb.connect(
+            database, config={**_DUCKDB_CONFIG, "temp_directory": spill}, **more
+        )
+        try:
+            yield con
+        finally:
+            con.close()
 
 
 def _quote(name: str) -> str:
@@ -125,28 +148,35 @@ def _column(
     column = _quote(name)
     if declared not in _ORDERED:
         row = con.execute(f"SELECT count(*) - count({column}) FROM {table}").fetchone()
-        return ColumnProfile(name=name, nulls=int(row[0]) if row else 0)
+        return ColumnProfile(name=_text(name), nulls=int(row[0]) if row else 0)
     is_number = declared in _NUMBERS
     quartiles = (
         f", quantile_cont({column}::DOUBLE, {_QUARTILES})" if is_number else ", NULL"
     )
+    # A text may hold numbers ("N/A" among them): how many of its values read as one.
+    as_numbers = (
+        f", count(TRY_CAST({column} AS DOUBLE)), count({column})"
+        if declared == "VARCHAR"
+        else ", 0, 0"
+    )
     row = con.execute(
         f"SELECT count(*) - count({column}), count(DISTINCT {column}), "
-        f"min({column}), max({column}){quartiles} FROM {table}"
+        f"min({column}), max({column}){quartiles}{as_numbers} FROM {table}"
     ).fetchone()
     assert row is not None
-    nulls, distinct, low, high, spread = row
+    nulls, distinct, low, high, spread, numbers, held = row
+    holds_numbers = is_number or (held > 0 and numbers >= NUMERIC_TEXT_SHARE * held)
     values: list[Scalar] | None = None
     # A number lists none of its values, however few: a table of one row per
     # group would otherwise show the figure of each group (ADR-0094 3).
-    if not is_number and distinct <= MAX_LISTED_VALUES:
+    if not holds_numbers and distinct <= MAX_LISTED_VALUES:
         listed = con.execute(
             f"SELECT DISTINCT {column} FROM {table} WHERE {column} IS NOT NULL "
             f"ORDER BY {column}"
         ).fetchall()
         values = [v for (raw,) in listed if (v := _scalar(raw)) is not None]
     return ColumnProfile(
-        name=name,
+        name=_text(name),
         min=_scalar(low),
         max=_scalar(high),
         nulls=int(nulls),
@@ -176,8 +206,13 @@ def _local_file(written: object, root: Path, *, from_catalog: bool = True) -> Pa
         raise _Refused(NotProbedReason.unsupported)
     # No expansion of "~": a catalog names a file of the project, not of a home.
     path = (root / written).resolve()
-    if from_catalog and not path.is_relative_to(root.resolve()):
-        raise _Refused(NotProbedReason.outside_project)
+    if from_catalog:
+        inside = root.resolve()
+        if not path.is_relative_to(inside):
+            raise _Refused(NotProbedReason.outside_project)
+        # Judged below the root only: the project itself may sit under a hidden folder.
+        if any(part.startswith(".") for part in path.relative_to(inside).parts):
+            raise _Refused(NotProbedReason.hidden_file)
     if not path.is_file():
         raise _Refused(NotProbedReason.unreadable)
     return path
@@ -214,19 +249,14 @@ def _read_duckdb(
     path = _duckdb_path(connection, root)
     # Read-only, so no statement can change the file (ADR-0094 4); without
     # external access, so a view in the file cannot reach a URL or another file.
-    con = duckdb.connect(
-        str(path),
-        read_only=True,
-        config={**_DUCKDB_CONFIG, "enable_external_access": False},
-    )
-    try:
+    with _connected(str(path), read_only=True) as con:
+        # Set after the open: a view in the file cannot reach a URL or another file.
+        con.execute("SET enable_external_access = false")
         table = _quote(str(connection["table"]))
         schema = connection.get("schema")
         if isinstance(schema, str) and schema:
             table = f"{_quote(schema)}.{table}"
         return _profile(con, table)
-    finally:
-        con.close()
 
 
 # -- CSV --------------------------------------------------------------------
@@ -263,23 +293,21 @@ def _read_csv(
     source: Mapping[str, Any], connection: Mapping[str, Any], root: Path
 ) -> tuple[int, list[ColumnProfile]]:
     path = _local_file(connection.get("file_path"), root)
+    if path.suffix.lower() not in _CSV_SUFFIXES:
+        raise _Refused(NotProbedReason.not_a_data_file)
     encoding = connection.get("encoding", "utf-8")
     delimiter = connection.get("delimiter", ",")
     if not isinstance(encoding, str) or not isinstance(delimiter, str):
         raise _Refused(NotProbedReason.unsupported)
     with _readable_by_duckdb(path, encoding) as (readable, duckdb_encoding):
-        con = duckdb.connect(":memory:", config=_DUCKDB_CONFIG)
-        try:
+        with _connected(":memory:") as con:
             # The path and the delimiter are arguments, never part of a statement.
             con.read_csv(
                 str(readable),
-                header=True,
                 delimiter=delimiter,
                 encoding=duckdb_encoding,
             ).create_view(_CSV_VIEW)
             return _profile(con, _quote(_CSV_VIEW))
-        finally:
-            con.close()
 
 
 # One row per kind of source: whether the connection is of that kind, and how to

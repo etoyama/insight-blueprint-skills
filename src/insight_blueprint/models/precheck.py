@@ -23,6 +23,10 @@ MAX_LISTED_VALUES = 12
 # A text is cut here and marked with an ellipsis, so a long text is no payload.
 MAX_TEXT_LENGTH = 40
 ELLIPSIS = "…"
+# A text column is one of numbers, and lists no values, when this share of its
+# values or more reads as a number: a figure kept as a text ("N/A" among the
+# numbers) is still the figure (ADR-0094 3).
+NUMERIC_TEXT_SHARE = 0.5
 
 Scalar = bool | int | float | str
 
@@ -35,6 +39,12 @@ class NotProbedReason(StrEnum):
     # The catalog names a file outside the project by its path. Only a variable
     # the analyst set may name one there (ADR-0096 6).
     outside_project = "outside_project"
+    # The catalog names a hidden file, or one under a hidden folder: settings
+    # and keys live there, not data (ADR-0096 7).
+    hidden_file = "hidden_file"
+    # The name of the file is not one of a CSV. Any text parses as a CSV, so a
+    # file is read as one only by its name (ADR-0096 7).
+    not_a_data_file = "not_a_data_file"
 
 
 class NotProbed(BaseModel):
@@ -69,7 +79,8 @@ class ColumnProfile(BaseModel):
             raise ValueError("a column holds quartiles or values, not both")
         if self.values is not None and len(self.values) > MAX_LISTED_VALUES:
             raise ValueError(f"values: more than {MAX_LISTED_VALUES} are not listed")
-        for shown in (self.min, self.max, *(self.values or [])):
+        # The name is data too: a file without a header gives its first row as names.
+        for shown in (self.name, self.min, self.max, *(self.values or [])):
             if isinstance(shown, str) and len(shown) > MAX_TEXT_LENGTH + len(ELLIPSIS):
                 raise ValueError(f"text: longer than {MAX_TEXT_LENGTH} is cut")
         return self

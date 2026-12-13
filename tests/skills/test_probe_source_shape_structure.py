@@ -81,3 +81,10 @@ class TestTheProbeReadsTheShapesTheSkillShows:
         )
         assert "read only when it leads into the project" in workflow
         assert "only through `database_path_env`" in workflow
+
+    def test_the_sql_workflow_says_which_files_are_not_read(self) -> None:
+        workflow = unwrap(
+            section(_read_skill("catalog-register"), "## SQL Source Workflow")
+        )
+        assert "A hidden file" in workflow
+        assert "`.csv`, `.tsv` or `.txt`" in workflow

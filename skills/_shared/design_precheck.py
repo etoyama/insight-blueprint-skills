@@ -87,6 +87,12 @@ def record_probe(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> DesignPre
                 f"{design_id}: its source_ids changed while the data was read; "
                 "probe again"
             )
+        # The figures would be of the old place under the name of the new one.
+        if {i: _catalog_source(i, base) for i in ids} != sources:
+            raise ValueError(
+                f"{design_id}: a source in the catalog changed while the data was "
+                "read; probe again"
+            )
         atomic_write_yaml(_record_path(design_id, base), precheck_json(precheck))
     return precheck
 

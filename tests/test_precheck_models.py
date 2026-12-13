@@ -135,3 +135,8 @@ class TestTheProbeHoldsOneSourceForEachId:
         )
         dumped = precheck.model_dump(mode="json", exclude_none=True)
         assert DesignPrecheck.model_validate(dumped) == precheck
+
+
+def test_a_column_name_longer_than_a_text_may_be_is_refused() -> None:
+    with pytest.raises(ValueError, match="text"):
+        ColumnProfile(name="n" * (MAX_TEXT_LENGTH + 2), nulls=0)

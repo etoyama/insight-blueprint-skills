@@ -12,10 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`design_io probe` reads the data a design names and records what is there.** Given only the id of a
   design, the command opens each source in its `source_ids` read-only and writes the row count and, column by
   column, the minimum, the maximum, the nulls, the number of distinct values, the quartiles of a numeric
-  column and the values of a non-numeric column with twelve or fewer of them, to
+  column and the values of a non-numeric column with twelve or fewer of them (none for a text column
+  that mostly holds numbers), to
   `.insight/designs/{id}_precheck.yaml`. It reads local sources (a DuckDB file, a CSV); a source it cannot
   read is recorded with the reason and the command still succeeds. A path the catalog writes is read only
-  inside the project; a file outside it is read only when `database_path_env` names it. The `connection` of a source never
+  inside the project; a file outside it is read only when `database_path_env` names it. A hidden file is not read, and a
+  file is read as a CSV only when its name ends in `.csv`, `.tsv` or `.txt`. The `connection` of a source never
   reaches the output, an error or the record, and the validation hook refuses a hand write of the record.
   The plugin now depends on `duckdb`. No skill runs the command yet (#434).
 

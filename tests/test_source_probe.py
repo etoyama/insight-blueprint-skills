@@ -21,6 +21,7 @@ from insight_blueprint.models.precheck import (
     MAX_TEXT_LENGTH,
     NotProbedReason,
 )
+from skills._shared import source_probe
 from skills._shared.source_probe import probe_source
 
 
@@ -169,6 +170,48 @@ class TestADuckDbTable:
         assert a.min == "x" * MAX_TEXT_LENGTH + ELLIPSIS
         assert a.values == ["x" * MAX_TEXT_LENGTH + ELLIPSIS]
 
+    def test_a_long_column_name_is_cut_and_marked(self, tmp_path: Path) -> None:
+        # A file without a header gives its first row as names: a name is data too.
+        name = "n" * 100
+        path = _duck(tmp_path / "n.duckdb", f'CREATE TABLE t AS SELECT 1 AS "{name}"')
+        probe = probe_source(
+            "s",
+            _source(provider="duckdb", database_path=str(path), table="t"),
+            tmp_path,
+        )
+        assert probe.columns is not None
+        assert [c.name for c in probe.columns] == ["n" * MAX_TEXT_LENGTH + ELLIPSIS]
+        assert probe.columns[0].max == 1
+
+    def test_an_enum_lists_its_values_as_a_text_does(self, tmp_path: Path) -> None:
+        path = _duck(
+            tmp_path / "e.duckdb",
+            "CREATE TYPE stage AS ENUM ('ask', 'final')",
+            "CREATE TABLE t (s stage)",
+            "INSERT INTO t VALUES ('ask'), ('final'), ('ask')",
+        )
+        s = _column(
+            probe_source(
+                "s",
+                _source(provider="duckdb", database_path=str(path), table="t"),
+                tmp_path,
+            ),
+            "s",
+        )
+        assert (s.distinct, s.values) == (2, ["ask", "final"])
+
+    def test_a_uuid_has_a_count_of_distinct_values(self, tmp_path: Path) -> None:
+        path = _duck(tmp_path / "u.duckdb", "CREATE TABLE t AS SELECT uuid() AS u")
+        u = _column(
+            probe_source(
+                "s",
+                _source(provider="duckdb", database_path=str(path), table="t"),
+                tmp_path,
+            ),
+            "u",
+        )
+        assert u.distinct == 1
+
     def test_a_text_with_many_values_lists_none(self, tmp_path: Path) -> None:
         path = _duck(
             tmp_path / "m.duckdb",
@@ -259,6 +302,30 @@ class TestTheDataSourceIsNotWritten:
         before = hashlib.sha256(db.read_bytes()).hexdigest()
         probe_source("s", _duck_source(db), tmp_path)
         assert hashlib.sha256(db.read_bytes()).hexdigest() == before
+
+    def test_what_duckdb_spills_goes_nowhere_near_the_data(
+        self, db: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # DuckDB spills beside the file it opened unless it is told where.
+        asked: list[str] = []
+        real = source_probe._profile
+
+        def watching(con, table):
+            asked.append(
+                con.execute("SELECT current_setting('temp_directory')").fetchone()[0]
+            )
+            return real(con, table)
+
+        monkeypatch.setattr(source_probe, "_profile", watching)
+        assert probe_source("s", _duck_source(db), tmp_path).rows == 4
+        csv = tmp_path / "a.csv"
+        csv.write_text("a\n1\n", encoding="utf-8")
+        source = {"type": "csv", "connection": {"file_path": str(csv)}}
+        assert probe_source("s", source, tmp_path).rows == 1
+        assert len(asked) == 2
+        for where in asked:
+            assert where and not Path(where).resolve().is_relative_to(tmp_path)
+            assert not Path(where).exists()
 
     def test_a_view_that_reads_another_file_is_not_followed(
         self, tmp_path: Path
@@ -453,7 +520,7 @@ class TestAPathWrittenInTheCatalogStaysInsideTheProject:
         self, root: Path
     ) -> None:
         # No file of that name is in the project; the home folder is not looked in.
-        reason = self._reason(self._csv("~/.profile"), root)
+        reason = self._reason(self._csv("~/notes.csv"), root)
         assert reason is NotProbedReason.unreadable
 
     def test_a_duckdb_file_named_by_a_path_outside_is_not_read(
@@ -480,3 +547,121 @@ class TestAPathWrittenInTheCatalogStaysInsideTheProject:
         inside.parent.mkdir()
         inside.write_text("a\n1\n", encoding="utf-8")
         assert probe_source("s", self._csv(str(inside)), root).rows == 1
+
+
+class TestOnlyADataFileIsReadAsACsv:
+    """ADR-0096 7: any text parses as a CSV, so the name of the file decides."""
+
+    def _reason(self, root: Path, file_path: str, **more: object) -> NotProbedReason:
+        source = {"type": "csv", "connection": {"file_path": file_path, **more}}
+        probe = probe_source("s", source, root)
+        assert probe.rows is None and probe.columns is None
+        assert probe.not_probed is not None
+        return probe.not_probed.reason
+
+    def test_a_file_of_settings_is_not_read_whatever_the_delimiter(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / ".env").write_text("KEY=1\nTOKEN=held\n", encoding="utf-8")
+        reason = self._reason(tmp_path, ".env", delimiter="=")
+        assert reason is NotProbedReason.hidden_file
+
+    def test_a_file_under_a_hidden_folder_is_not_read(self, tmp_path: Path) -> None:
+        (tmp_path / ".secrets").mkdir()
+        (tmp_path / ".secrets" / "a.csv").write_text("a\n1\n", encoding="utf-8")
+        reason = self._reason(tmp_path, ".secrets/a.csv")
+        assert reason is NotProbedReason.hidden_file
+
+    @pytest.mark.parametrize("name", ["notes", "keys.json", "a.csv.bak", "id_rsa.pem"])
+    def test_a_file_whose_name_is_not_of_a_data_file_is_not_read(
+        self, tmp_path: Path, name: str
+    ) -> None:
+        (tmp_path / name).write_text("a\n1\n", encoding="utf-8")
+        assert self._reason(tmp_path, name) is NotProbedReason.not_a_data_file
+
+    @pytest.mark.parametrize("name", ["a.csv", "a.tsv", "a.txt", "A.CSV"])
+    def test_a_file_with_the_name_of_a_data_file_is_read(
+        self, tmp_path: Path, name: str
+    ) -> None:
+        (tmp_path / name).write_text("a\n1\n2\n", encoding="utf-8")
+        source = {"type": "csv", "connection": {"file_path": name}}
+        assert probe_source("s", source, tmp_path).rows == 2
+
+    def test_a_hidden_duckdb_file_named_by_the_catalog_is_not_read(
+        self, tmp_path: Path
+    ) -> None:
+        _duck(tmp_path / ".cache.duckdb", "CREATE TABLE t AS SELECT 1 AS a")
+        source = _source(provider="duckdb", database_path=".cache.duckdb", table="t")
+        probe = probe_source("s", source, tmp_path)
+        assert probe.not_probed is not None
+        assert probe.not_probed.reason is NotProbedReason.hidden_file
+
+    def test_a_project_under_a_hidden_folder_is_still_read(
+        self, tmp_path: Path
+    ) -> None:
+        # Only the part the catalog wrote is judged: a worktree lives under .claude/.
+        root = tmp_path / ".worktrees" / "project"
+        root.mkdir(parents=True)
+        (root / "a.csv").write_text("a\n1\n", encoding="utf-8")
+        source = {"type": "csv", "connection": {"file_path": "a.csv"}}
+        assert probe_source("s", source, root).rows == 1
+
+
+class TestATextThatHoldsNumbersListsNoValues:
+    """ADR-0094 3: a number kept as a text is a number for the list of values."""
+
+    def _column(self, tmp_path: Path, *values: str):
+        rows = ", ".join(f"('{v}')" for v in values)
+        path = _duck(
+            tmp_path / "v.duckdb",
+            "CREATE TABLE t (v VARCHAR)",
+            f"INSERT INTO t VALUES {rows}",
+        )
+        source = _source(provider="duckdb", database_path=str(path), table="t")
+        return _column(probe_source("s", source, tmp_path), "v")
+
+    def test_a_text_of_numbers_lists_no_values(self, tmp_path: Path) -> None:
+        v = self._column(tmp_path, "120", "340")
+        assert v.values is None
+        assert (v.distinct, v.min, v.max) == (2, "120", "340")
+
+    def test_a_text_half_of_whose_values_are_numbers_lists_no_values(
+        self, tmp_path: Path
+    ) -> None:
+        assert self._column(tmp_path, "12.5", "7.25", "N/A", "none").values is None
+
+    def test_a_text_less_than_half_of_whose_values_are_numbers_lists_them(
+        self, tmp_path: Path
+    ) -> None:
+        v = self._column(tmp_path, "12.5", "N/A", "none")
+        assert v.values == ["12.5", "N/A", "none"]
+
+    def test_a_text_with_no_number_lists_its_values(self, tmp_path: Path) -> None:
+        assert self._column(tmp_path, "north", "south").values == ["north", "south"]
+
+    def test_the_share_is_counted_by_rows_not_by_distinct_values(
+        self, tmp_path: Path
+    ) -> None:
+        # Three of four rows hold a number: the column is one of numbers.
+        assert self._column(tmp_path, "5", "5", "5", "N/A").values is None
+
+
+class TestACsvWithoutAHeader:
+    """ADR-0096 8: the first row of data is not taken for the names of the columns."""
+
+    def test_the_first_row_of_a_table_of_groups_is_not_the_names(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "g.csv").write_text("north,12.5\nsouth,7.25\neast,9.0\n")
+        source = {"type": "csv", "connection": {"file_path": "g.csv"}}
+        probe = probe_source("s", source, tmp_path)
+        assert probe.rows == 3
+        assert probe.columns is not None
+        assert not {"north", "12.5"} & {c.name for c in probe.columns}
+
+    def test_a_header_is_still_read_as_the_names(self, tmp_path: Path) -> None:
+        (tmp_path / "h.csv").write_text("ward,wait\nnorth,12.5\nsouth,7.25\n")
+        source = {"type": "csv", "connection": {"file_path": "h.csv"}}
+        probe = probe_source("s", source, tmp_path)
+        assert probe.columns is not None
+        assert (probe.rows, [c.name for c in probe.columns]) == (2, ["ward", "wait"])

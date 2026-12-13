@@ -268,6 +268,23 @@ class TestRecordProbeRefuses:
             design_precheck.record_probe(design_id, insight)
         self._nothing_written(insight, design_id)
 
+    def test_a_source_whose_catalog_file_changes_while_the_data_is_read(
+        self, insight: Path, data_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The figures would be of the old place under the name of the new one.
+        _good_source(insight, data_dir)
+        design_id = _design(insight, ["good"])
+        real = source_probe.probe_source
+
+        def changing(*args: object, **kwargs: object):
+            catalog_io.update_source("good", {"description": "moved"}, base_dir=insight)
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(design_precheck, "probe_source", changing)
+        with pytest.raises(ValueError, match="changed while"):
+            design_precheck.record_probe(design_id, insight)
+        self._nothing_written(insight, design_id)
+
 
 def _cli(insight: Path, *argv: str, stdin: str = "", env: dict | None = None):
     return subprocess.run(
