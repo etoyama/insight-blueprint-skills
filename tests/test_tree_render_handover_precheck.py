@@ -409,6 +409,27 @@ class TestThePageToUpload:
         assert not [e for e in cell.walk() if e.tag == "table"]
         assert "picked_up" not in squash(cell.text())
 
+    def test_it_says_nothing_to_wait_for_and_asks_nothing(self) -> None:
+        # The page goes to a client, who answers nothing (ADR-0081 7).
+        from skills._shared.precheck_words import ASK_ANALYST_LEAD, PRECHECK_WAITING
+
+        designs = [
+            HandoverDesign.of(exploration("LIB-H05")),
+            _done(confirmation("LIB-H06"), HOLDS).asked({"LIB-H06"}, False),
+        ]
+        local = parse(
+            render(tree=handed_tree(), designs=_summaries(), handover=designs)
+        )
+        uploaded = parse(
+            render(
+                tree=handed_tree(), designs=_summaries(), handover=designs, upload=True
+            )
+        )
+
+        for notice in (PRECHECK_WAITING, ASK_ANALYST_LEAD):
+            assert notice in squash(by_id(local, "handover").text())
+            assert notice not in squash(by_id(uploaded, "handover").text())
+
 
 class TestTheLeadWhileOneIsNotDone:
     def test_it_says_the_check_waits_while_a_design_is_not_done(self) -> None:

@@ -333,7 +333,8 @@ def handover_section(
 ) -> Html | None:
     """*designs*, chosen by ``handover.to_hand_over``, side by side; none, no section.
 
-    With *upload*, the page ``/tree-upload`` sends: no value of a column the probe read.
+    With *upload*, the page ``/tree-upload`` sends: no value of a column the probe
+    read, and no notice that waits for or asks the analyst.
     """
     if not designs:
         return None
@@ -360,10 +361,11 @@ def handover_section(
                 el("p", PRECHECK_LEAD),
                 # Its words come from the readings, which the driver reads too
                 # (precheck_not_done), so the page and the chat do not disagree.
+                # The page to upload asks a client nothing (ADR-0081 7).
                 el("p", PRECHECK_WAITING, class_="notice")
-                if not all(d.precheck_done for d in designs)
+                if not upload and not all(d.precheck_done for d in designs)
                 else None,
-                _ask_analyst(designs),
+                None if upload else _ask_analyst(designs),
                 el("div", table, class_="scroll"),
                 el("button", GATHER_BUTTON, type="button", id="handover-gather"),
                 el(
