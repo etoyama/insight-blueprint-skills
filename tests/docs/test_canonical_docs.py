@@ -299,6 +299,12 @@ class TestEpicBranchTrial:
         assert re.search(r"環境変数[^。]*`env`", prepare)
         assert re.search(r"信頼[^。]*`claude`|`claude`[^。]*信頼", prepare)
 
+    def test_a_rewind_keeps_the_entry_of_every_path_being_tried(self) -> None:
+        """Epic 40 retrospective: removing the delegation record closed the path tried."""
+        rewind = self._part("#### When the data does not reach the new paths")
+        assert re.search(r"入る条件[^。]*照らして", rewind)
+        assert re.search(r"入るのに要る記録[^。]*消さない", rewind)
+
 
 class TestFlowThroughTest:
     """Epic 39 retrospective (ADR-0090): a flow across Stories is run end to end before the gate."""
