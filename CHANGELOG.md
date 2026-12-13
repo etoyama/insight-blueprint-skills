@@ -70,6 +70,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and goes on without a source the probe did not read. The self-check does not replace the review of an
   agent that did not write the designs (#438).
 
+### Fixed
+
+- **A fix to any key of `data_scope` but `grain` and `denominator` now marks the design as one whose scope
+  changed, under every lens.** Before, a fix that added a period (`data_scope.period`) under a lens other than
+  `data_fit` got no mark, so a delegated check could hand the design over without `scope_fix` (#433).
+- **The page to upload no longer says that the check waits for the precheck, or which designs the analyst is
+  asked about.** The page sent with `/tree-upload` asks the client nothing (#433).
+
 ## [0.26.1] - 2026-12-12
 
 ### Changed

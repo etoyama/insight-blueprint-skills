@@ -809,3 +809,5 @@ Story 40.7 で決めた（40.3 のレビューの N-4。PM が DA で決めた�
 - 2026-12-13 — Story 40.7 completed: 任せる前のレビューが設計の事前確認の記録（データの確かめの値と直す前と後）を読み、範囲を変えた分析設計を `tree_io handover` の `scope_changed` から読んで、結んだ論点に答えなくなる点に `touches: ["scope"]` を付ける。Step 3H の流れを事前確認からページまでつなぐ通しのテストを置いた（ADR-0090）。`design_io probe` は時間の上限を超えたデータソースを `timed_out` で流さない（40.3 のレビューの N-4）
 - 2026-12-13 — Story 40.7: Domain Model の `NotProbedReason` に `timed_out` を足した（PM が人間の承認を取る）
 - 2026-12-13 — Story 40.7: 実データで使ってみた（civic-insight の FISCAL の写し。どちらのリポジトリも変えていない）: 書いていないエージェントにレビューのブリーフだけを渡し、FISCAL-H12・H13 をレビューさせた。記録の `probe.sources` と直しの直す前と後を読み、`scope_changed` から FISCAL-H13 を拾い、直した後の範囲が論点 Q12 に答えるかを判断した。findings 1 件（Story で直した 1 件: 結んだ論点の問いを読む命令がブリーフに無く、エージェントが命令を探した。`tree_io get` の `question` を読むと書いた）
+- 2026-12-13 — 人間が Story 40.7 の Domain Model 図の変更（`NotProbedReason` に `timed_out`）を承認した
+- 2026-12-13 — Epic のゲート: レビュー2観点の指摘を直した（コード品質 5 件のうち 4(a) まで、バグ M1 の data_scope の道、L3、L4）。methodology と metrics の道は #446、BigQuery の2点は #441 に回した
