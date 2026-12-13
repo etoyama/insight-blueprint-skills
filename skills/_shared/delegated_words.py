@@ -16,11 +16,11 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import NamedTuple, Protocol
+from typing import Protocol
 
 from insight_blueprint.models.delegation import DelegatedGate, DelegatedJudgment
 from insight_blueprint.models.tree import AnswerStatement
-from skills._shared._html import Html, el, join, table
+from skills._shared._html import Html, el, table
 
 DELEGATED_WORD = "任されて決めた"
 DELEGATED_MARK = f"（{DELEGATED_WORD}）"
@@ -49,6 +49,7 @@ JUDGMENT_HEADERS = ("判断", "何を決めたか", "課題", "比べた案", "�
 CHECK_HEADER = "確かめ"
 NOTHING_FOUND = "見つからなかった"
 NOT_PASSED = "（通らなかった）"
+NARROWED_LEAD = "データに合わせて範囲を直して任せた分析設計と、直す前と後（判断、分析設計、欄の順）:"
 READ_FIRST_LEAD = (
     "データに合わせて範囲を直して任せた分析設計の判断を最初に並べ、直す前と後を出す。"
     "次に、確かめが通らなかった判断と、理由が残っていない判断を並べ、その後に任されて任せた分析設計を並べる。"
@@ -87,26 +88,6 @@ def first_said(record: AnswerStatement | _Record) -> str:
     return delegated_mark(record.delegated)
 
 
-class ScopeChangeRow(NamedTuple):
-    """One fix that moved the scope of a design a judgment took, as the check says it."""
-
-    target: str
-    label: str
-    before: tuple[str, ...]
-    after: tuple[str, ...]
-
-
-class ScopeChangeTable(NamedTuple):
-    """The fixes of the designs a judgment took narrowed, under their heads.
-
-    The heads are those of the check before a hand-over, which ``tree_words``
-    holds: this leaf keeps no copy of them.
-    """
-
-    heads: tuple[str, ...]
-    rows: tuple[ScopeChangeRow, ...]
-
-
 @dataclass(frozen=True)
 class JudgmentRow:
     """One judgment as a reader lists it; ``judgment`` is None when the record lacks it."""
@@ -118,10 +99,10 @@ class JudgmentRow:
     checks: tuple[str, ...] = ()
     # A check of it failed and no later judgment settled it (Delegation.still_held).
     held: bool = False
-    # The fixes that moved the scope of its targets (tree_words.judgment_rows).
-    scope_changes: ScopeChangeTable | None = None
-    # It handed over a design whose scope a fix moved: its review passed (ADR-0095 6).
-    narrowed_handed_over: bool = False
+    # The fixes that moved the scope of the designs it handed over, each as the
+    # check before the hand-over said it (tree_words.judgment_rows); a design its
+    # review held back is not among them (ADR-0095 6).
+    scope_changes: tuple[str, ...] = ()
 
 
 def row_cells(row: JudgmentRow) -> tuple[str, str, str, str, str]:
@@ -162,34 +143,26 @@ def _check_cell(row: JudgmentRow) -> Html | str:
     return el("ul", *(el("li", line) for line in row.checks))
 
 
-def _lines(lines: tuple[str, ...]) -> Html | str:
-    if len(lines) == 1:
-        return lines[0]
-    return el("ul", *(el("li", line) for line in lines))
+def _narrowed_list(rows: Sequence[JudgmentRow]) -> Html | None:
+    """The fixes of the narrowed designs *rows* handed over, above the table.
 
-
-def _what_cell(row: JudgmentRow) -> Html | str:
-    """What *row* decided, and under it the fixes of the designs it took narrowed."""
-    if row.scope_changes is None:
-        return row.what
-    fixes = table(
-        row.scope_changes.heads,
-        (
-            (c.target, c.label, _lines(c.before), _lines(c.after))
-            for c in row.scope_changes.rows
-        ),
+    Outside the table, so a long value before and after is read at full width.
+    """
+    lines = [f"{r.id} {line}" for r in rows for line in r.scope_changes]
+    if not lines:
+        return None
+    return el(
+        "div",
+        el("p", NARROWED_LEAD),
+        el("ul", *(el("li", line) for line in lines)),
+        class_="narrowed",
     )
-    return join([el("p", row.what), fixes])
 
 
 def _rows_table(rows: Sequence[JudgmentRow]) -> Html:
     return table(
         (*JUDGMENT_HEADERS, CHECK_HEADER),
-        (
-            (cells[0], _what_cell(r), *cells[2:], _check_cell(r))
-            for r in rows
-            for cells in [row_cells(r)]
-        ),
+        ((*row_cells(r), _check_cell(r)) for r in rows),
     )
 
 
@@ -204,7 +177,7 @@ def judgments_html(rows: Sequence[JudgmentRow]) -> Html | None:
     # A narrowed design handed over first: its analysis runs on a scope the
     # analyst did not read. Then what a check held back, then the hand-overs
     # that passed.
-    narrowed = [r for r in rows if r.narrowed_handed_over]
+    narrowed = [r for r in rows if r.scope_changes]
     held = [r for r in rows if _held(r) and r not in narrowed]
     first = [
         *narrowed,
@@ -217,6 +190,7 @@ def judgments_html(rows: Sequence[JudgmentRow]) -> Html | None:
         el("h2", JUDGMENTS_HEADING),
         el("p", JUDGMENTS_LEAD),
         el("p", READ_FIRST_LEAD),
+        _narrowed_list(narrowed),
         _rows_table(first) if first else el("p", NONE_HELD),
         el(
             "details",

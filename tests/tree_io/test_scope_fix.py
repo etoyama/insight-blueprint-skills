@@ -30,8 +30,6 @@ from skills._shared.tree_delegation import load_delegation
 from skills._shared.tree_words import (
     ASK_ANALYST_LEAD,
     ASK_WHY_WORDS,
-    CHANGES_HEADS,
-    SCOPE_CHANGE_HEADS,
     SCOPE_CHANGED_MARK,
     change_label,
 )
@@ -347,8 +345,18 @@ def _judgment_rows(base: Path) -> list[list[str]]:
         if row.tag == "tr"
         and any(c.tag == "td" for c in row.children)
         and not any(row.is_inside(f) for f in folded)
-        # A row of the table of fixes inside a cell is not a judgment.
-        and not any(row.is_inside(cell) for cell in section.walk() if cell.tag == "td")
+    ]
+
+
+def _narrowed(base: Path) -> list[str]:
+    """The fixes of the narrowed designs handed over, as the section lists them first."""
+    section = by_id(parse(_rendered(base)), "judgments")
+    return [
+        squash(item.text())
+        for box in section.walk()
+        if has_class(box, "narrowed")
+        for item in box.walk()
+        if item.tag == "li"
     ]
 
 
@@ -375,8 +383,8 @@ class TestOnReturnANarrowedDesignHandedOverIsReadFirst:
         what = row[1]
         assert f"LIB-H02（{SCOPE_CHANGED_MARK}）" in what
         assert f"LIB-H01（{SCOPE_CHANGED_MARK}）" not in what
-        for words in (change_label("data_scope.population"), BEFORE, AFTER):
-            assert words in what
+        label = change_label("data_scope.population")
+        assert _narrowed(narrowed) == [f"LIB-J01 LIB-H02 {label}: {BEFORE} → {AFTER}"]
 
     def test_it_comes_before_a_judgment_a_check_held_back(self, narrowed: Path) -> None:
         _delegated(narrowed, "handover_check", "scope_fix")
@@ -398,7 +406,5 @@ class TestOnReturnANarrowedDesignHandedOverIsReadFirst:
 
         # Held first, as before: nothing narrowed was handed over.
         assert [row[0] for row in rows] == ["LIB-J02", "LIB-J01"]
-        assert BEFORE in rows[0][1] and AFTER in rows[0][1]
-
-    def test_the_fixes_are_headed_as_the_check_heads_them(self) -> None:
-        assert SCOPE_CHANGE_HEADS == ("分析設計", *CHANGES_HEADS)
+        assert _narrowed(narrowed) == []
+        assert f"LIB-H02（{SCOPE_CHANGED_MARK}）" in rows[0][1]

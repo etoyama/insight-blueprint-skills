@@ -54,8 +54,6 @@ from skills._shared.delegated_words import (
     NOT_PASSED,
     NOTHING_FOUND,
     JudgmentRow,
-    ScopeChangeRow,
-    ScopeChangeTable,
     delegated_mark,
 )
 from skills._shared.design_note import (
@@ -366,8 +364,6 @@ RESULT_WORDS = {
     "not_checkable": "確かめられなかった（確かめていないデータソースがある）",
 }
 CHANGES_HEADS = ("欄", "直す前", "直した後")
-# The same heads under a judgment that took designs narrowed, design by design.
-SCOPE_CHANGE_HEADS = (DESIGN_TAG.removesuffix("・"), *CHANGES_HEADS)
 CHANGES_CAPTION = "この観点で直した所（エージェントが読み直すたびに足し、消さない）"
 PRECHECK_LEAD = (
     f"「{PROBE_ROW}」は、エージェントが分析設計を書いた後に読み取った、"
@@ -755,22 +751,19 @@ def _judged(judgment: DelegatedJudgment) -> str:
     return f"{GATE_WORDS[judgment.gate]}: {'、'.join(targets)}"
 
 
-def _scope_change_table(judgment: DelegatedJudgment) -> ScopeChangeTable | None:
-    # The same words as the check before the hand-over showed (change_texts).
-    rows = tuple(
-        ScopeChangeRow(
-            changed.target, change_label(change.field), *change_texts(change)
-        )
+def _scope_change_lines(judgment: DelegatedJudgment) -> tuple[str, ...]:
+    """The fixes of each narrowed design *judgment* handed over: its review passed.
+
+    In the words of the check before the hand-over (change_label, change_texts)
+    and the form the chat says a fix: label, before, after.
+    """
+    return tuple(
+        f"{changed.target} {change_label(change.field)}: "
+        f"{'／'.join(before)} → {'／'.join(after)}"
         for changed in judgment.scope_changes
+        if (check := judgment.check_of(changed.target)) is not None and check.passed
         for change in changed.changes
-    )
-    return ScopeChangeTable(SCOPE_CHANGE_HEADS, rows) if rows else None
-
-
-def _narrowed_handed_over(judgment: DelegatedJudgment) -> bool:
-    return any(
-        (check := judgment.check_of(changed.target)) is not None and check.passed
-        for changed in judgment.scope_changes
+        for before, after in [change_texts(change)]
     )
 
 
@@ -797,8 +790,7 @@ def judgment_rows(
                 judgment,
                 checks,
                 held,
-                _scope_change_table(judgment),
-                _narrowed_handed_over(judgment),
+                _scope_change_lines(judgment),
             )
         )
     return tuple(rows)
