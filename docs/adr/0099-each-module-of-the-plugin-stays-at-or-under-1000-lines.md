@@ -56,7 +56,7 @@ Epic 40 の振り返り（issue #433 の最後のコメント）で、人間が�
 
 A を採る。決め手は W1 と W2。
 
-- `tests/test_file_size.py` が、`skills/**/*.py`・`src/**/*.py`・`hooks/*.py` の各ファイルが1000行以下であることを確かめる。各 glob が1本以上のファイルに当たることも確かめる。
+- `tests/test_file_size.py` が、`skills/**/*.py`・`src/**/*.py`・`hooks/*.py` の各ファイルが1000行以下であることを確かめる。各 glob が1本以上のファイルに当たることも確かめる。束 A が挙げた `skills/_shared` と `src` より広いのは、`skills/premortem` と `hooks` の Python も plugin が配る実行のコードだから。
 - `tests/` は対象にしない。1000行を超えるテストファイルが11本あり、扱いを今回は決めない。
 - 線を超えたら、超えた Story の中で、責務のまとまりでモジュールを分ける。
 - 今の `tree_io.py`（1008行）は、この ADR と同じ PR で分けた。回答の1巡（`answer`・`check_draft`・`changes` と `checked_round` ほか）を `tree_round.py` に、どの書き手も使う検査と保存（`dump_model`・`checked_tree`・`save_checked`・`write_tree`）を `tree_write.py` に移した。CLI は `tree_io.py` に残したので、`python -m skills._shared.tree_io` の命令と出力は変わらない。
