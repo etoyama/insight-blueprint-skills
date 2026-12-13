@@ -222,8 +222,8 @@ class JudgmentCheck(BaseModel):
             Counted.scope in p.touches for p in self.points
         ):
             raise ValueError(
-                "points: only a design_review touches the scope: it is what a "
-                "fix moved before the design was handed over"
+                "points: only a design_review touches the scope: the period or "
+                "the population of a design no longer answers its question"
             )
         return self
 

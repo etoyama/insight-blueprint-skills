@@ -164,9 +164,11 @@ the answer, which writes the mark on the record of the answer
 #### The check before handing over
 
 At **check before handing over** of Step 3H, with `handover_check` in `delegation.gates`,
-ask the analyst nothing about the designs of `design_ids` that `ask_analyst` of
-`tree_io handover` does not name: have them reviewed, and hand over the ones the review did
-not hold back
+have no design reviewed until `precheck_not_done` is empty: `tree_io judge` refuses a
+design of `precheck_not_done`, one whose precheck is not done, so run its precheck first, as
+item 3 of Step 3H says. Then ask the analyst nothing about the designs of `design_ids` that
+`ask_analyst` of `tree_io handover` does not name: have them reviewed, and hand over the
+ones the review did not hold back
 ([ADR-0088](../../../docs/adr/0088-the-check-before-handing-over-is-delegated-after-a-review.md)).
 
 `ask_analyst` names each design the analyst is asked about even here, with `why`:
@@ -177,8 +179,6 @@ its scope to fit the data. A design of `scope_changed` is named while `scope_fix
 Never work out yourself which designs these are: `tree_io judge` refuses a judgment that
 names a design of `ask_analyst`. Ask the analyst about the designs of `ask_analyst` as item
 4 below says, and have the other designs reviewed without waiting for the answer.
-`tree_io judge` refuses a design of `precheck_not_done` as well, one whose precheck is not
-done, so run its precheck first.
 
 With `scope_fix` in `delegation.gates`, a design of `scope_changed` is not named: it is
 reviewed and judged with the others (ADR-0095 6). `tree_io judge` keeps the values before

@@ -135,6 +135,16 @@ class TestADelegatedCheckGoesByAskAnalyst:
             check, "`tree_io judge` refuses", "`precheck_not_done`", "precheck"
         )
 
+    def test_no_design_is_reviewed_until_every_precheck_is_done(self) -> None:
+        # As handover.md item 3 says: read alone, this part must not let a design
+        # whose precheck is not done be reviewed beside the others.
+        check = unwrap(handover_part(CHECK))
+
+        assert "have no design reviewed until `precheck_not_done` is empty" in check
+        assert check.index("`precheck_not_done`") < check.index(
+            "have the other designs reviewed"
+        )
+
     def test_the_designs_handed_over_go_on_while_the_analyst_answers(self) -> None:
         check = handover_part(CHECK)
 

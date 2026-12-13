@@ -134,6 +134,18 @@ class TestAPointMayTouchTheScope:
                 _review("LIB-H01", "scope") | {"kind": "result_review"}
             )
 
+    def test_the_refusal_names_the_scope_of_any_design_not_only_a_fixed_one(
+        self,
+    ) -> None:
+        # A review may find the period of a design no fix touched off its question too.
+        with pytest.raises(ValidationError) as refused:
+            JudgmentCheck.model_validate(
+                _review("LIB-H01", "scope") | {"kind": "result_review"}
+            )
+
+        assert "no longer answers" in str(refused.value)
+        assert "fix moved" not in str(refused.value)
+
 
 class TestAJudgmentKeepsTheFixesOfWhatItHandedOver:
     """US-5 AC 3: the values before and after stay with the judgment."""
