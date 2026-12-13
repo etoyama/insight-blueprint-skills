@@ -756,3 +756,5 @@ Story 40.6 で決めた。
 - 2026-12-13 — Story 40.6 completed: 任せられる判断に `scope_fix`（データに合わせて分析の範囲を直すこと）を足した。任せる前の確認と一緒にだけ任せられる。任されていなければ、`tree_io judge` が範囲を変えた分析設計を断り、`tree_io handover` の `ask_analyst` とページの節が、分析者に聞く分析設計を理由と一緒に挙げる。任されていれば、レビューを通して任せ、判断が直す前と後を持ち、戻ったときの画面が最初に並べる
 - 2026-12-13 — Story 40.6: Domain Model に `ScopeChanged`（任された判断が持つ範囲の直し）と、`Counted` の `scope` を足した。初版の図に無い型なので、人間の承認が要る
 - 2026-12-13 — Story 40.6: 実データで使ってみた（civic-insight の FISCAL の写し。記録はどちらのリポジトリにも残していない）: 範囲を試しに直した FISCAL-H13 を、`scope_fix` を任せないときと任せたときで delegate・judge・handover・ページまで通した。findings 1 件（Story で直した 1 件: 直す前と後を表のセルに出すと読めなかったので、表の上の一覧にした）。3つの判断だけの既存の任せた記録は、そのまま読めた
+- 2026-12-13 — 人間が実物の画面と言い回しの一覧を読んだ: 指摘 0 件（読んだのは任せる前の確認の節。FISCAL の写しと、合成の分析設計で描いた流さなかったデータソースと済んでいない状態、`tree_words.py` の言い回しの一覧）
+- 2026-12-13 — 人間が Story 40.6 の Domain Model 図の変更（`DelegatedGate.scope_fix`、`ScopeChanged`、`DelegatedJudgment.scope_changes`、`Counted.scope`）を承認した
