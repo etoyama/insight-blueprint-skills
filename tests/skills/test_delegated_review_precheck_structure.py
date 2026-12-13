@@ -21,7 +21,12 @@ from pathlib import Path
 
 import pytest
 
-from insight_blueprint.models.precheck import NotProbed, NotProbedReason, SourceProbe
+from insight_blueprint.models.precheck import (
+    NotProbed,
+    NotProbedReason,
+    SourceProbe,
+    precheck_json,
+)
 from skills._shared import design_precheck, tree_io
 from skills._shared.tree_files import load_tree
 from tests.skills._auto import handover_part
@@ -115,7 +120,7 @@ class TestADesignReviewReadsTheRecordOfThePrecheck:
     def test_every_name_it_reads_is_in_the_record(self, narrowed_record: Path) -> None:
         review = _design_review()
         on_file = design_precheck.record_path(SHOWN_DESIGN, narrowed_record)
-        record = design_precheck.precheck_json(
+        record = precheck_json(
             design_precheck.load_precheck(SHOWN_DESIGN, narrowed_record)
         )
         assert on_file.name == f"{SHOWN_DESIGN}_precheck.yaml"

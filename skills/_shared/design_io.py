@@ -34,6 +34,13 @@ from insight_blueprint.models.design import (
     AnalysisDesign,
     DesignStatus,
 )
+from insight_blueprint.models.precheck import (
+    DesignPrecheck,
+    PrecheckReading,
+    precheck_json,
+    reading_json,
+    reading_of,
+)
 from insight_blueprint.models.review import BatchComment, ReviewBatch
 from insight_blueprint.validate import (
     VALID_TRANSITIONS,
@@ -304,7 +311,7 @@ def _updated(design_id: str, current: dict, changes: dict) -> dict:
 
 def self_check_design(
     design_id: str, payload: object, base_dir: Path = DEFAULT_BASE_DIR
-) -> design_precheck.PrecheckReading:
+) -> PrecheckReading:
     """Record the self-check of *design_id*, apply its fixes to the design, return the reading.
 
     *payload* is ``{"items": [...]}``, one item for each lens (``design_precheck``
@@ -346,17 +353,17 @@ def self_check_design(
             earlier, items, before, after, now_jst()
         )
         path = design_precheck.record_path(design_id, base_dir)
-        contents = design_precheck.precheck_json(precheck)
+        contents = precheck_json(precheck)
         # A record that would not read again is as good as none, and the next
         # probe would replace it: refuse it before either file is written.
-        design_precheck.DesignPrecheck.model_validate(as_written(contents))
+        DesignPrecheck.model_validate(as_written(contents))
         if changes:
             _write_design(
                 design_id, current, data, base_dir, written_first={path: contents}
             )
         else:
             atomic_write_yaml(path, contents)
-        return design_precheck.reading_of(design_id, data, precheck)
+        return reading_of(design_id, data, precheck)
 
 
 def _parsed_or_none(data: dict) -> AnalysisDesign | None:
@@ -640,7 +647,7 @@ def _probe(args: argparse.Namespace, base: Path, payload: dict) -> Any:
         raise ValueError("probe requires --id")
     if args.target is not None or args.status is not None:
         raise ValueError("probe takes --id only")
-    return design_precheck.precheck_json(design_precheck.record_probe(args.id, base))
+    return precheck_json(design_precheck.record_probe(args.id, base))
 
 
 def _self_check(args: argparse.Namespace, base: Path, payload: dict) -> Any:
@@ -648,7 +655,7 @@ def _self_check(args: argparse.Namespace, base: Path, payload: dict) -> Any:
         raise ValueError("self-check requires --id")
     if args.target is not None or args.status is not None:
         raise ValueError("self-check takes --id and the items on stdin only")
-    return design_precheck.reading_json(self_check_design(args.id, payload, base))
+    return reading_json(self_check_design(args.id, payload, base))
 
 
 _Handler = Callable[[argparse.Namespace, Path, dict], Any]

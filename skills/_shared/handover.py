@@ -15,10 +15,15 @@ from typing import NamedTuple
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
 from insight_blueprint.models.design import AnalysisDesign, Metric, MetricTier
-from insight_blueprint.models.precheck import FieldChange, SourceProbe, scope_changes
+from insight_blueprint.models.precheck import (
+    FieldChange,
+    PrecheckReading,
+    SourceProbe,
+    reading_of,
+    scope_changes,
+)
 from insight_blueprint.models.tree import QuestionTree, TreeDecisionKind
 from skills._shared.design_note_words import intent_word, statement_of, step_text
-from skills._shared.design_precheck import PrecheckReading, reading_of
 
 
 class HandoverRow(StrEnum):

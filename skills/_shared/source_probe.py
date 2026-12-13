@@ -36,7 +36,9 @@ from typing import Any
 import duckdb
 
 from insight_blueprint.models.precheck import (
+    BIGQUERY_READ_SECONDS,
     ELLIPSIS,
+    LOCAL_READ_SECONDS,
     MAX_LISTED_VALUES,
     MAX_TEXT_LENGTH,
     NUMERIC_TEXT_SHARE,
@@ -55,12 +57,6 @@ _DUCKDB_CONFIG: dict[str, Any] = {
     "autoload_known_extensions": False,
 }
 _CSV_VIEW = "probe_source"
-# Seconds the probe gives the read of one local source (DuckDB, CSV) before it
-# stops it, and gives ``bq`` for the query that reads a table of BigQuery. Fixed,
-# not a setting: a source left unread still lets the design be handed over
-# (US-3 AC 4). The words of the reason are built from these.
-LOCAL_READ_SECONDS = 300
-BIGQUERY_READ_SECONDS = 900
 # Read through a name of this module, so that a test can shorten it.
 _LOCAL_SECONDS: float = LOCAL_READ_SECONDS
 # Any text parses as a CSV, a file of settings or keys too, so a file is read

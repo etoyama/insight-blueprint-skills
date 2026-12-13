@@ -112,3 +112,12 @@ def test_design_journal_imports_only_at_the_top_of_the_module() -> None:
 
 def test_tree_delegation_reads_files_without_design_io() -> None:
     assert "skills._shared.design_io" not in _loaded_after_import("tree_delegation")
+
+
+def test_the_handover_and_its_words_load_no_reader_of_data() -> None:
+    # The page and tree_io handover only read the record: opening a source is
+    # design_precheck's and source_probe's, and duckdb is slow to import.
+    for module in ("handover", "tree_words"):
+        loaded = _loaded_after_import(module)
+        readers = {"skills._shared.design_precheck", "skills._shared.source_probe"}
+        assert not (readers | {"duckdb"}) & loaded, module

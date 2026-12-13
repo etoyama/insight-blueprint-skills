@@ -18,7 +18,11 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from insight_blueprint.models.precheck import DesignPrecheck, NotProbedReason
+from insight_blueprint.models.precheck import (
+    DesignPrecheck,
+    NotProbedReason,
+    precheck_json,
+)
 from skills._shared import catalog_io, design_io, design_precheck, source_probe
 from skills._shared.design_io import read_yaml
 
@@ -313,7 +317,7 @@ class TestTheCommandTakesTheIdAndNothingElse:
         run = _cli(insight, "probe", "--id", design_id)
         assert run.returncode == 0, run.stderr
         printed = json.loads(run.stdout)
-        assert printed == design_precheck.precheck_json(
+        assert printed == precheck_json(
             DesignPrecheck.model_validate(read_yaml(_record(insight, design_id)))
         )
         assert printed["probe"]["sources"][0]["rows"] == 2
@@ -1122,9 +1126,7 @@ class TestTheSelfCheckCommand:
         assert printed["design_id"] == design_id
         assert (printed["state"], printed["needs_probe"]) == ("done", False)
         assert printed["scope_changed"] is True
-        assert printed["record"] == design_precheck.precheck_json(
-            _on_file(insight, design_id)
-        )
+        assert printed["record"] == precheck_json(_on_file(insight, design_id))
 
     def test_no_id_is_refused(self, insight: Path) -> None:
         run = _cli(insight, "self-check", stdin=json.dumps(_payload()))

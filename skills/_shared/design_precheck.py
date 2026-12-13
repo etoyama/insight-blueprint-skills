@@ -12,10 +12,9 @@ looks inside a ``connection``.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 from ruamel.yaml import YAMLError
@@ -26,11 +25,14 @@ from insight_blueprint.models.precheck import (
     DataProbe,
     DesignPrecheck,
     FieldChange,
+    PrecheckReading,
     SelfCheck,
     SelfCheckItem,
     SelfCheckLens,
     SelfCheckResult,
     precheck_digest,
+    precheck_json,
+    reading_of,
 )
 from insight_blueprint.validate import analysis_started, validate_schema
 from skills._shared._atomic import atomic_write_yaml, write_lock
@@ -159,21 +161,6 @@ def load_precheck(
             "and the fixes it held are not kept)"
         ) from None
     return record
-
-
-def precheck_json(precheck: DesignPrecheck) -> dict[str, Any]:
-    """*precheck* as the record holds it and ``design_io probe`` prints it.
-
-    An item that says no more than its result (no note, no change) is as short
-    as that: four of the five lenses usually agree.
-    """
-    dumped = precheck.model_dump(mode="json", exclude_none=True)
-    if precheck.self_check is not None:
-        dumped["self_check"]["items"] = [
-            {k: v for k, v in item.items() if v not in ("", [])}
-            for item in dumped["self_check"]["items"]
-        ]
-    return dumped
 
 
 # What a self-check may change in the design: the fields its five lenses read.
@@ -322,38 +309,6 @@ def self_checked(
     )
 
 
-@dataclass(frozen=True)
-class PrecheckReading:
-    """Whether the precheck of one design is done for the design as it is now.
-
-    ``precheck_reading`` and ``self_check_design`` are its makers. The tree
-    handover and the page read it from there.
-    """
-
-    design_id: str
-    state: Literal["no_record", "no_self_check", "stale", "done"]
-    # No record, or a probe of other sources than the design names now.
-    needs_probe: bool
-    # Whether a fix moved what the data has to hold; false without a record.
-    scope_changed: bool
-    precheck: DesignPrecheck | None
-
-
-def reading_of(
-    design_id: str, design: Mapping[str, object], precheck: DesignPrecheck | None
-) -> PrecheckReading:
-    """*precheck* read against *design*, the file as read."""
-    if precheck is None:
-        return PrecheckReading(design_id, "no_record", True, False, None)
-    return PrecheckReading(
-        design_id,
-        precheck.reading(design),
-        not precheck.reads_sources_of(design),
-        precheck.scope_changed(),
-        precheck,
-    )
-
-
 def precheck_reading(
     design_id: str, base_dir: Path = DEFAULT_BASE_DIR
 ) -> PrecheckReading:
@@ -372,14 +327,3 @@ def precheck_reading(
     except ValueError:
         precheck = None
     return reading_of(design_id, design, precheck)
-
-
-def reading_json(reading: PrecheckReading) -> dict[str, Any]:
-    """*reading* as ``design_io self-check`` prints it; ``record`` is the file as it is."""
-    return {
-        "design_id": reading.design_id,
-        "state": reading.state,
-        "needs_probe": reading.needs_probe,
-        "scope_changed": reading.scope_changed,
-        "record": precheck_json(reading.precheck) if reading.precheck else None,
-    }

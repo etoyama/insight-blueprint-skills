@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from typing import Any, Literal, Self
@@ -35,6 +36,12 @@ ELLIPSIS = "…"
 # values or more reads as a number: a figure kept as a text ("N/A" among the
 # numbers) is still the figure (ADR-0094 3).
 NUMERIC_TEXT_SHARE = 0.5
+# Seconds the probe gives the read of one local source (DuckDB, CSV) before it
+# stops it, and gives ``bq`` for the query that reads a table of BigQuery. Fixed,
+# not a setting: a source left unread still lets the design be handed over
+# (US-3 AC 4). The words of the reason are built from these.
+LOCAL_READ_SECONDS = 300
+BIGQUERY_READ_SECONDS = 900
 
 Scalar = bool | int | float | str
 
@@ -61,8 +68,8 @@ class NotProbedReason(StrEnum):
     # A BigQuery source in a project the analyst's config does not list. The
     # analyst lists projects; a catalog from elsewhere cannot (ADR-0098).
     project_not_listed = "project_not_listed"
-    # The read ran past its time. The limits are those of
-    # skills/_shared/source_probe.py. The command comes back all the same.
+    # The read ran past its time, ``LOCAL_READ_SECONDS`` or
+    # ``BIGQUERY_READ_SECONDS``. The command comes back all the same.
     timed_out = "timed_out"
 
 
@@ -354,3 +361,62 @@ def scope_changes(precheck: DesignPrecheck) -> list[FieldChange]:
         for change in item.changes
         if item.lens is SelfCheckLens.data_fit or change.field in SCOPE_FIELDS
     ]
+
+
+def precheck_json(precheck: DesignPrecheck) -> dict[str, Any]:
+    """*precheck* as the record holds it and ``design_io probe`` prints it.
+
+    An item that says no more than its result (no note, no change) is as short
+    as that: four of the five lenses usually agree.
+    """
+    dumped = precheck.model_dump(mode="json", exclude_none=True)
+    if precheck.self_check is not None:
+        dumped["self_check"]["items"] = [
+            {k: v for k, v in item.items() if v not in ("", [])}
+            for item in dumped["self_check"]["items"]
+        ]
+    return dumped
+
+
+@dataclass(frozen=True)
+class PrecheckReading:
+    """Whether the precheck of one design is done for the design as it is now.
+
+    ``design_precheck.precheck_reading`` and ``design_io.self_check_design``
+    are its makers. The tree
+    handover and the page read it from there.
+    """
+
+    design_id: str
+    state: Literal["no_record", "no_self_check", "stale", "done"]
+    # No record, or a probe of other sources than the design names now.
+    needs_probe: bool
+    # Whether a fix moved what the data has to hold; false without a record.
+    scope_changed: bool
+    precheck: DesignPrecheck | None
+
+
+def reading_of(
+    design_id: str, design: Mapping[str, object], precheck: DesignPrecheck | None
+) -> PrecheckReading:
+    """*precheck* read against *design*, the file as read."""
+    if precheck is None:
+        return PrecheckReading(design_id, "no_record", True, False, None)
+    return PrecheckReading(
+        design_id,
+        precheck.reading(design),
+        not precheck.reads_sources_of(design),
+        precheck.scope_changed(),
+        precheck,
+    )
+
+
+def reading_json(reading: PrecheckReading) -> dict[str, Any]:
+    """*reading* as ``design_io self-check`` prints it; ``record`` is the file as it is."""
+    return {
+        "design_id": reading.design_id,
+        "state": reading.state,
+        "needs_probe": reading.needs_probe,
+        "scope_changed": reading.scope_changed,
+        "record": precheck_json(reading.precheck) if reading.precheck else None,
+    }

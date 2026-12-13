@@ -20,8 +20,8 @@ from insight_blueprint.models.precheck import (
     DesignPrecheck,
     SelfCheckLens,
     precheck_digest,
+    reading_of,
 )
-from skills._shared.design_precheck import reading_of
 from skills._shared.handover import HandoverDesign
 from skills._shared.tree_words import (
     LENS_WORDS,

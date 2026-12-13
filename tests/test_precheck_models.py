@@ -27,8 +27,8 @@ from insight_blueprint.models.precheck import (
     SelfCheckLens,
     SourceProbe,
     precheck_digest,
+    precheck_json,
 )
-from skills._shared.design_precheck import precheck_json
 
 NOW = datetime.fromisoformat("2026-12-13T10:00:00+09:00")
 
