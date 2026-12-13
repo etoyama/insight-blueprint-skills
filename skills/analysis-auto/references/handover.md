@@ -350,8 +350,8 @@ echo '{"items": [{"lens": "denominator", "result": "agrees"}, {"lens": "grain", 
   run `design_io probe` and the self-check again. When it refuses, show stderr, put the
   input right and run it again.
 - This self-check never stands in for the review of an agent that did not write the
-  designs: a delegated check has every design reviewed as [delegation.md](delegation.md)
-  says, whatever the self-check found.
+  designs: a delegated check has every design of its judgment reviewed as
+  [delegation.md](delegation.md) says, whatever the self-check found.
 
 #### Stopping an analysis
 
