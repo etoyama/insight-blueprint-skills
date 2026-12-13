@@ -69,6 +69,12 @@ class TestThePrecheckRunsBeforeTheCheck:
         assert re.search(r"`precheck_not_done`[^.]*not empty[^.]*do not ask", check)
         assert re.search(r"precheck[^.]*then run both commands again", check)
 
+    def test_needs_probe_says_where_the_precheck_starts_again(self) -> None:
+        check = handover_item("check before handing over")
+        assert said_together(
+            check, "`needs_probe`", "`design_io probe`", "`design_io self-check`"
+        )
+
     def test_the_precheck_comes_before_the_delegated_review(self) -> None:
         # A delegated check reviews and hands over: the precheck must be done first.
         check = handover_item("check before handing over")
@@ -173,6 +179,10 @@ class TestASourceNotProbed:
         assert "`not_probed`" in check
         assert "データに合わせて範囲を直した分析設計" in check
         assert "データを読み取れなかったデータソース" in check
+        # The words come from `handover`, as the page shows them (Story 40.4).
+        assert "{label}: {before} → {after}" in check
+        assert "{why}" in check
+        assert said_together(check, "never word them again")
 
 
 class TestACommentIsFollowedByAnotherSelfCheck:

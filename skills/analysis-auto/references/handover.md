@@ -46,10 +46,12 @@ tree_io handover --theme LIB
      those that state no `data_scope`. When `no_data_scope` is not empty, do not ask for
      the check yet: write the `data_scope` of each with `design_io update`, then run both
      commands again.
-   - `handover` lists in `precheck_not_done` the designs whose precheck is not done: no
-     record, no self-check, or a record older than the design. When `precheck_not_done` is
-     not empty, do not ask for the check yet and have no design reviewed: run
-     *The precheck of a design* for each of them, then run both commands again. This holds
+   - `handover` lists in `precheck_not_done` the designs whose precheck is not done, each
+     with its `state` (`no_record`, `no_self_check` or `stale`) and `needs_probe`. When
+     `precheck_not_done` is not empty, do not ask for the check yet and have no design
+     reviewed: run *The precheck of a design* for each of them, from `design_io probe` when
+     its `needs_probe` is true and from `design_io self-check` when it is false, then run
+     both commands again. This holds
      after a comment as well: a comment that changed a design names it in
      `precheck_not_done` again.
    - When `handover_check` is in `delegation.gates`, ask nothing about the designs that
@@ -66,16 +68,16 @@ tree_io handover --theme LIB
      `not_written` as the page does, 書かれていない). Never compare the values yourself: the
      page marks the same rows as 分析間の違い. When `differing` is empty, say that the page
      marks no difference. Write as well each design of `scope_changed` with each of its
-     `changes`, its `field`, `before` and `after` as `handover` gives them, and each entry of
-     `not_probed` with its design and its reason in the words of the page. Leave out the line
-     of a list that is empty, and write no value the output does not hold. For comments, the
+     `changes` as `{label}: {before} → {after}`, and each entry of `not_probed` with its
+     design and its `why`, all as `handover` gives them: never word them again yourself.
+     Leave out the line of a list that is empty. For comments, the
      analyst writes them on the page, presses コメントをまとめる and pastes the text it makes:
 
      ```
      今回任せる分析設計を、このまま任せるかを決めます。
      ページの「分析を任せる前の確認」に、任せる分析設計を横に並べました。分析間の違い: {label}（{design_id}: {value}、…）| ページは分析間の違いに印を付けていません。
-     データに合わせて範囲を直した分析設計: {design_id}（{field}: {before} → {after}、…）
-     データを読み取れなかったデータソース: {source_id}（{design_id}。{reason}）
+     データに合わせて範囲を直した分析設計: {design_id}（{label}: {before} → {after}、…）
+     データを読み取れなかったデータソース: {source_id}（{design_id}。{why}）
      任せると答えると、分析設計ごとに分析を始めます。コメントした分析設計は直してからもう一度確かめてもらい、外した分析設計は止めます。
      先にページの「分析を任せる前の確認」を開いて読んでから答えてください。このまま任せますか。コメントは、ページで書いて「コメントをまとめる」を押し、できた文をこのチャットに貼ってください。外す分析設計があれば、その id と理由を書いてください。
      ```

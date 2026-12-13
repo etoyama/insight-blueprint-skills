@@ -517,8 +517,8 @@ Story 40.5 で決めた。
   比べた案は、(a) 3 の中に置く、(b) 2 と 3 の間に新しい番号の項目を足す、(c) 見本の 6 のとおり「2b.」と書く、の3つ。(b) は W2 を満たさない。(c) は番号の項目を読む構造テストが項目として読まず、Markdown の並びにもならない。決め手は W1 で、(a) を採った。
 - Affected modules: `skills/analysis-auto/references/handover.md`、`skills/analysis-auto/SKILL.md`（Gate policy の行と、その下の説明）、`skills/analysis-design/SKILL.md`（Step 2.6）。
 - Alternatives considered: 2 の **designs** の終わりで分析設計を書くたびに事前確認を流す（再開した回とコメントの後の流れが別になり、`precheck_not_done` を読む段が結局要る）。
-- Consequences: 手順の文は `tree_io handover` のキー `precheck_not_done`・`scope_changed`・`not_probed` を名指しする。キーを足すのは Story 40.4 で、名前は見本の 4 の案のまま書いた。40.4 が名前を変えたら、手順の文も直す。
-  チャットの確認の文に、範囲を直した分析設計と、読み取れなかったデータソースの行を足した（見本の 2）。値は `handover` の出力から書き写し、理由はページの言葉で言う。
+- Consequences: 手順の文は `tree_io handover` のキー `precheck_not_done`・`scope_changed`・`not_probed` を名指しする。キーを足すのは Story 40.4 で、形は 40.4 が決めたものに合わせた（`precheck_not_done` の各要素の `needs_probe` で、`design_io probe` からやり直すか `design_io self-check` だけをやり直すかを分ける）。40.4 が形を変えたら、手順の文も直す。
+  チャットの確認の文に、範囲を直した分析設計と、読み取れなかったデータソースの行を足した（見本の 2）。文は `handover` の出力の `label`・`before`・`after` と `why` をそのまま書き、対話エージェントは組み直さない。
   範囲を直すことを任せる判断（`DelegatedGate` の5つ目）はまだ無い。手順の文は「範囲を直すことも任されていなければ、分析者が読む」とだけ書き、任され方の中身は Story 40.6 が `delegation.md` に書く。
 
 ### Decision: a-source-not-probed-is-left-to-the-analyst
@@ -536,7 +536,7 @@ Story 40.5 で決めた。
   W2 手順の文の量（低、Claude の推測）。比べた案は、表を置く、理由だけを言って直し方は言わない、の2つ。決め手は W1。
 - Affected modules: `skills/analysis-auto/references/handover.md`。
 - Alternatives considered: 流せなかったデータソースを読む分析設計を、事前確認の済んでいない分析設計として止める（US-3 AC 4 に反する）。
-- Consequences: 表の `limit` と `estimate` は `design_io probe` の出力から読む。`tree_io handover` の `not_probed` は理由だけを持つ見込みなので、再開した回で直し方を聞かれたら、記録を出す `design_io probe` を流し直すことになる。
+- Consequences: 表の `limit` と `estimate` は `design_io probe` の出力から読む。`tree_io handover` の `not_probed` は理由とページの文（`why`）を持ち、`limit` と `estimate` を持たないので、再開した回で直し方を聞かれたら、記録を出す `design_io probe` を流し直すことになる。
   `design_io probe` が分析設計を断ったとき（catalog に無いデータソース、`source_ids` が空）は、前者は `/catalog-register` に回し、後者は Brief から `design_io update` で `source_ids` を書いてから流す。
   後者は事前確認の前の書き込みなので、「データの確かめの後の直しは self-check で書く」に当たらない。
 
