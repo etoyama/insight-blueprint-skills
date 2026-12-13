@@ -24,17 +24,21 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from datetime import date, datetime, time
 from decimal import Decimal
 from pathlib import Path
+from time import monotonic
 from typing import Any
 
 import duckdb
 
 from insight_blueprint.models.precheck import (
+    BIGQUERY_READ_SECONDS,
     ELLIPSIS,
+    LOCAL_READ_SECONDS,
     MAX_LISTED_VALUES,
     MAX_TEXT_LENGTH,
     NUMERIC_TEXT_SHARE,
@@ -53,6 +57,8 @@ _DUCKDB_CONFIG: dict[str, Any] = {
     "autoload_known_extensions": False,
 }
 _CSV_VIEW = "probe_source"
+# Read through a name of this module, so that a test can shorten it.
+_LOCAL_SECONDS: float = LOCAL_READ_SECONDS
 # Any text parses as a CSV, a file of settings or keys too, so a file is read
 # as one only by its name (ADR-0096 7).
 _CSV_SUFFIXES = frozenset({".csv", ".tsv", ".txt"})
@@ -95,20 +101,42 @@ class _Refused(Exception):
         self.not_probed = NotProbed(reason=reason, estimate=estimate, limit=limit)
 
 
+def _deadline() -> float:
+    """When the read of one local source must have ended, on the monotonic clock."""
+    return monotonic() + _LOCAL_SECONDS
+
+
+def _left(deadline: float) -> float:
+    """Seconds left before *deadline*; refuses the source when none is left."""
+    left = deadline - monotonic()
+    if left <= 0:
+        raise _Refused(NotProbedReason.timed_out)
+    return left
+
+
 @contextmanager
-def _connected(database: str, **more: Any) -> Generator[duckdb.DuckDBPyConnection]:
+def _connected(
+    database: str, deadline: float, **more: Any
+) -> Generator[duckdb.DuckDBPyConnection]:
     """A connection to *database* that is closed, and leaves nothing, on the way out.
 
     DuckDB spills what does not fit in memory beside the file it opened, which
-    would write next to the data source: it is given a folder of its own.
+    would write next to the data source: it is given a folder of its own. A
+    statement still running at *deadline* is interrupted, and the source is
+    refused as ``timed_out``, so the command comes back from any source.
     """
     with tempfile.TemporaryDirectory() as spill:
         con = duckdb.connect(
             database, config={**_DUCKDB_CONFIG, "temp_directory": spill}, **more
         )
+        timer = threading.Timer(_left(deadline), con.interrupt)
+        timer.start()
         try:
             yield con
+        except duckdb.InterruptException:
+            raise _Refused(NotProbedReason.timed_out) from None
         finally:
+            timer.cancel()
             con.close()
 
 
@@ -266,7 +294,7 @@ def _read_duckdb(
     path = _duckdb_path(connection, root)
     # Read-only, so no statement can change the file (ADR-0094 4); without
     # external access, so a view in the file cannot reach a URL or another file.
-    with _connected(str(path), read_only=True) as con:
+    with _connected(str(path), _deadline(), read_only=True) as con:
         # Set after the open: a view in the file cannot reach a URL or another file.
         con.execute("SET enable_external_access = false")
         table = _quote(str(connection["table"]))
@@ -283,8 +311,15 @@ def _is_csv(source: Mapping[str, Any], connection: Mapping[str, Any]) -> bool:
     return source.get("type") == "csv" and isinstance(connection.get("file_path"), str)
 
 
+# Characters copied at a time from a file in another encoding: the deadline is
+# looked at between two of them.
+_COPY_CHUNK = 1 << 20
+
+
 @contextmanager
-def _readable_by_duckdb(path: Path, encoding: str) -> Generator[tuple[Path, str]]:
+def _readable_by_duckdb(
+    path: Path, encoding: str, deadline: float
+) -> Generator[tuple[Path, str]]:
     """*path* and the encoding DuckDB reads it in; a temporary UTF-8 copy otherwise."""
     try:
         name = codecs.lookup(encoding).name
@@ -300,7 +335,9 @@ def _readable_by_duckdb(path: Path, encoding: str) -> Generator[tuple[Path, str]
             open(path, encoding=name, newline="") as source,
             open(copy, "w", encoding="utf-8", newline="") as target,
         ):
-            shutil.copyfileobj(source, target)
+            while chunk := source.read(_COPY_CHUNK):
+                _left(deadline)
+                target.write(chunk)
         yield Path(copy), "utf-8"
     finally:
         os.unlink(copy)
@@ -319,8 +356,9 @@ def _read_csv(
     delimiter = connection.get("delimiter", ",")
     if not isinstance(encoding, str) or not isinstance(delimiter, str):
         raise _Refused(NotProbedReason.unsupported)
-    with _readable_by_duckdb(path, encoding) as (readable, duckdb_encoding):
-        with _connected(":memory:") as con:
+    deadline = _deadline()
+    with _readable_by_duckdb(path, encoding, deadline) as (readable, duckdb_encoding):
+        with _connected(":memory:", deadline) as con:
             # The path and the delimiter are arguments, never part of a statement.
             con.read_csv(
                 str(readable),
@@ -335,7 +373,7 @@ def _read_csv(
 # Seconds a call of bq may take. The schema and the dry run are quick; the query
 # reads the table.
 _BQ_QUICK = 120
-_BQ_QUERY = 900
+_BQ_QUERY = BIGQUERY_READ_SECONDS
 # The names BigQuery gives its projects, datasets and tables. A name of any other
 # shape is not sent: it is placed in a statement and in an argument of bq.
 _BQ_PROJECT = re.compile(r"(?:[a-z0-9][a-z0-9.-]*:)?[a-z][a-z0-9-]*[a-z0-9]")
@@ -577,10 +615,13 @@ def _read_bigquery(
     if estimate >= limit:
         raise _Refused(NotProbedReason.over_limit, estimate=estimate, limit=limit)
     # BigQuery refuses the job too if it would bill more than the limit.
-    answer = _run_bq(
-        ["query", "--use_legacy_sql=false", f"--maximum_bytes_billed={limit}", sql],
-        _BQ_QUERY,
-    )
+    try:
+        answer = _run_bq(
+            ["query", "--use_legacy_sql=false", f"--maximum_bytes_billed={limit}", sql],
+            _BQ_QUERY,
+        )
+    except subprocess.TimeoutExpired:
+        raise _Refused(NotProbedReason.timed_out) from None
     return _bq_profile(fields, json.loads(answer))
 
 

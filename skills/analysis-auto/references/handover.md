@@ -323,6 +323,7 @@ echo '{"items": [{"lens": "denominator", "result": "agrees"}, {"lens": "grain", 
   | `outside_project` | Move the file into the repository; a DuckDB file may instead be named by `database_path_env` |
   | `unreadable` | Check that the file, or the environment variable the source names, is there; for BigQuery, that the query can run |
   | `hidden_file`, `not_a_data_file` | Move the file out of the hidden folder, or name a CSV `.csv`, `.tsv` or `.txt` |
+  | `timed_out` | Register a narrower source: the probe stops reading a local source after 5 minutes and a query of BigQuery after 15, and neither can be raised |
   | `unsupported` | Nothing to set: the probe does not read this kind of source |
 
 - Then read the design against what came back and against itself, lens by lens:

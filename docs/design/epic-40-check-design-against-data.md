@@ -226,7 +226,7 @@ classDiagram
     }
     class NotProbedReason {
         <<Value Object>>
-        over_limit / no_estimate / project_not_listed / unsupported / unreadable / outside_project / hidden_file / not_a_data_file
+        over_limit / no_estimate / project_not_listed / unsupported / unreadable / outside_project / hidden_file / not_a_data_file / timed_out
     }
     class SelfCheck {
         <<Value Object>>
@@ -275,7 +275,7 @@ classDiagram
 | `DataProbe` | 値オブジェクト | 分析設計のデータソースごとに `SourceProbe` をちょうど1つ持つ。流し直すと前のものを置き換える |
 | `SourceProbe` | 値オブジェクト | 行数と列の集計を持つか、流さなかった理由を持つか、どちらか一方。`connection` の値を持たない |
 | `ColumnProfile` | 値オブジェクト | 列1つの集計。ほかの列の値で分けた集計も、ほかの列の値との組も持たない。値の一覧は数でない列だけが持つ |
-| `NotProbed` | 値オブジェクト | 理由は、上限を超えた、見積もりを取れない、分析者の config に無い project を指す、対応していない種類、読めなかった、catalog に書かれたパスが分析のリポジトリの外を指す、隠しファイルを指す、CSV として読む名前のファイルでない、のどれか1つ。上限を超えたときは見積もりと上限を持つ |
+| `NotProbed` | 値オブジェクト | 理由は、上限を超えた、見積もりを取れない、分析者の config に無い project を指す、対応していない種類、読めなかった、catalog に書かれたパスが分析のリポジトリの外を指す、隠しファイルを指す、CSV として読む名前のファイルでない、読み取りが時間の上限までに終わらなかった、のどれか1つ。上限を超えたときは見積もりと上限を持つ |
 | `SelfCheck` | 値オブジェクト | 5つの観点をちょうど1つずつ持つ。自己点検をやり直すと、結果と digest は新しいものに置き換わる。直しは消えず、観点ごとに足される |
 | `SelfCheckItem` | 値オブジェクト | 結果は、分析設計どおり、直した、確かめられない、のどれか1つ。直したときは、何が食い違っていたかの文（`note`）が空でなく、直しを1つ以上持つ。確かめられないのは、データの確かめがそのデータソースを流さなかったときの、データとの照らし合わせと全数と推測統計だけである |
 | `FieldChange` | 値オブジェクト | 直す前と後の値は、命令が分析設計から読んで書く。前と後は同じでない |

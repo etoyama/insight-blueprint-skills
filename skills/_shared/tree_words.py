@@ -30,6 +30,8 @@ from insight_blueprint.models.delegation import (
 )
 from insight_blueprint.models.design import DesignForm, DesignStatus
 from insight_blueprint.models.precheck import (
+    BIGQUERY_READ_SECONDS,
+    LOCAL_READ_SECONDS,
     ColumnProfile,
     FieldChange,
     NotProbed,
@@ -406,6 +408,10 @@ _REASON_WORDS = {
         "catalog に書かれたファイルの名前が、CSV のもの（.csv、.tsv、.txt）でない"
     ),
     NotProbedReason.no_estimate: "読む量を見積もれなかった",
+    NotProbedReason.timed_out: (
+        f"読み取りが、時間の上限（手元のデータソースは {LOCAL_READ_SECONDS // 60} 分、"
+        f"BigQuery は {BIGQUERY_READ_SECONDS // 60} 分）までに終わらなかった"
+    ),
     NotProbedReason.project_not_listed: (
         f"この BigQuery の project は、{CONFIG_FILE} の "
         "probe.bigquery_projects（読んでよい project の一覧）に無い"
