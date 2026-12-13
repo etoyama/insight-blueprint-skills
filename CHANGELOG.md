@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The analyst may delegate fixing the scope of a design to fit the data.** The question that asks what is
   delegated lists a fifth judgment, データに合わせて分析の範囲を直すこと (`scope_fix`), chosen only with the check
   before handing over. Without it, a design whose scope the precheck fixed always waits for the analyst:
-  `tree_io judge` refuses a delegated check that names it, and `tree_io handover` (`ask_analyst`) and the
+  `tree_io judge` refuses a delegated check that names it, or a design whose precheck is not done, and `tree_io handover` (`ask_analyst`) and the
   page name the designs the analyst is asked about, each with why. With it, the design is reviewed and
   handed over with the others unless the review finds that the fixed scope no longer answers its question
   (`touches: ["scope"]`); the judgment keeps the values before and after, and the page lists that judgment

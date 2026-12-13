@@ -166,7 +166,7 @@ class HandoverDesign:
 
         *left* are the designs a review held back, and *fixes_scope* is whether
         fixing the scope is delegated now. The page and ``tree_io handover``
-        read ``ask``; ``tree_io judge`` refuses the same designs.
+        read ``ask``; ``tree_io judge`` refuses at least these designs.
         """
         why = [AskWhy.left_for_analyst] if self.id in left else []
         if self.scope_changes and not fixes_scope:

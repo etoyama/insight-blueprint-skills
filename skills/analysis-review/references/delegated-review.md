@@ -52,7 +52,7 @@ and only when the point changes it:
 | `denominator` | what a rate or a share divides by: the `denominator` of `data_scope`, or the base of a metric |
 | `grain` | what one row counts: the `grain` of `data_scope`, or a mix of two grains |
 | `primary_metric` | the metric of tier `primary`: what it measures, its aggregation, or its `comparison` |
-| `scope` | only in a `design_review`, of a design whose scope was fixed to fit the data: the period or the population as fixed no longer answers the question the design is linked to |
+| `scope` | only in a `design_review`: the period or the population of the design no longer answers the question the design is linked to |
 
 A point on anything else (a figure, a guardrail, a confounder, a word) has `touches: []`. A
 point that changes what is counted holds the judgment back for the analyst, so never leave

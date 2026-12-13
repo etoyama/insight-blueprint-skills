@@ -15,7 +15,14 @@ import pytest
 
 from skills._shared import design_io, tree_io
 from skills._shared.delegation_io import delegate, end_delegation
-from tests.tree_io._support import ALL_GATES, _add, _design, _judged, passing_checks
+from tests.tree_io._support import (
+    ALL_GATES,
+    _add,
+    _design,
+    _judged,
+    passing_checks,
+    prechecked,
+)
 
 _ON_THE_GRAIN = {"text": "粒度が予約1件と本1冊で混ざっている", "touches": ["grain"]}
 
@@ -25,7 +32,9 @@ def two_designed(tree: Path) -> Path:
     """LIB-H01 on LIB-Q02 and LIB-H02 on LIB-Q03, handed over together, every gate delegated."""
     for node_id in ("LIB-Q02", "LIB-Q03"):
         _add(tree, question=f"{node_id} の問い")
-        tree_io.link_design("LIB", node_id, _design(tree), base_dir=tree)
+        design_id = _design(tree)
+        prechecked(tree, design_id)
+        tree_io.link_design("LIB", node_id, design_id, base_dir=tree)
     tree_io.decide(
         "LIB",
         kind="start",

@@ -128,6 +128,13 @@ class TestADelegatedCheckGoesByAskAnalyst:
 
         assert said_together(check, "`tree_io judge`", "refuses", "`ask_analyst`")
 
+    def test_judge_refuses_a_design_whose_precheck_is_not_done(self) -> None:
+        check = handover_part(CHECK)
+
+        assert said_together(
+            check, "`tree_io judge` refuses", "`precheck_not_done`", "precheck"
+        )
+
     def test_the_designs_handed_over_go_on_while_the_analyst_answers(self) -> None:
         check = handover_part(CHECK)
 

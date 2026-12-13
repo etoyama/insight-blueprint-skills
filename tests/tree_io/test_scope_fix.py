@@ -270,6 +270,41 @@ class TestWithItANarrowedDesignIsJudgedAfterItsReview:
             judge("LIB", base_dir=narrowed, **payload)
 
 
+class TestADelegatedCheckTakesOnlyAPrecheckedDesign:
+    """US-4 AC 3: a record that does not read hides the mark, so judge reads none as done."""
+
+    def test_a_narrowed_design_whose_record_does_not_read_is_refused(
+        self, narrowed: Path
+    ) -> None:
+        _delegated(narrowed, "handover_check")
+        (narrowed / "designs" / "LIB-H02_precheck.yaml").write_text("- no\n", "utf-8")
+
+        with pytest.raises(ValueError, match="precheck of LIB-H02 is not done"):
+            _judgment(narrowed, "handover_check", ["LIB-H02"])
+
+        assert load_delegation("LIB", narrowed).judgments() == []
+
+    def test_a_design_without_a_precheck_is_refused_with_fixing_delegated_too(
+        self, narrowed: Path
+    ) -> None:
+        _delegated(narrowed, "handover_check", "scope_fix")
+        (narrowed / "designs" / "LIB-H01_precheck.yaml").unlink()
+
+        with pytest.raises(ValueError, match="precheck of LIB-H01 is not done"):
+            _judgment(narrowed, "handover_check", ["LIB-H01", "LIB-H02"])
+
+    def test_a_design_whose_precheck_went_stale_is_refused(
+        self, narrowed: Path
+    ) -> None:
+        _delegated(narrowed, "handover_check", "scope_fix")
+        design_io.update_design(
+            "LIB-H01", {"methodology": {"method": "中央値の比較"}}, narrowed
+        )
+
+        with pytest.raises(ValueError, match="precheck of LIB-H01 is not done"):
+            _judgment(narrowed, "handover_check", ["LIB-H01"])
+
+
 class TestAskAnalystNamesOnlyWhatTheCheckShows:
     def test_a_narrowed_design_whose_precheck_is_not_done_is_not_named(
         self, narrowed: Path

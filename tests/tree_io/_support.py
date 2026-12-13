@@ -8,7 +8,14 @@ import sys
 from pathlib import Path
 
 from insight_blueprint.models.common import now_jst
-from skills._shared import design_io, design_journal, tree_io
+from insight_blueprint.models.precheck import SelfCheckLens
+from skills._shared import (
+    catalog_io,
+    design_io,
+    design_journal,
+    design_precheck,
+    tree_io,
+)
 
 ROOT_QUESTION = "取り置き期限を延ばす試行をするか"
 ALL_GATES = ["handover_check", "endings", "strength", "next_question"]
@@ -45,6 +52,31 @@ def _design(insight: Path, theme_id: str = "LIB", parent_id: str | None = None) 
         base_dir=insight,
     )
     return design["id"]
+
+
+def prechecked(insight: Path, design_id: str) -> None:
+    """Run the precheck of *design_id* with no mismatch found.
+
+    ``tree_io judge`` takes a design into a check before handing over only
+    once its precheck is done. The design is given one synthetic source to
+    read, since a design that names none cannot be probed.
+    """
+    data = insight.parent / "data" / "lib_checked.csv"
+    if not data.exists():
+        data.parent.mkdir(exist_ok=True)
+        data.write_text("hold_id,ready_on\n1,2025-04-01\n2,2025-10-01\n", "utf-8")
+        catalog_io.create_source(
+            id="lib_checked",
+            name="lib_checked",
+            type="csv",
+            description="a synthetic source",
+            connection={"type": "csv", "file_path": "data/lib_checked.csv"},
+            base_dir=insight,
+        )
+    design_io.update_design(design_id, {"source_ids": ["lib_checked"]}, insight)
+    design_precheck.record_probe(design_id, insight)
+    items = [{"lens": lens.value, "result": "agrees"} for lens in SelfCheckLens]
+    design_io.self_check_design(design_id, {"items": items}, insight)
 
 
 def _finish(insight: Path, design_id: str) -> None:

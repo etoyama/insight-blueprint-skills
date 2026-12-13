@@ -14,6 +14,7 @@ from tests.tree_io._support import (
     ROOT_QUESTION,
     _add,
     _design,
+    prechecked,
 )
 
 
@@ -60,6 +61,8 @@ def delegated(world: Path) -> Path:
     tree_io.decide(
         "LIB", kind="start", node_id="LIB-Q02", reason="最初に", base_dir=world
     )
+    for design_id in ("LIB-H01", "LIB-H02"):
+        prechecked(world, design_id)
     delegate(
         "LIB",
         gates=ALL_GATES,

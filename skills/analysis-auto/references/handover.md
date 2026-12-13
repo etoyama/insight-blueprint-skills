@@ -343,7 +343,8 @@ echo '{"items": [{"lens": "denominator", "result": "agrees"}, {"lens": "grain", 
   whose sources or population a fix changed, as `scope_changed`, and the mark stays when the
   self-check runs again. The analyst reads a design of `scope_changed` before it runs,
   unless `scope_fix` is in `delegation.gates`: then a delegated check has it reviewed and
-  judges it with the others, as [delegation.md](delegation.md) says.
+  judges it with the others, as [delegation.md](delegation.md) says. Which designs wait is
+  read from `ask_analyst` of `tree_io handover`, never worked out from the two.
 - A design that applies a test or an interval to every row of its population keeps its
   method under `census_inference`: write in `methodology` what the rows are taken as a sample
   of, and leave `data_scope` as it is.

@@ -661,6 +661,8 @@ Story 40.6 で決めた（`tree_io judge` で断ることは PM の決め）。
 
 - What: `tree_io judge` は、任せる前の確認の判断の対象に、範囲を変えた印を持つ分析設計があり、効いている範囲に `scope_fix` が無ければ、判断を断って何も書かない（`left_for_analyst` の分析設計を断るのと同じ形）。
   印は `precheck_reading(...).scope_changed` で読み、事前確認が古くなった分析設計でも印があれば断る。
+  `tree_io judge` は、設計の事前確認が済んでいない分析設計（記録が無い・読めない、自己点検が無い、古い）を対象にした任せる前の確認の判断も断る。`scope_fix` が任されていても同じである。
+  読めない記録は記録が無いと読まれ、印も読めなくなるので、済んだ分析設計だけを判断の対象にする（レビュー1巡目の指摘。PM が決めた）。
   `tree_io handover` は新しいキー `ask_analyst` を返す。任せる前の確認が任されていても分析者に聞く分析設計を、理由（`why`）と一緒に挙げる。
   理由は `left_for_analyst`（レビューが止めた）と `scope_changed`（範囲を変えた印を持ち、`scope_fix` がいま効いていない）の2つで、両方のこともある。
   規則は `HandoverDesign.asked` の1か所に置き、`tree_io handover` の出力とページの節が同じ読みを使う。手順の文（`handover.md` の 3、`delegation.md` の The check before handing over）は `ask_analyst` だけを読む。
@@ -673,10 +675,13 @@ Story 40.6 で決めた（`tree_io judge` で断ることは PM の決め）。
   `skills/_shared/tree_render_handover.py`、`skills/analysis-auto/references/handover.md`、`skills/analysis-auto/references/delegation.md`。
 - Alternatives considered: `left_for_analyst` に範囲を変えた分析設計も入れる（そのキーは「レビューが止めた」を意味し、`delegation.md` がレビューの点を分析者に言う所で読む）。
 - Consequences: `ask_analyst` の `scope_changed` は、事前確認が済んだ分析設計だけを挙げる（`scope_changed` のキーと同じ。済んでいない分析設計は `precheck_not_done` が先に止める）。
-  `tree_io judge` はそれより厳しく、古くなった記録の印でも断る。任せることをやめた後（`scope_fix` が効いていない）は、範囲を変えた分析設計がまた挙がる。
+  `tree_io judge` はそれより厳しく、古くなった記録の印でも、事前確認が済んでいない分析設計でも断る。Story 40.5 が手順の文で決めた「`precheck_not_done` の間は確認もレビューも求めない」を、判断を書く命令でも守る形になった。
+  事前確認を流さずに任せる前の確認を判断していた Epic 39 のテストは、fixture に事前確認を足した（`tests/tree_io/_support.py` の `prechecked`）。確かめる内容は変えていない。任せることをやめた後（`scope_fix` が効いていない）は、範囲を変えた分析設計がまた挙がる。
   ページの節は、任せる前の確認が任されていないテーマでも、範囲を変えた分析設計を「任されていても分析者に聞く」と挙げる（文は条件の形で書いた）。
   Story 40.5 が Decision: the-precheck-runs-at-the-head-of-the-check-while-handover-names-a-design の Consequences に書いた「`scope_changed` の分析設計を任された判断から外す」は、この決定で `ask_analyst` を読む形に置き換えた。
   任せること自体（`design_io transition --target analyzing`）は判断の id を求めない。これは Epic 39 からの作りで、この Story は変えていない。
+  塞いでいない穴が2つある。1つ目: `design_io probe` は読めない記録を置き換える（Story 40.2）。置き換えると直しが消え、分析設計はもう狭まっているので、次の自己点検では範囲を変えた印が付かない（#443）。
+  2つ目: 判断を書いた後に自己点検で範囲を直すと、判断は範囲の直しを持たないまま、その分析設計を任せられる（#444）。
 
 ### Decision: a-point-of-a-design-review-may-touch-the-scope
 

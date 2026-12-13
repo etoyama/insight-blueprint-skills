@@ -239,6 +239,18 @@ def judge(
                     "and scope_fix is not delegated, so the analyst is asked "
                     "before it is handed over"
                 )
+            # A record that does not read is no record, and its mark is lost with it:
+            # the check takes a design only once its precheck is done.
+            not_done = [
+                t
+                for t in judgment.targets
+                if precheck_reading(t, base_dir).state != "done"
+            ]
+            if not_done:
+                raise ValueError(
+                    f"targets: the precheck of {', '.join(not_done)} is not done, "
+                    "so it is neither reviewed nor handed over yet"
+                )
         scope.judgments.append(judgment)
         # Read back before any journal is read, so a malformed cite never reaches a path.
         record = Delegation.model_validate(record.model_dump(mode="json"))

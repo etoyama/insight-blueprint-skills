@@ -707,7 +707,7 @@ def handover(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, Any]
     ``ask_analyst`` are the designs the analyst is asked about even when the
     check is delegated, each with ``why``: ``left_for_analyst``, and
     ``scope_changed`` while fixing the scope is not delegated (ADR-0095 5). A
-    delegated check judges the others alone: ``tree_io judge`` refuses these.
+    delegated check judges the others alone: ``tree_io judge`` refuses at least these.
 
     The precheck of each (Epic 40): ``precheck_not_done`` are the designs whose
     record is missing, has no self-check or is stale, with that ``state`` and
