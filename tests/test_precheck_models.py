@@ -98,7 +98,11 @@ class TestASourceIsReadOrNotProbed:
             SourceProbe(source_id="s", rows=1)
 
     def test_a_reason_carries_nothing_that_names_where_the_source_lives(self) -> None:
-        assert set(NotProbed.model_fields) == {"reason"}
+        # Beside the reason, only the estimate and the limit, both counts of
+        # bytes (Story 40.3, ADR-0098): neither can hold a path or a name.
+        assert set(NotProbed.model_fields) == {"reason", "estimate", "limit"}
+        for figure in ("estimate", "limit"):
+            assert NotProbed.model_fields[figure].annotation == int | None
 
 
 class TestTheProbeHoldsOneSourceForEachId:

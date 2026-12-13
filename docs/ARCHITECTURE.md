@@ -698,6 +698,8 @@ classDiagram
     class NotProbed {
         <<Value Object>>
         reason
+        estimate
+        limit
     }
     class NotProbedReason {
         <<enumeration>>
@@ -706,6 +708,8 @@ classDiagram
         outside_project
         hidden_file
         not_a_data_file
+        over_limit
+        no_estimate
     }
     class ReviewComment {
         <<Entity>>

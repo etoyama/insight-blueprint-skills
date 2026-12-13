@@ -45,14 +45,40 @@ class NotProbedReason(StrEnum):
     # The name of the file is not one of a CSV. Any text parses as a CSV, so a
     # file is read as one only by its name (ADR-0096 7).
     not_a_data_file = "not_a_data_file"
+    # A costly source whose estimate is at or above the limit of the config
+    # (ADR-0094 5, ADR-0098).
+    over_limit = "over_limit"
+    # A costly source whose estimate could not be had: it is not read untold.
+    no_estimate = "no_estimate"
 
 
 class NotProbed(BaseModel):
-    """Why a source was not read. It never names where the source lives."""
+    """Why a source was not read. It never names where the source lives.
+
+    Over the limit, it holds the estimate and the limit, both in bytes, so the
+    analyst can tell how far the limit is from the source.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     reason: NotProbedReason
+    estimate: int | None = None
+    limit: int | None = None
+
+    @model_validator(mode="after")
+    def _figures_only_over_the_limit(self) -> Self:
+        figures = (self.estimate, self.limit)
+        if self.reason is not NotProbedReason.over_limit:
+            if figures != (None, None):
+                raise ValueError(f"{self.reason}: holds no estimate and no limit")
+            return self
+        if self.estimate is None or self.limit is None:
+            raise ValueError("over_limit: holds the estimate and the limit")
+        if self.estimate < 0 or self.limit < 0:
+            raise ValueError("over_limit: the estimate and the limit are not negative")
+        if self.estimate < self.limit:
+            raise ValueError("over_limit: the estimate is at or above the limit")
+        return self
 
 
 class ColumnProfile(BaseModel):
