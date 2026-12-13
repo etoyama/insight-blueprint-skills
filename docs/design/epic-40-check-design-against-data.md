@@ -133,6 +133,8 @@ Story ごとに触る所:
   Story 40.2 が入れた名前: `SelfCheck`、`SelfCheckItem`、`SelfCheckLens`、`FieldChange`、`design_io self-check`、`DesignPrecheck.scope_changed`、`design_precheck.precheck_reading`。
   Story 40.3 が入れた名前: `over_limit`、`no_estimate`、`project_not_listed`、`probe.max_bytes_processed`、`probe.bigquery_projects`（流さなかった理由の行に足した）。
   Story 40.4 が入れた名前: `precheck_not_done`（`tree_io handover` の出力。`scope_changed`・`not_probed` も同じ出力のキー）、`scope_changes`、`HandoverDesign.precheck`。
+  Story 40.6 が入れた名前: `scope_fix`（`DelegatedGate` の5つ目）、`scope`（`Counted`。レビューの点が触れるもの）、`ScopeChanged` と `DelegatedJudgment.scope_changes`（任された判断が持つ範囲の直し）、
+  `ask_analyst`（`tree_io handover` の出力）、`AskWhy`、`HandoverDesign.ask`。任された判断の行も足した。
 
 ## Scope
 
@@ -292,6 +294,69 @@ Story 40.2 が足した決まり（図の形は変えていない）:
 - 「確かめられない」の決まり（上の表の `SelfCheckItem`）は、自己点検がそのデータの確かめを読んだもの（`checked_at` が `probed_at` より後）のときだけ当てる。
   データの確かめを流し直すと、前の自己点検は残るが、新しいデータの確かめを読んでいないので、記録は古いと読む。
 - 済んだ・古い・自己点検が無い・記録が無い（`state`）は `design_precheck.precheck_reading` が返す。40.4 の `tree_io handover` とページはこれを読む。
+
+### 委任の型に足したもの（Story 40.6）
+
+初版の図は委任の型を描いていない。Story 40.6 が足したものを、ここに描く。全体は [docs/ARCHITECTURE.md](../ARCHITECTURE.md) の Domain Model の全体図にある。
+
+```mermaid
+classDiagram
+    class DelegationScope {
+        <<Value Object>>
+        gates
+        fixes_scope() scope_fix を持つか
+    }
+    class DelegatedGate {
+        <<enumeration>>
+        handover_check
+        scope_fix
+        endings
+        strength
+        next_question
+    }
+    class DelegatedJudgment {
+        <<Entity>>
+        gate
+        targets
+        checks
+        scope_changes
+    }
+    class ScopeChanged {
+        <<Value Object>>
+        target
+        changes
+    }
+    class CheckPoint {
+        <<Value Object>>
+        text
+        touches
+    }
+    class Counted {
+        <<enumeration>>
+        denominator
+        grain
+        primary_metric
+        scope
+    }
+    class FieldChange {
+        <<Value Object>>
+        field
+        before
+        after
+    }
+    DelegationScope --> DelegatedGate : gates
+    DelegationScope "1" *-- "0..*" DelegatedJudgment
+    DelegatedJudgment "1" *-- "0..*" ScopeChanged : 範囲を変えて任せた対象の直し
+    ScopeChanged "1" *-- "1..*" FieldChange : 事前確認の記録から judge が写す
+    CheckPoint --> Counted : touches
+```
+
+| 型 | 種類 | 不変条件 |
+|---|---|---|
+| `DelegationScope` | 値オブジェクト | `scope_fix` は、`handover_check` を持つ範囲だけが持てる。範囲の直しを持つ判断は、`scope_fix` を持つ範囲だけが持てる |
+| `DelegatedJudgment` | エンティティ | `scope_fix` を gate にした判断は書けない。範囲の直しを持てるのは任せる前の確認の判断だけで、対象ごとに1つまで |
+| `ScopeChanged` | 値オブジェクト | 対象は判断の対象のどれか。直しを1つ以上持つ。値は `tree_io judge` が設計の事前確認の記録から写す |
+| `CheckPoint` | 値オブジェクト | `scope` に触れられるのは、任せる前のレビュー（`design_review`）の点だけ |
 
 ### State Diagram
 
@@ -573,6 +638,78 @@ Story 40.4 で決めた。
   事前確認が済んでいない分析設計が節にあるときは、節の冒頭に「確かめ終えるまで、エージェントはこの確認への答えを求めない」の文を足す（条件は `precheck_done`。手順の文が読む `precheck_not_done` と同じ読み）。
   US-3 の見出しの「任せる前の確認に出ない」は、確認を求めないこととして読む。節には済んでいない分析設計も並び、済んでいないことだけを書く。
 
+### Decision: fixing-the-scope-is-the-gate-scope-fix-and-it-only-widens-the-check
+
+Story 40.6 で決めた。
+
+- What: 5つ目の任せられる判断を `DelegatedGate.scope_fix` と名付け、`handover_check` の次に置く。分析者に見せる言葉は「データに合わせて分析の範囲を直すこと」（見本の 3）。
+  `scope_fix` は自分の判断を持たない。`tree_io judge` に `gate: scope_fix` を渡すと断る。任せる前の確認の判断（`handover_check`）が、範囲を変えた印を持つ分析設計も対象にできるかを決めるだけである。
+  `handover_check` を持たずに `scope_fix` を持つ範囲は、型（`DelegationScope`）が拒む。`tree_io delegate` も、手で書いた記録を読む命令も、同じ所で断る。
+  4つの判断だけの既存の任せた記録は、書き換えずにそのまま読める（`scope_fix` が無い範囲は、範囲を直すことを任せていないと読む）。
+- Why: ADR-0095 の 4 は、任せる前の確認を任せずにこれだけを任せることはできないと決めた。命令の検証だけに置くと、記録を読む側は組み合わせを信じられない。
+- Criteria: M1 `handover_check` の無い `scope_fix` は記録に存在しない（US-5 AC 1）。M2 既存の記録が読める（ブリーフ）。W1 判断の種類を増やさない（中、Claude の推測。YAGNI）。
+  比べた案は、(a) `DelegatedGate` の値にして判断は書かせない、(b) `DelegationScope` に真偽の欄を足す、(c) `scope_fix` を gate にした判断を別に書かせる、の3つ。
+  (b) は ADR-0095 の 4 の「`DelegatedGate` の5つ目」と、分析者が1つの問いでほかの判断と一緒に選ぶ形に合わない。(c) は1つの分析設計を任せるのに判断が2つ要り、どちらの確かめが効くかが分かれる。(a) を採った。
+- Affected modules: `src/insight_blueprint/models/delegation.py`、`skills/_shared/delegation_io.py`、`skills/_shared/tree_words.py`（`GATE_WORDS`）、`skills/analysis-auto/references/delegation.md`（問い、The judgments、The delegated gates）、`skills/analysis-auto/SKILL.md`。
+- Alternatives considered: `narrow_scope` などの名前（用語集の「範囲を変えた印」「直し」と語を揃え、`scope_changed`・`scope_changes` と並べて読める `scope_fix` にした）。
+- Consequences: `delegation.gates` に `scope_fix` が出るが、その名前の gate で止まる所は無い。`delegation.md` の2つの表は、その行に「自分の gate を持たない」と書く。
+  断るときの文は pydantic の文がそのまま出る（ほかの範囲の検証と同じ）。
+
+### Decision: judge-refuses-a-narrowed-design-and-handover-names-whom-the-analyst-is-asked-about
+
+Story 40.6 で決めた（`tree_io judge` で断ることは PM の決め）。
+
+- What: `tree_io judge` は、任せる前の確認の判断の対象に、範囲を変えた印を持つ分析設計があり、効いている範囲に `scope_fix` が無ければ、判断を断って何も書かない（`left_for_analyst` の分析設計を断るのと同じ形）。
+  印は `precheck_reading(...).scope_changed` で読み、事前確認が古くなった分析設計でも印があれば断る。
+  `tree_io handover` は新しいキー `ask_analyst` を返す。任せる前の確認が任されていても分析者に聞く分析設計を、理由（`why`）と一緒に挙げる。
+  理由は `left_for_analyst`（レビューが止めた）と `scope_changed`（範囲を変えた印を持ち、`scope_fix` がいま効いていない）の2つで、両方のこともある。
+  規則は `HandoverDesign.asked` の1か所に置き、`tree_io handover` の出力とページの節が同じ読みを使う。手順の文（`handover.md` の 3、`delegation.md` の The check before handing over）は `ask_analyst` だけを読む。
+- Why: US-4 AC 3 を手順の文ではなくコードで守る（FLOW-0027）。手順の文が `scope_changed` と `delegation.gates` を自分で組み合わせると、片方を読み落とした回で、範囲を変えた分析設計がレビューだけで任される。
+- Criteria: M1 `scope_fix` が任されていないとき、範囲を変えた分析設計は、分析者を通らずに任された判断で任されない（US-4 AC 3）。M2 手順の文が出し分ける条件がコードの出力にある（FLOW-0027）。
+  W1 ページとチャットが同じ分析設計を挙げる（高、ADR-0063 の 5 の前例）。W2 足すキーの数（中、YAGNI）。
+  比べた案は、(a) 断る + `ask_analyst`、(b) 初版の案のとおり判断は書かせて `held_back` と `held_for` に入れる、(c) 断るだけで、手順の文が `scope_changed` と `delegation.gates` を組み合わせる、の3つ。
+  (b) は、レビューが通った分析設計が `held_back` に入り、通ったかを点から読む今の規則（`JudgmentCheck.passed`）と別の理由が要る。(c) は M2 を満たすが W1 が弱く、ページの節が同じ読みを別に持つ。決め手は M2 と W1 で、(a) を採った。
+- Affected modules: `skills/_shared/delegation_io.py`（`judge`）、`skills/_shared/handover.py`（`AskWhy`、`HandoverDesign.ask`・`asked`）、`skills/_shared/tree_read.py`（`_handover_designs`、`handover`）、
+  `skills/_shared/tree_render_handover.py`、`skills/analysis-auto/references/handover.md`、`skills/analysis-auto/references/delegation.md`。
+- Alternatives considered: `left_for_analyst` に範囲を変えた分析設計も入れる（そのキーは「レビューが止めた」を意味し、`delegation.md` がレビューの点を分析者に言う所で読む）。
+- Consequences: `ask_analyst` の `scope_changed` は、事前確認が済んだ分析設計だけを挙げる（`scope_changed` のキーと同じ。済んでいない分析設計は `precheck_not_done` が先に止める）。
+  `tree_io judge` はそれより厳しく、古くなった記録の印でも断る。任せることをやめた後（`scope_fix` が効いていない）は、範囲を変えた分析設計がまた挙がる。
+  ページの節は、任せる前の確認が任されていないテーマでも、範囲を変えた分析設計を「任されていても分析者に聞く」と挙げる（文は条件の形で書いた）。
+  Story 40.5 が Decision: the-precheck-runs-at-the-head-of-the-check-while-handover-names-a-design の Consequences に書いた「`scope_changed` の分析設計を任された判断から外す」は、この決定で `ask_analyst` を読む形に置き換えた。
+  任せること自体（`design_io transition --target analyzing`）は判断の id を求めない。これは Epic 39 からの作りで、この Story は変えていない。
+
+### Decision: a-point-of-a-design-review-may-touch-the-scope
+
+Story 40.6 で決めた。
+
+- What: レビューの点が触れるもの（`Counted`）に `scope` を足す。直した範囲が、分析設計が結んだ論点に答えなくなる点に付ける。`scope` に触れられるのは任せる前のレビュー（`design_review`）の点だけで、結果のレビューと穴探しの点に付けると断る。
+  `scope` に触れる点がある分析設計は、分母・粒度・主指標に触れる点がある分析設計と同じく通らず、`held_back` と `left_for_analyst` に入る。
+- Why: ADR-0095 の 6 は、範囲を直すことも任されたとき、論点に答えなくなる点が出た分析設計を分析者に残すと決めた。通ったかは点の `touches` から読む（ADR-0088 の 5）ので、その点を表す値が要る。
+- Criteria: M1 論点に答えなくなる点が出た分析設計が残る（US-5 AC 2）。M2 通ったかを文で決めない（ADR-0088）。W1 結果のレビュー（ADR-0089）の残し方を変えない（高、Epic の範囲外）。
+  比べた案は、(a) `Counted` に `scope` を足し `design_review` に限る、(b) `Counted` に足して全部の確かめで使えるようにする、(c) 足さずに `primary_metric` に寄せて書かせる、の3つ。(b) は W1 を満たさない。(c) は範囲の話を主指標と読ませ、戻ったときの画面で理由が分からない。(a) を採った。
+- Affected modules: `src/insight_blueprint/models/delegation.py`（`Counted`、`JudgmentCheck`）、`skills/analysis-review/references/delegated-review.md`（`touches` の表）。
+- Alternatives considered: `scope` を、範囲を変えた印を持つ分析設計の確かめだけに限る（レビューが、印の無い分析設計の対象や期間が論点に合わないと気づくこともあり、残して困らない）。
+- Consequences: レビューのブリーフ（`delegated-review.md`）には `touches` の表の行だけを足した。レビューが事前確認の記録（直す前と後）を読む手順は Story 40.7 が書く。それまでは、レビューは分析設計と論点から `scope` を判断する。
+
+### Decision: the-judgment-keeps-the-fixes-and-the-page-lists-a-narrowed-hand-over-first
+
+Story 40.6 で決めた。
+
+- What: 範囲を変えた印を持つ対象を含む任せる前の確認の判断は、対象ごとに範囲の直し（`scope_changes`。欄、直す前、直した後）を持つ。`tree_io judge` が書くときに設計の事前確認の記録（`models/precheck.py` の `scope_changes`）から写し、入力からは受け取らない。
+  戻ったときの画面（節「任されて決めたこと」）は、範囲を直して任せた分析設計（レビューが通ったもの）の判断を最初に並べ、表の上に「{判断の id} {分析設計の id} {欄}: {直す前} → {直した後}」の行を全幅で出す。
+  その後は今までどおり、通らなかった判断、任されて任せた分析設計、たたんだ判断の順である。「何を決めたか」の分析設計の id には「（データに合わせて範囲を直した）」と付ける。文は `tree_words.change_label`・`change_texts` で作り、任せる前の確認の節とチャットの確認の文と同じになる。
+- Why: US-5 AC 3 と ADR-0095 の 6 は、任された判断の理由に直す前と後の値を書くと決めた。判断の理由の文（`JudgmentReason`）に対話エージェントが書くと、値を書き写すことになり（ADR-0095 の 2 に反する）、文の中の年度が、引用した journal の出来事に無い数として検査に落ちる（`tree_check.check_reason`）。
+- Criteria: M1 直す前と後の値を対話エージェントが書かない（ADR-0095 の 2）。M2 戻ったときの画面に直す前と後が出る（US-5 AC 3）。W1 判断を書いた時点の値が残る（高、ADR-0095 の 6 の文）。W2 足す型の量（中、YAGNI）。
+  比べた案は、(a) `tree_io judge` が判断に写す、(b) 判断には何も足さず、画面を作るときに事前確認の記録から読む、(c) 理由の文に書かせる、の3つ。(c) は M1 を満たさない。
+  (b) は W2 で勝つが、読めなくなった記録を `design_io probe` が置き換えると直しが消え、判断の後の値で画面が変わる。決め手は W1 で、(a) を採った。
+- Affected modules: `src/insight_blueprint/models/delegation.py`（`ScopeChanged`、`DelegatedJudgment.scope_changes`）、`skills/_shared/delegation_io.py`、`skills/_shared/tree_words.py`（`judgment_rows`）、`skills/_shared/delegated_words.py`（`JudgmentRow.scope_changes`、`judgments_html`）。
+- Alternatives considered: 直す前と後を表の「何を決めたか」のセルに出す（実物の FISCAL のページで試した。ほかの判断の確かめの文が長く、セルの幅が数文字になって読めなかった）。
+  通らなかった判断を、範囲を直して任せた判断より先に並べる（範囲を直して任せた分析は、分析者が読んでいない範囲でもう走っている。ADR-0095 の 6 も先に並べると書いている）。
+- Consequences: Domain Model に `ScopeChanged` が増えた。範囲の直しを持つ判断は、`scope_fix` を持つ範囲だけが持てる（型が拒む）。
+  レビューが止めた分析設計の直す前と後は、戻ったときの画面の一覧には出さない（任せていないので、任せる前の確認の節で読む）。
+  報告書の付録の表（`row_cells`）には印の言葉だけが出て、直す前と後は出ない。
+  節「任されて決めたこと」の表は、確かめの文が長い判断があると、ほかの列が狭くなる。Epic 39 からの作りで、この Story は直していない。
+
 ## Test Design Matrix
 
 | Story \ Layer | Unit | Integration | E2E |
@@ -582,7 +719,7 @@ Story 40.4 で決めた。
 | Story 40.3 | ✓ | ✓ | —（命令を呼ぶ skill がまだ無い。実際の BigQuery での確かめは #441 に回した） |
 | Story 40.4 | ✓ | ✓ | —（`tree_io handover` を読む手順の文は 40.5。流れを通すテストは Story 40.7） |
 | Story 40.5 | ✓ | ✓ | —（手順の文だけを変えた。Step 3H の流れを端から端まで通すテストは Story 40.7） |
-| Story 40.6 | ☐ | ☐ | ☐ |
+| Story 40.6 | ✓ | ✓ | —（合成のテーマと civic-insight の写しで、delegate・judge・handover・ページを命令でつないで確かめた。Step 3H の流れを端から端まで通すテストは Story 40.7） |
 | Story 40.7 | ☐ | ☐ | ☐ |
 | Story をまたぐ流れ | —（通しテストは Integration に書く） | ☐ | ☐ |
 
@@ -611,3 +748,6 @@ Story 40.4 で決めた。
 - 2026-12-13 — Story 40.5 completed: Step 3H の check before handing over が、`tree_io handover` の `precheck_not_done` が空になるまで確認もレビューも求めず、新しい節 The precheck of a design が分析設計ごとに `design_io probe` と `design_io self-check` を通す。データの確かめの後の直しは self-check の `changes` で書き、`design_io update` で直さない。設計が答える値は計算しない。全件に検定を使う分析設計は手法を変えずに母集団を書く。自己点検はレビューの代わりにしない。合成のテーマ（LIB、データソースを CSV で登録）で、手順の文が見せる probe と self-check の入力をそのまま流し、`state: done`・`scope_changed: true` と直す前と後が記録に残ること、記録にファイルのパスが出ないことを確かめた。`handover` のキーは Story 40.4 が足すので、`precheck_not_done` で止まることはまだ確かめていない
 - 2026-12-13 — Story 40.5: バグ・セキュリティのレビュー（1巡目、Medium 3件・Low 8件）の指摘で、再開した回は probe から流し直す、任された確認でも範囲を直した分析設計は分析者に聞く、コメントの変更は `design_io update` で書き食い違いの直しだけを self-check で書く、と手順の文を直した。流さなかった理由の表を、コードの理由に合わせた
 - 2026-12-13 — Story 40.5: 実データで使ってみる段を省いた（変えたのは手順の文だけで、命令は 40.1・40.2 が civic-insight で確かめた。手順の文のとおりに対話エージェントが動くかは、Epic のゲートの前に確かめる）
+- 2026-12-13 — Story 40.6 completed: 任せられる判断に `scope_fix`（データに合わせて分析の範囲を直すこと）を足した。任せる前の確認と一緒にだけ任せられる。任されていなければ、`tree_io judge` が範囲を変えた分析設計を断り、`tree_io handover` の `ask_analyst` とページの節が、分析者に聞く分析設計を理由と一緒に挙げる。任されていれば、レビューを通して任せ、判断が直す前と後を持ち、戻ったときの画面が最初に並べる
+- 2026-12-13 — Story 40.6: Domain Model に `ScopeChanged`（任された判断が持つ範囲の直し）と、`Counted` の `scope` を足した。初版の図に無い型なので、人間の承認が要る
+- 2026-12-13 — Story 40.6: 実データで使ってみた（civic-insight の FISCAL の写し。記録はどちらのリポジトリにも残していない）: 範囲を試しに直した FISCAL-H13 を、`scope_fix` を任せないときと任せたときで delegate・judge・handover・ページまで通した。findings 1 件（Story で直した 1 件: 直す前と後を表のセルに出すと読めなかったので、表の上の一覧にした）。3つの判断だけの既存の任せた記録は、そのまま読めた

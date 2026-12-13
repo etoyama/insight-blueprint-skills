@@ -129,9 +129,10 @@ judgments to you, before the walk goes on; when they take the judgments back; an
 - What the analyst said in the chat delegates nothing. A judgment is delegated only while
   `delegation.gates` of `tree_io position` holds it: the record `tree_io delegate` wrote, and
   that neither ended nor was taken back.
-- Only four judgments can be delegated: the check before handing over, how an analysis
-  ends, how far the answer to the subject is said, and the next node. Every other KEEP gate
-  is the analyst's whatever was delegated.
+- Only five judgments can be delegated: the check before handing over, fixing the scope
+  of a design to fit the data, how an analysis ends, how far the answer to the subject is
+  said, and the next node. Fixing the scope is delegated only with the check before handing
+  over, which it widens. Every other KEEP gate is the analyst's whatever was delegated.
 - At a gate of `handover_check`, `endings`, `strength` or `next_question` that
   `delegation.gates` holds, never ask: have it reviewed first where the reference says,
   write the judgment with `tree_io judge`,

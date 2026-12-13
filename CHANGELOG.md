@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The analyst may delegate fixing the scope of a design to fit the data.** The question that asks what is
+  delegated lists a fifth judgment, データに合わせて分析の範囲を直すこと (`scope_fix`), chosen only with the check
+  before handing over. Without it, a design whose scope the precheck fixed always waits for the analyst:
+  `tree_io judge` refuses a delegated check that names it, and `tree_io handover` (`ask_analyst`) and the
+  page name the designs the analyst is asked about, each with why. With it, the design is reviewed and
+  handed over with the others unless the review finds that the fixed scope no longer answers its question
+  (`touches: ["scope"]`); the judgment keeps the values before and after, and the page lists that judgment
+  first on return. A delegation record written before this reads as it was (#439).
 - **`design_io probe` reads the data a design names and records what is there.** Given only the id of a
   design, the command opens each source in its `source_ids` read-only and writes the row count and, column by
   column, the minimum, the maximum, the nulls, the number of distinct values, the quartiles of a numeric

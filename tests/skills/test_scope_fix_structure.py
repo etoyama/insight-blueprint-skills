@@ -87,6 +87,14 @@ class TestTheQuestionNamesTheFifthJudgment:
 
 
 class TestItIsNoGateOfItsOwn:
+    def test_the_skill_counts_it_among_what_can_be_delegated(self) -> None:
+        pointer = auto_step("## Delegated judgments")
+
+        assert said_together(pointer, "Only five judgments", "fixing the scope")
+        assert said_together(
+            pointer, "fixing the scope", "only with the check before handing over"
+        )
+
     def test_its_row_says_it_widens_the_check(self) -> None:
         answer = _row(GATES)[2]
 
