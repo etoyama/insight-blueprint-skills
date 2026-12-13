@@ -1701,6 +1701,39 @@ class TestMovingAnAcFlow:
         assert "渡す Story と受ける Story の両方の行で、同じコミットで書き換え" in brief
 
 
+class TestStoryReviewCodeQualityFlow:
+    """FLOW-0029: each Story runs a code-quality review alongside the bug and
+    security review, looking at the size of the files it touched and the
+    direction of its layers (Epic 40, tree_words.py grew past 1000 lines)."""
+
+    FLOW = "0029-story-review-adds-code-quality.md"
+    SKILL = ".claude/skills/pm-session/SKILL.md"
+
+    def test_the_flow_copy_is_kept_and_indexed(self) -> None:
+        copy = (REPO_ROOT / "docs/adr/flow" / self.FLOW).read_text(encoding="utf-8")
+        assert copy.startswith("# FLOW-0029: ")
+        assert "ADR-00" not in copy
+        assert f"]({self.FLOW})" in _read("docs/adr/flow/README.md")
+
+    def test_the_flow_copy_links_resolve(self) -> None:
+        copy = REPO_ROOT / "docs/adr/flow" / self.FLOW
+        targets = _LINK.findall(copy.read_text(encoding="utf-8"))
+        assert all((copy.parent / t).is_file() for t in targets if "://" not in t)
+
+    def test_the_brief_runs_a_code_quality_review_on_each_story(self) -> None:
+        brief = unwrap(section(_read(self.SKILL), "## 4."))
+        assert "FLOW-0029" in brief
+        assert "コード品質の観点のレビューもバグ・セキュリティと並べて回す" in brief
+        assert "触ったファイルの大きさ" in brief
+        assert "層の向き" in brief
+
+    def test_the_workflow_runs_a_code_quality_review_on_each_story(self) -> None:
+        workflow = unwrap(section(_read("docs/WORKFLOW.md"), "## 4."))
+        assert "FLOW-0029" in workflow
+        assert "コード品質の観点のレビューを並べて回す" in workflow
+        assert "触ったファイルの大きさと層の向きを必ず見る" in workflow
+
+
 class TestExplorationAndConfirmationTerms:
     """Epic 32 US-8: the glossary and the canonical docs tell exploration from confirmation."""
 
