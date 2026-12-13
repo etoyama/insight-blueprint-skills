@@ -107,6 +107,13 @@ def test_handover_names_the_designs_and_the_rows_that_differ(handed: Path) -> No
         ],
         "no_data_scope": [],
         "left_for_analyst": [],
+        # Neither design has a record of its precheck yet (Epic 40, Story 40.4).
+        "precheck_not_done": [
+            {"design_id": d, "state": "no_record", "needs_probe": True}
+            for d in ("LIB-H01", "LIB-H02")
+        ],
+        "scope_changed": [],
+        "not_probed": [],
     }
 
 
@@ -142,5 +149,8 @@ def test_once_handed_over_nothing_is_read_before_it(handed: Path) -> None:
         "differing": [],
         "no_data_scope": [],
         "left_for_analyst": [],
+        "precheck_not_done": [],
+        "scope_changed": [],
+        "not_probed": [],
     }
     assert 'id="handover"' not in _rendered(handed)

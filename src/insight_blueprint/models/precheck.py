@@ -313,14 +313,7 @@ class DesignPrecheck(BaseModel):
 
     def scope_changed(self) -> bool:
         """Whether a fix moved what the data has to hold. Never stored: read from the changes."""
-        if self.self_check is None:
-            return False
-        return any(
-            item.lens is SelfCheckLens.data_fit
-            or any(change.field in SCOPE_FIELDS for change in item.changes)
-            for item in self.self_check.items
-            if item.changes
-        )
+        return bool(scope_changes(self))
 
     def reads_sources_of(self, design: Mapping[str, object]) -> bool:
         """Whether the probe read the sources *design* names now, each once, in order."""
@@ -341,3 +334,20 @@ class DesignPrecheck(BaseModel):
         ):
             return "stale"
         return "done"
+
+
+def scope_changes(precheck: DesignPrecheck) -> list[FieldChange]:
+    """The fixes that moved what the data has to hold, in the order of the record.
+
+    Every fix of ``data_fit``, and a fix of any lens to a field of ``SCOPE_FIELDS``.
+    ``DesignPrecheck.scope_changed`` is whether there is one; the check before a
+    hand-over shows them with their values before and after (ADR-0095 2).
+    """
+    if precheck.self_check is None:
+        return []
+    return [
+        change
+        for item in precheck.self_check.items
+        for change in item.changes
+        if item.lens is SelfCheckLens.data_fit or change.field in SCOPE_FIELDS
+    ]

@@ -115,7 +115,12 @@ class TestTheSectionLaysTheDesignsSideBySide:
         ]
 
         # The comment of each design comes last, under what it comments on.
-        assert rows == [*(r.value for r in HandoverRow), "comment"]
+        assert rows == [
+            *(r.value for r in HandoverRow),
+            "probe",
+            "self_check",
+            "comment",
+        ]
 
     def test_each_row_is_named_in_the_analysts_word(self) -> None:
         root = _page()

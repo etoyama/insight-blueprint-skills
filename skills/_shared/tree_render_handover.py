@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from insight_blueprint.models.precheck import FieldChange, SelfCheckItem, SourceProbe
 from skills._shared._html import Html, el, join
 from skills._shared.handover import (
     Absent,
@@ -21,6 +22,8 @@ from skills._shared.handover import (
 from skills._shared.tree_render_parts import Context, join_links, link_to
 from skills._shared.tree_words import (
     ABSENT_WORDS,
+    CHANGES_CAPTION,
+    CHANGES_HEADS,
     COMMENT_WORD,
     DIFFERS_WORD,
     GATHER_BUTTON,
@@ -28,10 +31,24 @@ from skills._shared.tree_words import (
     GATHERED_NOTE,
     HANDOVER_LEAD,
     HANDOVER_ROW_WORDS,
+    LENS_WORDS,
     LINKED_NODES,
     NO_COMMENT,
+    PRECHECK_LEAD,
+    PRECHECK_STATE_WORDS,
+    PROBE_COLUMN_HEADS,
+    PROBE_ROW,
+    RESULT_WORDS,
+    SCOPE_CHANGED_MARK,
+    SELF_CHECK_ROW,
+    change_label,
+    change_texts,
     chart_text,
+    columns_summary,
     handover_heading,
+    not_probed_text,
+    profile_cells,
+    rows_text,
 )
 
 HANDOVER_CSS = """.handover {
@@ -58,6 +75,18 @@ HANDOVER_CSS = """.handover {
 .handover ul { margin: 0; padding-left: 1.1rem; }
 .handover textarea { width: 100%; box-sizing: border-box; min-height: 4.5em; font: inherit; }
 .handover button { font: inherit; margin: .6rem 0 .3rem; padding: .2rem .8rem; }
+.handover .scope-changed {
+  display: inline-block; color: var(--awaiting-confirmation);
+  border: 1px solid var(--awaiting-confirmation); font-size: .85rem;
+  font-weight: 700; padding: 0 .4rem;
+}
+.handover details { margin: .2rem 0 .4rem; }
+.handover table.probe, .handover table.changes { font-size: .85rem; width: auto; }
+.handover table.probe th, .handover table.changes th { white-space: nowrap; }
+.handover ul.self-check { list-style: none; padding-left: 0; }
+.handover ul.self-check li { margin-bottom: .35rem; }
+.handover .result { font-size: .85rem; font-weight: 700; margin-left: .3rem; }
+.handover .why { margin: .2rem 0; }
 """
 
 # Gathers the comment of each design after its id into the read-only box. It
@@ -114,11 +143,128 @@ def _row(designs: Sequence[HandoverDesign], row: HandoverRow, differs: bool) -> 
     )
 
 
+def _small_table(class_: str, heads: tuple[str, ...], rows: list[Html]) -> Html:
+    return el(
+        "div",
+        el(
+            "table",
+            el("thead", el("tr", *(el("th", h) for h in heads))),
+            el("tbody", join(rows)),
+            class_=class_,
+        ),
+        class_="scroll",
+    )
+
+
+def _source(source: SourceProbe) -> Html:
+    name = el("strong", source.source_id)
+    if source.not_probed is not None:
+        return el("p", name, f": {not_probed_text(source.not_probed)}")
+    columns = source.columns or []
+    return join(
+        [
+            el("p", name, f": {rows_text(source.rows or 0)}"),
+            el(
+                "details",
+                el("summary", columns_summary(len(columns))),
+                _small_table(
+                    "probe",
+                    PROBE_COLUMN_HEADS,
+                    [
+                        el("tr", *(el("td", cell) for cell in profile_cells(c)))
+                        for c in columns
+                    ],
+                ),
+            ),
+        ]
+    )
+
+
+def _side(field: str, lines: tuple[str, ...]) -> Html:
+    # The query is read as written, as in the extraction row.
+    if field == "methodology.steps":
+        return el("td", join(el("pre", line) for line in lines))
+    if len(lines) == 1:
+        return el("td", lines[0])
+    return el("td", el("ul", join(el("li", line) for line in lines)))
+
+
+def _changes(changes: list[FieldChange]) -> Html:
+    rows = []
+    for change in changes:
+        before, after = change_texts(change)
+        rows.append(
+            el(
+                "tr",
+                el("td", change_label(change.field)),
+                _side(change.field, before),
+                _side(change.field, after),
+            )
+        )
+    return join(
+        [
+            el("p", CHANGES_CAPTION, class_="meta"),
+            _small_table("changes", CHANGES_HEADS, rows),
+        ]
+    )
+
+
+def _lens(item: SelfCheckItem) -> Html:
+    return el(
+        "li",
+        el("span", LENS_WORDS[item.lens], class_="lens"),
+        " ",
+        el("span", RESULT_WORDS[item.result], class_="result"),
+        el("p", item.note, class_="why") if item.note else None,
+        _changes(item.changes) if item.changes else None,
+    )
+
+
+def _probe_cell(design: HandoverDesign) -> Html:
+    if not design.precheck_done:
+        return el("td", PRECHECK_STATE_WORDS[design.precheck.state])
+    return el("td", join(_source(s) for s in design.probed))
+
+
+def _self_check_cell(design: HandoverDesign) -> Html:
+    record = design.precheck.precheck
+    if not design.precheck_done or record is None or record.self_check is None:
+        return el("td", PRECHECK_STATE_WORDS[design.precheck.state])
+    return el(
+        "td",
+        el("ul", join(_lens(i) for i in record.self_check.items), class_="self-check"),
+    )
+
+
+def _precheck_rows(designs: Sequence[HandoverDesign]) -> Html:
+    """The two rows of the precheck: what the probe read and how the design was read again."""
+    return join(
+        [
+            el(
+                "tr",
+                el("th", PROBE_ROW, scope="row"),
+                *(_probe_cell(d) for d in designs),
+                data_row="probe",
+            ),
+            el(
+                "tr",
+                el("th", SELF_CHECK_ROW, scope="row"),
+                *(_self_check_cell(d) for d in designs),
+                data_row="self_check",
+            ),
+        ]
+    )
+
+
 def _column_head(context: Context, design: HandoverDesign) -> Html:
     nodes = context.linked_by.get(design.id, [])
     return el(
         "th",
         el("strong", link_to(f"design-{design.id}", design.id)),
+        " ",
+        el("span", SCOPE_CHANGED_MARK, class_="scope-changed")
+        if design.scope_changes
+        else None,
         f" {design.title} ",
         el("span", f"{LINKED_NODES}: ", *join_links(nodes), class_="meta")
         if nodes
@@ -163,6 +309,7 @@ def handover_section(
         el(
             "tbody",
             join(_row(designs, row, row in differs) for row in HandoverRow),
+            _precheck_rows(designs),
             _comment_row(designs),
         ),
     )
@@ -172,6 +319,7 @@ def handover_section(
             [
                 el("h2", handover_heading(len(designs))),
                 el("p", HANDOVER_LEAD),
+                el("p", PRECHECK_LEAD),
                 el("div", table, class_="scroll"),
                 el("button", GATHER_BUTTON, type="button", id="handover-gather"),
                 el(

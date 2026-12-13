@@ -1,0 +1,255 @@
+"""``tree_io handover`` and the page read the precheck (Epic 40, Story 40.4).
+
+Test list, by the rules of US-3 AC 1, 4 and US-4 AC 1, 2:
+- while the record of a design to hand over is missing, has no self-check or is
+  stale, ``handover`` names it in ``precheck_not_done``, with what to run again;
+- a design whose source could not be read is done with the reason and a
+  self-check (US-3 AC 4), and ``not_probed`` gives the reason in the page's words;
+- a design whose scope changed is in ``scope_changed`` with the values before and
+  after, in the page's words, read from the record;
+- neither names a design whose precheck is not done;
+- the page and the command read the same record (the figures come from code).
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from insight_blueprint.models.precheck import NotProbed, SelfCheckLens
+from skills._shared import catalog_io, design_io, design_precheck, tree_io
+from skills._shared.tree_words import (
+    SCOPE_CHANGED_MARK,
+    not_probed_text,
+)
+from tests._tree_page import by_id, parse, squash
+from tests.tree_io._support import _add, _rendered, _run_cli
+
+SQL = (
+    "SELECT hold_id, ready_on\nFROM {source:lib_holds}\nWHERE ready_on >= '2021-04-01'"
+)
+SCOPE = {
+    "population": "2021〜2025年度に取り置いた予約",
+    "grain": "予約1件",
+    "denominator": "取り置いた予約の全件",
+}
+
+
+def _source(insight: Path, source_id: str, file_path: str) -> None:
+    catalog_io.create_source(
+        id=source_id,
+        name=source_id,
+        type="csv",
+        description="a synthetic source",
+        connection={"type": "csv", "file_path": file_path},
+        base_dir=insight,
+    )
+
+
+def _design(base: Path, question: str, source_ids: list[str]) -> str:
+    return design_io.create_design(
+        theme_id="LIB",
+        title=question,
+        analysis_intent="exploratory",
+        exploration_question=question,
+        exploration_background="背景",
+        methodology={"method": "集計", "steps": [{"description": SQL}]},
+        data_scope=SCOPE,
+        source_ids=source_ids,
+        base_dir=base,
+    )["id"]
+
+
+@pytest.fixture
+def handed(tree: Path) -> tuple[Path, str, str]:
+    """Two designs to hand over: the first reads lib_holds, the second lib_gone too."""
+    data = tree.parent / "data"
+    data.mkdir()
+    (data / "lib_holds.csv").write_text(
+        "hold_id,ready_on\n1,2025-04-01\n2,2025-10-01\n3,2026-03-31\n", "utf-8"
+    )
+    _source(tree, "lib_holds", "data/lib_holds.csv")
+    _source(tree, "lib_gone", "data/lib_gone.csv")  # no such file: not read
+    for question in ("予約者の待ち", "曜日ごとの通知時刻"):
+        _add(tree, question=question)
+    tree_io.decide(
+        "LIB",
+        kind="start",
+        node_id="LIB-Q02",
+        with_node_ids=["LIB-Q03"],
+        reason="互いの結果を待たない",
+        base_dir=tree,
+    )
+    ids = []
+    for node_id, sources in (
+        ("LIB-Q02", ["lib_holds"]),
+        ("LIB-Q03", ["lib_holds", "lib_gone"]),
+    ):
+        design_id = _design(tree, f"{node_id} の問い", sources)
+        tree_io.link_design("LIB", node_id, design_id, base_dir=tree)
+        ids.append(design_id)
+    return tree, ids[0], ids[1]
+
+
+def _payload(**given: dict) -> dict:
+    return {
+        "items": [
+            {"lens": lens.value, "result": "agrees", **given.get(lens.value, {})}
+            for lens in SelfCheckLens
+        ]
+    }
+
+
+PARTLY_READ = {
+    "data_fit": {"result": "not_checkable"},
+    "census_inference": {"result": "not_checkable"},
+}
+NARROWED = {
+    "data_fit": {
+        "result": "fixed",
+        "note": "ready_on は 2025-04-01 からしか無い",
+        "changes": {"data_scope": {**SCOPE, "population": "2025年度に取り置いた予約"}},
+    }
+}
+
+
+def _checked(base: Path, design_id: str, **given: dict) -> None:
+    design_precheck.record_probe(design_id, base)
+    design_io.self_check_design(design_id, _payload(**given), base)
+
+
+class TestTheDesignsWhosePrecheckIsNotDone:
+    def test_a_design_without_a_record_is_named_and_needs_a_probe(self, handed) -> None:
+        base, first, second = handed
+
+        named = tree_io.handover("LIB", base_dir=base)["precheck_not_done"]
+
+        assert named == [
+            {"design_id": first, "state": "no_record", "needs_probe": True},
+            {"design_id": second, "state": "no_record", "needs_probe": True},
+        ]
+
+    def test_a_probed_design_needs_its_self_check_only(self, handed) -> None:
+        base, first, second = handed
+        design_precheck.record_probe(first, base)
+        _checked(base, second, **PARTLY_READ)
+
+        named = tree_io.handover("LIB", base_dir=base)["precheck_not_done"]
+
+        assert named == [
+            {"design_id": first, "state": "no_self_check", "needs_probe": False}
+        ]
+
+    def test_a_design_changed_after_its_self_check_is_named_again(self, handed) -> None:
+        base, first, second = handed
+        _checked(base, first)
+        _checked(base, second, **PARTLY_READ)
+        design_io.update_design(
+            first, {"data_scope": {**SCOPE, "grain": "本1冊"}}, base
+        )
+
+        named = tree_io.handover("LIB", base_dir=base)["precheck_not_done"]
+
+        assert named == [{"design_id": first, "state": "stale", "needs_probe": False}]
+
+    def test_a_design_whose_sources_changed_needs_a_probe_again(self, handed) -> None:
+        base, first, second = handed
+        _checked(base, first)
+        _checked(base, second, **PARTLY_READ)
+        design_io.update_design(second, {"source_ids": ["lib_holds"]}, base)
+
+        named = tree_io.handover("LIB", base_dir=base)["precheck_not_done"]
+
+        assert named == [{"design_id": second, "state": "stale", "needs_probe": True}]
+
+    def test_a_source_not_read_does_not_keep_a_design_from_the_check(
+        self, handed
+    ) -> None:
+        base, first, second = handed
+        _checked(base, first)
+        _checked(base, second, **PARTLY_READ)
+
+        out = tree_io.handover("LIB", base_dir=base)
+
+        assert out["precheck_not_done"] == []
+        reason = NotProbed(reason="unreadable")
+        assert out["not_probed"] == [
+            {
+                "design_id": second,
+                "source_id": "lib_gone",
+                "reason": "unreadable",
+                "why": not_probed_text(reason),
+            }
+        ]
+
+
+class TestTheDesignsWhoseScopeChanged:
+    def test_the_values_before_and_after_are_read_from_the_record(self, handed) -> None:
+        base, first, second = handed
+        _checked(base, first, **NARROWED)
+        _checked(base, second, **PARTLY_READ)
+
+        out = tree_io.handover("LIB", base_dir=base)
+
+        assert out["scope_changed"] == [
+            {
+                "design_id": first,
+                "changes": [
+                    {
+                        "field": "data_scope.population",
+                        "label": "対象",
+                        "before": "2021〜2025年度に取り置いた予約",
+                        "after": "2025年度に取り置いた予約",
+                    }
+                ],
+            }
+        ]
+
+    def test_a_design_not_done_is_named_only_as_not_done(self, handed) -> None:
+        base, first, second = handed
+        _checked(base, first, **NARROWED)
+        _checked(base, second, **PARTLY_READ)
+        design_io.update_design(
+            first, {"data_scope": {**SCOPE, "grain": "本1冊"}}, base
+        )
+        design_io.update_design(
+            second, {"data_scope": {**SCOPE, "grain": "本1冊"}}, base
+        )
+
+        out = tree_io.handover("LIB", base_dir=base)
+
+        assert [d["design_id"] for d in out["precheck_not_done"]] == [first, second]
+        assert out["scope_changed"] == []
+        assert out["not_probed"] == []
+
+
+class TestThePageReadsTheSameRecord:
+    def test_the_page_shows_the_rows_reason_and_mark_of_the_record(
+        self, handed
+    ) -> None:
+        base, first, second = handed
+        _checked(base, first, **NARROWED)
+        _checked(base, second, **PARTLY_READ)
+
+        section = by_id(parse(_rendered(base)), "handover")
+        text = squash(section.text())
+
+        assert "3行" in text
+        assert squash(not_probed_text(NotProbed(reason="unreadable"))) in text
+        (marked,) = [
+            squash(th.text())
+            for th in section.walk()
+            if th.tag == "th" and SCOPE_CHANGED_MARK in squash(th.text())
+        ]
+        assert first in marked
+
+    def test_the_command_line_gives_the_same_keys(self, handed) -> None:
+        base, _, _ = handed
+
+        result = _run_cli(base, "handover", "--theme", "LIB")
+
+        assert result.returncode == 0, result.stderr
+        out = json.loads(result.stdout)
+        assert {"precheck_not_done", "scope_changed", "not_probed"} <= set(out)

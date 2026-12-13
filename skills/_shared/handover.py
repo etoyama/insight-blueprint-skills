@@ -9,14 +9,16 @@ holds, and ``tree_words`` says it to the analyst.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import NamedTuple
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
 from insight_blueprint.models.design import AnalysisDesign, Metric, MetricTier
+from insight_blueprint.models.precheck import FieldChange, SourceProbe, scope_changes
 from insight_blueprint.models.tree import QuestionTree, TreeDecisionKind
 from skills._shared.design_note_words import intent_word, statement_of, step_text
+from skills._shared.design_precheck import PrecheckReading, reading_of
 
 
 class HandoverRow(StrEnum):
@@ -122,15 +124,43 @@ def _values(design: AnalysisDesign) -> dict[HandoverRow, Value]:
 
 @dataclass(frozen=True)
 class HandoverDesign:
-    """A design as the check lays it beside the others: one value a row."""
+    """A design as the check lays it beside the others: one value a row.
+
+    ``precheck`` is whether its precheck is done (Epic 40): the page and
+    ``tree_io handover`` show the record only when it is, so what was checked
+    and what was not never look alike.
+    """
 
     id: str
     title: str
     values: Mapping[HandoverRow, Value]
+    precheck: PrecheckReading = field(compare=False)
 
     @classmethod
-    def of(cls, design: AnalysisDesign) -> HandoverDesign:
-        return cls(design.id, design.title, _values(design))
+    def of(
+        cls, design: AnalysisDesign, precheck: PrecheckReading | None = None
+    ) -> HandoverDesign:
+        """*design* as the check shows it; without *precheck*, it has no record."""
+        reading = precheck or reading_of(
+            design.id, design.model_dump(mode="json"), None
+        )
+        return cls(design.id, design.title, _values(design), reading)
+
+    @property
+    def precheck_done(self) -> bool:
+        return self.precheck.state == "done"
+
+    @property
+    def scope_changes(self) -> list[FieldChange]:
+        """The fixes that moved its scope, once its precheck is done; else none."""
+        record = self.precheck.precheck
+        return scope_changes(record) if self.precheck_done and record else []
+
+    @property
+    def probed(self) -> list[SourceProbe]:
+        """What the probe found of each source, once its precheck is done; else none."""
+        record = self.precheck.precheck
+        return list(record.probe.sources) if self.precheck_done and record else []
 
     @property
     def states_scope(self) -> bool:
