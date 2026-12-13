@@ -766,14 +766,17 @@ class TestWhatTheAgentMayGive:
             _self_check(insight, design_id, _payload(grain=_fixed(title="Loans\u0085")))
         assert _unchanged(insight, design_id) == before
 
-    def test_the_record_of_a_fix_holds_the_value_the_file_gives_back(
+    def test_a_record_that_would_not_read_again_is_refused_and_writes_neither_file(
         self, insight: Path, data_dir: Path
     ) -> None:
+        # YAML does not give a lone surrogate back as it was written. The next
+        # probe replaces a record that does not read, and its fixes with it.
         design_id = _probed(insight, data_dir)
-        _self_check(insight, design_id, _payload(grain=_fixed(title="Loans\u0085x")))
-        (change,) = _changes(insight, design_id, "grain")
-        on_file = read_yaml(insight / "designs" / f"{design_id}_hypothesis.yaml")
-        assert change.after == on_file["title"]
+        before = _unchanged(insight, design_id)
+        fix = _fixed(note="n\ud800", data_scope={**SCOPE, "grain": "one branch"})
+        with pytest.raises(ValueError):
+            _self_check(insight, design_id, _payload(grain=fix))
+        assert _unchanged(insight, design_id) == before
 
     def test_the_fixes_of_all_lenses_are_written_together(
         self, insight: Path, data_dir: Path
