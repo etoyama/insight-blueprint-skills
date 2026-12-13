@@ -27,7 +27,14 @@ from tests.skills._auto import auto_step, handover_item, handover_part
 from tests.skills._markdown import said_together, table_rows, unwrap
 from tests.skills._shown import questions_in, run_shown_design_line
 from tests.skills._skill_text import references, skill_text
-from tests.tree_io._support import AIM, ALL_GATES, ROOT_QUESTION, _add, _design
+from tests.tree_io._support import (
+    AIM,
+    ALL_GATES,
+    ROOT_QUESTION,
+    _add,
+    _design,
+    prechecked,
+)
 
 CHECK = "#### The check before handing over"
 ENDINGS = "#### How an analysis ends"
@@ -65,7 +72,9 @@ def before_run(tmp_path: Path) -> Path:
     tree_io.create_tree(theme_id="LIB", question=ROOT_QUESTION, aim=AIM, base_dir=base)
     for node_id in ("LIB-Q02", "LIB-Q03"):
         _add(base, question=f"{node_id} の問い")
-        tree_io.link_design("LIB", node_id, _design(base), base_dir=base)
+        design_id = _design(base)
+        prechecked(base, design_id)
+        tree_io.link_design("LIB", node_id, design_id, base_dir=base)
     tree_io.decide(
         "LIB",
         kind="start",
@@ -294,6 +303,7 @@ class TestTheReviewSkillBriefsTheAgent:
             "denominator",
             "grain",
             "primary_metric",
+            "scope",
         }
 
     def test_the_brief_writes_nothing(self) -> None:

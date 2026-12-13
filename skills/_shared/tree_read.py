@@ -25,8 +25,10 @@ from insight_blueprint.models.analysis_stage import (
     OFF_THE_WALK,
     AnalysisStage,
 )
+from insight_blueprint.models.delegation import DelegatedGate
 from insight_blueprint.models.design import AnalysisDesign, DesignStatus
 from insight_blueprint.models.journal import delegated_of
+from insight_blueprint.models.precheck import FieldChange
 from insight_blueprint.models.proposal import RoundProposal
 from insight_blueprint.models.tree import (
     Answer,
@@ -48,7 +50,21 @@ from skills._shared.design_io import (
 from skills._shared.design_journal import journal_events, stage_reading
 from skills._shared.design_note import DesignNote, note_anchor, render_note
 from skills._shared.design_note_read import load_design_note, render_design_note
-from skills._shared.handover import HandoverDesign, differing_rows, to_hand_over
+from skills._shared.design_precheck import precheck_reading
+from skills._shared.handover import (
+    AskWhy,
+    HandoverDesign,
+    differing_rows,
+    to_hand_over,
+)
+from skills._shared.handover_words import (
+    HANDOVER_ROW_WORDS,
+)
+from skills._shared.precheck_words import (
+    change_label,
+    change_texts,
+    not_probed_text,
+)
 from skills._shared.strength_screen import (
     confirmed_of,
     screen_of,
@@ -86,7 +102,9 @@ from skills._shared.tree_render import (
     DesignSummary,
     render_tree_html,
 )
-from skills._shared.tree_words import HANDOVER_ROW_WORDS, judgment_rows
+from skills._shared.tree_words import (
+    judgment_rows,
+)
 
 
 def require_design(design_id: str, base_dir: Path) -> dict:
@@ -592,7 +610,7 @@ def render(
         checked,
         {d: render_note(n) for d, n in design_notes.items()},
         shared=frozenset(duplicated),
-        handover=_handover_designs(tree, design_notes),
+        handover=_handover_designs(tree, design_notes, base_dir),
         strength=screen_of(
             tree,
             proposal,
@@ -647,11 +665,35 @@ def proposal_cites(proposal: RoundProposal | None) -> Iterator[str]:
 
 
 def _handover_designs(
-    tree: QuestionTree, notes: Mapping[str, DesignNote]
+    tree: QuestionTree, notes: Mapping[str, DesignNote], base_dir: Path
 ) -> list[HandoverDesign]:
-    """The designs the check before a hand-over lays out: the page and the command read these."""
+    """The designs the check before a hand-over lays out: the page and the command read these.
+
+    Each with the reading of its precheck (Epic 40) and with why the analyst
+    is asked about it whatever is delegated, read once here so the page and
+    ``handover`` show the same records.
+    """
     chosen = to_hand_over(tree, {d: note.stage for d, note in notes.items()})
-    return [HandoverDesign.of(notes[d].design) for d in chosen]
+    record = load_delegation(tree.theme_id, base_dir)
+    left = [d for d in chosen if record is not None and record.left_for_analyst(d)]
+    gates = delegation_reading(tree, base_dir)["gates"]
+    return [
+        HandoverDesign.of(notes[d].design, precheck_reading(d, base_dir)).asked(
+            left, DelegatedGate.scope_fix in gates
+        )
+        for d in chosen
+    ]
+
+
+def _change_json(change: FieldChange) -> dict[str, str]:
+    # Joined as the judgment rows join them: the chat says a fix on one line.
+    before, after = change_texts(change)
+    return {
+        "field": change.field,
+        "label": change_label(change.field),
+        "before": "／".join(before),
+        "after": "／".join(after),
+    }
 
 
 def handover(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, Any]:
@@ -667,13 +709,25 @@ def handover(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, Any]
     the driver has it written before it asks for the check.
     ``left_for_analyst`` are the designs among them that a delegated check held
     back for the analyst: a review touched what they count (ADR-0088 2).
+    ``ask_analyst`` are the designs the analyst is asked about even when the
+    check is delegated, each with ``why``: ``left_for_analyst``, and
+    ``scope_changed`` while fixing the scope is not delegated (ADR-0095 5). A
+    delegated check judges the others alone: ``tree_io judge`` refuses at least these.
+
+    The precheck of each (Epic 40): ``precheck_not_done`` are the designs whose
+    record is missing, has no self-check or is stale, with that ``state`` and
+    whether the probe is to run again (``needs_probe``); the driver asks for
+    no check while it names one (US-3 AC 1). Of the designs it does not name,
+    ``scope_changed`` gives each whose fixes moved what the data has to hold,
+    with each such fix as the chat says it (``label``, ``before``, ``after``),
+    and ``not_probed`` each source the probe did not read, with its ``reason``
+    and the page's sentence for it (``why``). The chat says these as written.
     """
     tree = load_tree_model(theme_id, base_dir)
     # Read as render reads them, so the command and the page cannot disagree.
     notes = design_notes_of(theme_id, base_dir)
     require_linked_designs_exist(tree, notes)
-    designs = _handover_designs(tree, notes)
-    record = load_delegation(theme_id, base_dir)
+    designs = _handover_designs(tree, notes, base_dir)
     return {
         "design_ids": [d.id for d in designs],
         "differing": [
@@ -685,10 +739,36 @@ def handover(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, Any]
             for row in differing_rows(designs)
         ],
         "no_data_scope": [d.id for d in designs if not d.states_scope],
-        "left_for_analyst": [
-            d.id
+        "left_for_analyst": [d.id for d in designs if AskWhy.left_for_analyst in d.ask],
+        "ask_analyst": [
+            {"design_id": d.id, "why": [why.value for why in d.ask]}
             for d in designs
-            if record is not None and record.left_for_analyst(d.id)
+            if d.ask
+        ],
+        "precheck_not_done": [
+            {
+                "design_id": d.id,
+                "state": d.precheck.state,
+                "needs_probe": d.precheck.needs_probe,
+            }
+            for d in designs
+            if not d.precheck_done
+        ],
+        "scope_changed": [
+            {"design_id": d.id, "changes": [_change_json(c) for c in d.scope_changes]}
+            for d in designs
+            if d.scope_changes
+        ],
+        "not_probed": [
+            {
+                "design_id": d.id,
+                "source_id": s.source_id,
+                "reason": s.not_probed.reason.value,
+                "why": not_probed_text(s.not_probed),
+            }
+            for d in designs
+            for s in d.probed
+            if s.not_probed is not None
         ],
     }
 

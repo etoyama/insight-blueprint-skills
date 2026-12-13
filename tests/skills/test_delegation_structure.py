@@ -87,11 +87,12 @@ class TestTheScopeIsAskedOnce:
 
         assert missing_lead(question) == []
 
-    def test_the_question_names_the_four_judgments(self) -> None:
+    def test_the_question_names_the_judgments(self) -> None:
         (question,) = questions_in(handover_part(ASKING))
 
         for words in (
             "分析を任せる前の確認",
+            "データに合わせて分析の範囲を直すこと",
             "分析の終え方",
             "主題への答えをどこまで言い切るか",
             "次に調べる論点",

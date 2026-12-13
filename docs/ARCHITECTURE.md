@@ -13,6 +13,7 @@ Claude-native + source-scoped）/ catalog 柔軟化（E5c, open string taxonomy,
 - **No daemon / No MCP server / No SQLite**。plugin は常駐プロセス・MCP サーバ・SQLite を同梱しない。ホストが持つコネクタは、無くても核が動く任意の機能に限って使ってよい。
   核は PRD の「守る核」とその検証を指す。コネクタを使う skill は、無い環境では何もせずに案内して終わる
   （[ADR-0015](adr/0015-host-connectors-for-optional-features.md)）。
+- plugin の命令がデータソースに問い合わせるのは **`design_io probe` だけ**。読み取り専用で開き、返すのは行数と列ごとの集計に限る。`connection` は命令のプロセスの中だけで読み、出力・エラーの文・記録に載せない。ほかの命令と skill は問い合わせを走らせない（[ADR-0094](adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md)）。
 - 検証はプロセスではなく**ライブラリ**として埋め込む（SQLite と同じ転換）。
 - 分析設計の整合性の**正本は `validate.py` の1箇所**。hook と skill の双方が再利用する。
 - リリースは **tag 駆動**。marketplace は `v*` タグの commit を配り、`ci.yml` はタグの push で `check_tag_version` を回してタグと版の一致を確かめる。main へのマージはリリースではない（[ADR-0047](adr/0047-stop-publishing-to-pypi.md)）。
@@ -90,6 +91,8 @@ flowchart TD
   答えの変化、上の論点での引用、引用していない下の結果も項目に無く、保存しない。`tree_changes` が論点ツリーだけから導き、`tree_io render` の表示に出す。同じ値を `tree_io changes` が JSON で返す（[ADR-0056](adr/0056-answer-changes-are-derived-from-cites-and-shown-on-both-cards.md)）。
   引用していない下の結果は前の回の一覧にもあったか（`shown_before`）も持つ。`tree_io changes --with-answers` は、標準入力の答えを書いた後の論点ツリーとして同じ値を導き、何も書かない（[ADR-0069](adr/0069-evidence-is-recommended-and-results-shown-before-are-folded.md)）。
   計算の点検の記録（`.insight/designs/{id}_check.yaml`）は `design_io check` だけが書く。指標・図・cell の並びは、命令が書くときに分析設計・verdict・notebook を照らして決める。標準入力では、ほかの項目と、読み手が読んだ verdict・分析設計・notebook の名前（`verdict_digest`・`design_digest`・`notebook_digest`）を受け取り、書くときのものと違えば断る。点検が済んでいるかは項目に無く、保存しない。`design_check.check_reading` が、記録が覚えた verdict・分析設計・notebook と、いまのものを比べて導き、`design_io checked` が同じ値を JSON で返す。分析設計の状態も journal も書かない（[ADR-0070](adr/0070-the-computation-is-checked-against-the-design-before-the-analyst-reads.md)）。
+  設計の事前確認の記録（`.insight/designs/{id}_precheck.yaml`）は `design_io probe` と `design_io self-check` だけが書く。`design_io probe` は分析設計の id だけを受け取り、標準入力を読まない。分析設計の `source_ids` のデータソースを1つずつ `source_probe.probe_source` に渡し、返った行数と列の集計、または流さなかった理由を、`design_precheck.record_probe` が記録に書いて同じ内容を JSON で返す。`connection` を読むのは `source_probe` だけで、ドライバの例外の文は捨てる。catalog に書かれたパスは、リンクをたどった先が分析のリポジトリの中にあるときだけ読み、外のファイルは環境変数が指すときだけ読む。隠しファイルと、CSV の名前でないファイルは読まない（[ADR-0096](adr/0096-the-data-probe-reads-local-sources-with-duckdb-as-a-dependency-of-the-plugin.md)）。BigQuery のデータソースは、`config.yaml` の `probe.bigquery_projects` に分析者が書いた project のものだけを読む（一覧に無ければ `bq` を呼ばず、理由 `project_not_listed` を残す）。読むときは分析者の環境の `bq` で、全部の列の集計を1つの問い合わせにまとめ、dry run の読む量（見積もり）が `config.yaml` の `probe.max_bytes_processed` より下のときだけ流す。流すときは同じ値を `--maximum_bytes_billed` にも渡す。上限が無ければ0とみなし、流さない。上限以上なら見積もりと上限を、見積もりを取れなければ理由だけを記録に残す。読み取りには時間の上限があり、手元のデータソースは1つあたり300秒で読み取りを止め、BigQuery の本番の問い合わせは900秒で `bq` を待つのをやめ（job は BigQuery の側で `--maximum_bytes_billed` の上限まで走りうる）、理由 `timed_out` を残す。上限は設定で変えられない（[ADR-0098](adr/0098-the-data-probe-reads-bigquery-through-the-analysts-bq-below-a-limit-of-bytes.md)）。データソースを読む間は `.insight/` の書き込みロックを持たず、書く前に分析設計を読み直す。分析を始めた分析設計には書かない（[ADR-0094](adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md)）。流し直すとデータの確かめだけを置き換え、自己点検と直しは残す。
+  `design_io self-check` は、標準入力で5つの観点ごとの結果（`agrees`・`fixed`・`not_checkable`）と、直した観点の文と直し（分析設計の欄と新しい値の対応）を受け取る。直しを `design_io update` と同じ検証に通して分析設計に書き、直す前と後の値を分析設計から読んで、欄ごとに同じ記録に書く。前と後の値、範囲を変えた印は標準入力で受け取らない。前の自己点検の直しは消さずに、観点ごとに足す。データの確かめの記録が無いとき、記録のデータソースが分析設計の今の `source_ids` と違うとき、分析を始めた分析設計には書かない。済んだか・古いか（`state`）と範囲を変えた印（`scope_changed`）は保存しない。`design_precheck.precheck_reading` が、記録と今の分析設計から導く。古いと読むのは、記録のデータソースが分析設計の今の `source_ids` と違うとき（自己点検が無くても古いと読み、先にデータの確かめが要る）、分析設計の `source_ids`・`data_scope`・`metrics`・`methodology` のどれかが自己点検の後に変わったとき、自己点検の後にデータの確かめを流し直したときである。読めない記録は記録が無いと読み、`design_io probe` が置き換える（[ADR-0095](adr/0095-the-dialogue-agent-fixes-a-mismatch-with-the-data-and-a-design-whose-scope-changed-stays-with-the-analyst.md)）。
 - **pre-write hook（`hooks/validate-design.py`, plugin 同梱 `hooks/hooks.json`）** —
   `.insight/designs/*_hypothesis.yaml` と `.insight/themes/*_tree.yaml` への Write/Edit/MultiEdit を plugin の uv 環境で `validate.py`
   にかけ、違反を `exit 2` でブロックする I/O 殻。論点ツリーでは、ファイル名のテーマと中身の `theme_id` が同じことも確かめる。
@@ -100,6 +103,7 @@ flowchart TD
   `.insight/themes/*_tree.yaml` では、答えの文と論点ツリーの決定が持つ任された判断の印（`delegated`）が、書き込みの前と後で同じことも確かめる。印は `tree_io confirm` と `tree_io decide` だけが書く。この回の案（`*_proposal.yaml`）は印を持てない。印が指す判断が任せた記録にあるかは、ツリーの検査（`tree_check --theme`）が照らす（[ADR-0086](adr/0086-delegation-and-reasons-are-kept-in-one-file-per-theme.md)、[epic-39](design/epic-39-keep-going-when-delegated.md)）。
   `.insight/themes/*_delegation.yaml`（任せた記録）への Write/Edit/MultiEdit も、中身を読まずにすべて止める。記録は `tree_io delegate`・`tree_io end-delegation`・`tree_io judge` だけが Python から書く（[ADR-0086](adr/0086-delegation-and-reasons-are-kept-in-one-file-per-theme.md)）。
   `.insight/designs/*_check.yaml`（計算の点検の記録）への Write/Edit/MultiEdit は、中身を読まずにすべて止める。記録は `design_io check` だけが Python から書く（[ADR-0070](adr/0070-the-computation-is-checked-against-the-design-before-the-analyst-reads.md)）。利用者の install 先プロジェクトでも効く
+  `.insight/designs/*_precheck.yaml`（設計の事前確認の記録）への Write/Edit/MultiEdit も、中身を読まずにすべて止める。記録は `design_io probe` と `design_io self-check` だけが Python から書く（[ADR-0094](adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md)）。
   （この repo の `.claude/settings.json` は dev 用に同スクリプトを配線）。
 - **Skill-managed YAML（`.insight/`）** — designs / journals / themes / catalog / knowledge。skill が直接管理する。
   論点ツリー（`themes/{theme_id}_tree.yaml`）は `tree_io` を通して書く。
@@ -159,7 +163,7 @@ insight-blueprint-skills/          ← リポジトリルート（＝ plugin 配
 ├── bin/                           # plugin 有効時に PATH に載る: design_io / catalog_io / tree_io / premortem / tree_check ラッパー
 │                                  #   + _prelude.sh（5本が読み込む共通部分。実行ビットを付けないので、コマンドにはならない）
 ├── hooks/                         # plugin 同梱 hook: hooks.json + validate-design.py
-├── skills/                        # 全 skill + _shared/（design_io.py / design_journal.py / catalog_io.py / tree_io.py / tree_read.py / tree_report.py / tree_changes.py / tree_render.py / tree_render_cards.py / tree_render_parts.py / tree_render_derived.py / tree_render_stage.py / tree_render_handover.py / handover.py / tree_words.py / theme_report.py / tree_check.py / design_check.py / ids.py / config_loader.py / models.py）+ premortem/
+├── skills/                        # 全 skill + _shared/（design_io.py / design_journal.py / catalog_io.py / tree_io.py / tree_read.py / tree_report.py / tree_changes.py / tree_render.py / tree_render_cards.py / tree_render_parts.py / tree_render_derived.py / tree_render_stage.py / tree_render_handover.py / handover.py / handover_words.py / precheck_words.py / tree_words.py / theme_report.py / tree_check.py / design_check.py / design_precheck.py / source_probe.py / ids.py / config_loader.py / models.py）+ premortem/
 ├── src/insight_blueprint/         # plugin の env の中でだけ使うライブラリ（配布名 insight-blueprint-lineage）: models/（analysis_stage.py を含む） · validate.py · lineage/
 ├── tests/  docs/  scripts/
 ├── pyproject.toml · uv.lock       # ← この uv プロジェクトが「plugin の実行環境」を供給する
@@ -186,7 +190,7 @@ insight-blueprint-skills/          ← リポジトリルート（＝ plugin 配
 
 ```
 <あなたのプロジェクト>/.insight/          ← ${CLAUDE_PROJECT_DIR}/.insight
-├── config.yaml                     # 任意: premortem 閾値など（無ければ既定値）
+├── config.yaml                     # 任意: premortem 閾値、データの確かめの上限など（無ければ既定値）
 ├── rules/
 │   └── package_allowlist.yaml      # 任意: 既定の許可リストに足して notebook が使ってよいパッケージ（下記†）
 ├── designs/
@@ -194,6 +198,7 @@ insight-blueprint-skills/          ← リポジトリルート（＝ plugin 配
 │   ├── {id}_journal.yaml           # journal イベント（pre-write hook が印だけ検証）
 │   ├── {id}_reviews.yaml           # review バッチ
 │   ├── {id}_check.yaml             # 計算の点検の記録。design_io check だけが書く（pre-write hook が手の書き込みを止める）
+│   ├── {id}_precheck.yaml          # 設計の事前確認の記録。design_io probe と design_io self-check だけが書く（pre-write hook が手の書き込みを止める）
 │   └── {id}_revision.yaml          # /analysis-revision の修正追跡
 ├── themes/
 │   ├── {theme_id}_tree.yaml        # 論点ツリーの正本。tree_io が書く（pre-write hook が検証）
@@ -372,6 +377,7 @@ sequenceDiagram
     participant PM as /premortem
     participant NB as /analysis-notebook + python
     participant W as 実行エージェント（分析設計ごと）
+    participant RV as 書いていないエージェント（任せる前のレビュー）
     participant TU as /tree-upload
     participant FS as .insight/
     participant DC as Artifact
@@ -408,8 +414,21 @@ sequenceDiagram
 
         opt 決定が2つ以上の論点を指す（まとめて任せる巡回。下の design から分析設計ごとの結論までの代わりに進む）
             D->>IO: design_io create（論点ごとに in_review、データの範囲つき）→ tree_io link（順に）
-            D->>IO: tree_io render → tree_io handover（任せる前の確認の節と、分析間の違い）
-            D->>U: 【KEEP】分析を任せる前の確認（そのまま任せるか、コメントを返すか、任せない分析設計を止めるか）
+            D->>IO: tree_io render → tree_io handover（任せる前の確認の節と、分析間の違い、事前確認の済んでいない分析設計）
+            loop 事前確認の済んでいない分析設計ごと（precheck_not_done が空になるまで）
+                D->>IO: design_io probe（分析設計の id だけ。行数と列ごとの集計、流さなかった理由を記録に書く）
+                D->>IO: design_io self-check（5つの観点の結果と直し。直す前と後を記録に書く）
+                D->>IO: tree_io render → tree_io handover
+            end
+            alt 任せる前の確認が任されていない
+                D->>U: 【KEEP】分析を任せる前の確認（そのまま任せるか、コメントを返すか、任せない分析設計を止めるか。範囲を直した分析設計は直す前と後を添える）
+            else 任せる前の確認が任されている
+                D->>RV: design_review（ask_analyst に無い分析設計と、テーマ）
+                RV->>FS: 分析設計、設計の事前確認の記録、tree_io handover の scope_changed を読む（何も書かない）
+                RV-->>D: 分析設計ごとの点（分母・粒度・主指標・範囲に触れるもの）
+                D->>IO: tree_io judge（点をそのまま。範囲を変えた分析設計には直す前と後を記録から写す）
+                D->>U: 【KEEP】ask_analyst の分析設計だけを聞く（ほかは答えを待たずに任せる）
+            end
             D->>PM: 任せる分析設計の全部を premortem にかける
             D->>IO: design_io transition（in_review→analyzing、順に）
             par 分析設計ごとに並行
@@ -418,7 +437,7 @@ sequenceDiagram
                 alt 読んだ内容のまま進められる
                     W->>IO: design_io journal-append（結果を journal に書く）
                 else 分析者が読んだ内容を変えないと進めない
-                    W->>IO: design_io ask-analyst（データに触る前に、確認を journal に書く）
+                    W->>IO: design_io ask-analyst（分析がデータを読む前に、確認を journal に書く）
                 end
                 W-->>D: 戻る
             end
@@ -663,6 +682,94 @@ classDiagram
         check_agent
         same_session
     }
+    class DesignPrecheck {
+        <<Entity>>
+        design_id
+        probe
+        self_check
+    }
+    class PrecheckReading {
+        <<Value Object>>
+        design_id
+        state
+        needs_probe
+        scope_changed
+        precheck
+        done
+    }
+    class DonePrecheck {
+        <<Value Object>>
+        probe
+        self_check
+    }
+    class SelfCheck {
+        <<Value Object>>
+        design_digest
+        checked_at
+        items
+    }
+    class SelfCheckItem {
+        <<Value Object>>
+        lens
+        result
+        note
+        changes
+    }
+    class SelfCheckLens {
+        <<enumeration>>
+        denominator
+        grain
+        primary_metric
+        data_fit
+        census_inference
+    }
+    class FieldChange {
+        <<Value Object>>
+        field
+        before
+        after
+    }
+    class DataProbe {
+        <<Value Object>>
+        source_ids
+        probed_at
+        sources
+    }
+    class SourceProbe {
+        <<Value Object>>
+        source_id
+        rows
+        columns
+        not_probed
+    }
+    class ColumnProfile {
+        <<Value Object>>
+        name
+        min
+        max
+        nulls
+        distinct
+        values
+        quartiles
+    }
+    class NotProbed {
+        <<Value Object>>
+        reason
+        estimate
+        limit
+    }
+    class NotProbedReason {
+        <<enumeration>>
+        unsupported
+        unreadable
+        outside_project
+        hidden_file
+        not_a_data_file
+        over_limit
+        no_estimate
+        project_not_listed
+        timed_out
+    }
     class ReviewComment {
         <<Entity>>
         id
@@ -713,6 +820,11 @@ classDiagram
         <<Value Object>>
         static_rows_high
         static_rows_medium
+    }
+    class ProbeConfig {
+        <<Value Object>>
+        max_bytes_processed
+        bigquery_projects
     }
     class RiskDecision {
         <<Value Object>>
@@ -881,6 +993,12 @@ classDiagram
         reason
         created_at
         checks
+        scope_changes
+    }
+    class ScopeChanged {
+        <<Value Object>>
+        target
+        changes
     }
     class JudgmentCheck {
         <<Value Object>>
@@ -904,6 +1022,7 @@ classDiagram
         denominator
         grain
         primary_metric
+        scope
     }
     class JudgmentReason {
         <<Value Object>>
@@ -915,6 +1034,7 @@ classDiagram
     class DelegatedGate {
         <<enumeration>>
         handover_check
+        scope_fix
         endings
         strength
         next_question
@@ -1025,6 +1145,18 @@ classDiagram
     DesignCheck --> CheckedBy
     CheckItem --> CheckSubject
     CheckItem --> CheckResult
+    DesignPrecheck "1" *-- "1" DataProbe
+    DesignPrecheck "1" *-- "0..1" SelfCheck
+    SelfCheck "1" *-- "5" SelfCheckItem
+    SelfCheckItem --> SelfCheckLens
+    SelfCheckItem "1" *-- "0..*" FieldChange
+    DesignPrecheck ..> AnalysisDesign : design_id（分析設計ごとに0か1つ）
+    DataProbe "1" *-- "1..*" SourceProbe
+    PrecheckReading ..> DesignPrecheck : 今の分析設計に照らして読む（保存しない）
+    PrecheckReading "1" *-- "0..1" DonePrecheck : 済んだときだけ持つ
+    SourceProbe "1" *-- "0..*" ColumnProfile
+    SourceProbe "1" *-- "0..1" NotProbed
+    NotProbed --> NotProbedReason
     ReviewComment --> DesignStatus : status_after
     DataSource ..> ColumnSchema : schema_info.columns
     DomainKnowledge "1" *-- "*" DomainKnowledgeEntry
@@ -1070,7 +1202,10 @@ classDiagram
     DelegatedJudgment --> DelegatedGate : gate（範囲の gates のどれか）
     DelegatedJudgment "1" *-- "1" JudgmentReason : 理由なしには書けない
     DelegatedJudgment "1" *-- "0..*" JudgmentCheck : 書いていないエージェントの確かめ
+    DelegatedJudgment "1" *-- "0..*" ScopeChanged : 範囲を変えて任せた対象の直し
+    ScopeChanged "1" *-- "1..*" FieldChange : 事前確認の記録から judge が写す
     JudgmentCheck --> CheckKind : kind（gate で決まる）
+    JudgmentCheck ..> DesignPrecheck : design_review が記録を読む（何も書かない）
     JudgmentCheck "1" *-- "0..*" CheckPoint : 見つけた点
     CheckPoint --> Counted : touches（0個以上。穴探しの点は持たない）
     DelegationScope --> UntilSubjectAnswered : until（3つのうち1つ）
@@ -1087,7 +1222,7 @@ classDiagram
 フィールドは主なものだけを載せ、全部はコードを見る。
 実線の黒いひし形（`*--`）は「親が子を持つ」で、両端の数字は個数を表す。
 実線の矢印（`-->`）は「その enum の値を持つ」を表す。破線の矢印（`..>`）は型で結ばれていない参照で、ラベルが参照に使うフィールドを表す（ID のほか、`schema_info` のように dict に入れた形もある）。
-`RiskDecision`・`SourceChecks`・`PremortemConfig` は `/premortem` の入出力で、ファイルには保存しない。
+`RiskDecision`・`SourceChecks`・`PremortemConfig` は `/premortem` の入出力で、ファイルには保存しない。`ProbeConfig` は `design_io probe` が `config.yaml` から読む設定で、記録には保存しない（ADR-0098）。
 `Progress` も保存しない。論点に結んだ分析設計の分析の段階（`AnalysisStage`）を畳んで導く。
 `AnalysisStage` も保存しない。分析設計の `status` と分析の印と journal から導く（[ADR-0061](adr/0061-a-tree-decision-may-hand-over-several-questions-and-the-stage-is-derived.md)）。
 `StageReading` も保存しない。分析の段階に、結果が記録にあるか・答えの付いていない確認（`Ask`）・止めた理由・まだ使わない理由（`NotUsed`）を添えて1回で読む。
@@ -1099,14 +1234,16 @@ classDiagram
 | `AnalysisDesign` | 集約ルート | `status` は `VALID_TRANSITIONS` の遷移でだけ変わる。`methodology` があれば `method` は空でない。`decision_context` があれば `decision_maker` と `decision` はどちらも空でない（[ADR-0014](adr/0014-analysis-design-decision-context.md)）。探索の問いと検証仮説のどちらか一方だけを持ち、形が1つに決まる。探索は `explored` でだけ終わり、検証と旧形式の探索は判定の3つでだけ終わる（[ADR-0048](adr/0048-intent-decides-the-form-and-the-end-of-a-design.md)、[ADR-0049](adr/0049-legacy-exploration-stays-readable-and-is-marked.md)） |
 | `ReviewBatch` | 集約ルート | `comments` は1件以上。1つのバッチは `status_after` への遷移を1回だけ起こす |
 | `DesignCheck` | エンティティ | 分析設計ごとに0か1つ。`design_io check` だけが書き、書き直すと前の記録を置き換える。点検の項目は、判定の基準を除く8つをちょうど1つずつ持ち、判定の基準は検証の分析設計のときだけ持つ。点検した verdict をファイルの中身のハッシュ（`verdict_digest`）で、点検した分析設計を、点検の項目が読む欄のハッシュ（`design_digest`）で、点検した notebook を `{id}.py` の中身のハッシュ（`notebook_digest`）で覚え、どれかがいまのものと違えば済んでいないと読む。分析設計の状態を変えない（[ADR-0070](adr/0070-the-computation-is-checked-against-the-design-before-the-analyst-reads.md)） |
+| `DesignPrecheck` | エンティティ | 分析設計ごとに0か1つ。`design_io probe` と `design_io self-check` だけが書く。データの確かめを流し直すと、前のデータの確かめだけを置き換える（読めない記録は丸ごと置き換える）。自己点検（`SelfCheck`）は、5つの観点（`SelfCheckLens`）の項目をちょうど1つずつ、決まった順で持つ。項目（`SelfCheckItem`）の結果は `agrees`・`fixed`・`not_checkable` のどれかで、`fixed` は文（`note`）と直し（`FieldChange`）を1つ以上持つ。`not_checkable` を持てるのは `data_fit` と `census_inference` だけで、自己点検がそのデータの確かめを読んだものなら、全部のデータソースを流したときは持てず、1つも流さなかったときは2つとも `not_checkable` である。直しは前と後の値が違い、自己点検をやり直しても、データの確かめを流し直しても消えない（読めない記録を置き換えるときを除く）。範囲を変えた印は保存せず、`data_fit` の直しか、`source_ids`・`data_scope` の直しか、`data_scope.grain`・`data_scope.denominator` を除く `data_scope` のキー（`population`、期間など）の直しがあれば、変えたと読む（[ADR-0095](adr/0095-the-dialogue-agent-fixes-a-mismatch-with-the-data-and-a-design-whose-scope-changed-stays-with-the-analyst.md)）。データの確かめ（`DataProbe`）は、流したときの分析設計のデータソースごとに `SourceProbe` をちょうど1つ、同じ順で持つ。`SourceProbe` は、行数と列の集計を持つか、流さなかった理由（`NotProbed`）を持つか、どちらか一方。列の集計（`ColumnProfile`）は列1つだけから計算した値で、四分位（数の列）と値の一覧（数でない列で、種類が12以下。文字の列でも、値の半分以上が数に読めれば持たない）を両方は持たない。列の名前と文字の値は40字で切る。どの型も知らない項目を拒むので、`connection` の値を持てない。分析を始めた分析設計には書かない（[ADR-0094](adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md)） |
 | `CheckItem` | 値オブジェクト | 合っている以外の結果は、文（`note`）を持つ。食い違う項目は、根拠にした cell の名前も持つ（cell の並びの項目は除く）。指標・図・cell の並びの項目はコードが決め、標準入力では受け取らない |
 | `DataSource` | 集約ルート | `type` は空でない open string（[ADR-0004](adr/0004-open-string-catalog-taxonomy.md)） |
 | `DomainKnowledge` | 集約ルート | 1つの `source_id` に属する。`category` は空でない open string |
 | `QuestionTree` | 集約ルート | 1テーマに1つ。主題（親を持たない論点）はちょうど1つで、その文は今の主題の版の問いと同じ。論点の親は同じツリーにあり、循環しない。主題の版は1から1ずつ増え、今の版より前の版は書き換えも削除もできない。結ぶ分析設計と発見元は同じテーマのもの。論点ツリーの決定は追記だけで、最初の決定は `start`。決定は次に調べる論点（`node_id`）に加えて、一緒に任せた論点（`with_node_ids`）を持てる。一緒に任せた論点はツリーにあり、互いにも `node_id` とも重ならず、`close` は持てない。種類は直前の決定が指した全部の論点を基準にし、`deepen` はそのどれかの中、`return` はそのどれの外、`close` はそのどれかを指す（[ADR-0061](adr/0061-a-tree-decision-may-hand-over-several-questions-and-the-stage-is-derived.md)）。論点ツリーの決定の引用（`cites`）は0個以上で、id の形は `{theme}-H{nn}-E{nn}`。引用を持たない保存済みの決定は空として読む（[ADR-0058](adr/0058-a-tree-decision-may-cite-the-events-behind-its-reason.md)）。モデルに無い項目を持てない（[epic-18](design/epic-18-question-tree.md)） |
-| `Delegation` | 集約ルート | 1テーマに0か1つ。`tree_io delegate` と `tree_io end-delegation` と `tree_io judge` だけが書く。任せる範囲（`DelegationScope`）を1つ以上、始めた時刻の順に持ち、終わっていないのは最後の1つだけ。範囲は任せる判断（`DelegatedGate`）を1つ以上、重ねずに持ち、終わりの条件をちょうど1つ持つ。範囲はその中で答えた任された判断（`DelegatedJudgment`）を持てる。判断の id は `{theme}-J{nn}` で、記録全体で重ならない。判断の gate は、それを持つ範囲の gates のどれか。任せられない判断は `DelegatedGate` に無いので、範囲に入らない。論点ツリーには入らず、最初の決定の無いテーマには書けない（[ADR-0085](adr/0085-the-agent-answers-the-gates-the-analyst-delegated.md)、[ADR-0086](adr/0086-delegation-and-reasons-are-kept-in-one-file-per-theme.md)） |
-| `DelegatedJudgment` | エンティティ | 任せた範囲の中で、対話エージェントが分析者に代わって答えた判断1つ。`tree_io judge` だけが書く。対象（`targets`）を、空の値も重なりもなく1つ以上持ち、理由（`reason`）を必ず持つ。理由なしの判断は書けない。何が対象になるかは gate ごとに決まり、`judge` が論点ツリーに照らして確かめる。判断の確かめ（`checks`）を対象ごとに0か1つ持ち、種類は gate で決まる（`handover_check` は `design_review`、`endings` は `result_review`、ほかは持たない）。任せる前の確認の判断は、対象の全部に確かめを持つ（[ADR-0088](adr/0088-the-check-before-handing-over-is-delegated-after-a-review.md)） |
-| `JudgmentCheck` | 値オブジェクト | 任された判断の対象1つを、その対象を書いていないエージェントが確かめた結果。種類（`kind`）、対象（`target`。判断の対象のどれか）、見つけた点（`points`）を持つ。通ったか（`passed`）は書かず、点から読む。任せる前のレビュー（`design_review`）と結果のレビュー（`result_review`）は分母・粒度・主指標（`Counted`）に触れる点が無ければ通り、主題への答えの強さの判断が回ごとに必ず持つ答えの下書きの穴探し（`hole_hunt`）は、穴（`touches` を持たない点）が1つも無ければ通る。どれかが通らなかった判断は、後の同じ gate の判断が同じ対象の確かめを通すまで（`Delegation.still_held`）、論点ツリーの HTML の節「任されて決めたこと」で先に並ぶ。任せる前の確認の判断は、通っていてもその後に並び、ほかはたたまれる。任せる前の確認で通らなかった分析設計は任せずに残し（`tree_io handover` の `left_for_analyst`）、結果のレビューで通らなかった分析は結論を書けない（`design_io conclude-delegated` が断る。[ADR-0089](adr/0089-a-delegated-analysis-with-a-flagged-result-is-not-used-yet.md)） |
-| `CheckPoint` | 値オブジェクト | 確かめが見つけた点1つ。文（`text`）は空でなく、触れるもの（`touches`）は分母（`denominator`）・粒度（`grain`）・主指標（`primary_metric`）のうち0個以上。どれに触れるかは確かめたエージェントが書く |
+| `Delegation` | 集約ルート | 1テーマに0か1つ。`tree_io delegate` と `tree_io end-delegation` と `tree_io judge` だけが書く。任せる範囲（`DelegationScope`）を1つ以上、始めた時刻の順に持ち、終わっていないのは最後の1つだけ。範囲は任せる判断（`DelegatedGate`）を1つ以上、重ねずに持ち、終わりの条件をちょうど1つ持つ。範囲を直すこと（`scope_fix`）は、任せる前の確認（`handover_check`）を持つ範囲だけが持てる。範囲の直し（`scope_changes`）を持つ判断は、`scope_fix` を持つ範囲だけが持てる。範囲はその中で答えた任された判断（`DelegatedJudgment`）を持てる。判断の id は `{theme}-J{nn}` で、記録全体で重ならない。判断の gate は、それを持つ範囲の gates のどれか。任せられない判断は `DelegatedGate` に無いので、範囲に入らない。論点ツリーには入らず、最初の決定の無いテーマには書けない（[ADR-0085](adr/0085-the-agent-answers-the-gates-the-analyst-delegated.md)、[ADR-0086](adr/0086-delegation-and-reasons-are-kept-in-one-file-per-theme.md)） |
+| `DelegatedJudgment` | エンティティ | 任せた範囲の中で、対話エージェントが分析者に代わって答えた判断1つ。`tree_io judge` だけが書く。対象（`targets`）を、空の値も重なりもなく1つ以上持ち、理由（`reason`）を必ず持つ。理由なしの判断は書けない。何が対象になるかは gate ごとに決まり、`judge` が論点ツリーに照らして確かめる。判断の確かめ（`checks`）を対象ごとに0か1つ持ち、種類は gate で決まる（`handover_check` は `design_review`、`endings` は `result_review`、ほかは持たない）。任せる前の確認の判断は、対象の全部に確かめを持つ（[ADR-0088](adr/0088-the-check-before-handing-over-is-delegated-after-a-review.md)）。`scope_fix` を gate にした判断は書けない。任せる前の確認の判断だけが、範囲を変えた印を持つ対象ごとに範囲の直し（`ScopeChanged`）を1つ持てる（[ADR-0095](adr/0095-the-dialogue-agent-fixes-a-mismatch-with-the-data-and-a-design-whose-scope-changed-stays-with-the-analyst.md)） |
+| `ScopeChanged` | 値オブジェクト | 任せる前の確認の判断の対象1つ（`target`）と、その分析設計の範囲を変えた直し（`changes`。`FieldChange` を1つ以上）。`tree_io judge` が設計の事前確認の記録から写し、入力からは受け取らない |
+| `JudgmentCheck` | 値オブジェクト | 任された判断の対象1つを、その対象を書いていないエージェントが確かめた結果。種類（`kind`）、対象（`target`。判断の対象のどれか）、見つけた点（`points`）を持つ。通ったか（`passed`）は書かず、点から読む。任せる前のレビュー（`design_review`）と結果のレビュー（`result_review`）は分母・粒度・主指標・範囲（`Counted`）に触れる点が無ければ通り、主題への答えの強さの判断が回ごとに必ず持つ答えの下書きの穴探し（`hole_hunt`）は、穴（`touches` を持たない点）が1つも無ければ通る。どれかが通らなかった判断は、後の同じ gate の判断が同じ対象の確かめを通すまで（`Delegation.still_held`）、論点ツリーの HTML の節「任されて決めたこと」で先に並ぶ。任せる前の確認の判断は、通っていてもその後に並び、ほかはたたまれる。任せる前の確認で通らなかった分析設計は任せずに残し（`tree_io handover` の `left_for_analyst`）、結果のレビューで通らなかった分析は結論を書けない（`design_io conclude-delegated` が断る。[ADR-0089](adr/0089-a-delegated-analysis-with-a-flagged-result-is-not-used-yet.md)） |
+| `CheckPoint` | 値オブジェクト | 確かめが見つけた点1つ。文（`text`）は空でなく、触れるもの（`touches`）は分母（`denominator`）・粒度（`grain`）・主指標（`primary_metric`）・範囲（`scope`。直した範囲が論点に答えなくなる。任せる前のレビューの点だけ）のうち0個以上。どれに触れるかは確かめたエージェントが書く |
 | `JudgmentReason` | 値オブジェクト | 判断の理由。課題（`problem`）と決め手（`deciding_criterion`）は空でなく、比べた案（`options`）は2つ以上で、空も重なりもない。引用（`cites`）は `{theme}-H{nn}-E{nn}` の形で重ならない。理由が述べる数は、引用した journal の出来事にあるものに限る（`tree_check.check_reason`） |
 | `StageReading` | 値オブジェクト | 保存しない。`stage` は `AnalysisStage.of` と同じ規則で決まる。`asks` は確認待ちのときだけ、`stop_reason` は止めたときだけ、`not_used` はまだ使わないときだけ持つ。`result_on_record` は段階に従わず、結果のレビューが分析設計を `in_review` に戻している間も真のままで、分析に入っていない分析設計では偽。`takes_a_result` は進行中か、振り返り待ちか、まだ使わないで、かつ `analyzing` のときだけ真 |
 | `Ask` | 値オブジェクト | 答えの付いていない分析者への確認1つ。`id` は答えが指す出来事の id |
@@ -1122,7 +1259,7 @@ classDiagram
 | `designs/{id}_revision.yaml` | review コメントへの対応の追跡 | [skills/analysis-revision/SKILL.md](../skills/analysis-revision/SKILL.md) |
 | `notebooks/{id}_verdict.json` | notebook の verdict と figures manifest（`figures[]`）。指標は任意で効果量・値の区間・標本サイズを持ち、群の行で群ごとの値を持てる。検証の primary の指標は支持の線・棄却の線・指標の判定を持つ（[ADR-0052](adr/0052-verdict-holds-two-lines-a-judgment-an-interval-kind-and-groups.md)） | [notebook-contract.md](../skills/analysis-notebook/references/notebook-contract.md)、[ADR-0008](adr/0008-notebook-figure-manifest.md)、[ADR-0013](adr/0013-verdict-metric-optional-items.md) |
 | `rules/package_allowlist.yaml` | notebook が使ってよいパッケージ | [notebook-contract.md](../skills/analysis-notebook/references/notebook-contract.md) |
-| `config.yaml` | premortem の閾値（読み込むと `PremortemConfig` になる） | [skills/_shared/config_loader.py](../skills/_shared/config_loader.py) |
+| `config.yaml` | premortem の閾値（読み込むと `PremortemConfig` になる）と、データの確かめが費用のかかるデータソースを読んでよいバイト数（`probe.max_bytes_processed`）と BigQuery の project（`probe.bigquery_projects`）。`load_probe_config` が読んで `ProbeConfig` になる | [skills/_shared/config_loader.py](../skills/_shared/config_loader.py) |
 
 ## Epic マッピング
 
@@ -1166,6 +1303,7 @@ Epic の一覧と DesignDoc へのリンクは [PRD のロードマップ](PRD.m
 | Epic 37 | Question tree（`tree_io answer --dry-run` と、文ごとの前と後）+ Skill layer（`/analysis-reflection` の、答えを書く前の問いに並べる答えの下書きと、`contradicts` の結果を引く種類の決まり、入口と参照ファイルの長さ） |
 | Epic 38 | Question tree（答えの文の強さの印、この回の案、強さを選ぶ節、アップロード用のページ、レポートの強さの印）+ 分析の段階（「まだ使わない」）+ Skill layer（`/analysis-reflection` のテーマの振り返りの順と問い、`/analysis-auto` の巡回、`/tree-upload` が送るページ） |
 | Epic 39 | YAML I/O（テーマの任せた記録、journal・答えの文・論点ツリーの決定の任された印）+ 検証 hook（印と任せた記録を手で書くのを止める）+ Skill layer（`/analysis-auto` の巡回が任せた範囲で止まらない、結果のレビューと下書きの穴探しをエージェントが回す） |
+| Epic 40 | YAML I/O（分析設計ごとの設計の事前確認の記録）+ 検証 hook（記録を手で書くのを止める）+ Skill layer（`/analysis-auto` のまとめて任せる流れが、任せる前の確認の前にデータの確かめと自己点検を回す。`design_io` の命令がデータソースの列ごとの集計を読む） |
 
 
 ## 参照

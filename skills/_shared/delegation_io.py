@@ -19,10 +19,13 @@ from insight_blueprint.models.delegation import (
     Delegation,
     DelegationScope,
     DelegationState,
+    ScopeChanged,
 )
+from insight_blueprint.models.precheck import done_scope_changes
 from insight_blueprint.models.tree import QuestionTree
 from skills._shared._atomic import atomic_write_yaml, write_lock
 from skills._shared.design_io import DEFAULT_BASE_DIR
+from skills._shared.design_precheck import precheck_reading
 from skills._shared.tree_check import check_reason, reported
 from skills._shared.tree_delegation import (
     delegation_path,
@@ -154,6 +157,24 @@ def _check_targets(tree: QuestionTree, gate: DelegatedGate, targets: list[str]) 
             )
 
 
+def _scope_changed(targets: list[str], base_dir: Path) -> list[ScopeChanged]:
+    """The designs of *targets* whose scope a fix moved, each with those fixes.
+
+    Raises ValueError when the precheck of a target is not done: a record
+    that does not read is no record, and its mark is lost with it, so the
+    check takes a design only once its precheck is done.
+    """
+    readings = [(t, precheck_reading(t, base_dir)) for t in targets]
+    not_done = [t for t, reading in readings if reading.state != "done"]
+    if not_done:
+        raise ValueError(
+            f"targets: the precheck of {', '.join(not_done)} is not done, "
+            "so it is neither reviewed nor handed over yet"
+        )
+    changed = ((t, done_scope_changes(reading)) for t, reading in readings)
+    return [ScopeChanged(target=t, changes=c) for t, c in changed if c]
+
+
 def _next_judgment_id(record: Delegation) -> str:
     # One past the highest, so an id is never reused.
     numbers = [int(j.id.rpartition("-J")[2]) for j in record.judgments()]
@@ -176,6 +197,9 @@ def judge(
     by an agent that did not write them, as it returned them (ADR-0088 5):
     the check before handing over is written only with one for each design.
     The output adds ``held_back``: the targets whose check did not pass.
+    A check before handing over keeps in ``scope_changes`` the fixes that moved
+    the scope of a target, read from its precheck; it is refused when it names
+    such a target and ``scope_fix`` is not delegated (ADR-0095 5, 6).
     The reason is checked like a tree
     decision that cites (``tree_check.check_reason``): with any violation
     nothing is written and the result is ``{"violations": [...]}``.
@@ -206,6 +230,17 @@ def judge(
                 raise ValueError(
                     f"targets: {', '.join(left)} is left_for_analyst: a review held "
                     "it back, so the analyst is asked before it is handed over"
+                )
+            # Read here and never taken from the input: the values before and
+            # after are those of the record (ADR-0095 2).
+            judgment.scope_changes = _scope_changed(judgment.targets, base_dir)
+            if judgment.scope_changes and not scope.fixes_scope:
+                # Whatever its review found (ADR-0095 5).
+                changed = ", ".join(c.target for c in judgment.scope_changes)
+                raise ValueError(
+                    f"targets: the scope of {changed} was changed to fit the data "
+                    "and scope_fix is not delegated, so the analyst is asked "
+                    "before it is handed over"
                 )
         scope.judgments.append(judgment)
         # Read back before any journal is read, so a malformed cite never reaches a path.

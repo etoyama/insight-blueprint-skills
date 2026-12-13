@@ -34,6 +34,13 @@ from insight_blueprint.models.design import (
     AnalysisDesign,
     DesignStatus,
 )
+from insight_blueprint.models.precheck import (
+    DesignPrecheck,
+    PrecheckReading,
+    precheck_json,
+    reading_json,
+    reading_of,
+)
 from insight_blueprint.models.review import BatchComment, ReviewBatch
 from insight_blueprint.validate import (
     VALID_TRANSITIONS,
@@ -46,8 +53,13 @@ from insight_blueprint.validate import (
     validate_update,
     with_analysis_mark,
 )
-from skills._shared import design_check, design_journal, tree_delegation
-from skills._shared._atomic import atomic_write_yaml, write_lock
+from skills._shared import (
+    design_check,
+    design_journal,
+    design_precheck,
+    tree_delegation,
+)
+from skills._shared._atomic import as_written, atomic_write_yaml, write_lock
 from skills._shared._stdin import read_payload
 from skills._shared.design_files import (
     default_base_dir,
@@ -256,37 +268,102 @@ def update_design(
         current = load_design(design_id, base_dir)
         if not current:
             raise ValueError(f"Design '{design_id}' not found")
-
-        changes = dict(changes)
-        if "referenced_knowledge" in changes:
-            changes["referenced_knowledge"] = _merge_referenced_knowledge(
-                dict(current.get("referenced_knowledge", {})),
-                changes["referenced_knowledge"],
-            )
-
-        merged = {**current, **changes, "updated_at": now_jst().isoformat()}
-
-        model = validate_schema(merged)  # raises ValidationError if invalid
-        moves = model.status.value != current.get("status")
-        on_disk = _parsed_or_none(current)
-        if on_disk is None and moves:
-            # Without a readable design there is no form to check the move against.
-            raise ValueError(
-                f"Design '{design_id}' on disk is invalid: repair it without "
-                "changing its status, then transition"
-            )
-        # A design broken on disk is checked as a new one, so an update may repair
-        # it, but it keeps what a started analysis holds.
-        if on_disk is None:
-            errors = validate_creation(model) + validate_repair(model, current)
-        else:
-            model = with_analysis_mark(model, on_disk)
-            errors = validate_update(model, on_disk)
-        if errors:
-            raise ValueError("; ".join(errors))
         return _write_design(
-            design_id, current, model.model_dump(mode="json"), base_dir
+            design_id, current, _updated(design_id, current, changes), base_dir
         )
+
+
+def _updated(design_id: str, current: dict, changes: dict) -> dict:
+    """*current*, the file of *design_id*, with *changes* merged, validated and ready to write.
+
+    The one place an update is checked: ``update_design`` and ``self_check_design``
+    both write what it returns. Raises ValueError if the change is invalid.
+    """
+    changes = dict(changes)
+    if "referenced_knowledge" in changes:
+        changes["referenced_knowledge"] = _merge_referenced_knowledge(
+            dict(current.get("referenced_knowledge", {})),
+            changes["referenced_knowledge"],
+        )
+
+    merged = {**current, **changes, "updated_at": now_jst().isoformat()}
+
+    model = validate_schema(merged)  # raises ValidationError if invalid
+    moves = model.status.value != current.get("status")
+    on_disk = _parsed_or_none(current)
+    if on_disk is None and moves:
+        # Without a readable design there is no form to check the move against.
+        raise ValueError(
+            f"Design '{design_id}' on disk is invalid: repair it without "
+            "changing its status, then transition"
+        )
+    # A design broken on disk is checked as a new one, so an update may repair
+    # it, but it keeps what a started analysis holds.
+    if on_disk is None:
+        errors = validate_creation(model) + validate_repair(model, current)
+    else:
+        model = with_analysis_mark(model, on_disk)
+        errors = validate_update(model, on_disk)
+    if errors:
+        raise ValueError("; ".join(errors))
+    return model.model_dump(mode="json")
+
+
+def self_check_design(
+    design_id: str, payload: object, base_dir: Path = DEFAULT_BASE_DIR
+) -> PrecheckReading:
+    """Record the self-check of *design_id*, apply its fixes to the design, return the reading.
+
+    *payload* is ``{"items": [...]}``, one item for each lens (``design_precheck``
+    says what an item may hold). The agent gives only the new value of a field;
+    the values before and after are read from the design here, so a record cannot
+    say what the design did not hold. The fixes are checked as ``update_design``
+    checks a change, and the design and the record are written together after
+    every check. Raises ValueError, and writes neither, when the payload, a fix,
+    the design or the record is refused.
+    """
+    items = design_precheck.parse_self_check(payload)
+    with write_lock(base_dir):
+        current = load_design(design_id, base_dir)
+        on_disk = design_precheck.before_analysis(design_id, current)
+        earlier = design_precheck.load_precheck(design_id, base_dir)
+        if earlier is None:
+            raise ValueError(
+                f"{design_id} has no precheck of the data: run design_io probe "
+                f"--id {design_id} first"
+            )
+        if not earlier.reads_sources_of(current):
+            raise ValueError(
+                f"{design_id}: the probe read other sources than the design names "
+                f"now: run design_io probe --id {design_id} again first"
+            )
+        changes = design_precheck.merged_changes(items)
+        # Written as update writes it; what the design holds as it validates is
+        # compared, so a default the file left out is no change.
+        # Read as the file will hold it: a text YAML does not keep is compared,
+        # and recorded, as what the file gives back.
+        data = (
+            dict(as_written(_updated(design_id, current, changes)))
+            if changes
+            else current
+        )
+        before = on_disk.model_dump(mode="json")
+        after = validate_schema(data).model_dump(mode="json")
+        precheck = design_precheck.self_checked(
+            earlier, items, before, after, now_jst()
+        )
+        path = design_precheck.record_path(design_id, base_dir)
+        contents = precheck_json(precheck)
+        # A record that would not read again is as good as none, and the next
+        # probe would replace it: refuse it before either file is written.
+        DesignPrecheck.model_validate(as_written(contents))
+        if changes:
+            _write_design(
+                design_id, current, data, base_dir, written_first={path: contents}
+            )
+        else:
+            atomic_write_yaml(path, contents)
+        return reading_of(design_id, data, precheck)
 
 
 def _parsed_or_none(data: dict) -> AnalysisDesign | None:
@@ -563,6 +640,24 @@ def _check(args: argparse.Namespace, base: Path, payload: dict) -> Any:
     return design_check.reading_json(reading)
 
 
+def _probe(args: argparse.Namespace, base: Path, payload: dict) -> Any:
+    # The command takes the id of the design and nothing else: no query, column
+    # or filter can reach the data (ADR-0094 2).
+    if not args.id:
+        raise ValueError("probe requires --id")
+    if args.target is not None or args.status is not None:
+        raise ValueError("probe takes --id only")
+    return precheck_json(design_precheck.record_probe(args.id, base))
+
+
+def _self_check(args: argparse.Namespace, base: Path, payload: dict) -> Any:
+    if not args.id:
+        raise ValueError("self-check requires --id")
+    if args.target is not None or args.status is not None:
+        raise ValueError("self-check takes --id and the items on stdin only")
+    return reading_json(self_check_design(args.id, payload, base))
+
+
 _Handler = Callable[[argparse.Namespace, Path, dict], Any]
 
 # name -> (handler, whether the command reads a JSON payload from stdin)
@@ -620,6 +715,12 @@ _COMMANDS: dict[str, tuple[_Handler, bool]] = {
     # and the reader of whether it is done for the verdict as it is now.
     "check": (_check, True),
     "checked": (_check, False),
+    # The precheck of the data (ADR-0094): reads the sources of the design, and
+    # writes its record. It reads no stdin.
+    "probe": (_probe, False),
+    # The self-check of the design against that record, and its fixes (ADR-0095 2):
+    # the other writer of the record. It reads the items on stdin.
+    "self-check": (_self_check, True),
     "journal-append": (
         lambda a, base, p: design_journal.append_journal_events(
             a.id, p.get("events"), base_dir=base

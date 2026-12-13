@@ -46,6 +46,20 @@ class SourceChecks:
 
 
 @dataclass(frozen=True)
+class ProbeConfig:
+    """What ``design_io probe`` may read of a costly source (ADR-0098).
+
+    Both come from the analyst's ``.insight/config.yaml``, never from the
+    catalog: a catalog that came from elsewhere cannot widen them.
+    """
+
+    # Bytes the one query of a source may read. Zero reads no costly source.
+    max_bytes_processed: int = 0
+    # The BigQuery projects a source may be read from. Empty reads none.
+    bigquery_projects: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
 class PremortemConfig:
     """Static risk thresholds (rows). Loaded from .insight/config.yaml."""
 

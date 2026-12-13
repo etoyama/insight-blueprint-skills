@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from insight_blueprint.models.precheck import FieldChange, SelfCheckItem, SourceProbe
 from skills._shared._html import Html, el, join
 from skills._shared.handover import (
     Absent,
@@ -17,6 +18,31 @@ from skills._shared.handover import (
     HandoverDesign,
     HandoverRow,
     differing_rows,
+)
+from skills._shared.handover_words import (
+    HANDOVER_ROW_WORDS,
+)
+from skills._shared.precheck_words import (
+    ASK_ANALYST_LEAD,
+    ASK_WHY_WORDS,
+    CHANGES_CAPTION,
+    CHANGES_HEADS,
+    LENS_WORDS,
+    PRECHECK_LEAD,
+    PRECHECK_STATE_WORDS,
+    PRECHECK_WAITING,
+    PROBE_COLUMN_HEADS,
+    PROBE_ROW,
+    RESULT_WORDS,
+    SCOPE_CHANGED_MARK,
+    SELF_CHECK_ROW,
+    UPLOAD_PROBE_NOTE,
+    change_label,
+    change_texts,
+    columns_summary,
+    not_probed_text,
+    profile_cells,
+    rows_text,
 )
 from skills._shared.tree_render_parts import Context, join_links, link_to
 from skills._shared.tree_words import (
@@ -27,7 +53,6 @@ from skills._shared.tree_words import (
     GATHERED_HEAD,
     GATHERED_NOTE,
     HANDOVER_LEAD,
-    HANDOVER_ROW_WORDS,
     LINKED_NODES,
     NO_COMMENT,
     chart_text,
@@ -58,6 +83,18 @@ HANDOVER_CSS = """.handover {
 .handover ul { margin: 0; padding-left: 1.1rem; }
 .handover textarea { width: 100%; box-sizing: border-box; min-height: 4.5em; font: inherit; }
 .handover button { font: inherit; margin: .6rem 0 .3rem; padding: .2rem .8rem; }
+.handover .scope-changed {
+  display: inline-block; color: var(--awaiting-confirmation);
+  border: 1px solid var(--awaiting-confirmation); font-size: .85rem;
+  font-weight: 700; padding: 0 .4rem;
+}
+.handover details { margin: .2rem 0 .4rem; }
+.handover table.probe, .handover table.changes { font-size: .85rem; width: auto; }
+.handover table.probe th, .handover table.changes th { white-space: nowrap; }
+.handover ul.self-check { list-style: none; padding-left: 0; }
+.handover ul.self-check li { margin-bottom: .35rem; }
+.handover .result { font-size: .85rem; font-weight: 700; margin-left: .3rem; }
+.handover .why { margin: .2rem 0; }
 """
 
 # Gathers the comment of each design after its id into the read-only box. It
@@ -114,11 +151,133 @@ def _row(designs: Sequence[HandoverDesign], row: HandoverRow, differs: bool) -> 
     )
 
 
+def _small_table(class_: str, heads: tuple[str, ...], rows: list[Html]) -> Html:
+    return el(
+        "div",
+        el(
+            "table",
+            el("thead", el("tr", *(el("th", h) for h in heads))),
+            el("tbody", join(rows)),
+            class_=class_,
+        ),
+        class_="scroll",
+    )
+
+
+def _source(source: SourceProbe, *, upload: bool) -> Html:
+    name = el("strong", source.source_id)
+    if source.not_probed is not None:
+        return el("p", name, f": {not_probed_text(source.not_probed)}")
+    columns = source.columns or []
+    rows = el("p", name, f": {rows_text(source.rows or 0)}")
+    # The page /tree-upload sends leaves the repository: the values of a column
+    # (its range, the values it lists) stay on the page at hand.
+    if upload:
+        return join([rows, el("p", UPLOAD_PROBE_NOTE, class_="meta")])
+    return join(
+        [
+            rows,
+            el(
+                "details",
+                el("summary", columns_summary(len(columns))),
+                _small_table(
+                    "probe",
+                    PROBE_COLUMN_HEADS,
+                    [
+                        el("tr", *(el("td", cell) for cell in profile_cells(c)))
+                        for c in columns
+                    ],
+                ),
+            ),
+        ]
+    )
+
+
+def _side(field: str, lines: tuple[str, ...]) -> Html:
+    # The query is read as written, as in the extraction row.
+    if field == "methodology.steps":
+        return el("td", join(el("pre", line) for line in lines))
+    if len(lines) == 1:
+        return el("td", lines[0])
+    return el("td", el("ul", join(el("li", line) for line in lines)))
+
+
+def _changes(changes: list[FieldChange]) -> Html:
+    rows = []
+    for change in changes:
+        before, after = change_texts(change)
+        rows.append(
+            el(
+                "tr",
+                el("td", change_label(change.field)),
+                _side(change.field, before),
+                _side(change.field, after),
+            )
+        )
+    return join(
+        [
+            el("p", CHANGES_CAPTION, class_="meta"),
+            _small_table("changes", CHANGES_HEADS, rows),
+        ]
+    )
+
+
+def _lens(item: SelfCheckItem) -> Html:
+    return el(
+        "li",
+        el("span", LENS_WORDS[item.lens], class_="lens"),
+        " ",
+        el("span", RESULT_WORDS[item.result], class_="result"),
+        el("p", item.note, class_="why") if item.note else None,
+        _changes(item.changes) if item.changes else None,
+    )
+
+
+def _probe_cell(design: HandoverDesign, *, upload: bool) -> Html:
+    if not design.precheck_done:
+        return el("td", PRECHECK_STATE_WORDS[design.precheck.state])
+    return el("td", join(_source(s, upload=upload) for s in design.probed))
+
+
+def _self_check_cell(design: HandoverDesign) -> Html:
+    done = design.precheck.done
+    if done is None:
+        return el("td", PRECHECK_STATE_WORDS[design.precheck.state])
+    return el(
+        "td",
+        el("ul", join(_lens(i) for i in done.self_check.items), class_="self-check"),
+    )
+
+
+def _precheck_rows(designs: Sequence[HandoverDesign], *, upload: bool) -> Html:
+    """The two rows of the precheck: what the probe read and how the design was read again."""
+    return join(
+        [
+            el(
+                "tr",
+                el("th", PROBE_ROW, scope="row"),
+                *(_probe_cell(d, upload=upload) for d in designs),
+                data_row="probe",
+            ),
+            el(
+                "tr",
+                el("th", SELF_CHECK_ROW, scope="row"),
+                *(_self_check_cell(d) for d in designs),
+                data_row="self_check",
+            ),
+        ]
+    )
+
+
 def _column_head(context: Context, design: HandoverDesign) -> Html:
     nodes = context.linked_by.get(design.id, [])
     return el(
         "th",
         el("strong", link_to(f"design-{design.id}", design.id)),
+        " ",
+        el("span", SCOPE_CHANGED_MARK, class_="scope-changed")
+        if design.scope_changes
+        else None,
         f" {design.title} ",
         el("span", f"{LINKED_NODES}: ", *join_links(nodes), class_="meta")
         if nodes
@@ -147,10 +306,36 @@ def _comment_row(designs: Sequence[HandoverDesign]) -> Html:
     )
 
 
+def _ask_analyst(designs: Sequence[HandoverDesign]) -> Html | None:
+    """The designs the analyst is asked about though the check is delegated, with why.
+
+    Read from ``HandoverDesign.ask``, as ``ask_analyst`` of ``tree_io handover`` is.
+    """
+    asked = [d for d in designs if d.ask]
+    if not asked:
+        return None
+    return el(
+        "div",
+        el("p", ASK_ANALYST_LEAD),
+        el(
+            "ul",
+            join(
+                el("li", f"{d.id}: {''.join(ASK_WHY_WORDS[why] for why in d.ask)}")
+                for d in asked
+            ),
+        ),
+        class_="ask-analyst notice",
+    )
+
+
 def handover_section(
-    context: Context, designs: Sequence[HandoverDesign]
+    context: Context, designs: Sequence[HandoverDesign], *, upload: bool = False
 ) -> Html | None:
-    """*designs*, chosen by ``handover.to_hand_over``, side by side; none, no section."""
+    """*designs*, chosen by ``handover.to_hand_over``, side by side; none, no section.
+
+    With *upload*, the page ``/tree-upload`` sends: no value of a column the probe
+    read, and no notice that waits for or asks the analyst.
+    """
     if not designs:
         return None
     differs = set(differing_rows(designs))
@@ -163,6 +348,7 @@ def handover_section(
         el(
             "tbody",
             join(_row(designs, row, row in differs) for row in HandoverRow),
+            _precheck_rows(designs, upload=upload),
             _comment_row(designs),
         ),
     )
@@ -172,6 +358,14 @@ def handover_section(
             [
                 el("h2", handover_heading(len(designs))),
                 el("p", HANDOVER_LEAD),
+                el("p", PRECHECK_LEAD),
+                # Its words come from the readings, which the driver reads too
+                # (precheck_not_done), so the page and the chat do not disagree.
+                # The page to upload asks a client nothing (ADR-0081 7).
+                el("p", PRECHECK_WAITING, class_="notice")
+                if not upload and not all(d.precheck_done for d in designs)
+                else None,
+                None if upload else _ask_analyst(designs),
                 el("div", table, class_="scroll"),
                 el("button", GATHER_BUTTON, type="button", id="handover-gather"),
                 el(

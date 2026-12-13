@@ -8,13 +8,20 @@ holds, and ``tree_words`` says it to the analyst.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import NamedTuple
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
 from insight_blueprint.models.design import AnalysisDesign, Metric, MetricTier
+from insight_blueprint.models.precheck import (
+    FieldChange,
+    PrecheckReading,
+    SourceProbe,
+    done_scope_changes,
+    reading_of,
+)
 from insight_blueprint.models.tree import QuestionTree, TreeDecisionKind
 from skills._shared.design_note_words import intent_word, statement_of, step_text
 
@@ -52,6 +59,18 @@ class Absent(StrEnum):
     not_written = "not_written"
     # An exploration is not judged, so it has no criterion (ADR-0063 3).
     not_judged = "not_judged"
+
+
+class AskWhy(StrEnum):
+    """Why the analyst is asked about a design even when the check is delegated.
+
+    Each is the key of ``tree_io handover`` that holds the detail.
+    """
+
+    # A review held it back (ADR-0088 2).
+    left_for_analyst = "left_for_analyst"
+    # A fix moved its scope, and fixing the scope is not delegated (ADR-0095 5).
+    scope_changed = "scope_changed"
 
 
 class ChartPlan(NamedTuple):
@@ -122,15 +141,57 @@ def _values(design: AnalysisDesign) -> dict[HandoverRow, Value]:
 
 @dataclass(frozen=True)
 class HandoverDesign:
-    """A design as the check lays it beside the others: one value a row."""
+    """A design as the check lays it beside the others: one value a row.
+
+    ``precheck`` is whether its precheck is done (Epic 40): the page and
+    ``tree_io handover`` show the record only when it is, so what was checked
+    and what was not never look alike.
+    """
 
     id: str
     title: str
     values: Mapping[HandoverRow, Value]
+    precheck: PrecheckReading = field(compare=False)
+    # Why the analyst is asked about it whatever is delegated; empty, a
+    # delegated check may judge it (``asked``).
+    ask: tuple[AskWhy, ...] = field(default=(), compare=False)
 
     @classmethod
-    def of(cls, design: AnalysisDesign) -> HandoverDesign:
-        return cls(design.id, design.title, _values(design))
+    def of(
+        cls, design: AnalysisDesign, precheck: PrecheckReading | None = None
+    ) -> HandoverDesign:
+        """*design* as the check shows it; without *precheck*, it has no record."""
+        reading = precheck or reading_of(
+            design.id, design.model_dump(mode="json"), None
+        )
+        return cls(design.id, design.title, _values(design), reading)
+
+    def asked(self, left: Collection[str], fixes_scope: bool) -> HandoverDesign:
+        """This design with why the analyst is asked about it, the one place of the rule.
+
+        *left* are the designs a review held back, and *fixes_scope* is whether
+        fixing the scope is delegated now. The page and ``tree_io handover``
+        read ``ask``; ``tree_io judge`` refuses at least these designs.
+        """
+        why = [AskWhy.left_for_analyst] if self.id in left else []
+        if self.scope_changes and not fixes_scope:
+            why.append(AskWhy.scope_changed)
+        return replace(self, ask=tuple(why))
+
+    @property
+    def precheck_done(self) -> bool:
+        return self.precheck.done is not None
+
+    @property
+    def scope_changes(self) -> list[FieldChange]:
+        """The fixes that moved its scope, once its precheck is done; else none."""
+        return done_scope_changes(self.precheck)
+
+    @property
+    def probed(self) -> list[SourceProbe]:
+        """What the probe found of each source, once its precheck is done; else none."""
+        done = self.precheck.done
+        return list(done.probe.sources) if done else []
 
     @property
     def states_scope(self) -> bool:

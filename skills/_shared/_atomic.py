@@ -6,6 +6,7 @@ Pattern adapted from ``src/insight_blueprint/storage/yaml_store.py``
 
 from __future__ import annotations
 
+import io
 import os
 import tempfile
 import threading
@@ -22,6 +23,18 @@ def _make_yaml() -> YAML:
     yaml = YAML()
     yaml.preserve_quotes = True
     return yaml
+
+
+def as_written(data: Any) -> Any:
+    """*data* as a file written by ``atomic_write_yaml`` gives it back.
+
+    YAML does not keep every text as it is (U+0085 comes back as a space), so
+    what is compared with a value on file is first read as the file will hold it.
+    """
+    yaml = _make_yaml()
+    text = io.StringIO()
+    yaml.dump(data, text)
+    return yaml.load(text.getvalue())
 
 
 def atomic_write_yaml(path: Path, data: Any) -> None:

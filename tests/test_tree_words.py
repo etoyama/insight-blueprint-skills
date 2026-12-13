@@ -15,7 +15,7 @@ from collections import Counter
 import pytest
 
 from insight_blueprint.models.tree import AnswerStatement, Progress
-from skills._shared import tree_words
+from skills._shared import handover_words, tree_words
 from skills._shared.tree_changes import ChangeKind
 from skills._shared.tree_words import Mark
 from tests._tree_page import (
@@ -240,7 +240,7 @@ class TestEachPhrasingIsSpelledOnce:
         [
             (tree_words.PROGRESS_WORDS, ["未着手", "調べている", "止めた", "分析済み"]),
             (
-                {r: (w, "") for r, w in tree_words.HANDOVER_ROW_WORDS.items()},
+                {r: (w, "") for r, w in handover_words.HANDOVER_ROW_WORDS.items()},
                 [
                     "意図",
                     "何に答えるか",

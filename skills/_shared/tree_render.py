@@ -183,12 +183,13 @@ def render_tree_html(
     reads it; None when there is nothing to choose (ADR-0081). *confirmed* is
     what ``strength_screen.confirmed_of`` reads once the round is confirmed.
     With *upload*, the page ``/tree-upload`` sends: neither section holds what
-    is said to the customer or asked by them (ADR-0081 7). *judgments* are the
+    is said to the customer or asked by them (ADR-0081 7), and the check before a
+    hand-over shows no value of a column the probe read (Story 40.4). *judgments* are the
     rows of every judgment the theme's delegation record holds or a mark names
     (``tree_words.judgment_rows``); none for a theme that holds no mark.
     """
     context = Context.of(tree, designs, events, violations, design_notes, shared)
-    check = handover_section(context, handover)
+    check = handover_section(context, handover, upload=upload)
     choosing = strength_section(strength, upload=upload)
     # A script only for the comments of the check and the choices of the
     # strength screen (ADR-0063 7, ADR-0081 6); each is a constant of its section.

@@ -225,6 +225,33 @@ echo '{
 }' | catalog_io create
 ```
 
+For a local DuckDB file, name the file and the table:
+
+```json
+"connection": {"provider": "duckdb", "database_path": "data/warehouse.duckdb", "schema": "main", "table": "daily_sales"}
+```
+
+A relative `database_path` is read from the project root. When the file lives outside the
+project, leave `database_path` out and put the name of an environment variable that holds its
+path in `database_path_env`. `schema` may be left out. A path written in `database_path` or in the `file_path` of a CSV
+source is read only when it leads into the project; a file outside it is read only through
+`database_path_env`. A hidden file, a file under a hidden folder, and a CSV whose name does not
+end in `.csv`, `.tsv` or `.txt` are not read. `design_io probe`, the command that reads
+a source before a design is handed over, reads a DuckDB source in this shape and a CSV source in
+the shape of the CSV workflow, and a BigQuery source as below; a source in another shape is recorded as not read
+([ADR-0094](../../docs/adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md)).
+
+A BigQuery source in the shape above (`provider`, `project_id`, `dataset`, `table`) is read by
+`design_io probe` through the analyst's own `bq`, which holds the credentials and the project the
+job runs in. It reads a source only in a project the analyst lists in `probe.bigquery_projects` in
+`.insight/config.yaml`; a source in any other project is not read at all, so a catalog that came from
+elsewhere cannot name a table for it to read. The command first takes the estimate of the bytes its one query reads (a dry run, not
+billed) and runs the query only when the estimate is below `probe.max_bytes_processed` in
+`.insight/config.yaml`. The analyst takes two steps: list the project, then read the estimate in the record and write a
+limit. With the project listed and no limit written, no BigQuery source is read; the record keeps the
+estimate and the limit, so the analyst sees how large a limit the source needs
+([ADR-0098](../../docs/adr/0098-the-data-probe-reads-bigquery-through-the-analysts-bq-below-a-limit-of-bytes.md)).
+
 ---
 
 ## catalog_io Reference

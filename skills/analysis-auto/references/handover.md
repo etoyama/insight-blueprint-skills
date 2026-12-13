@@ -32,8 +32,9 @@ it acts on by their `stage` in `tree_io position`, and is skipped when there are
    analyst reads what they confirm at **check before handing over**
    ([ADR-0063](../../../docs/adr/0063-designs-to-hand-over-are-saved-then-read-side-by-side-on-the-page.md)).
    Each design states its `data_scope` (population, grain, denominator). The design
-   is saved `in_review`. No premortem and no data before the check: run no query, read no
-   file of a source, profile nothing. Write the designs one after another, never in parallel.
+   is saved `in_review`. No premortem before the check, and no data but what
+   *The precheck of a design* below reads: run no query of your own, read no file of a source,
+   profile nothing yourself. Write the designs one after another, never in parallel.
 3. **check before handing over** (`before_run`): a KEEP gate, asked once for all the designs.
 
 ```bash
@@ -45,11 +46,24 @@ tree_io handover --theme LIB
      those that state no `data_scope`. When `no_data_scope` is not empty, do not ask for
      the check yet: write the `data_scope` of each with `design_io update`, then run both
      commands again.
+   - `handover` lists in `precheck_not_done` the designs whose precheck is not done, each
+     with its `state` (`no_record`, `no_self_check` or `stale`) and `needs_probe`. When
+     `precheck_not_done` is not empty, do not ask for the check yet and have no design
+     reviewed: run *The precheck of a design* for each of them, from `design_io probe` when
+     its `needs_probe` is true and from `design_io self-check` when it is false, then run
+     both commands again. When `needs_probe` is false but the output of `design_io probe` for
+     that design is not in this conversation, as on a resumed run, start from
+     `design_io probe` as well: the self-check reads what it printed, and a new probe keeps
+     the self-check and its fixes. This holds after a comment as well: a comment that changed
+     the sources, the `data_scope`, the metrics or the method of a design names it in
+     `precheck_not_done` again.
    - When `handover_check` is in `delegation.gates`, ask nothing about the designs that
-     `left_for_analyst` does not name: have them reviewed and hand them over as
-     *The check before handing over* of [delegation.md](delegation.md) says. The designs of
-     `left_for_analyst` were held back by a review: ask the analyst about them alone, with
-     the question below, whatever is delegated. With none, ask nothing here.
+     `ask_analyst` does not name: have them reviewed and hand them over as *The check before
+     handing over* of [delegation.md](delegation.md) says. `ask_analyst` names, each with
+     its `why`, the designs of `left_for_analyst`, which a review held back, and the
+     designs of `scope_changed` while `scope_fix` is not in `delegation.gates`, which were
+     narrowed to the data. Ask the analyst about the designs of `ask_analyst` alone, with the
+     question below. With none, ask nothing here.
    - Show the `path` that `render` printed on a line of its own, right before the question,
      in a form the host opens: a code block `open {path}`, with the full path. A path inside
      a sentence is missed.
@@ -58,12 +72,17 @@ tree_io handover --theme LIB
      in the lines before it: for each row its `label`, and the `values` of each design (say
      `not_written` as the page does, 書かれていない). Never compare the values yourself: the
      page marks the same rows as 分析間の違い. When `differing` is empty, say that the page
-     marks no difference. For comments, the analyst writes them on the page, presses
-     コメントをまとめる and pastes the text it makes:
+     marks no difference. Write as well each design of `scope_changed` with each of its
+     `changes` as `{label}: {before} → {after}`, and each entry of `not_probed` with its
+     design and its `why`, all as `handover` gives them: never word them again yourself.
+     Leave out the line of a list that is empty. For comments, the
+     analyst writes them on the page, presses コメントをまとめる and pastes the text it makes:
 
      ```
      今回任せる分析設計を、このまま任せるかを決めます。
      ページの「分析を任せる前の確認」に、任せる分析設計を横に並べました。分析間の違い: {label}（{design_id}: {value}、…）| ページは分析間の違いに印を付けていません。
+     データに合わせて範囲を直した分析設計: {design_id}（{label}: {before} → {after}、…）
+     データを読み取れなかったデータソース: {source_id}（{design_id}。{why}）
      任せると答えると、分析設計ごとに分析を始めます。コメントした分析設計は直してからもう一度確かめてもらい、外した分析設計は止めます。
      先にページの「分析を任せる前の確認」を開いて読んでから答えてください。このまま任せますか。コメントは、ページで書いて「コメントをまとめる」を押し、できた文をこのチャットに貼ってください。外す分析設計があれば、その id と理由を書いてください。
      ```
@@ -79,8 +98,11 @@ echo '{"data_scope": {"population": "2025年度に取り置いた本", "grain": 
 design_io transition --id LIB-H03 --target in_review
 ```
 
-     `/analysis-design` Step 3b says how a field is changed. When a comment does not say what
-     to change, ask the analyst before you change anything. After the comments are recorded,
+     `/analysis-design` Step 3b says how a field is changed: a change a comment asks for is
+     written with `design_io update`. When a comment does not say what
+     to change, ask the analyst before you change anything. A mismatch with the data you find
+     after that goes into the self-check of *The precheck of a design*, never into this
+     `update`. After the comments are recorded,
      run both commands of this item again and ask the check again, saying what changed. This
      repeats until the analyst hands the designs over.
    - A design the analyst leaves out is stopped, with the reason in the analyst's words, as
@@ -190,7 +212,8 @@ echo '{"answers": "LIB-H04-E01", "content": "2025年10月以降の予約に絞�
      verdict: when `update` refuses the change, show stderr and offer to stop this analysis
      and derive a design from it (*Stopping an analysis*).
    - The answered analysis is `running` again, with no agent at work. Take it back to
-     **premortem**, which runs again before any data is touched, and then to **hand over**:
+     **premortem**, which runs again before the analysis reads the data again, and then to
+     **hand over**:
      add what it asked and the analyst's answer to the brief of its new agent.
    - The analyst stops it → *Stopping an analysis*.
 8. **endings** (`awaiting_reflection`, the designs of `ask_first`): a KEEP gate, asked
@@ -256,6 +279,83 @@ echo '{"answers": "LIB-H04-E01", "content": "2025年10月以降の予約に絞�
    - When `ask_first` is empty again and `screen` is true, run
      `tree_io render --theme {theme_id}` once more and go on to **theme reflection** of
      Step 3.
+
+#### The precheck of a design
+
+Before **check before handing over**, see what each design reads and look for what does not
+fit, one design after another
+([ADR-0093](../../../docs/adr/0093-the-dialogue-agent-may-see-the-data-before-the-check-but-not-the-answer.md),
+[ADR-0094](../../../docs/adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md),
+[ADR-0095](../../../docs/adr/0095-the-dialogue-agent-fixes-a-mismatch-with-the-data-and-a-design-whose-scope-changed-stays-with-the-analyst.md)).
+Only a round of several nodes runs it.
+
+```bash
+design_io probe --id LIB-H04
+echo '{"items": [{"lens": "denominator", "result": "agrees"}, {"lens": "grain", "result": "agrees"}, {"lens": "primary_metric", "result": "agrees"}, {"lens": "data_fit", "result": "fixed", "note": "lib_holds の ready_on は 2025-10-01 から 2026-03-31 までしか無いので、対象をその期間に直した", "changes": {"data_scope": {"population": "2025年10月から2026年3月までに取り置いた予約", "grain": "本1冊", "denominator": "予約が2件以上ついた本"}}}, {"lens": "census_inference", "result": "agrees"}]}' | design_io self-check --id LIB-H04
+```
+
+- Run `design_io probe --id {design_id}`. It reads every source of the design in its own
+  process and returns, for each, the row count and, column by column, the range of its
+  values; it never prints `connection`. Never read a source another way: run no query of
+  your own, read no file of a source or of the catalog, and never ask for `connection`.
+- Never compute what the design answers: for a confirmation, the primary metric compared as
+  its `comparison` says, by group or in any other cut; for an exploration, the answer to the
+  question it explores. The probe returns no such value. Whatever the table, write no
+  minimum, maximum or quartiles of a column in a `note` or in the question: where a table
+  holds one row per group, they are the values of groups.
+- When `design_io probe` refuses a design, show stderr. For a source the catalog lacks, ask
+  the analyst whether to register it with `/catalog-register` or to leave the design out:
+  registering reads the head of the file, so it waits for the analyst. A design without
+  `source_ids` takes them from its Brief with `design_io update` before it is ever probed;
+  when the Brief is not in the conversation, ask the analyst.
+- A source the probe names in `not_probed` was not read: go on without it. The design may
+  still be handed over, and the check names that source. Never change
+  `.insight/config.yaml`, the catalog or the design's `source_ids` to have it read: that is
+  the analyst's. When the analyst asks how to have it read, tell them what this table says
+  for the `reason` the probe printed:
+
+  | `reason` | What the analyst can do |
+  |---|---|
+  | `project_not_listed` | Add the project to `probe.bigquery_projects` in `.insight/config.yaml` |
+  | `over_limit`, `limit` 0 | Write `probe.max_bytes_processed` in `.insight/config.yaml`: the source needs `estimate` bytes |
+  | `over_limit`, `limit` 1 or more | Raise `probe.max_bytes_processed` above `estimate`, or register a narrower source |
+  | `no_estimate` | Check that `bq` runs and is signed in on this machine, and that the table is there and readable to them |
+  | `outside_project` | Move the file into the repository; a DuckDB file may instead be named by `database_path_env` |
+  | `unreadable` | Check that the file, or the environment variable the source names, is there; for BigQuery, that the query can run |
+  | `hidden_file`, `not_a_data_file` | Move the file out of the hidden folder, or name a CSV `.csv`, `.tsv` or `.txt` |
+  | `timed_out` | Register a narrower source: the probe stops reading a local source after 5 minutes and stops waiting for a query of BigQuery after 15, and neither can be raised |
+  | `unsupported` | Nothing to set: the probe does not read this kind of source |
+
+- Then read the design against what came back and against itself, lens by lens:
+  `denominator`, `grain`, `primary_metric`, `data_fit` (whether the period, the population
+  and the columns the design reads are in the data, and whether the column of a denominator
+  stays above zero) and `census_inference` (whether the design applies a test or an interval
+  to every row of its population). Record every lens with
+  `design_io self-check --id {design_id}`: `agrees`; `fixed`, with a `note` that says what did
+  not fit and the `changes`; or `not_checkable`. Only `data_fit` and `census_inference` take
+  `not_checkable`, and both take it when no source of the design was probed.
+- A fix of a mismatch the precheck found goes into the `changes` of `design_io self-check`,
+  as each field and its new value: the command changes the design and keeps the value before
+  and after. Never write such a fix with `design_io update`: the record would keep nothing of it,
+  and no mark would show that the scope changed. Never write a value before or after, or a
+  mark, yourself.
+- A period, a population or a column the data does not hold is fixed under `data_fit`:
+  narrow the design to what the data holds. The command marks such a design, and a design
+  whose sources or `data_scope` a fix changed (any key but `grain` and `denominator`, a
+  period too), as `scope_changed`, and the mark stays when the self-check runs again. The analyst reads a design of `scope_changed` before it runs,
+  unless `scope_fix` is in `delegation.gates`: then a delegated check has it reviewed and
+  judges it with the others, as [delegation.md](delegation.md) says. Which designs wait is
+  read from `ask_analyst` of `tree_io handover`, never worked out from the two.
+- A design that applies a test or an interval to every row of its population keeps its
+  method under `census_inference`: write in `methodology` what the rows are taken as a sample
+  of, and leave `data_scope` as it is.
+- When the output of `design_io self-check` says `needs_probe` (a fix changed `source_ids`),
+  run `design_io probe` and the self-check again. When it refuses, show stderr, put the
+  input right and run it again.
+- This self-check never stands in for the review of an agent that did not write the
+  designs: a delegated check has every design of its judgment reviewed as
+  [delegation.md](delegation.md) says, whatever the self-check found. That review reads
+  the record this precheck wrote, the values before and after of its fixes among them.
 
 #### Stopping an analysis
 

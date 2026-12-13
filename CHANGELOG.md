@@ -7,6 +7,77 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The review before a delegated hand-over reads the precheck of each design.** The review agent reads
+  `.insight/designs/{id}_precheck.yaml` (the row counts and column ranges of the probe, and each fix with its
+  values before and after) beside the design, takes the designs whose scope was changed from `scope_changed`
+  of `tree_io handover`, and gives `touches: ["scope"]` to a point that the fixed design no longer answers the
+  question of its node. It computes nothing the design answers from the record. `design_io probe` now stops
+  reading a local source after 5 minutes and a query of BigQuery after 15, and records the source as not read
+  for `timed_out` instead of hanging (#440).
+- **The analyst may delegate fixing the scope of a design to fit the data.** The question that asks what is
+  delegated lists a fifth judgment, データに合わせて分析の範囲を直すこと (`scope_fix`), chosen only with the check
+  before handing over. Without it, a design whose scope the precheck fixed always waits for the analyst:
+  `tree_io judge` refuses a delegated check that names it, or a design whose precheck is not done, and `tree_io handover` (`ask_analyst`) and the
+  page name the designs the analyst is asked about, each with why. With it, the design is reviewed and
+  handed over with the others unless the review finds that the fixed scope no longer answers its question
+  (`touches: ["scope"]`); the judgment keeps the values before and after, and the page lists that judgment
+  first on return. A delegation record written before this reads as it was (#439).
+- **`design_io probe` reads the data a design names and records what is there.** Given only the id of a
+  design, the command opens each source in its `source_ids` read-only and writes the row count and, column by
+  column, the minimum, the maximum, the nulls, the number of distinct values, the quartiles of a numeric
+  column and the values of a non-numeric column with twelve or fewer of them (none for a text column
+  that mostly holds numbers), to
+  `.insight/designs/{id}_precheck.yaml`. It reads local sources (a DuckDB file, a CSV); a source it cannot
+  read is recorded with the reason and the command still succeeds. A path the catalog writes is read only
+  inside the project; a file outside it is read only when `database_path_env` names it. A hidden file is not read, and a
+  file is read as a CSV only when its name ends in `.csv`, `.tsv` or `.txt`. The `connection` of a source never
+  reaches the output, an error or the record, and the validation hook refuses a hand write of the record.
+  The plugin now depends on `duckdb`. No skill runs the command yet (#434).
+- **`design_io probe` reads a BigQuery source only when the estimate is below a limit.** Through the analyst's
+  own `bq`, the command takes the bytes its one query reads (a dry run) and runs the query only when they are
+  below `probe.max_bytes_processed` in `.insight/config.yaml`; with no limit written, no BigQuery source is read.
+  A source over the limit is recorded with the estimate and the limit, one whose estimate cannot be had with
+  the reason only. The plugin handles no credentials and adds no dependency. Not yet tried against BigQuery
+  itself (#436, #441).
+- **`design_io self-check` records the self-check of a design and the fixes it made.** After the probe, the
+  dialogue agent answers five lenses (denominator, grain, primary metric, fit with the data, census and
+  inference) as `agrees`, `fixed` or `not_checkable`; a self-check that lacks a lens is refused. A fix names a
+  field of the design and its new value only: the command writes the design under the checks of
+  `design_io update` and reads the values before and after from the design into
+  `.insight/designs/{id}_precheck.yaml`. Fixes are kept when the self-check or the probe is run again. The
+  record now reads as stale once `source_ids`, `data_scope`, `metrics` or `methodology` of the design change,
+  and as one whose scope changed when a fix was made for the fit with the data or changed the sources or
+  the population. No skill runs the command yet (#435).
+- **The check before handing over shows the precheck of each design.** `tree_io handover` names, in
+  `precheck_not_done`, every design to hand over whose precheck record is missing, has no self-check or is
+  stale, with whether the probe is to run again; of the others it gives the fixes that changed the scope
+  (`scope_changed`, with the values before and after) and each source the probe did not read (`not_probed`,
+  with the reason), worded as the page words them. A design whose source could not be read is done once the
+  reason and the self-check are recorded. On the page, the section 「分析を任せる前の確認」 gains two rows: the
+  row count and the figures of each column the probe read, and the result of each lens with the values before
+  and after every fix; a design whose scope changed is marked at its head. A design whose precheck is not done
+  shows that, and no figure (#437).
+
+### Changed
+
+- **A round of several nodes checks each design against its data before the check before handing over.**
+  `/analysis-auto` Step 3H now runs `design_io probe` and `design_io self-check` for every design it hands
+  over, and asks for the check, or has the designs reviewed when it is delegated, only once every precheck is
+  done. The dialogue agent computes nothing the design answers, writes every fix it makes after the probe
+  through the self-check, keeps the method of a test on every row and writes what the rows are a sample of,
+  and goes on without a source the probe did not read. The self-check does not replace the review of an
+  agent that did not write the designs (#438).
+
+### Fixed
+
+- **A fix to any key of `data_scope` but `grain` and `denominator` now marks the design as one whose scope
+  changed, under every lens.** Before, a fix that added a period (`data_scope.period`) under a lens other than
+  `data_fit` got no mark, so a delegated check could hand the design over without `scope_fix` (#433).
+- **The page to upload no longer says that the check waits for the precheck, or which designs the analyst is
+  asked about.** The page sent with `/tree-upload` asks the client nothing (#433).
+
 ## [0.26.1] - 2026-12-12
 
 ### Changed

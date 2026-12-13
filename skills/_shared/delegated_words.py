@@ -49,8 +49,10 @@ JUDGMENT_HEADERS = ("判断", "何を決めたか", "課題", "比べた案", "�
 CHECK_HEADER = "確かめ"
 NOTHING_FOUND = "見つからなかった"
 NOT_PASSED = "（通らなかった）"
+NARROWED_LEAD = "データに合わせて範囲を直して任せた分析設計と、直す前と後（判断、分析設計、欄の順）:"
 READ_FIRST_LEAD = (
-    "確かめが通らなかった判断と、理由が残っていない判断を先に並べ、その後に任されて任せた分析設計を並べる。"
+    "データに合わせて範囲を直して任せた分析設計の判断を最初に並べ、直す前と後を出す。"
+    "次に、確かめが通らなかった判断と、理由が残っていない判断を並べ、その後に任されて任せた分析設計を並べる。"
     "任されて任せた分析設計は、確かめが通っていても、分母と粒度を分析者がまだ読んでいないので先に並べる。"
     "通らなかった判断も、後の判断で同じ対象の確かめが通ったものはたたむ。"
 )
@@ -97,6 +99,10 @@ class JudgmentRow:
     checks: tuple[str, ...] = ()
     # A check of it failed and no later judgment settled it (Delegation.still_held).
     held: bool = False
+    # The fixes that moved the scope of the designs it handed over, each as the
+    # check before the hand-over said it (tree_words.judgment_rows); a design its
+    # review held back is not among them (ADR-0095 6).
+    scope_changes: tuple[str, ...] = ()
 
 
 def row_cells(row: JudgmentRow) -> tuple[str, str, str, str, str]:
@@ -137,6 +143,22 @@ def _check_cell(row: JudgmentRow) -> Html | str:
     return el("ul", *(el("li", line) for line in row.checks))
 
 
+def _narrowed_list(rows: Sequence[JudgmentRow]) -> Html | None:
+    """The fixes of the narrowed designs *rows* handed over, above the table.
+
+    Outside the table, so a long value before and after is read at full width.
+    """
+    lines = [f"{r.id} {line}" for r in rows for line in r.scope_changes]
+    if not lines:
+        return None
+    return el(
+        "div",
+        el("p", NARROWED_LEAD),
+        el("ul", *(el("li", line) for line in lines)),
+        class_="narrowed",
+    )
+
+
 def _rows_table(rows: Sequence[JudgmentRow]) -> Html:
     return table(
         (*JUDGMENT_HEADERS, CHECK_HEADER),
@@ -152,9 +174,15 @@ def judgments_html(rows: Sequence[JudgmentRow]) -> Html | None:
     """
     if not rows:
         return None
-    # What a check held back first, then the hand-overs that passed.
-    first = [r for r in rows if _held(r)] + [
-        r for r in rows if read_first(r) and not _held(r)
+    # A narrowed design handed over first: its analysis runs on a scope the
+    # analyst did not read. Then what a check held back, then the hand-overs
+    # that passed.
+    narrowed = [r for r in rows if r.scope_changes]
+    held = [r for r in rows if _held(r) and r not in narrowed]
+    first = [
+        *narrowed,
+        *held,
+        *(r for r in rows if read_first(r) and r not in narrowed and r not in held),
     ]
     folded = [r for r in rows if not read_first(r)]
     return el(
@@ -162,6 +190,7 @@ def judgments_html(rows: Sequence[JudgmentRow]) -> Html | None:
         el("h2", JUDGMENTS_HEADING),
         el("p", JUDGMENTS_LEAD),
         el("p", READ_FIRST_LEAD),
+        _narrowed_list(narrowed),
         _rows_table(first) if first else el("p", NONE_HELD),
         el(
             "details",

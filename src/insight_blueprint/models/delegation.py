@@ -27,6 +27,7 @@ from pydantic import (
 )
 
 from insight_blueprint.models.common import THEME_ID_PATTERN
+from insight_blueprint.models.precheck import FieldChange
 from insight_blueprint.models.tree import QuestionTree, StatementKind
 
 
@@ -36,9 +37,14 @@ class DelegatedGate(StrEnum):
     Every other judgment is asked whatever the scope says (ADR-0085 5), so it
     has no name here and no scope can hold it. What a judgment of the gate
     names as its targets is on ``DelegatedJudgment``.
+
+    ``scope_fix`` is no gate of its own: it widens ``handover_check`` to the
+    designs whose scope a fix moved to fit the data, so it is delegated only
+    beside it and no judgment is of it (ADR-0095 4).
     """
 
     handover_check = "handover_check"
+    scope_fix = "scope_fix"
     endings = "endings"
     strength = "strength"
     next_question = "next_question"
@@ -159,11 +165,14 @@ class Counted(StrEnum):
 
     Only these were chosen (ADR-0088 2, ADR-0089 2): a wrong one changes what
     every number of the analysis means, so the analyst reads it on return.
+    ``scope`` is a point of a review of designs alone: the period or the
+    population of the design no longer answers its question (ADR-0095 6).
     """
 
     denominator = "denominator"
     grain = "grain"
     primary_metric = "primary_metric"
+    scope = "scope"
 
 
 # The kind of check each gate takes; a gate missing here takes none.
@@ -209,6 +218,13 @@ class JudgmentCheck(BaseModel):
     def _check_holes(self) -> Self:
         if self.kind is CheckKind.hole_hunt and any(p.touches for p in self.points):
             raise ValueError("points: a hole of a hole_hunt touches nothing counted")
+        if self.kind is not CheckKind.design_review and any(
+            Counted.scope in p.touches for p in self.points
+        ):
+            raise ValueError(
+                "points: only a design_review touches the scope: the period or "
+                "the population of a design no longer answers its question"
+            )
         return self
 
     @property
@@ -216,6 +232,19 @@ class JudgmentCheck(BaseModel):
         if self.kind is CheckKind.hole_hunt:
             return not self.points
         return not any(point.touches for point in self.points)
+
+
+class ScopeChanged(BaseModel):
+    """The fixes that moved the scope of one design a judgment handed over (ADR-0095 6).
+
+    ``tree_io judge`` reads them from the precheck of the design when it writes
+    the judgment, so the values before and after stay with it.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    target: str = Field(min_length=1)
+    changes: list[FieldChange] = Field(min_length=1)
 
 
 class DelegatedJudgment(BaseModel):
@@ -229,6 +258,7 @@ class DelegatedJudgment(BaseModel):
     gate                a target is                                the mark sits on
     ==================  =========================================  =====================
     ``handover_check``  a design id linked in the tree             none
+    ``scope_fix``       nothing: no judgment is of it              —
     ``endings``         a design id linked in the tree             the ``conclude`` or
                                                                    not-used-yet event
     ``strength``        the round the confirmation writes ("3"),   the statements written
@@ -246,13 +276,33 @@ class DelegatedJudgment(BaseModel):
     created_at: AwareDatetime
     # The reviews of the targets, written with the judgment (ADR-0088 5).
     checks: list[JudgmentCheck] = Field(default_factory=list)
+    # The targets whose scope a fix moved, each with those fixes (ADR-0095 6).
+    scope_changes: list[ScopeChanged] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _check_targets(self) -> Self:
+        if self.gate is DelegatedGate.scope_fix:
+            raise ValueError(
+                "gate: no judgment is of scope_fix: it widens the judgment of "
+                "handover_check"
+            )
         _no_blank("targets", self.targets)
         _no_repeat("targets", self.targets)
         self._check_checks()
+        self._check_scope_changes()
         return self
+
+    def _check_scope_changes(self) -> None:
+        if self.scope_changes and self.gate is not DelegatedGate.handover_check:
+            raise ValueError(
+                "scope_changes: only a judgment of handover_check holds them"
+            )
+        for changed in self.scope_changes:
+            if changed.target not in self.targets:
+                raise ValueError(
+                    f"scope_changes: {changed.target} is not a target of {self.id}"
+                )
+        _no_repeat("scope_changes", [c.target for c in self.scope_changes])
 
     def _check_checks(self) -> None:
         kind = _CHECK_OF_GATE.get(self.gate)
@@ -282,10 +332,11 @@ class DelegatedJudgment(BaseModel):
     def _leave_out_no_checks(
         self, handler: SerializerFunctionWrapHandler
     ) -> dict[str, Any]:
-        # A judgment that holds none is saved as it was before checks existed.
+        # A judgment that holds none is saved as it was before they existed.
         saved = handler(self)
-        if not saved.get("checks"):
-            saved.pop("checks", None)
+        for key in ("checks", "scope_changes"):
+            if not saved.get(key):
+                saved.pop(key, None)
         return saved
 
 
@@ -319,7 +370,17 @@ class DelegationScope(BaseModel):
                 raise ValueError(f"gates: {gate.value} is named twice")
         if self.ended_at is not None and self.ended_at < self.started_at:
             raise ValueError("ended_at: a scope does not end before it started")
+        if not self.fixes_scope <= (DelegatedGate.handover_check in self.gates):
+            raise ValueError(
+                "gates: scope_fix is delegated only with handover_check, the "
+                "check it widens"
+            )
         for judgment in self.judgments:
+            if judgment.scope_changes and not self.fixes_scope:
+                raise ValueError(
+                    f"judgments: {judgment.id} handed over a design whose scope "
+                    "changed, and this scope did not delegate scope_fix"
+                )
             if judgment.gate not in self.gates:
                 raise ValueError(
                     f"judgments: {judgment.id} is of the gate {judgment.gate.value}, "
@@ -336,6 +397,11 @@ class DelegationScope(BaseModel):
         if not saved.get("judgments"):
             saved.pop("judgments", None)
         return saved
+
+    @property
+    def fixes_scope(self) -> bool:
+        """Whether the analyst delegated fixing the scope to fit the data (ADR-0095 4)."""
+        return DelegatedGate.scope_fix in self.gates
 
     def state(self, tree: QuestionTree, now: datetime) -> DelegationState:
         """Where the scope stands for *tree* at *now*."""

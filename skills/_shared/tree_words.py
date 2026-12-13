@@ -19,7 +19,6 @@ from collections.abc import Iterable, Sequence
 from enum import StrEnum
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
-from insight_blueprint.models.check import CheckSubject
 from insight_blueprint.models.delegation import (
     CheckKind,
     DelegatedGate,
@@ -49,19 +48,31 @@ from skills._shared.delegated_words import (
     delegated_mark,
 )
 from skills._shared.design_note import (
-    FIGURES_HEADING,
     INTENT_LABEL,
-    SCOPE_WORDS,
-    SECTION_WORDS,
 )
 from skills._shared.design_note_check import (
     CHECK_HEADING,
     CHECK_LEAVES,
-    CHECK_SUBJECT_WORDS,
     CHECK_WHAT,
 )
-from skills._shared.design_note_words import EVENT_WORDS, intent_words_of, status_word
-from skills._shared.handover import COMPARED_ROWS, Absent, ChartPlan, HandoverRow
+from skills._shared.design_note_words import (
+    EVENT_WORDS,
+    intent_words_of,
+    status_word,
+)
+from skills._shared.handover import (
+    COMPARED_ROWS,
+    Absent,
+    ChartPlan,
+)
+from skills._shared.handover_words import HANDOVER_ROW_WORDS, NOT_WRITTEN
+from skills._shared.precheck_words import (
+    PROBE_ROW,
+    SCOPE_CHANGED_MARK,
+    SELF_CHECK_ROW,
+    change_label,
+    change_texts,
+)
 from skills._shared.tree_changes import ChangeKind
 
 # The words the page says of the subject (ADR-0055); YAML and code say root.
@@ -263,22 +274,7 @@ def asks_heading(count: int) -> str:
 # The check before a hand-over (ADR-0063): the page and tree_io handover name
 # the rows in these words, so the chat sums up a row as the page shows it.
 HANDOVER_HEADING = "分析を任せる前の確認"
-# A row the analysis note also names is named as the note names it.
-HANDOVER_ROW_WORDS = {
-    HandoverRow.intent: INTENT_LABEL,
-    HandoverRow.statement: "何に答えるか",
-    HandoverRow.criterion: CHECK_SUBJECT_WORDS[CheckSubject.criterion],
-    HandoverRow.population: SCOPE_WORDS["population"],
-    HandoverRow.grain: SCOPE_WORDS["grain"],
-    HandoverRow.denominator: SCOPE_WORDS["denominator"],
-    HandoverRow.sources: SECTION_WORDS["sources"],
-    HandoverRow.method: SECTION_WORDS["method"],
-    HandoverRow.metric: "主指標",
-    HandoverRow.extraction: CHECK_SUBJECT_WORDS[CheckSubject.extraction],
-    HandoverRow.chart: FIGURES_HEADING,
-}
 DIFFERS_WORD = "分析間の違い"
-NOT_WRITTEN = "書かれていない。"
 NO_CRITERION = "探索は判定しないので、判定の基準は無い。"
 ABSENT_WORDS = {Absent.not_written: NOT_WRITTEN, Absent.not_judged: NO_CRITERION}
 COMMENT_WORD = "コメント"
@@ -483,6 +479,7 @@ DECISION_LABELS = {
 # A gate as the question that delegates it names it (references/delegation.md).
 GATE_WORDS = {
     DelegatedGate.handover_check: "分析を任せる前の確認",
+    DelegatedGate.scope_fix: "データに合わせて分析の範囲を直すこと",
     DelegatedGate.endings: "分析の終え方",
     DelegatedGate.strength: f"{SUBJECT}への答えをどこまで言い切るか",
     DelegatedGate.next_question: NEXT_QUESTION_HEADING,
@@ -513,8 +510,29 @@ def _check_line(gate: DelegatedGate, check: JudgmentCheck) -> str:
 
 
 def _judged(judgment: DelegatedJudgment) -> str:
-    targets = (_target(judgment.gate, t) for t in judgment.targets)
+    narrowed = {changed.target for changed in judgment.scope_changes}
+    targets = (
+        _target(judgment.gate, t)
+        + (f"（{SCOPE_CHANGED_MARK}）" if t in narrowed else "")
+        for t in judgment.targets
+    )
     return f"{GATE_WORDS[judgment.gate]}: {'、'.join(targets)}"
+
+
+def _scope_change_lines(judgment: DelegatedJudgment) -> tuple[str, ...]:
+    """The fixes of each narrowed design *judgment* handed over: its review passed.
+
+    In the words of the check before the hand-over (change_label, change_texts)
+    and the form the chat says a fix: label, before, after.
+    """
+    return tuple(
+        f"{changed.target} {change_label(change.field)}: "
+        f"{'／'.join(before)} → {'／'.join(after)}"
+        for changed in judgment.scope_changes
+        if (check := judgment.check_of(changed.target)) is not None and check.passed
+        for change in changed.changes
+        for before, after in [change_texts(change)]
+    )
 
 
 def judgment_rows(
@@ -533,7 +551,16 @@ def judgment_rows(
             continue
         checks = tuple(_check_line(judgment.gate, c) for c in judgment.checks)
         held = record is not None and record.still_held(judgment)
-        rows.append(JudgmentRow(judgment_id, _judged(judgment), judgment, checks, held))
+        rows.append(
+            JudgmentRow(
+                judgment_id,
+                _judged(judgment),
+                judgment,
+                checks,
+                held,
+                _scope_change_lines(judgment),
+            )
+        )
     return tuple(rows)
 
 
@@ -667,7 +694,12 @@ def legend() -> Html:
             f"「{DIFFERS_WORD}」は、値の文字が分析設計の間で違えば付く。"
             "同じ意味を違う言葉で書いた行にも付く。"
             f"{COMMENT_WORD}欄に書いた文は、ボタンでこのページの中にまとめて出すだけで、"
-            "どこにも送らない。",
+            "どこにも送らない。"
+            f"「{PROBE_ROW}」と「{SELF_CHECK_ROW}」は、エージェントが確かめた結果を"
+            "命令が書いた記録から出す。エージェントが確かめ終えていない分析設計"
+            "（データの確かめが無い、読み直しが無い、確かめた後に変わった）は、"
+            "記録の数を出さない。"
+            "確かめていないデータソースには、確かめていない理由を書く。",
         ),
         el(
             "p",

@@ -92,6 +92,11 @@ cross-epic な設計判断・長期制約・`docs/ARCHITECTURE.md` への変更�
 | [0090](0090-run-a-flow-across-stories-end-to-end-before-the-gate.md) | Story をまたぐ流れは、Epic のゲートの前に端から端まで通す | Accepted |
 | [0091](0091-review-again-after-fixing-findings.md) | レビューの指摘は主張を減らして直し、最新のコミットにレビューを回し直して「マージ可」を得てから人間に渡す | Accepted |
 | [0092](0092-every-pr-changing-the-plugin-writes-a-changelog-line.md) | plugin を変える PR は、単発の PR も CHANGELOG に行を書く。CI で確かめ、利用者に効かない PR はラベルで外す | Accepted |
+| [0093](0093-the-dialogue-agent-may-see-the-data-before-the-check-but-not-the-answer.md) | 任せる前の確認の前に、対話エージェントはデータを見てよい。分析設計が答える値だけは計算しない（ADR-0007 と ADR-0063 を改める） | Accepted |
+| [0094](0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md) | データの確かめは、plugin の命令が `connection` を自分の中で読み、データソースの列ごとの集計だけを返す | Accepted |
+| [0095](0095-the-dialogue-agent-fixes-a-mismatch-with-the-data-and-a-design-whose-scope-changed-stays-with-the-analyst.md) | データとの食い違いは対話エージェントが直し、範囲を変えた分析設計は、分析者が任せていなければ分析者に残す（ADR-0088 と ADR-0085 を改める） | Accepted |
+| [0096](0096-the-data-probe-reads-local-sources-with-duckdb-as-a-dependency-of-the-plugin.md) | データの確かめは手元のデータソースを duckdb で読み、duckdb を plugin の依存に入れる | Accepted |
+| [0098](0098-the-data-probe-reads-bigquery-through-the-analysts-bq-below-a-limit-of-bytes.md) | データの確かめは BigQuery を分析者の環境の `bq` で読み、読む量の見積もりがバイトの上限より下のときだけ流す | Accepted |
 
 - ADR-0001〜0008 は旧形式のまま残す。ADR-0009 からは新形式（Problem と Decision Analysis の節を持つ）で書く。
 - 開発フローの決定の出典は [flow/](flow/README.md) にある。repo-template の ADR のコピーで、`FLOW-000N` と表記する。

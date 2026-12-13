@@ -16,14 +16,16 @@ import pytest
 from insight_blueprint.models.analysis_stage import AnalysisStage
 from insight_blueprint.models.design import AnalysisDesign
 from skills._shared.handover import HandoverDesign, HandoverRow
+from skills._shared.handover_words import (
+    HANDOVER_ROW_WORDS,
+    NOT_WRITTEN,
+)
 from skills._shared.tree_words import (
     ASKS_LEAD,
     DIFFERS_WORD,
     GATHER_BUTTON,
-    HANDOVER_ROW_WORDS,
     LINKED_NODES,
     NO_CRITERION,
-    NOT_WRITTEN,
     handover_heading,
 )
 from tests._handover import LONG_SQL, confirmation, exploration, handed_tree
@@ -115,7 +117,12 @@ class TestTheSectionLaysTheDesignsSideBySide:
         ]
 
         # The comment of each design comes last, under what it comments on.
-        assert rows == [*(r.value for r in HandoverRow), "comment"]
+        assert rows == [
+            *(r.value for r in HandoverRow),
+            "probe",
+            "self_check",
+            "comment",
+        ]
 
     def test_each_row_is_named_in_the_analysts_word(self) -> None:
         root = _page()

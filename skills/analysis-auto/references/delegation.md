@@ -24,21 +24,24 @@ and in a round of several nodes alike.
 
   ```
   私に任せる判断と、どこまで任せるかを決めます。
-  任せられる判断は、次の4つです。
+  任せられる判断は、次の5つです。
   1. 分析を任せる前の確認（今回任せる分析設計を、このまま任せるか）
-  2. 分析の終え方（戻った分析を、どの結論で終えるか）
-  3. 主題への答えをどこまで言い切るか
-  4. 次に調べる論点
+  2. データに合わせて分析の範囲を直すこと（分析設計が読む期間や対象がデータに無いとき、データにある範囲に直して任せるか）
+  3. 分析の終え方（戻った分析を、どの結論で終えるか）
+  4. 主題への答えをどこまで言い切るか
+  5. 次に調べる論点
   任せると答えると、選んだ判断では止まらずに私が決めて、巡回を続けます。選ばなかった判断では、今までどおり止まって聞きます。
   分析を任せる前の確認を任せると、分析設計を書いていない別のエージェントが、任せる分析設計を並べてレビューしてから任せます。分母・粒度・主指標に触れる指摘が出た分析設計は任せずに残すので、その回は終わらず、次の回へは進みません。
+  データに合わせて分析の範囲を直すことを任せると、範囲を直した分析設計も、別のエージェントがレビューしてから任せます。直した分析設計が論点に答えなくなるという指摘が出たら、任せずに残します。任せないと、範囲を直した分析設計は必ず残して、戻ったときに聞きます。2 は、1 を任せたときだけ選べます。
   分析の終え方を任せると、結果も書いていない別のエージェントがレビューしてから決めます。分母・粒度・主指標に触れる指摘が出た分析は、結論を書かずに「まだ使わない」にします。外へ送ること、コストやリスクが高いときの判定、宣言したデータソースの外への通信、許可していないパッケージを使うこと、データソースの登録、論点を区切ること、主題そのものを見直すこと、任せた分析からの確認は、任せられないので、いつも止まって聞きます。
   任せるのは、いつでもやめられます。
   どの判断を任せますか。あわせて、どこまで任せるかを、次のどれかで答えてください。主題への答えに「まだ決められないこと」が無くなるまで、巡回を何回か終えるまで、決めた時刻まで。
   ```
 
 - Never choose a judgment or an end the analyst did not name: when the reply leaves one
-  out, ask for that one again. A reply such as 「全部」 names all four judgments, and names
-  no end.
+  out, ask for that one again. A reply such as 「全部」 names all five judgments, and names
+  no end. A reply that names `scope_fix` without `handover_check` cannot be written: ask
+  again whether the check before handing over is delegated too.
 - Write the reply, with the judgments in `gates` and the end in `until`:
 
 ```bash
@@ -64,6 +67,7 @@ echo '{"gates": ["endings", "strength"], "until": {"kind": "rounds", "rounds": 2
 | `gates` | The judgment | Words for the analyst |
 |---|---|---|
 | `handover_check` | **check before handing over** (Step 3H) | 分析を任せる前の確認 |
+| `scope_fix` | no gate of its own: whether the **check before handing over** also judges a design whose scope the precheck fixed to fit the data | データに合わせて分析の範囲を直すこと |
 | `endings` | **reflection** (Step 3), **endings** (Step 3H) | 分析の終え方 |
 | `strength` | the choice on the screen of the **theme reflection** | 主題への答えをどこまで言い切るか |
 | `next_question` | the tree decision of the **theme reflection** | 次に調べる論点 |
@@ -152,6 +156,7 @@ the answer, which writes the mark on the record of the answer
 | `gates` | The gate | What you answer |
 |---|---|---|
 | `handover_check` | **check before handing over** (Step 3H) | Which designs are handed over, answered after an agent that did not write them reviewed them; a design the review held back stays for the analyst (*The check before handing over*) |
+| `scope_fix` | none of its own: it widens `handover_check` | Nothing by itself, and no judgment is written with the gate `scope_fix`. With it, the judgment of `handover_check` takes a design of `scope_changed` too (*The check before handing over*) |
 | `endings` | **reflection** (Step 3), **endings** (Step 3H) | How each analysis of `ask_first` ends (*How an analysis ends*) |
 | `strength` | the screen of the **theme reflection** (`/analysis-reflection` T3) | How far each sentence of the subject is said (*How far the answer to the subject is said*) |
 | `next_question` | the decision of the **theme reflection** (`/analysis-reflection` T7) | Which node comes next, and why (*The next node*) |
@@ -159,16 +164,33 @@ the answer, which writes the mark on the record of the answer
 #### The check before handing over
 
 At **check before handing over** of Step 3H, with `handover_check` in `delegation.gates`,
-ask the analyst nothing about the designs of `design_ids` that `left_for_analyst` of
-`tree_io handover` does not name: have them reviewed, and hand over the ones the review did
-not hold back
+have no design reviewed until `precheck_not_done` is empty: `tree_io judge` refuses a
+design of `precheck_not_done`, one whose precheck is not done, so run its precheck first, as
+item 3 of Step 3H says. Then ask the analyst nothing about the designs of `design_ids` that
+`ask_analyst` of `tree_io handover` does not name: have them reviewed, and hand over the
+ones the review did not hold back
 ([ADR-0088](../../../docs/adr/0088-the-check-before-handing-over-is-delegated-after-a-review.md)).
+
+`ask_analyst` names each design the analyst is asked about even here, with `why`:
+`left_for_analyst`, when a review held it back, and `scope_changed`, when its precheck fixed
+its scope to fit the data. A design of `scope_changed` is named while `scope_fix` is not in
+`delegation.gates`, whatever a review would find
+([ADR-0095](../../../docs/adr/0095-the-dialogue-agent-fixes-a-mismatch-with-the-data-and-a-design-whose-scope-changed-stays-with-the-analyst.md) 5).
+Never work out yourself which designs these are: `tree_io judge` refuses a judgment that
+names a design of `ask_analyst`. Ask the analyst about the designs of `ask_analyst` as item
+4 below says, and have the other designs reviewed without waiting for the answer.
+
+With `scope_fix` in `delegation.gates`, a design of `scope_changed` is not named: it is
+reviewed and judged with the others (ADR-0095 6). `tree_io judge` keeps the values before
+and after of its fixes in `scope_changes` of the judgment, read from the record of its
+precheck: never write `scope_changes` yourself, in the judgment or in its reason.
 
 1. Start one review agent for a `design_review`: a subagent that did not write the
    designs, never yourself and never an execution agent. Give it the brief of
    [delegated-review.md](../../analysis-review/references/delegated-review.md) with those
-   designs. It reads them side by side, writes nothing and returns
-   the points of each design.
+   designs and the theme, so that it reads the record of the precheck of each and the
+   `scope_changed` of `tree_io handover` too. It reads them side by side, writes nothing and
+   returns the points of each design.
 2. Write the judgment with what the agent returned as its `checks`, one `design_review` for
    each design, unchanged: never add, drop or judge points yourself.
 
@@ -177,7 +199,7 @@ echo '{"gate": "handover_check", "targets": ["LIB-H01", "LIB-H02"], "reason": {"
 ```
 
 3. Its output names in `held_back` the designs whose review touched the denominator, the
-   grain or the primary metric. Hand over every other design of the judgment: move it into
+   grain, the primary metric or the scope. Hand over every other design of the judgment: move it into
    the analysis as **premortem** of Step 3H says. Never hand over a design of `held_back`:
    it stays before its run, as it is.
 
@@ -185,11 +207,13 @@ echo '{"gate": "handover_check", "targets": ["LIB-H01", "LIB-H02"], "reason": {"
 design_io transition --id LIB-H01 --target analyzing
 ```
 
-4. From then on `tree_io handover` names those designs in `left_for_analyst`, whatever is
-   delegated. A design of `left_for_analyst` is the analyst's: ask the analyst the check
-   before handing over for those designs alone, as item 3 of Step 3H does when nothing is
-   delegated, saying the `text` of each point the review found, and never review it again
-   on a delegated judgment: `tree_io judge` refuses it. Until the analyst answers, the designs handed over go on, and
+4. From then on `tree_io handover` names those designs in `left_for_analyst`, and so in
+   `ask_analyst`, whatever is delegated. Every design of `ask_analyst` is the analyst's, those
+   of `left_for_analyst` among them: ask the analyst the check before handing over for the
+   designs of `ask_analyst` alone, as item 3 of Step 3H does
+   when nothing is delegated. For a design of `left_for_analyst`, say the `text` of each
+   point the review found, and never review it again on a delegated judgment:
+   `tree_io judge` refuses it. Until the analyst answers, the designs handed over go on, and
    the round does not end: `tree_io position` shows no screen while a design of the round
    is before its run, so the walk never reaches the next round.
 
