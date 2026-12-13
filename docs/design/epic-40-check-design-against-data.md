@@ -726,7 +726,7 @@ Story 40.7 で決めた。
   対話エージェントはレビューのエージェントに、分析設計に加えてテーマを渡す（`delegation.md` の The check before handing over の 1）。
 - Why: US-4 AC 4 は、レビューがデータの確かめの値と直す前と後の値を分析設計と照らすと決めた。`tree_io handover` の出力には列の集計が無く、記録には範囲を変えた印が無い（印は保存せず、直しから読む）。
 - Criteria: M1 データの確かめの値と直す前と後の両方を読む（US-4 AC 4）。M2 手順の文が出し分ける条件がコードの出力にある（FLOW-0027）。W1 足す命令の数（中、YAGNI）。
-  比べた案は、(a) 記録のファイルと `handover` の `scope_changed`、(b) `handover` の出力だけ、(c) 記録を読む命令（`design_io checked` の形）を足す、の3つ。(b) は M1 を満たさない。(c) は W1 で負け、記録の読みに要る範囲を変えた印はどちらにしても `handover` にしか出ない。
+  比べた案は (a) 記録のファイルと `handover` の `scope_changed`、(b) `handover` の出力だけ、(c) 記録を読む命令（`design_io checked` の形）を足す、の3つ。(b) は M1 を満たさない。(c) は W1 で負ける。そのうえ、レビューに要る範囲を変えた印は、命令を足しても `handover` にしか出ない。
   記録のファイルだけを読んで印を導かせる案は M2 を満たさない（印の規則がレビューの文にもう1つできる）。(a) を採った。
 - Affected modules: `skills/analysis-review/references/delegated-review.md`、`skills/analysis-auto/references/delegation.md`、`skills/analysis-auto/references/handover.md`（The precheck of a design の最後の箇条）。
 - Alternatives considered: レビューのブリーフに記録の値を対話エージェントが書き写して渡す（ADR-0095 の 2 の「値を書き写さない」に反する）。
@@ -743,7 +743,7 @@ Story 40.7 で決めた。
 - Criteria: M1 手順が命令を呼ぶ順に呼ぶ（ADR-0090）。W1 Story ごとのテストを繰り返さない（ブリーフ）。W2 手順の文を変えたらテストが落ちる（高、ADR-0010）。
   レビューの点は手順の文の例の JSON から作り、判断の理由は `delegation.md` が示す判断から作る。古いブリーフ（Story 40.7 の前）では2件が落ちることを確かめた。
 - Affected modules: `tests/integration/test_handover_precheck_flow.py`。
-- Alternatives considered: `tests/tree_io/test_scope_fix.py` の fixture `narrowed` を土台にする（手順の文の probe と self-check を流さず、命令を直に呼ぶ。手順の文との食い違いを拾えない）。
+- Alternatives considered: `tests/tree_io/test_scope_fix.py` の fixture `narrowed` から作る（手順の文の probe と self-check を流さず、命令を直に呼ぶ。手順の文との食い違いを拾えない）。
 - Consequences: 対話エージェントが手順の文のとおりに動くかは、このテストでは確かめない。Epic のゲートの実データの段で確かめる。
 
 ### Decision: a-read-past-its-time-is-left-unread-as-timed-out
@@ -754,8 +754,8 @@ Story 40.7 で決めた（40.3 のレビューの N-4。PM に DA を送った�
   時間切れのデータソースは流さず、理由 `timed_out`（`NotProbedReason` に足した）を記録に残す。命令は失敗にしない。上限は固定で、設定にしない（定数は `models/precheck.py` の `LOCAL_READ_SECONDS`・`BIGQUERY_READ_SECONDS`）。
 - Why: `bq` には時間の上限があったが、手元のデータソースには無く、大きいファイルで命令が戻らなかった。
 - Criteria: M1 命令がいつか戻り、データソースを流さずに理由を残す（N-4、US-1 AC 5）。W1 分析者が読む理由の文と、`handover.md` の理由の表が正しい（高、Claude の推測）。W2 足す型と設定の量（中、YAGNI）。
-  上限は、固定と設定（`probe.max_seconds`）を比べ、W2 で固定を採った。流さなくても任せる前の確認に出せる（US-3 AC 4）ので、回は止まらない。
-  理由は、`timed_out` を足す案と、`unreadable`・`no_estimate` を使い回す案を比べた。使い回すと、理由の文（「ファイルか表が無い」「見積もれなかった」）と理由の表（分析者が直す所）が誤る。決め手は W1。
+  上限の決め方は固定と設定（`probe.max_seconds`）を比べ、W2 で固定を採った。流さなくても任せる前の確認に出せる（US-3 AC 4）ので、回は止まらない。
+  記録に残す理由では、`timed_out` を足す案と、`unreadable`・`no_estimate` を使い回す案を比べた。使い回すと、理由の文（「ファイルか表が無い」「見積もれなかった」）と理由の表（分析者が直す所）が誤る。決め手は W1。
 - Affected modules: `src/insight_blueprint/models/precheck.py`、`skills/_shared/source_probe.py`、`skills/_shared/tree_words.py`、`skills/analysis-auto/references/handover.md`（理由の表）。
 - Alternatives considered: 分析設計1つ全体で上限を持つ（データソースの数で待つ時間が変わるが、どのデータソースで止めたかが記録に残らない）。
 - Consequences: Domain Model の `NotProbedReason` に `timed_out` が増えた（人間の承認が要る）。BigQuery の本番の問い合わせの時間切れは、今まで `unreadable` だった。
