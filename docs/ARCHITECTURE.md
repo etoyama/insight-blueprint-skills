@@ -377,6 +377,7 @@ sequenceDiagram
     participant PM as /premortem
     participant NB as /analysis-notebook + python
     participant W as 実行エージェント（分析設計ごと）
+    participant RV as 書いていないエージェント（任せる前のレビュー）
     participant TU as /tree-upload
     participant FS as .insight/
     participant DC as Artifact
@@ -414,7 +415,20 @@ sequenceDiagram
         opt 決定が2つ以上の論点を指す（まとめて任せる巡回。下の design から分析設計ごとの結論までの代わりに進む）
             D->>IO: design_io create（論点ごとに in_review、データの範囲つき）→ tree_io link（順に）
             D->>IO: tree_io render → tree_io handover（任せる前の確認の節と、分析間の違い、事前確認の済んでいない分析設計）
-            D->>U: 【KEEP】分析を任せる前の確認（そのまま任せるか、コメントを返すか、任せない分析設計を止めるか）
+            loop 事前確認の済んでいない分析設計ごと（precheck_not_done が空になるまで）
+                D->>IO: design_io probe（分析設計の id だけ。行数と列ごとの集計、流さなかった理由を記録に書く）
+                D->>IO: design_io self-check（5つの観点の結果と直し。直す前と後を記録に書く）
+                D->>IO: tree_io render → tree_io handover
+            end
+            alt 任せる前の確認が任されていない
+                D->>U: 【KEEP】分析を任せる前の確認（そのまま任せるか、コメントを返すか、任せない分析設計を止めるか。範囲を直した分析設計は直す前と後を添える）
+            else 任せる前の確認が任されている
+                D->>RV: design_review（ask_analyst に無い分析設計と、テーマ）
+                RV->>FS: 分析設計、設計の事前確認の記録、tree_io handover の scope_changed を読む（何も書かない）
+                RV-->>D: 分析設計ごとの点（分母・粒度・主指標・範囲に触れるもの）
+                D->>IO: tree_io judge（点をそのまま。範囲を変えた分析設計には直す前と後を記録から写す）
+                D->>U: 【KEEP】ask_analyst の分析設計だけを聞く（ほかは答えを待たずに任せる）
+            end
             D->>PM: 任せる分析設計の全部を premortem にかける
             D->>IO: design_io transition（in_review→analyzing、順に）
             par 分析設計ごとに並行
@@ -423,7 +437,7 @@ sequenceDiagram
                 alt 読んだ内容のまま進められる
                     W->>IO: design_io journal-append（結果を journal に書く）
                 else 分析者が読んだ内容を変えないと進めない
-                    W->>IO: design_io ask-analyst（データに触る前に、確認を journal に書く）
+                    W->>IO: design_io ask-analyst（分析がデータを読む前に、確認を journal に書く）
                 end
                 W-->>D: 戻る
             end
@@ -1174,6 +1188,7 @@ classDiagram
     DelegatedJudgment "1" *-- "0..*" ScopeChanged : 範囲を変えて任せた対象の直し
     ScopeChanged "1" *-- "1..*" FieldChange : 事前確認の記録から judge が写す
     JudgmentCheck --> CheckKind : kind（gate で決まる）
+    JudgmentCheck ..> DesignPrecheck : design_review が記録を読む（何も書かない）
     JudgmentCheck "1" *-- "0..*" CheckPoint : 見つけた点
     CheckPoint --> Counted : touches（0個以上。穴探しの点は持たない）
     DelegationScope --> UntilSubjectAnswered : until（3つのうち1つ）
