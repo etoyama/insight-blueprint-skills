@@ -168,7 +168,9 @@ class TestWithoutItANarrowedDesignStaysForTheAnalyst:
         named = tree_io.handover("LIB", base_dir=narrowed)["precheck_not_done"]
         assert [d["design_id"] for d in named] == ["LIB-H02"]
 
-        with pytest.raises(ValueError, match="LIB-H02.*scope_fix"):
+        # Refused as not done before its scope is read: the mark is read from
+        # a done precheck only, the one rule the check before a hand-over shows.
+        with pytest.raises(ValueError, match="LIB-H02 is not done"):
             _judgment(narrowed, "handover_check", ["LIB-H02"])
 
     def test_it_is_refused_again_once_the_analyst_took_fixing_back(

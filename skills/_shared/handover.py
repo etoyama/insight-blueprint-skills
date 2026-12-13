@@ -19,8 +19,8 @@ from insight_blueprint.models.precheck import (
     FieldChange,
     PrecheckReading,
     SourceProbe,
+    done_scope_changes,
     reading_of,
-    scope_changes,
 )
 from insight_blueprint.models.tree import QuestionTree, TreeDecisionKind
 from skills._shared.design_note_words import intent_word, statement_of, step_text
@@ -185,8 +185,7 @@ class HandoverDesign:
     @property
     def scope_changes(self) -> list[FieldChange]:
         """The fixes that moved its scope, once its precheck is done; else none."""
-        record = self.precheck.precheck
-        return scope_changes(record) if self.precheck_done and record else []
+        return done_scope_changes(self.precheck)
 
     @property
     def probed(self) -> list[SourceProbe]:

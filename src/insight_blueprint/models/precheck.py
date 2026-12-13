@@ -420,3 +420,16 @@ def reading_json(reading: PrecheckReading) -> dict[str, Any]:
         "scope_changed": reading.scope_changed,
         "record": precheck_json(reading.precheck) if reading.precheck else None,
     }
+
+
+def done_scope_changes(reading: PrecheckReading) -> list[FieldChange]:
+    """The fixes that moved the scope, once the precheck is done; else none.
+
+    The one rule of what a design leaves for the analyst by its precheck: the
+    check before a hand-over shows these, and ``tree_io judge`` keeps them and
+    refuses a design that has them when fixing the scope is not delegated
+    (ADR-0095 5).
+    """
+    if reading.state != "done" or reading.precheck is None:
+        return []
+    return scope_changes(reading.precheck)

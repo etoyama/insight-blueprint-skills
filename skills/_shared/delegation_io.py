@@ -21,7 +21,7 @@ from insight_blueprint.models.delegation import (
     DelegationState,
     ScopeChanged,
 )
-from insight_blueprint.models.precheck import scope_changes
+from insight_blueprint.models.precheck import done_scope_changes
 from insight_blueprint.models.tree import QuestionTree
 from skills._shared._atomic import atomic_write_yaml, write_lock
 from skills._shared.design_io import DEFAULT_BASE_DIR
@@ -160,16 +160,19 @@ def _check_targets(tree: QuestionTree, gate: DelegatedGate, targets: list[str]) 
 def _scope_changed(targets: list[str], base_dir: Path) -> list[ScopeChanged]:
     """The designs of *targets* whose scope a fix moved, each with those fixes.
 
-    Read from the record of the precheck, done or stale: a fix is never
-    dropped from it, so a design that went stale since is still one whose
-    scope changed.
+    Raises ValueError when the precheck of a target is not done: a record
+    that does not read is no record, and its mark is lost with it, so the
+    check takes a design only once its precheck is done.
     """
-    readings = ((t, precheck_reading(t, base_dir)) for t in targets)
-    return [
-        ScopeChanged(target=target, changes=scope_changes(reading.precheck))
-        for target, reading in readings
-        if reading.scope_changed and reading.precheck is not None
-    ]
+    readings = [(t, precheck_reading(t, base_dir)) for t in targets]
+    not_done = [t for t, reading in readings if reading.state != "done"]
+    if not_done:
+        raise ValueError(
+            f"targets: the precheck of {', '.join(not_done)} is not done, "
+            "so it is neither reviewed nor handed over yet"
+        )
+    changed = ((t, done_scope_changes(reading)) for t, reading in readings)
+    return [ScopeChanged(target=t, changes=c) for t, c in changed if c]
 
 
 def _next_judgment_id(record: Delegation) -> str:
@@ -238,18 +241,6 @@ def judge(
                     f"targets: the scope of {changed} was changed to fit the data "
                     "and scope_fix is not delegated, so the analyst is asked "
                     "before it is handed over"
-                )
-            # A record that does not read is no record, and its mark is lost with it:
-            # the check takes a design only once its precheck is done.
-            not_done = [
-                t
-                for t in judgment.targets
-                if precheck_reading(t, base_dir).state != "done"
-            ]
-            if not_done:
-                raise ValueError(
-                    f"targets: the precheck of {', '.join(not_done)} is not done, "
-                    "so it is neither reviewed nor handed over yet"
                 )
         scope.judgments.append(judgment)
         # Read back before any journal is read, so a malformed cite never reaches a path.
