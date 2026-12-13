@@ -65,6 +65,11 @@ KEPT = [
 @pytest.fixture
 def narrowed(tree: Path) -> Path:
     """LIB-H01 as written and LIB-H02 narrowed to the data, both prechecked, to hand over."""
+    return _prechecked(tree, **NARROWED)
+
+
+def _prechecked(tree: Path, **fixed_in_second: dict) -> Path:
+    """LIB-H01 as written and LIB-H02 with *fixed_in_second*, both prechecked."""
     data = tree.parent / "data"
     data.mkdir()
     (data / "lib_holds.csv").write_text(
@@ -85,7 +90,7 @@ def narrowed(tree: Path) -> Path:
         design_id = _design(tree, f"{node_id} の問い", ["lib_holds"])
         tree_io.link_design("LIB", node_id, design_id, base_dir=tree)
     _checked(tree, "LIB-H01")
-    _checked(tree, "LIB-H02", **NARROWED)
+    _checked(tree, "LIB-H02", **fixed_in_second)
     return tree
 
 
@@ -172,6 +177,24 @@ class TestWithoutItANarrowedDesignStaysForTheAnalyst:
         # a done precheck only, the one rule the check before a hand-over shows.
         with pytest.raises(ValueError, match="LIB-H02 is not done"):
             _judgment(narrowed, "handover_check", ["LIB-H02"])
+
+    def test_a_new_key_of_the_scope_fixed_under_another_lens_is_refused(
+        self, tree: Path
+    ) -> None:
+        # DataScope takes keys beyond its three, and a fix of one moves what
+        # the data has to hold as much as a fix of the population does.
+        dated = _prechecked(
+            tree,
+            grain={
+                "result": "fixed",
+                "note": "読む期間を書いていなかった",
+                "changes": {"data_scope": {**SCOPE, "period": "2025年度"}},
+            },
+        )
+        _delegated(dated, "handover_check")
+
+        with pytest.raises(ValueError, match="LIB-H02.*scope_fix"):
+            _judgment(dated, "handover_check", ["LIB-H02"])
 
     def test_it_is_refused_again_once_the_analyst_took_fixing_back(
         self, narrowed: Path

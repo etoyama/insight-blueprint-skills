@@ -434,4 +434,5 @@ def test_the_lead_names_the_conditions_of_the_mark() -> None:
     )
 
     assert LENS_WORDS[SelfCheckLens.data_fit] in PRECHECK_LEAD
-    assert "データソースか対象" in PRECHECK_LEAD
+    # A period is a key of the scope too: the mark is not only of the population.
+    assert "データソースか、対象・期間などの読む範囲" in PRECHECK_LEAD

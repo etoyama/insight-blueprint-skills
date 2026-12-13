@@ -62,7 +62,8 @@ PRECHECK_LEAD = (
     f"「{SELF_CHECK_ROW}」は、エージェントが分析設計をデータと見比べて読み直した結果で、"
     "直した欄は直す前と後を並べる。"
     f"「{SCOPE_CHANGED_MARK}」は、エージェントが「{LENS_WORDS[SelfCheckLens.data_fit]}」を見て"
-    "分析設計を直したか、どの点を見たときでもデータソースか対象を直した分析設計に付く。"
+    "分析設計を直したか、どの点を見たときでもデータソースか、"
+    "対象・期間などの読む範囲を直した分析設計に付く。"
     f"直した欄は「{SELF_CHECK_ROW}」の表で読む。"
 )
 # Why a design waits for the analyst though the check is delegated (handover.AskWhy).

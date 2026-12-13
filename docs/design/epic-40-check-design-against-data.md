@@ -284,14 +284,15 @@ classDiagram
 範囲を変えた印は保存せず、直しから読む。次のどちらかの直しを持つ分析設計は、範囲を変えたと読む。
 
 - 観点がデータとの照らし合わせ（`data_fit`）の直し。
-- どの観点でも、データソース（`source_ids`）か対象（`data_scope.population`）を変える直し。
+- どの観点でも、データソース（`source_ids`）か、数え方（`data_scope.grain`・`data_scope.denominator`）を除く範囲（`data_scope.population`、期間などほかのキー）を変える直し。
+  `data_scope` は3つのほかのキーも持てるので、期間を足す直しも範囲を変える（ゲートのレビュー M1 で直した）。
 
 直しは自己点検をやり直しても消えないので、印は分析者がその分析設計を任せるか外すまで残る。
 
 Story 40.2 が足した決まり（図の形は変えていない）:
 
 - 直しの欄の名前（`FieldChange.field`）は、分析設計の欄の名前である。前と後がどちらも対応の形の欄（`data_scope`、`methodology`）は、変わったキーごとに1つの直しにし、
-  `data_scope.population` のように書く。対象を変える直しは、`data_scope.population` か、`data_scope` を丸ごと足す・消す直し（`data_scope`）である。
+  `data_scope.population` のように書く。範囲を変える直しは、`data_scope.grain`・`data_scope.denominator` を除く `data_scope` のキーの直しか、`data_scope` を丸ごと足す・消す直し（`data_scope`）である。
 - 「確かめられない」の決まり（上の表の `SelfCheckItem`）は、自己点検がそのデータの確かめを読んだもの（`checked_at` が `probed_at` より後）のときだけ当てる。
   データの確かめを流し直すと、前の自己点検は残るが、新しいデータの確かめを読んでいないので、記録は古いと読む。
 - 済んだ・古い・自己点検が無い・記録が無い（`state`）は `design_precheck.precheck_reading` が返す。40.4 の `tree_io handover` とページはこれを読む。

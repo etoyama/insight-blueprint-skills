@@ -366,7 +366,8 @@ class TestTheScopeMark:
         assert self._marked(SelfCheckLens.data_fit, field)
 
     @pytest.mark.parametrize(
-        "field", ["source_ids", "data_scope", "data_scope.population"]
+        "field",
+        ["source_ids", "data_scope", "data_scope.population", "data_scope.period"],
     )
     @pytest.mark.parametrize("lens", list(SelfCheckLens)[:3])
     def test_a_fix_of_the_scope_is_marked_under_any_lens(

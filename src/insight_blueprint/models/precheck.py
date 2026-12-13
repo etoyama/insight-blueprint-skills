@@ -190,9 +190,9 @@ NEEDS_DATA = (SelfCheckLens.data_fit, SelfCheckLens.census_inference)
 # A Literal, not a class: the result is only ever compared against these words.
 SelfCheckResult = Literal["agrees", "fixed", "not_checkable"]
 
-# A fix to any of these changes what the data has to hold, so the analyst is
-# asked again whichever lens it was made under.
-SCOPE_FIELDS = ("source_ids", "data_scope", "data_scope.population")
+# The keys of the data scope that say how a row is counted, not which rows: a
+# fix of one under its own lens is a mismatch inside the design (ADR-0095 3).
+COUNTING_KEYS = ("data_scope.grain", "data_scope.denominator")
 
 # The fields of a design its digest remembers: what a self-check reads.
 PRECHECKED_FIELDS = ("source_ids", "data_scope", "metrics", "methodology")
@@ -349,7 +349,8 @@ class DesignPrecheck(BaseModel):
 def scope_changes(precheck: DesignPrecheck) -> list[FieldChange]:
     """The fixes that moved what the data has to hold, in the order of the record.
 
-    Every fix of ``data_fit``, and a fix of any lens to a field of ``SCOPE_FIELDS``.
+    Every fix of ``data_fit``, and a fix of any lens to what the data has to hold
+    (``changes_scope``).
     ``DesignPrecheck.scope_changed`` is whether there is one; the check before a
     hand-over shows them with their values before and after (ADR-0095 2).
     """
@@ -363,8 +364,19 @@ def _scope_changes_of(check: SelfCheck) -> list[FieldChange]:
         change
         for item in check.items
         for change in item.changes
-        if item.lens is SelfCheckLens.data_fit or change.field in SCOPE_FIELDS
+        if item.lens is SelfCheckLens.data_fit or changes_scope(change.field)
     ]
+
+
+def changes_scope(field: str) -> bool:
+    """Whether a fix of *field* changes what the data has to hold, whatever its lens.
+
+    The sources, and the data scope but for how a row is counted. A data scope
+    holds keys beyond its three (a period), and a fix of one is a fix of the scope.
+    """
+    if field in ("source_ids", "data_scope"):
+        return True
+    return field.startswith("data_scope.") and field not in COUNTING_KEYS
 
 
 def precheck_json(precheck: DesignPrecheck) -> dict[str, Any]:
