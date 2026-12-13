@@ -274,7 +274,7 @@ methodology = {
 - Name each data source as `{source:ID}`, where `ID` is an id in `source_ids`. `/analysis-notebook`
   replaces it with the location in the source's `connection`. Never write a path, host, project id or
   table name: the design is read by every later skill and by the report, and `connection`
-  reaches no model's context but the notebook's: `design_io probe` reads it in its own process
+  reaches no model's context but that of `/analysis-notebook`: `design_io probe` reads it in its own process
   and never prints it ([ADR-0022](../../docs/adr/0022-connection-reaches-only-the-notebook.md),
   [ADR-0094](../../docs/adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md)).
 - If the source is a SQL table: write the query with key columns from the schema and the filter
@@ -290,12 +290,12 @@ methodology = {
 
 > **Under `/analysis-auto`, in a round of several nodes** (its Step 3H): draft every field from
 > the Framing Brief and write the `data_scope`, then create the design (Step 3) without asking.
-> The analyst reads the design on the page, beside the others, before anything runs, and a
+> The analyst reads the design on the page, beside the others, before any analysis runs, and a
 > design without a `data_scope` is not put to that check until it states one
 > ([ADR-0066](../../docs/adr/0066-a-design-may-state-its-population-grain-and-denominator.md)).
 > Before that check, the driver runs the precheck of each design (its Step 3H,
-> *The precheck of a design*), and writes a fix it makes there with `design_io self-check`,
-> never by Step 3b.
+> *The precheck of a design*), and writes a fix of a mismatch it finds there with
+> `design_io self-check`, never by Step 3b. A change an analyst's comment asks for goes by Step 3b.
 > Take the intent the Brief suggests; the analyst changes it by a comment at the check.
 
 ### Step 3: Create the Design

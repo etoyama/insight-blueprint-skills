@@ -75,6 +75,24 @@ class TestThePrecheckRunsBeforeTheCheck:
             check, "`needs_probe`", "`design_io probe`", "`design_io self-check`"
         )
 
+    def test_a_resumed_run_probes_again_before_it_self_checks(self) -> None:
+        # The self-check reads what the probe printed; no other command prints it.
+        check = handover_item("check before handing over")
+        assert said_together(
+            check,
+            "`needs_probe` is false",
+            "not in this conversation",
+            "`design_io probe`",
+        )
+
+    def test_a_delegated_check_never_hands_over_a_narrowed_design(self) -> None:
+        """US-4 AC 3 until narrowing the scope can be delegated (Story 40.6)."""
+        check = handover_item("check before handing over")
+        assert said_together(check, "leave every design of `scope_changed` out")
+        assert said_together(
+            check, "`scope_changed`", "ask the analyst", "whatever is delegated"
+        )
+
     def test_the_precheck_comes_before_the_delegated_review(self) -> None:
         # A delegated check reviews and hands over: the precheck must be done first.
         check = handover_item("check before handing over")
@@ -110,6 +128,9 @@ class TestThePrecheckSeesTheDataOnlyThroughTheProbe:
     def test_no_source_is_read_another_way(self) -> None:
         precheck = _precheck()
         assert said_together(precheck, "no query of your own", "no file of a source")
+        designs = handover_item("designs")
+        assert "no data but what *The precheck of a design* below reads" in designs
+        assert said_together(designs, "run no query of your own", "nothing yourself")
         # The flag itself stays out of the skill (test_connection_guard_structure.py).
         assert said_together(precheck, "never ask for `connection`")
 
@@ -120,7 +141,7 @@ class TestAFixGoesThroughTheSelfCheck:
     def test_a_fix_goes_in_the_changes_and_never_through_update(self) -> None:
         precheck = _precheck()
         assert said_together(precheck, "fix", "`changes`", "`design_io self-check`")
-        assert said_together(precheck, "never", "`design_io update`")
+        assert said_together(precheck, "never write such a fix with `design_io update`")
 
     def test_the_five_lenses_are_named(self) -> None:
         precheck = _precheck()
@@ -130,7 +151,11 @@ class TestAFixGoesThroughTheSelfCheck:
     def test_a_scope_narrowed_to_the_data_stays_with_the_analyst(self) -> None:
         precheck = _precheck()
         assert said_together(precheck, "narrow", "data holds")
-        assert said_together(precheck, "`scope_changed`", "analyst")
+        assert said_together(
+            precheck,
+            "the analyst reads a design of `scope_changed` before it runs",
+            "whatever is delegated",
+        )
 
     def test_a_new_source_means_a_new_probe(self) -> None:
         assert said_together(_precheck(), "`needs_probe`", "`design_io probe`")
@@ -190,7 +215,16 @@ class TestACommentIsFollowedByAnotherSelfCheck:
 
     def test_the_designs_a_comment_changed_are_self_checked_again(self) -> None:
         check = handover_item("check before handing over")
-        assert said_together(check, "comment", "`precheck_not_done`")
+        assert said_together(check, "comment", "`data_scope`", "`precheck_not_done`")
+
+    def test_a_comment_is_written_with_update_and_a_mismatch_with_the_self_check(
+        self,
+    ) -> None:
+        check = handover_item("check before handing over")
+        assert said_together(check, "change a comment asks for", "`design_io update`")
+        assert said_together(
+            check, "mismatch", "self-check", "never into this `update`"
+        )
 
 
 class TestTheShownCommandsRun:

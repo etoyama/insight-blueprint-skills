@@ -451,7 +451,7 @@ class TestSeveralNodesGoThroughOneCheck:
         item = handover_item("designs")
         assert "/analysis-design" in item
         assert "`in_review`" in item
-        assert re.search(r"[Nn]o premortem[^.]*no data", item)
+        assert re.search(r"[Nn]o premortem[^.]*no data but what \*The precheck", item)
         assert re.search(r"one after another[^.]*never[^.]*parallel", item)
         assert re.search(r"four[^.]*beats[^.]*not asked", item)
 

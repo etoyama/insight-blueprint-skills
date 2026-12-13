@@ -519,7 +519,11 @@ Story 40.5 で決めた。
 - Alternatives considered: 2 の **designs** の終わりで分析設計を書くたびに事前確認を流す（再開した回とコメントの後の流れが別になり、`precheck_not_done` を読む段が結局要る）。
 - Consequences: 手順の文は `tree_io handover` のキー `precheck_not_done`・`scope_changed`・`not_probed` を名指しする。キーを足すのは Story 40.4 で、形は 40.4 が決めたものに合わせた（`precheck_not_done` の各要素の `needs_probe` で、`design_io probe` からやり直すか `design_io self-check` だけをやり直すかを分ける）。40.4 が形を変えたら、手順の文も直す。
   チャットの確認の文に、範囲を直した分析設計と、読み取れなかったデータソースの行を足した（見本の 2）。文は `handover` の出力の `label`・`before`・`after` と `why` をそのまま書き、対話エージェントは組み直さない。
-  範囲を直すことを任せる判断（`DelegatedGate` の5つ目）はまだ無い。手順の文は「範囲を直すことも任されていなければ、分析者が読む」とだけ書き、任され方の中身は Story 40.6 が `delegation.md` に書く。
+  範囲を直すことを任せる判断（`DelegatedGate` の5つ目）はまだ無い。そこで手順の文は、任せる前の確認が任されていても、`scope_changed` の分析設計を任された判断から外し、分析者に聞くと書いた（US-4 AC 3）。
+  任され方の中身と、範囲を直すことも任されたときの扱いは、Story 40.6 が `delegation.md` と手順の文に書く。
+  `needs_probe` が false でも、その分析設計の `design_io probe` の出力が会話に無ければ（再開した回など）、probe から流し直す。自己点検は probe が出した値を読み、ほかに値を出す命令が無いからである。流し直しても自己点検と直しは残る。
+  分析者のコメントが頼んだ変更は、今までどおり `design_io update`（`/analysis-design` の Step 3b）で書く。事前確認で見つけた食い違いの直しだけを self-check の `changes` で書く。
+  確認の後に premortem の結果で分析者が抽出や手法を変えた分析設計は、事前確認をやり直さずに分析へ進む（4 は 3 に戻らず、`design_io transition` は事前確認を見ない）。分析者自身の変更なので塞がない。
 
 ### Decision: a-source-not-probed-is-left-to-the-analyst
 
@@ -537,8 +541,8 @@ Story 40.5 で決めた。
 - Affected modules: `skills/analysis-auto/references/handover.md`。
 - Alternatives considered: 流せなかったデータソースを読む分析設計を、事前確認の済んでいない分析設計として止める（US-3 AC 4 に反する）。
 - Consequences: 表の `limit` と `estimate` は `design_io probe` の出力から読む。`tree_io handover` の `not_probed` は理由とページの文（`why`）を持ち、`limit` と `estimate` を持たないので、再開した回で直し方を聞かれたら、記録を出す `design_io probe` を流し直すことになる。
-  `design_io probe` が分析設計を断ったとき（catalog に無いデータソース、`source_ids` が空）は、前者は `/catalog-register` に回し、後者は Brief から `design_io update` で `source_ids` を書いてから流す。
-  後者は事前確認の前の書き込みなので、「データの確かめの後の直しは self-check で書く」に当たらない。
+  `design_io probe` が分析設計を断ったとき（catalog に無いデータソース、`source_ids` が空）は、前者は `/catalog-register` で登録するか分析設計を外すかを分析者に聞く（登録はファイルの先頭を読むので、分析者を待つ）。
+  後者は Brief から `design_io update` で `source_ids` を書いてから流し、Brief が会話に無ければ分析者に聞く。後者は事前確認の前の書き込みなので、「事前確認で見つけた食い違いの直しは self-check で書く」に当たらない。
 
 ## Test Design Matrix
 
@@ -574,4 +578,5 @@ Story 40.5 で決めた。
 - 2026-12-13 — 人間が ARCHITECTURE の全体図の `ProbeConfig` の箱を承認した
 - 2026-12-13 — 人間が、BigQuery を実際の BigQuery で確かめないまま出すと決めた（確かめる人がいない。ADR-0094 の Negative と ADR-0098 を書き換えた。確かめは #441）
 - 2026-12-13 — Story 40.5 completed: Step 3H の check before handing over が、`tree_io handover` の `precheck_not_done` が空になるまで確認もレビューも求めず、新しい節 The precheck of a design が分析設計ごとに `design_io probe` と `design_io self-check` を通す。データの確かめの後の直しは self-check の `changes` で書き、`design_io update` で直さない。設計が答える値は計算しない。全件に検定を使う分析設計は手法を変えずに母集団を書く。自己点検はレビューの代わりにしない。合成のテーマ（LIB、データソースを CSV で登録）で、手順の文が見せる probe と self-check の入力をそのまま流し、`state: done`・`scope_changed: true` と直す前と後が記録に残ること、記録にファイルのパスが出ないことを確かめた。`handover` のキーは Story 40.4 が足すので、`precheck_not_done` で止まることはまだ確かめていない
+- 2026-12-13 — Story 40.5: バグ・セキュリティのレビュー（1巡目、Medium 3件・Low 8件）の指摘で、再開した回は probe から流し直す、任された確認でも範囲を直した分析設計は分析者に聞く、コメントの変更は `design_io update` で書き食い違いの直しだけを self-check で書く、と手順の文を直した。流さなかった理由の表を、コードの理由に合わせた
 - 2026-12-13 — Story 40.5: 実データで使ってみる段を省いた（変えたのは手順の文だけで、命令は 40.1・40.2 が civic-insight で確かめた。手順の文のとおりに対話エージェントが動くかは、Epic のゲートの前に確かめる）
