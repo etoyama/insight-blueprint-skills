@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The review before a delegated hand-over reads the precheck of each design.** The review agent reads
+  `.insight/designs/{id}_precheck.yaml` (the row counts and column ranges of the probe, and each fix with its
+  values before and after) beside the design, takes the designs whose scope was changed from `scope_changed`
+  of `tree_io handover`, and gives `touches: ["scope"]` to a point that the fixed design no longer answers the
+  question of its node. It computes nothing the design answers from the record. `design_io probe` now stops
+  reading a local source after 5 minutes and a query of BigQuery after 15, and records the source as not read
+  for `timed_out` instead of hanging (#440).
 - **The analyst may delegate fixing the scope of a design to fit the data.** The question that asks what is
   delegated lists a fifth judgment, データに合わせて分析の範囲を直すこと (`scope_fix`), chosen only with the check
   before handing over. Without it, a design whose scope the precheck fixed always waits for the analyst:

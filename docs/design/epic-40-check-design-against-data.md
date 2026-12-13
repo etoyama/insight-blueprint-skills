@@ -135,6 +135,7 @@ Story ごとに触る所:
   Story 40.4 が入れた名前: `precheck_not_done`（`tree_io handover` の出力。`scope_changed`・`not_probed` も同じ出力のキー）、`scope_changes`、`HandoverDesign.precheck`。
   Story 40.6 が入れた名前: `scope_fix`（`DelegatedGate` の5つ目）、`scope`（`Counted`。レビューの点が触れるもの）、`ScopeChanged` と `DelegatedJudgment.scope_changes`（任された判断が持つ範囲の直し）、
   `ask_analyst`（`tree_io handover` の出力）、`AskWhy`、`HandoverDesign.ask`。任された判断の行も足した。
+  Story 40.7 が入れた名前: `timed_out`（流さなかった理由の行に足した）。
 
 ## Scope
 
@@ -715,6 +716,52 @@ Story 40.6 で決めた。
   報告書の付録の表（`row_cells`）には印の言葉だけが出て、直す前と後は出ない。
   節「任されて決めたこと」の表は、確かめの文が長い判断があると、ほかの列が狭くなる。Epic 39 からの作りで、この Story は直していない。
 
+### Decision: the-review-reads-the-record-and-takes-the-narrowed-designs-from-handover
+
+Story 40.7 で決めた。
+
+- What: 任せる前のレビュー（`delegated-review.md` の `design_review`）は、データの確かめの値と直す前と後の値を、設計の事前確認の記録のファイル（`.insight/designs/{id}_precheck.yaml`）から読む。
+  範囲を変えた分析設計がどれかは `tree_io handover --theme` の `scope_changed` から読み、記録の直しから自分で導かない。直した分析設計が結んだ論点に答えなくなる点には `touches: ["scope"]` を付ける。
+  記録から分析設計が答える値を計算せず、列の最小・最大を点の文に書かない（ADR-0093）。レビューの例の JSON に `scope` の点を1つ足し、3つの値を固定していた構造テストを4つに直した。
+  対話エージェントはレビューのエージェントに、分析設計に加えてテーマを渡す（`delegation.md` の The check before handing over の 1）。
+- Why: US-4 AC 4 は、レビューがデータの確かめの値と直す前と後の値を分析設計と照らすと決めた。`tree_io handover` の出力には列の集計が無く、記録には範囲を変えた印が無い（印は保存せず、直しから読む）。
+- Criteria: M1 データの確かめの値と直す前と後の両方を読む（US-4 AC 4）。M2 手順の文が出し分ける条件がコードの出力にある（FLOW-0027）。W1 足す命令の数（中、YAGNI）。
+  比べた案は、(a) 記録のファイルと `handover` の `scope_changed`、(b) `handover` の出力だけ、(c) 記録を読む命令（`design_io checked` の形）を足す、の3つ。(b) は M1 を満たさない。(c) は W1 で負け、記録の読みに要る範囲を変えた印はどちらにしても `handover` にしか出ない。
+  記録のファイルだけを読んで印を導かせる案は M2 を満たさない（印の規則がレビューの文にもう1つできる）。(a) を採った。
+- Affected modules: `skills/analysis-review/references/delegated-review.md`、`skills/analysis-auto/references/delegation.md`、`skills/analysis-auto/references/handover.md`（The precheck of a design の最後の箇条）。
+- Alternatives considered: レビューのブリーフに記録の値を対話エージェントが書き写して渡す（ADR-0095 の 2 の「値を書き写さない」に反する）。
+- Consequences: レビューのエージェントは記録の列の最小・最大を文脈に持つ。集計済みの表では2つの群の値なので、点の文に書かないことを手順の文で止める。コードでは止めていない。
+  読んだ記録が古いことは、レビューの前に `precheck_not_done` が空になるまで回さない手順と、`tree_io judge` が済んでいない分析設計を断ることで防ぐ。
+
+### Decision: the-flow-test-chains-the-commands-the-procedure-calls
+
+Story 40.7 で決めた。
+
+- What: 通しのテストは `tests/integration/test_handover_precheck_flow.py` に置く。合成のテーマ lib-handover（LIB-H03〜H05、データソースは CSV）で、手順の文が示す probe と self-check をそのまま流し、`tree_io render`・`handover`・`delegate`・`judge`・`design_io transition` を手順の順につなぐ。
+  確かめるのは命令の間でだけ起きる食い違いである: `handover` の `precheck_not_done` と `needs_probe` から事前確認を流すと空になるか、レビューのブリーフが名指す記録の直す前と後が `handover` の `scope_changed` と判断の `scope_changes` と同じか、`ask_analyst` の分析設計が `tree_io judge` が断る分析設計と同じか、レビューのブリーフの例の形の点を `tree_io judge` がそのまま受け取るか、任せた後に記録が古くならないか。`scope_fix` を任せるときと任せないときの両方を通す。
+- Why: ADR-0090。Story ごとのテストは命令を1つずつ確かめ、ある命令の出力のキーを次の命令と手順の文が読めるかは確かめていない。
+- Criteria: M1 手順が命令を呼ぶ順に呼ぶ（ADR-0090）。W1 Story ごとのテストを繰り返さない（ブリーフ）。W2 手順の文を変えたらテストが落ちる（高、ADR-0010）。
+  レビューの点は手順の文の例の JSON から作り、判断の理由は `delegation.md` が示す判断から作る。古いブリーフ（Story 40.7 の前）では2件が落ちることを確かめた。
+- Affected modules: `tests/integration/test_handover_precheck_flow.py`。
+- Alternatives considered: `tests/tree_io/test_scope_fix.py` の fixture `narrowed` を土台にする（手順の文の probe と self-check を流さず、命令を直に呼ぶ。手順の文との食い違いを拾えない）。
+- Consequences: 対話エージェントが手順の文のとおりに動くかは、このテストでは確かめない。Epic のゲートの実データの段で確かめる。
+
+### Decision: a-read-past-its-time-is-left-unread-as-timed-out
+
+Story 40.7 で決めた（40.3 のレビューの N-4。PM に DA を送った）。
+
+- What: `design_io probe` は、手元のデータソース（DuckDB・CSV）の読み取りを1つあたり300秒で止める（DuckDB の `interrupt`。文字コードを写す段も同じ締め切りを見る）。BigQuery は今までの `bq` の時間（本番の問い合わせは900秒）のまま、時間切れを同じ理由にする。
+  時間切れのデータソースは流さず、理由 `timed_out`（`NotProbedReason` に足した）を記録に残す。命令は失敗にしない。上限は固定で、設定にしない（定数は `models/precheck.py` の `LOCAL_READ_SECONDS`・`BIGQUERY_READ_SECONDS`）。
+- Why: `bq` には時間の上限があったが、手元のデータソースには無く、大きいファイルで命令が戻らなかった。
+- Criteria: M1 命令がいつか戻り、データソースを流さずに理由を残す（N-4、US-1 AC 5）。W1 分析者が読む理由の文と、`handover.md` の理由の表が正しい（高、Claude の推測）。W2 足す型と設定の量（中、YAGNI）。
+  上限は、固定と設定（`probe.max_seconds`）を比べ、W2 で固定を採った。流さなくても任せる前の確認に出せる（US-3 AC 4）ので、回は止まらない。
+  理由は、`timed_out` を足す案と、`unreadable`・`no_estimate` を使い回す案を比べた。使い回すと、理由の文（「ファイルか表が無い」「見積もれなかった」）と理由の表（分析者が直す所）が誤る。決め手は W1。
+- Affected modules: `src/insight_blueprint/models/precheck.py`、`skills/_shared/source_probe.py`、`skills/_shared/tree_words.py`、`skills/analysis-auto/references/handover.md`（理由の表）。
+- Alternatives considered: 分析設計1つ全体で上限を持つ（データソースの数で待つ時間が変わるが、どのデータソースで止めたかが記録に残らない）。
+- Consequences: Domain Model の `NotProbedReason` に `timed_out` が増えた（人間の承認が要る）。BigQuery の本番の問い合わせの時間切れは、今まで `unreadable` だった。
+  上限より大きいが正しいデータソースは、毎回流れない。理由の文に分を出すので、分析者には分かる。声が出たら設定にする。
+  dry run と schema の時間切れは、今までどおり `no_estimate` である。
+
 ## Test Design Matrix
 
 | Story \ Layer | Unit | Integration | E2E |
@@ -725,8 +772,8 @@ Story 40.6 で決めた。
 | Story 40.4 | ✓ | ✓ | —（`tree_io handover` を読む手順の文は 40.5。流れを通すテストは Story 40.7） |
 | Story 40.5 | ✓ | ✓ | —（手順の文だけを変えた。Step 3H の流れを端から端まで通すテストは Story 40.7） |
 | Story 40.6 | ✓ | ✓ | —（合成のテーマと civic-insight の写しで、delegate・judge・handover・ページを命令でつないで確かめた。Step 3H の流れを端から端まで通すテストは Story 40.7） |
-| Story 40.7 | ☐ | ☐ | ☐ |
-| Story をまたぐ流れ | —（通しテストは Integration に書く） | ☐ | ☐ |
+| Story 40.7 | ✓ | ✓ | —（手順の文と命令を合成のテーマでつないで確かめた。対話エージェントが手順の文のとおりに動くかは、Epic のゲートの実データの段で確かめる） |
+| Story をまたぐ流れ | —（通しテストは Integration に書く） | ✓ | —（`tests/integration/test_handover_precheck_flow.py` が手順の順に命令をつなぐ。対話エージェントを走らせる通しは、Epic のゲートの実データの段で確かめる） |
 
 ## Story Timeline
 
