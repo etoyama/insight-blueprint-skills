@@ -7,16 +7,24 @@ Every figure is computed from one column alone. A value of a column is never
 returned together with another column or with an aggregate of one, so the record
 cannot hold what an analysis design answers (ADR-0094 3). ``design_io probe`` is
 its only writer, and the record lives in ``.insight/designs/{id}_precheck.yaml``.
+
+After the probe the dialogue agent checks the design itself, in five lenses
+(``SelfCheckLens``), and ``design_io self-check`` keeps the result and the
+fixes it made, the value before and after, in the same record (ADR-0094).
 """
 
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Mapping
 from datetime import datetime
 from enum import StrEnum
-from typing import Self
+from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, model_validator
+
+from insight_blueprint.models.check import fields_digest
+from insight_blueprint.models.design import AnalysisDesign
 
 # A column that holds more distinct values than this lists none of them.
 MAX_LISTED_VALUES = 12
@@ -155,6 +163,117 @@ class DataProbe(BaseModel):
         return self
 
 
+class SelfCheckLens(StrEnum):
+    """What the agent holds the design up against. The order is the order of the record."""
+
+    denominator = "denominator"
+    grain = "grain"
+    primary_metric = "primary_metric"
+    # The two lenses that read the figures of the probe.
+    data_fit = "data_fit"
+    census_inference = "census_inference"
+
+
+# Lenses that cannot be answered without a source that was read.
+NEEDS_DATA = (SelfCheckLens.data_fit, SelfCheckLens.census_inference)
+
+# A Literal, not a class: the result is only ever compared against these words.
+SelfCheckResult = Literal["agrees", "fixed", "not_checkable"]
+
+# A fix to any of these changes what the data has to hold, so the analyst is
+# asked again whichever lens it was made under.
+SCOPE_FIELDS = ("source_ids", "data_scope", "data_scope.population")
+
+# The fields of a design its digest remembers: what a self-check reads.
+PRECHECKED_FIELDS = ("source_ids", "data_scope", "metrics", "methodology")
+
+
+class FieldChange(BaseModel):
+    """One field of the design as a fix moved it, read from the design itself."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # A top-level field of the design, or ``field.key`` for a key of a mapping field.
+    field: str
+    # JSON values as the design held them. None is an empty field, and a value that
+    # is None is left out of the record and reads back as None.
+    before: Any = None
+    after: Any = None
+
+    @model_validator(mode="after")
+    def _a_change_moves_a_value(self) -> Self:
+        if self.before == self.after:
+            raise ValueError(f"{self.field}: before and after are the same value")
+        return self
+
+
+class SelfCheckItem(BaseModel):
+    """The self-check of one lens."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    lens: SelfCheckLens
+    result: SelfCheckResult
+    note: str = ""
+    # What fixes under this lens moved, over every self-check of the design:
+    # they are never dropped, so an item that agrees now may still hold some.
+    changes: list[FieldChange] = []
+
+    @model_validator(mode="after")
+    def _a_fix_is_explained_and_holds_its_change(self) -> Self:
+        if self.result == "fixed":
+            if not self.note.strip():
+                raise ValueError(
+                    f"note: {self.lens.value} is fixed, so say what was wrong"
+                )
+            if not self.changes:
+                raise ValueError(
+                    f"changes: {self.lens.value} is fixed, so name what it changed"
+                )
+        if self.result == "not_checkable" and self.lens not in NEEDS_DATA:
+            raise ValueError(
+                f"{self.lens.value}: not_checkable is for the lenses that read the "
+                "data, " + ", ".join(lens.value for lens in NEEDS_DATA)
+            )
+        return self
+
+
+class SelfCheck(BaseModel):
+    """The self-check of a design, in every lens, for the design as it is after its fixes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    design_digest: str
+    checked_at: datetime
+    items: list[SelfCheckItem]
+
+    @model_validator(mode="after")
+    def _each_lens_is_checked_once_in_order(self) -> Self:
+        count = Counter(item.lens for item in self.items)
+        twice = [lens.value for lens, n in count.items() if n > 1]
+        if twice:
+            raise ValueError(f"items: given more than once: {', '.join(twice)}")
+        missing = [lens.value for lens in SelfCheckLens if lens not in count]
+        if missing:
+            raise ValueError(f"items: not checked: {', '.join(missing)}")
+        if [item.lens for item in self.items] != list(SelfCheckLens):
+            raise ValueError("items: one for each lens, in the order of the lenses")
+        return self
+
+
+def precheck_digest(design: Mapping[str, object]) -> str:
+    """The name a self-check remembers its design by: its ``PRECHECKED_FIELDS``, hashed."""
+    return fields_digest(design, PRECHECKED_FIELDS)
+
+
+def _source_ids_of(design: Mapping[str, object]) -> list[str] | None:
+    """The sources of *design*, each once in order; None when it does not read."""
+    try:
+        return list(dict.fromkeys(AnalysisDesign.model_validate(design).source_ids))
+    except ValueError:  # a pydantic ValidationError is a ValueError
+        return None
+
+
 class DesignPrecheck(BaseModel):
     """The precheck of one design. A later one replaces it."""
 
@@ -162,3 +281,63 @@ class DesignPrecheck(BaseModel):
 
     design_id: str
     probe: DataProbe
+    self_check: SelfCheck | None = None
+
+    @model_validator(mode="after")
+    def _the_self_check_says_what_the_probe_allows(self) -> Self:
+        check = self.self_check
+        # A self-check older than the probe read an earlier one: a later probe
+        # keeps it, and it is stale until it is done again.
+        if check is None or check.checked_at < self.probe.probed_at:
+            return self
+        read = [s.not_probed is None for s in self.probe.sources]
+        if not any(read):
+            wrong = [
+                item.lens.value
+                for item in check.items
+                if item.lens in NEEDS_DATA and item.result != "not_checkable"
+            ]
+            if wrong:
+                raise ValueError(
+                    f"self_check: no source was read, so {', '.join(wrong)} "
+                    "is not_checkable"
+                )
+        elif all(read):
+            wrong = [i.lens.value for i in check.items if i.result == "not_checkable"]
+            if wrong:
+                raise ValueError(
+                    f"self_check: every source was read, so {', '.join(wrong)} "
+                    "is not not_checkable"
+                )
+        return self
+
+    def scope_changed(self) -> bool:
+        """Whether a fix moved what the data has to hold. Never stored: read from the changes."""
+        if self.self_check is None:
+            return False
+        return any(
+            item.lens is SelfCheckLens.data_fit
+            or any(change.field in SCOPE_FIELDS for change in item.changes)
+            for item in self.self_check.items
+            if item.changes
+        )
+
+    def reads_sources_of(self, design: Mapping[str, object]) -> bool:
+        """Whether the probe read the sources *design* names now, each once, in order."""
+        return self.probe.source_ids == _source_ids_of(design)
+
+    def reading(
+        self, design: Mapping[str, object]
+    ) -> Literal["no_self_check", "stale", "done"]:
+        """Whether the self-check is done for *design*, the file as read."""
+        if not self.reads_sources_of(design):
+            return "stale"
+        check = self.self_check
+        if check is None:
+            return "no_self_check"
+        if (
+            check.checked_at < self.probe.probed_at
+            or check.design_digest != precheck_digest(design)
+        ):
+            return "stale"
+        return "done"

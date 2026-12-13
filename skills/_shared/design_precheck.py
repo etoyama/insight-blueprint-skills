@@ -100,5 +100,15 @@ def record_probe(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> DesignPre
 
 
 def precheck_json(precheck: DesignPrecheck) -> dict[str, Any]:
-    """*precheck* as the record holds it and ``design_io probe`` prints it."""
-    return precheck.model_dump(mode="json", exclude_none=True)
+    """*precheck* as the record holds it and ``design_io probe`` prints it.
+
+    An item that says no more than its result (no note, no change) is as short
+    as that: four of the five lenses usually agree.
+    """
+    dumped = precheck.model_dump(mode="json", exclude_none=True)
+    if precheck.self_check is not None:
+        dumped["self_check"]["items"] = [
+            {k: v for k, v in item.items() if v not in ("", [])}
+            for item in dumped["self_check"]["items"]
+        ]
+    return dumped

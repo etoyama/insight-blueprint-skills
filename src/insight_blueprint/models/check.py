@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from typing import Self
 
@@ -117,8 +117,8 @@ COMPARED_FIELDS = (
 )
 
 
-def design_digest(design: Mapping[str, object]) -> str:
-    """The name a check remembers its design by: its ``COMPARED_FIELDS``, hashed.
+def fields_digest(design: Mapping[str, object], fields: Sequence[str]) -> str:
+    """The name a record remembers a design by: its *fields*, hashed.
 
     *design* is the file as read. It is named as it validates, so a write that
     spells out a default the file left out (``design_io update`` writes the
@@ -133,9 +133,14 @@ def design_digest(design: Mapping[str, object]) -> str:
         )
     except ValueError:  # a pydantic ValidationError is a ValueError
         read = design
-    said = {field: read.get(field) for field in COMPARED_FIELDS}
+    said = {field: read.get(field) for field in fields}
     text = json.dumps(said, sort_keys=True, ensure_ascii=False, default=str)
     return f"sha256:{hashlib.sha256(text.encode()).hexdigest()}"
+
+
+def design_digest(design: Mapping[str, object]) -> str:
+    """The name a check remembers its design by: its ``COMPARED_FIELDS``, hashed."""
+    return fields_digest(design, COMPARED_FIELDS)
 
 
 class DesignCheck(BaseModel):
