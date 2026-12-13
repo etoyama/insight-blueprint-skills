@@ -32,6 +32,8 @@ Return the points you find, and only those.
   fixes: a period, a population or a column the design reads that the ranges do not hold,
   and a value `after` that the rest of the design does not follow. Never read a source
   another way, one of `not_probed` among them.
+  Read the question of the node a design answers with `tree_io get --theme {theme_id}`: the
+  `question` of the node whose `design_ids` hold the design.
   Run `tree_io handover --theme {theme_id}`: its `scope_changed` names the designs whose
   scope was changed to fit the data, so never work out which they are from the `changes`.
   For each of them, read each `before` and `after` against the question of the node the

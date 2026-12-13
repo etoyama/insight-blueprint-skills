@@ -61,17 +61,8 @@ class NotProbedReason(StrEnum):
     # A BigQuery source in a project the analyst's config does not list. The
     # analyst lists projects; a catalog from elsewhere cannot (ADR-0098).
     project_not_listed = "project_not_listed"
-    # The read ran past its time: LOCAL_READ_SECONDS for a local source, the
-    # time bq is given for a query of BigQuery. The command comes back all the same.
+    # The read ran past its time: the limits are those of skills/_shared/source_probe.py. The command comes back all the same.
     timed_out = "timed_out"
-
-
-# Seconds the probe gives the read of one local source (DuckDB, CSV) before it
-# stops it. Fixed, not a setting: a source left unread still lets the design be
-# handed over (US-3 AC 4).
-LOCAL_READ_SECONDS = 300
-# Seconds the probe gives ``bq`` for the query that reads a table of BigQuery.
-BIGQUERY_READ_SECONDS = 900
 
 
 class NotProbed(BaseModel):

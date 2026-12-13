@@ -23,6 +23,7 @@ import pytest
 
 from insight_blueprint.models.precheck import NotProbed, NotProbedReason, SourceProbe
 from skills._shared import design_precheck, tree_io
+from skills._shared.tree_files import load_tree
 from tests.skills._auto import handover_part
 from tests.skills._markdown import said_together, unwrap
 from tests.skills._shown import run_shown_design_commands, run_shown_design_line
@@ -154,6 +155,19 @@ class TestANarrowedDesignIsReadFromHandover:
         assert [d["design_id"] for d in output["scope_changed"]] == [SHOWN_DESIGN]
         for name in ("before", "after"):
             assert name in _paths(output["scope_changed"])
+
+    def test_it_says_where_the_question_of_the_node_is_read(
+        self, narrowed_record: Path
+    ) -> None:
+        # The trial on a copy of FISCAL: the reviewer had to guess the command.
+        review = unwrap(_design_review())
+        tree = load_tree("LIB", base_dir=narrowed_record)
+        (node,) = [n for n in tree["nodes"] if SHOWN_DESIGN in n.get("design_ids", [])]
+
+        assert said_together(
+            review, "`tree_io get --theme {theme_id}`", "`question`", "`design_ids`"
+        )
+        assert node["question"]
 
     def test_a_design_that_no_longer_answers_its_question_touches_the_scope(
         self,

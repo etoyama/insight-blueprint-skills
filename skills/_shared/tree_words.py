@@ -30,8 +30,6 @@ from insight_blueprint.models.delegation import (
 )
 from insight_blueprint.models.design import DesignForm, DesignStatus
 from insight_blueprint.models.precheck import (
-    BIGQUERY_READ_SECONDS,
-    LOCAL_READ_SECONDS,
     ColumnProfile,
     FieldChange,
     NotProbed,
@@ -83,6 +81,7 @@ from skills._shared.handover import (
     ChartPlan,
     HandoverRow,
 )
+from skills._shared.source_probe import BIGQUERY_READ_SECONDS, LOCAL_READ_SECONDS
 from skills._shared.tree_changes import ChangeKind
 
 # The words the page says of the subject (ADR-0055); YAML and code say root.
