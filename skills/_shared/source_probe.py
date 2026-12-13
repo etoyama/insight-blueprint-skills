@@ -476,7 +476,7 @@ def _bq_profile(
         raise ValueError("answer")
     row = json.loads(answer[0]["probe"])
     rows = _bq_number(row["n"])
-    if not isinstance(rows, int):
+    if isinstance(rows, bool) or not isinstance(rows, int):
         raise ValueError("answer")
     return rows, [
         _bq_column_profile(name, kind, mode, row[f"c{i}"])

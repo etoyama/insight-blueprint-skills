@@ -308,7 +308,7 @@ class TestBelowTheLimitTheEstimatedQueryRuns:
             reason=NotProbedReason.unreadable
         )
 
-    @pytest.mark.parametrize("result", [[], "text", {"n": "four"}])
+    @pytest.mark.parametrize("result", [[], "text", {"n": "four"}, {"n": True}])
     def test_an_answer_that_does_not_parse_is_unreadable(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, result: object
     ) -> None:
@@ -651,3 +651,27 @@ class TestNumbersAsTheJsonOfBigQueryWritesThem:
         _with(monkeypatch)
         code = _column(_probe(tmp_path), "code")
         assert (code.min, code.max) == ("1", "2")
+
+
+class TestARefusalOfTheConfigNamesTheKeyNotTheValue:
+    def test_a_wrong_limit_names_the_key_and_not_the_value(
+        self, tmp_path: Path
+    ) -> None:
+        path = _config(
+            tmp_path / "config.yaml", {"probe": {"max_bytes_processed": "abc-9876"}}
+        )
+        with pytest.raises(ValueError) as refused:
+            load_probe_limit(path)
+        assert "probe.max_bytes_processed" in str(refused.value)
+        assert "abc-9876" not in str(refused.value)
+
+    def test_a_config_that_is_not_yaml_quotes_none_of_its_lines(
+        self, tmp_path: Path
+    ) -> None:
+        path = tmp_path / "config.yaml"
+        path.write_text("probe:\n  max_bytes_processed: [abc-9876\n", encoding="utf-8")
+        with pytest.raises(ValueError) as refused:
+            load_probe_limit(path)
+        assert "config.yaml" in str(refused.value)
+        assert "abc-9876" not in str(refused.value)
+        assert refused.value.__cause__ is None

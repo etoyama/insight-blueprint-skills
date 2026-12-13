@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ruamel.yaml import YAML
+from ruamel.yaml import YAML, YAMLError
 
 from skills._shared.models import PremortemConfig
 
@@ -19,8 +19,14 @@ _PREMORTEM_KEY_MAP: dict[str, str] = {
 def _raw(path: Path) -> dict[str, Any]:
     if not path.exists():
         return {}
-    with path.open("r", encoding="utf-8") as f:
-        raw = YAML(typ="safe").load(f)
+    try:
+        with path.open("r", encoding="utf-8") as f:
+            raw = YAML(typ="safe").load(f)
+    # The text of the error quotes the line it failed on: the key is named, the value is not.
+    except YAMLError:
+        raise ValueError(
+            "config.yaml: not valid YAML, so probe.max_bytes_processed cannot be read"
+        ) from None
     return raw if isinstance(raw, dict) else {}
 
 
