@@ -189,3 +189,9 @@ class TestAListFixedOnOneSide:
         change = FieldChange(field="source_ids", before=["a"], after=["a", "b"])
 
         assert change_texts(change) == ((NO_VALUE,), ("b",))
+
+
+def test_a_figure_in_brackets_is_followed_by_no_space() -> None:
+    text = not_probed_text(NotProbed(reason="over_limit", estimate=5_000, limit=1_000))
+
+    assert "） " not in text

@@ -408,7 +408,7 @@ def not_probed_text(not_probed: NotProbed) -> str:
         estimate, limit = not_probed.estimate or 0, not_probed.limit or 0
         # A limit of 0 is no limit written: nothing costly is read (ADR-0098).
         why = (
-            f"読む量の見積もり {_bytes(estimate)} が、上限 {_bytes(limit)} 以上だった"
+            f"読む量の見積もり {_bytes(estimate)}が、上限 {_bytes(limit)}以上だった"
             if limit
             else f"読む量の見積もりは {_bytes(estimate)}。読んでよい量の上限を "
             f"{CONFIG_FILE} の probe.max_bytes_processed に書いていない"
