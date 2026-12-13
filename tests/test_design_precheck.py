@@ -483,3 +483,289 @@ class TestNoValueOfAConnectionLeaves:
         assert "torn" in run.stderr
         assert MARK not in (run.stdout + run.stderr).lower()
         assert not _record(insight, design_id).exists()
+
+
+# --- Story 40.2 (ADR-0094): the self-check and its fixes ----------------------
+#
+# Test list: a self-check holds each lens once; the values before and after are
+# read from the design; an input that carries them is refused; only a field of
+# FIXABLE_FIELDS is fixed; a fix that fails the check of update writes nothing;
+# the scope mark follows from the changes; a self-check done again and a later
+# probe keep the changes; the reading follows probe, self-check and update;
+# not_checkable follows from the probe; a self-check needs a probe of this design.
+
+from insight_blueprint.models.precheck import SelfCheckLens  # noqa: E402
+
+LENSES = [lens.value for lens in SelfCheckLens]
+SCOPE = {"population": "all loans", "grain": "one loan", "denominator": "all loans"}
+
+
+def _payload(**given: dict) -> dict:
+    """Every lens agrees, but those *given* (lens name -> the item without its lens)."""
+    return {
+        "items": [
+            {"lens": lens, "result": "agrees", **given.get(lens, {})} for lens in LENSES
+        ]
+    }
+
+
+def _fixed(note: str = "the data differs", **changes: object) -> dict:
+    return {"result": "fixed", "note": note, "changes": changes}
+
+
+def _probed(insight: Path, data_dir: Path, source_ids: list[str] | None = None) -> str:
+    """A design with a data_scope, probed once (its one source is read)."""
+    _good_source(insight, data_dir)
+    design_id = _design(insight, source_ids or ["good"])
+    design_io.update_design(design_id, {"data_scope": SCOPE}, insight)
+    design_precheck.record_probe(design_id, insight)
+    return design_id
+
+
+def _on_file(insight: Path, design_id: str) -> DesignPrecheck:
+    return DesignPrecheck.model_validate(read_yaml(_record(insight, design_id)))
+
+
+def _self_check(insight: Path, design_id: str, payload: dict | None = None):
+    return design_io.self_check_design(design_id, payload or _payload(), insight)
+
+
+def _changes(insight: Path, design_id: str, lens: str) -> list:
+    check = _on_file(insight, design_id).self_check
+    assert check is not None
+    return next(i for i in check.items if i.lens.value == lens).changes
+
+
+def _unchanged(insight: Path, design_id: str) -> tuple[bytes, bytes]:
+    return (
+        (insight / "designs" / f"{design_id}_hypothesis.yaml").read_bytes(),
+        _record(insight, design_id).read_bytes(),
+    )
+
+
+class TestSelfCheckRecordsEachLensOnce:
+    def test_a_self_check_that_agrees_everywhere_is_recorded(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        _self_check(insight, design_id)
+        check = _on_file(insight, design_id).self_check
+        assert check is not None
+        assert [i.lens.value for i in check.items] == LENSES
+        assert {i.result for i in check.items} == {"agrees"}
+
+    def test_the_items_may_come_in_any_order(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        payload = _payload()
+        payload["items"].reverse()
+        _self_check(insight, design_id, payload)
+        check = _on_file(insight, design_id).self_check
+        assert check is not None
+        assert [i.lens.value for i in check.items] == LENSES
+
+    def test_a_self_check_that_lacks_a_lens_is_not_recorded(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        before = _unchanged(insight, design_id)
+        payload = _payload()
+        payload["items"].pop()
+        with pytest.raises(ValueError, match="census_inference"):
+            _self_check(insight, design_id, payload)
+        assert _unchanged(insight, design_id) == before
+
+    def test_a_self_check_that_gives_a_lens_twice_is_not_recorded(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        before = _unchanged(insight, design_id)
+        payload = _payload()
+        payload["items"].append({"lens": "grain", "result": "agrees"})
+        with pytest.raises(ValueError, match="grain"):
+            _self_check(insight, design_id, payload)
+        assert _unchanged(insight, design_id) == before
+
+
+class TestTheValuesBeforeAndAfterAreReadFromTheDesign:
+    def test_a_fixed_population_is_recorded_with_its_old_and_new_text(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        new = {**SCOPE, "population": "loans of fiscal 2026"}
+        _self_check(insight, design_id, _payload(data_fit=_fixed(data_scope=new)))
+        assert [c.model_dump() for c in _changes(insight, design_id, "data_fit")] == [
+            {
+                "field": "data_scope.population",
+                "before": "all loans",
+                "after": "loans of fiscal 2026",
+            }
+        ]
+        on_file = read_yaml(insight / "designs" / f"{design_id}_hypothesis.yaml")
+        assert on_file["data_scope"]["population"] == "loans of fiscal 2026"
+
+    def test_a_field_that_is_not_a_mapping_is_one_change_of_the_whole_field(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        metrics = [{"target": "other_gap", "tier": "primary", "comparison": "x"}]
+        _self_check(
+            insight, design_id, _payload(primary_metric=_fixed(metrics=metrics))
+        )
+        (change,) = _changes(insight, design_id, "primary_metric")
+        assert change.field == "metrics"
+        assert change.before[0]["target"] == "wait_days_gap"
+        assert change.after[0]["target"] == "other_gap"
+
+    def test_a_field_the_design_lacked_has_a_null_before(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        _good_source(insight, data_dir)
+        design_id = _design(insight, ["good"])
+        design_precheck.record_probe(design_id, insight)
+        _self_check(insight, design_id, _payload(grain=_fixed(data_scope=SCOPE)))
+        (change,) = _changes(insight, design_id, "grain")
+        assert (change.field, change.before, change.after) == (
+            "data_scope",
+            None,
+            SCOPE,
+        )
+
+    def test_a_key_that_did_not_change_gives_no_change(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        new = {**SCOPE, "grain": "one loan per day"}
+        _self_check(insight, design_id, _payload(grain=_fixed(data_scope=new)))
+        assert [c.field for c in _changes(insight, design_id, "grain")] == [
+            "data_scope.grain"
+        ]
+
+    def test_the_digest_of_the_record_is_that_of_the_design_after_the_fixes(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        from insight_blueprint.models.precheck import precheck_digest
+
+        design_id = _probed(insight, data_dir)
+        new = {**SCOPE, "population": "loans of fiscal 2026"}
+        _self_check(insight, design_id, _payload(data_fit=_fixed(data_scope=new)))
+        check = _on_file(insight, design_id).self_check
+        design = read_yaml(insight / "designs" / f"{design_id}_hypothesis.yaml")
+        assert check is not None
+        assert check.design_digest == precheck_digest(design)
+
+
+class TestWhatTheAgentMayGive:
+    @pytest.mark.parametrize(
+        "item",
+        [
+            {"before": "x"},
+            {"after": "x"},
+            {"field": "title"},
+            {"scope_changed": True},
+        ],
+    )
+    def test_an_item_that_carries_values_or_marks_is_refused(
+        self, insight: Path, data_dir: Path, item: dict
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        before = _unchanged(insight, design_id)
+        with pytest.raises(ValueError):
+            _self_check(insight, design_id, _payload(grain=item))
+        assert _unchanged(insight, design_id) == before
+
+    def test_changes_as_a_list_is_refused(self, insight: Path, data_dir: Path) -> None:
+        design_id = _probed(insight, data_dir)
+        before = _unchanged(insight, design_id)
+        item = {
+            "result": "fixed",
+            "note": "x",
+            "changes": [{"field": "title", "before": "a", "after": "b"}],
+        }
+        with pytest.raises(ValueError):
+            _self_check(insight, design_id, _payload(grain=item))
+        assert _unchanged(insight, design_id) == before
+
+    @pytest.mark.parametrize(
+        "payload", [[], "x", {"items": "x"}, {"items": [], "a": 1}]
+    )
+    def test_a_payload_that_is_not_the_shape_is_refused(
+        self, insight: Path, data_dir: Path, payload: object
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        before = _unchanged(insight, design_id)
+        with pytest.raises(ValueError):
+            _self_check(insight, design_id, payload)  # type: ignore[arg-type]
+        assert _unchanged(insight, design_id) == before
+
+    @pytest.mark.parametrize("field", ["status", "id", "before", "analysis_started_at"])
+    def test_a_field_outside_the_fixable_ones_is_refused(
+        self, insight: Path, data_dir: Path, field: str
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        before = _unchanged(insight, design_id)
+        with pytest.raises(ValueError, match=field):
+            _self_check(insight, design_id, _payload(grain=_fixed(**{field: "x"})))
+        assert _unchanged(insight, design_id) == before
+
+    def test_a_result_that_is_not_fixed_gives_no_changes(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        item = {"changes": {"title": "new"}}
+        with pytest.raises(ValueError, match="fixed"):
+            _self_check(insight, design_id, _payload(grain=item))
+
+    def test_a_fixed_item_with_no_changes_is_refused(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        with pytest.raises(ValueError, match="grain"):
+            _self_check(insight, design_id, _payload(grain=_fixed()))
+
+    def test_a_fix_that_leaves_every_named_field_as_it_was_is_refused(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        before = _unchanged(insight, design_id)
+        with pytest.raises(ValueError, match="grain"):
+            _self_check(insight, design_id, _payload(grain=_fixed(data_scope=SCOPE)))
+        assert _unchanged(insight, design_id) == before
+
+    def test_the_same_field_under_two_lenses_is_refused(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        before = _unchanged(insight, design_id)
+        payload = _payload(grain=_fixed(title="one"), denominator=_fixed(title="two"))
+        with pytest.raises(ValueError, match="title"):
+            _self_check(insight, design_id, payload)
+        assert _unchanged(insight, design_id) == before
+
+    def test_a_fix_that_fails_the_check_of_update_writes_neither_file(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        before = _unchanged(insight, design_id)
+        blank = {**SCOPE, "grain": " "}
+        with pytest.raises(ValueError):
+            _self_check(insight, design_id, _payload(grain=_fixed(data_scope=blank)))
+        assert _unchanged(insight, design_id) == before
+
+    def test_the_fixes_of_all_lenses_are_written_together(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        payload = _payload(
+            grain=_fixed(title="a new title"),
+            denominator=_fixed(exploration_question=None, hypothesis_background="bg"),
+        )
+        _self_check(insight, design_id, payload)
+        on_file = read_yaml(insight / "designs" / f"{design_id}_hypothesis.yaml")
+        assert on_file["title"] == "a new title"
+        assert on_file["hypothesis_background"] == "bg"
+        assert [c.field for c in _changes(insight, design_id, "grain")] == ["title"]
+        assert [c.field for c in _changes(insight, design_id, "denominator")] == [
+            "hypothesis_background"
+        ]
