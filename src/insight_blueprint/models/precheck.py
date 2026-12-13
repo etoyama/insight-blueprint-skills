@@ -61,7 +61,8 @@ class NotProbedReason(StrEnum):
     # A BigQuery source in a project the analyst's config does not list. The
     # analyst lists projects; a catalog from elsewhere cannot (ADR-0098).
     project_not_listed = "project_not_listed"
-    # The read ran past its time: the limits are those of skills/_shared/source_probe.py. The command comes back all the same.
+    # The read ran past its time. The limits are those of
+    # skills/_shared/source_probe.py. The command comes back all the same.
     timed_out = "timed_out"
 
 

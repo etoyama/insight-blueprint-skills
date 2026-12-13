@@ -198,9 +198,13 @@ class TestTheReviewComputesNoAnswer:
     def test_it_writes_no_minimum_or_maximum_in_a_point(self) -> None:
         review = unwrap(_design_review())
 
+        # Whatever the table: whether it holds one row per group is in no output
+        # of the code (the second review of Story 40.7).
         assert said_together(
-            review, "`min`", "`max`", "`quartiles`", "one row per group", "point"
+            review, "write no", "`min`", "`max`", "`quartiles`", "point"
         )
+        assert said_together(review, "one row per group", "values of groups")
+        assert "In a table of one row per group, the `min`" not in review
 
 
 class TestTheDriverHandsTheReviewTheTheme:

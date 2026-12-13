@@ -153,15 +153,16 @@ def _connected(
         watch = threading.Thread(
             target=_interrupting, args=(con, deadline, done), daemon=True
         )
-        watch.start()
         try:
+            watch.start()
             yield con
         except duckdb.InterruptException:
             raise _Refused(NotProbedReason.timed_out) from None
         finally:
             # Joined before the close: no interrupt reaches a closed connection.
             done.set()
-            watch.join()
+            if watch.is_alive():
+                watch.join()
             con.close()
 
 
