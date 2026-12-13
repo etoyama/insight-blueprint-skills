@@ -1,0 +1,468 @@
+"""The precheck of the data: the record, the command and what never leaves it.
+
+Epic 40, Story 40.1 (ADR-0094). Test list, by the rules of the sketch:
+1 the command takes the id and nothing else; 2 no value of a ``connection``
+reaches stdout, stderr or the record, on a read or on any failure; 3 the data
+source is not written; 8 a source that was not read does not fail the command.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import duckdb
+import pytest
+
+from insight_blueprint.models.precheck import DesignPrecheck, NotProbedReason
+from skills._shared import catalog_io, design_io, design_precheck, source_probe
+from skills._shared.design_io import read_yaml
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+# A word no other text of a run holds. Every value of a connection carries it.
+MARK = "qx7marker"
+
+
+@pytest.fixture
+def insight(tmp_path: Path) -> Path:
+    base = tmp_path / ".insight"
+    (base / "designs").mkdir(parents=True)
+    return base
+
+
+@pytest.fixture
+def data_dir(tmp_path: Path) -> Path:
+    path = tmp_path / MARK
+    path.mkdir()
+    return path
+
+
+def _duckdb_file(path: Path) -> Path:
+    con = duckdb.connect(str(path))
+    con.execute(f"CREATE SCHEMA {MARK}_schema")
+    con.execute(
+        f"CREATE TABLE {MARK}_schema.{MARK}_table (amount INTEGER, ward VARCHAR)"
+    )
+    con.execute(
+        f"INSERT INTO {MARK}_schema.{MARK}_table VALUES (10, 'north'), (20, 'south')"
+    )
+    con.close()
+    return path
+
+
+def _source(
+    insight: Path, source_id: str, source_type: str = "sql", **connection: object
+) -> None:
+    catalog_io.create_source(
+        id=source_id,
+        name=source_id,
+        type=source_type,
+        description="a synthetic source",
+        connection=dict(connection),
+        base_dir=insight,
+    )
+
+
+def _design(insight: Path, source_ids: list[str], *, started: bool = False) -> str:
+    design_id = design_io.create_design(
+        theme_id="LIB",
+        title="Holding books longer",
+        hypothesis_statement="A longer hold shortens the wait",
+        hypothesis_background="Seven days leave many unclaimed",
+        methodology={"method": "difference of means"},
+        metrics=[{"target": "wait_days_gap", "tier": "primary", "comparison": "x"}],
+        source_ids=source_ids,
+        base_dir=insight,
+    )["id"]
+    if started:
+        design_io.transition_status(design_id, "analyzing", insight)
+    return design_id
+
+
+def _record(insight: Path, design_id: str) -> Path:
+    return insight / "designs" / f"{design_id}_precheck.yaml"
+
+
+def _good_source(insight: Path, data_dir: Path, source_id: str = "good") -> None:
+    path = data_dir / "d.duckdb"
+    if not path.exists():
+        _duckdb_file(path)
+    _source(
+        insight,
+        source_id,
+        provider="duckdb",
+        database_path=str(path),
+        schema=f"{MARK}_schema",
+        table=f"{MARK}_table",
+    )
+
+
+class TestRecordProbe:
+    def test_the_record_holds_one_probe_for_each_source_in_the_order_of_the_design(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        _good_source(insight, data_dir, "b-source")
+        _source(
+            insight, "a-source", provider="bigquery", project=f"{MARK}-p", table="t"
+        )
+        design_id = _design(insight, ["b-source", "a-source"])
+        precheck = design_precheck.record_probe(design_id, insight)
+        assert [s.source_id for s in precheck.probe.sources] == ["b-source", "a-source"]
+        assert precheck.probe.sources[0].rows == 2
+        assert precheck.probe.sources[1].not_probed is not None
+
+    def test_the_record_is_on_file_and_reads_back_as_what_was_returned(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        _good_source(insight, data_dir)
+        design_id = _design(insight, ["good"])
+        precheck = design_precheck.record_probe(design_id, insight)
+        on_file = DesignPrecheck.model_validate(read_yaml(_record(insight, design_id)))
+        assert on_file.probe.sources == precheck.probe.sources
+        assert on_file.design_id == design_id
+
+    def test_a_source_given_twice_is_read_once(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        _good_source(insight, data_dir)
+        design_id = _design(insight, ["good", "good"])
+        assert design_precheck.record_probe(design_id, insight).probe.source_ids == [
+            "good"
+        ]
+
+    def test_a_later_probe_replaces_the_record(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        _good_source(insight, data_dir)
+        design_id = _design(insight, ["good"])
+        design_precheck.record_probe(design_id, insight)
+        first = _record(insight, design_id).read_text(encoding="utf-8")
+        design_precheck.record_probe(design_id, insight)
+        assert _record(insight, design_id).read_text(encoding="utf-8") != first
+
+    def test_a_source_that_cannot_be_read_leaves_its_reason_and_the_probe_goes_on(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        _source(
+            insight,
+            "gone",
+            provider="duckdb",
+            database_path=str(data_dir / "no.duckdb"),
+            table="t",
+        )
+        _good_source(insight, data_dir)
+        design_id = _design(insight, ["gone", "good"])
+        precheck = design_precheck.record_probe(design_id, insight)
+        reasons = [
+            s.not_probed.reason if s.not_probed else None
+            for s in precheck.probe.sources
+        ]
+        assert reasons == [NotProbedReason.unreadable, None]
+
+    def test_the_catalog_file_of_the_source_is_not_written(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        _good_source(insight, data_dir)
+        catalog = insight / "catalog" / "sources" / "good.yaml"
+        before = catalog.read_bytes()
+        design_precheck.record_probe(_design(insight, ["good"]), insight)
+        assert catalog.read_bytes() == before
+
+    def test_the_design_is_not_written(self, insight: Path, data_dir: Path) -> None:
+        _good_source(insight, data_dir)
+        design_id = _design(insight, ["good"])
+        path = insight / "designs" / f"{design_id}_hypothesis.yaml"
+        before = path.read_bytes()
+        design_precheck.record_probe(design_id, insight)
+        assert path.read_bytes() == before
+
+    def test_the_data_source_has_the_same_bytes_after_the_probe(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        _good_source(insight, data_dir)
+        data = data_dir / "d.duckdb"
+        before = hashlib.sha256(data.read_bytes()).hexdigest()
+        design_precheck.record_probe(_design(insight, ["good"]), insight)
+        assert hashlib.sha256(data.read_bytes()).hexdigest() == before
+
+    def test_the_data_is_read_with_no_lock_held_on_the_insight_folder(
+        self, insight: Path, data_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A slow source must not stop the other writers of .insight.
+        from filelock import FileLock, Timeout
+
+        from skills._shared._atomic import WRITE_LOCK_NAME
+
+        _good_source(insight, data_dir)
+        design_id = _design(insight, ["good"])
+        real = source_probe.probe_source
+        seen: list[bool] = []
+
+        def watching(*args: object, **kwargs: object):
+            try:
+                with FileLock(str(insight.resolve() / WRITE_LOCK_NAME), timeout=0):
+                    seen.append(True)
+            except Timeout:
+                seen.append(False)
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(design_precheck, "probe_source", watching)
+        design_precheck.record_probe(design_id, insight)
+        assert seen == [True]
+
+
+class TestRecordProbeRefuses:
+    def _nothing_written(self, insight: Path, design_id: str) -> None:
+        assert not _record(insight, design_id).exists()
+
+    def test_a_design_that_is_not_there(self, insight: Path) -> None:
+        with pytest.raises(ValueError, match="not found"):
+            design_precheck.record_probe("LIB-H99", insight)
+
+    def test_a_design_id_that_is_not_an_id(self, insight: Path) -> None:
+        with pytest.raises(ValueError, match="Invalid design_id"):
+            design_precheck.record_probe("../x", insight)
+
+    def test_a_design_with_no_source_ids(self, insight: Path) -> None:
+        design_id = _design(insight, [])
+        with pytest.raises(ValueError, match="source_ids"):
+            design_precheck.record_probe(design_id, insight)
+        self._nothing_written(insight, design_id)
+
+    def test_a_source_the_catalog_lacks(self, insight: Path, data_dir: Path) -> None:
+        _good_source(insight, data_dir)
+        design_id = _design(insight, ["good", "missing"])
+        with pytest.raises(ValueError, match="missing"):
+            design_precheck.record_probe(design_id, insight)
+        self._nothing_written(insight, design_id)
+
+    def test_a_design_whose_analysis_has_started(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        _good_source(insight, data_dir)
+        design_id = _design(insight, ["good"], started=True)
+        with pytest.raises(ValueError, match="analysis has started"):
+            design_precheck.record_probe(design_id, insight)
+        self._nothing_written(insight, design_id)
+
+    def test_a_design_whose_sources_change_while_the_data_is_read(
+        self, insight: Path, data_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _good_source(insight, data_dir)
+        _good_source(insight, data_dir, "other")
+        design_id = _design(insight, ["good"])
+        real = source_probe.probe_source
+
+        def changing(*args: object, **kwargs: object):
+            design_io.update_design(
+                design_id, {"source_ids": ["good", "other"]}, insight
+            )
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(design_precheck, "probe_source", changing)
+        with pytest.raises(ValueError, match="changed while"):
+            design_precheck.record_probe(design_id, insight)
+        self._nothing_written(insight, design_id)
+
+
+def _cli(insight: Path, *argv: str, stdin: str = "", env: dict | None = None):
+    return subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "skills._shared.design_io",
+            *argv,
+            "--base-dir",
+            str(insight),
+        ],
+        input=stdin,
+        capture_output=True,
+        text=True,
+        cwd=REPO_ROOT,
+        env={**os.environ, **(env or {})},
+    )
+
+
+class TestTheCommandTakesTheIdAndNothingElse:
+    """Rule 1."""
+
+    def test_the_command_prints_the_record(self, insight: Path, data_dir: Path) -> None:
+        _good_source(insight, data_dir)
+        design_id = _design(insight, ["good"])
+        run = _cli(insight, "probe", "--id", design_id)
+        assert run.returncode == 0, run.stderr
+        printed = json.loads(run.stdout)
+        assert printed == design_precheck.precheck_json(
+            DesignPrecheck.model_validate(read_yaml(_record(insight, design_id)))
+        )
+        assert printed["probe"]["sources"][0]["rows"] == 2
+
+    def test_no_id_is_refused(self, insight: Path) -> None:
+        run = _cli(insight, "probe")
+        assert run.returncode == 1 and "--id" in run.stderr
+
+    @pytest.mark.parametrize("flag", ["--target", "--status"])
+    def test_a_flag_for_another_command_is_refused_and_nothing_is_written(
+        self, insight: Path, data_dir: Path, flag: str
+    ) -> None:
+        _good_source(insight, data_dir)
+        design_id = _design(insight, ["good"])
+        run = _cli(insight, "probe", "--id", design_id, flag, "x")
+        assert run.returncode == 1 and "--id only" in run.stderr
+        assert not _record(insight, design_id).exists()
+
+    def test_what_is_on_stdin_changes_nothing(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        _good_source(insight, data_dir)
+        design_id = _design(insight, ["good"])
+
+        def sources(stdin: str) -> object:
+            run = _cli(insight, "probe", "--id", design_id, stdin=stdin)
+            assert run.returncode == 0, run.stderr
+            return json.loads(run.stdout)["probe"]["sources"]
+
+        sql = json.dumps(
+            {"sql": "SELECT * FROM t", "columns": ["amount"], "group_by": "ward"}
+        )
+        assert sources("") == sources(sql)
+
+    def test_the_command_has_no_argument_that_takes_a_query_a_column_or_a_group(
+        self,
+    ) -> None:
+        handler, takes_payload = design_io._COMMANDS["probe"]
+        assert takes_payload is False
+
+
+class TestNoValueOfAConnectionLeaves:
+    """Rule 2: on a read and on each kind of failure, stdout, stderr and the record say none."""
+
+    def _connections(self, insight: Path, data_dir: Path) -> dict[str, dict]:
+        good = _duckdb_file(data_dir / "d.duckdb")
+        broken = data_dir / "broken.duckdb"
+        broken.write_bytes(b"not a database" * 100)
+        schema, table = f"{MARK}_schema", f"{MARK}_table"
+        return {
+            "read": dict(
+                provider="duckdb", database_path=str(good), schema=schema, table=table
+            ),
+            "read_by_variable": dict(
+                provider="duckdb",
+                database_path_env=f"{MARK.upper()}_DB",
+                schema=schema,
+                table=table,
+            ),
+            "no_variable": dict(
+                provider="duckdb",
+                database_path_env=f"{MARK.upper()}_UNSET",
+                schema=schema,
+                table=table,
+            ),
+            "no_file": dict(
+                provider="duckdb",
+                database_path=str(data_dir / f"{MARK}_none.duckdb"),
+                schema=schema,
+                table=table,
+            ),
+            "no_table": dict(
+                provider="duckdb",
+                database_path=str(good),
+                schema=f"{MARK}_nothing",
+                table=f"{MARK}_nothing",
+            ),
+            "broken_file": dict(
+                provider="duckdb", database_path=str(broken), table=table
+            ),
+            "other_kind": dict(
+                provider="bigquery",
+                project=f"{MARK}-project",
+                dataset=f"{MARK}_ds",
+                table=table,
+            ),
+            "url": dict(
+                provider="duckdb",
+                database_path=f"https://{MARK}.invalid/d.duckdb",
+                table=table,
+            ),
+        }
+
+    def test_nothing_of_any_connection_is_in_the_outputs_of_a_run(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        connections = self._connections(insight, data_dir)
+        for name, connection in connections.items():
+            _source(insight, name.replace("_", "-"), **connection)
+        csv = data_dir / f"{MARK}.csv"
+        csv.write_text("a\n1\n", encoding="utf-8")
+        _source(insight, "csv-read", "csv", file_path=str(csv))
+        _source(
+            insight, "csv-gone", "csv", file_path=str(data_dir / f"{MARK}_none.csv")
+        )
+        ids = [n.replace("_", "-") for n in connections] + ["csv-read", "csv-gone"]
+        design_id = _design(insight, ids)
+        env = {f"{MARK.upper()}_DB": str(data_dir / "d.duckdb")}
+
+        run = _cli(insight, "probe", "--id", design_id, env=env)
+        assert run.returncode == 0, run.stderr
+        precheck = DesignPrecheck.model_validate(json.loads(run.stdout))
+        outputs = {
+            "stdout": run.stdout,
+            "stderr": run.stderr,
+            "record": _record(insight, design_id).read_text(encoding="utf-8"),
+            "dump": repr(precheck.probe.sources),
+        }
+        leaked = [name for name, text in outputs.items() if MARK in text.lower()]
+        assert leaked == []
+        # Every source is in the record, whether it was read or not.
+        assert [s.source_id for s in precheck.probe.sources] == ids
+
+    def test_nothing_of_the_connection_is_in_the_error_of_a_refusal(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        _source(
+            insight,
+            "good",
+            provider="duckdb",
+            database_path=str(data_dir / f"{MARK}.duckdb"),
+            table=MARK,
+        )
+        design_id = _design(insight, ["good", "missing"])
+        run = _cli(insight, "probe", "--id", design_id)
+        assert run.returncode == 1
+        assert MARK not in (run.stdout + run.stderr).lower()
+
+    def test_the_reason_of_a_source_not_probed_names_no_place(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        _source(
+            insight,
+            "gone",
+            provider="duckdb",
+            database_path=str(data_dir / f"{MARK}.duckdb"),
+            table="t",
+        )
+        design_id = _design(insight, ["gone"])
+        run = _cli(insight, "probe", "--id", design_id)
+        source = json.loads(run.stdout)["probe"]["sources"][0]
+        assert source == {"source_id": "gone", "not_probed": {"reason": "unreadable"}}
+
+    def test_a_catalog_file_that_does_not_parse_is_refused_without_its_text(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        # The error of a key given twice quotes its value, and the key is a connection.
+        _good_source(insight, data_dir, "torn")
+        on_file = insight / "catalog" / "sources" / "torn.yaml"
+        on_file.write_text(
+            on_file.read_text(encoding="utf-8") + f"connection: {MARK}_twice\n",
+            encoding="utf-8",
+        )
+        design_id = _design(insight, ["torn"])
+        run = _cli(insight, "probe", "--id", design_id)
+        assert run.returncode == 1
+        assert "torn" in run.stderr
+        assert MARK not in (run.stdout + run.stderr).lower()
+        assert not _record(insight, design_id).exists()

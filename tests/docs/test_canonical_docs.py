@@ -462,6 +462,55 @@ class TestUbiquitousLanguage:
         )
         assert "ADR-0070" in hook
 
+    def test_architecture_names_the_record_of_a_precheck_and_who_writes_it(
+        self,
+    ) -> None:
+        """Epic 40, Story 40.1 (ADR-0094): one record per design, kept by the hook."""
+        architecture = _read("docs/ARCHITECTURE.md")
+        layout = next(
+            line for line in architecture.splitlines() if "{id}_precheck.yaml" in line
+        )
+        assert "design_io probe" in layout
+        hook = next(
+            line
+            for line in architecture.splitlines()
+            if "`.insight/designs/*_precheck.yaml`" in line
+        )
+        assert "ADR-0094" in hook
+
+    def test_architecture_states_the_one_command_that_asks_a_data_source(self) -> None:
+        """ADR-0094 7: a rule that outlives Epic 40 is an invariant."""
+        invariants = words.section(
+            _read("docs/ARCHITECTURE.md"), "不変条件（invariants）"
+        )
+        rule = next(
+            line
+            for line in invariants.splitlines()
+            if "データソースに問い合わせる" in line
+        )
+        assert "`design_io probe` だけ" in rule
+        assert "ADR-0094" in rule
+
+    @pytest.mark.parametrize(
+        ("term", "code_name"),
+        [
+            ("設計の事前確認", "DesignPrecheck"),
+            ("設計の事前確認", "{id}_precheck.yaml"),
+            ("データの確かめ", "DataProbe"),
+            ("データの確かめ", "design_io probe"),
+            ("列の集計", "ColumnProfile"),
+            ("流さなかった理由", "NotProbed"),
+        ],
+    )
+    def test_a_term_of_story_40_1_names_what_holds_it(
+        self, term: str, code_name: str
+    ) -> None:
+        rows = {
+            r[words.TERM]: r
+            for r in words.terms_rows(_read("docs/UBIQUITOUS_LANGUAGE.md"))
+        }
+        assert f"`{code_name}`" in rows[term][words.CODE_NAME]
+
     def test_has_no_removed_feature_terms(self) -> None:
         for row in words.terms_rows(_read("docs/UBIQUITOUS_LANGUAGE.md")):
             text = " ".join(

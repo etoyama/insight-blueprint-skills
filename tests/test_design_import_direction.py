@@ -44,10 +44,28 @@ def test_design_journal_does_not_import_design_io_anywhere() -> None:
     assert not [name for name in imported if "design_io" in name]
 
 
+def test_design_io_imports_design_precheck_at_the_top_of_the_module() -> None:
+    assert "skills._shared.design_precheck" in _top_level_imports("design_io")
+
+
+def test_design_precheck_does_not_import_design_io_or_catalog_io() -> None:
+    # catalog_io imports design_io, so reaching it from here would close a cycle.
+    imports = _top_level_imports("design_precheck")
+    assert not [n for n in imports if "design_io" in n or "catalog_io" in n]
+
+
+def test_source_probe_reads_no_design_and_no_record() -> None:
+    imports = _top_level_imports("source_probe")
+    above = ("design_io", "design_precheck", "design_files", "catalog_io")
+    assert not [n for n in imports if any(a in n for a in above)]
+
+
 def test_each_module_imports_alone_without_a_cycle() -> None:
     for module in (
         "design_io",
         "design_check",
+        "design_precheck",
+        "source_probe",
         "design_journal",
         "tree_delegation",
         "tree_files",

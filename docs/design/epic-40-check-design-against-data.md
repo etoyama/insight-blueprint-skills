@@ -129,6 +129,7 @@ Story ごとに触る所:
 - 追加: 設計の事前確認、データの確かめ、列の集計、流さなかった理由、自己点検、自己点検の観点、直し、範囲を変えた印
 - 変更: 任せる前の確認（事前確認の済んだ分析設計だけを並べる）、判断の確かめ（任せる前のレビューが事前確認の記録を読む。範囲を変えた印でも分析者に残す）、任せる範囲（任せられる判断に、データに合わせて範囲を直すことを足す）
 - コード上の名前は Story で入れる。初版の案は Domain Model の図のとおり。
+  Story 40.1 が入れた名前: `DesignPrecheck`、`DataProbe`、`SourceProbe`、`ColumnProfile`、`NotProbed`、`NotProbedReason`、`design_io probe`、`{id}_precheck.yaml`。
 
 ## Scope
 
@@ -214,9 +215,13 @@ classDiagram
     }
     class NotProbed {
         <<Value Object>>
-        over_limit / no_estimate / unsupported / unreadable
+        +reason: NotProbedReason
         +estimate 見積もりが取れたとき
         +limit
+    }
+    class NotProbedReason {
+        <<Value Object>>
+        over_limit / no_estimate / unsupported / unreadable
     }
     class SelfCheck {
         <<Value Object>>
@@ -252,6 +257,7 @@ classDiagram
     DataProbe "1" *-- "1..*" SourceProbe : データソースごとに1つ
     SourceProbe "1" *-- "0..*" ColumnProfile
     SourceProbe "1" *-- "0..1" NotProbed
+    NotProbed --> NotProbedReason
     SelfCheck "1" *-- "5" SelfCheckItem
     SelfCheckItem --> SelfCheckLens
     SelfCheckItem "1" *-- "0..*" FieldChange
@@ -344,6 +350,8 @@ premortem、分析ノートの実行、実行エージェントの確認は、�
   命令は分析設計の id だけを受け取る。費用のかかるデータソースは、見積もりが上限より下のときだけ流す。
 - [ADR-0095: データとの食い違いは対話エージェントが直し、範囲を変えた分析設計は、分析者が任せていなければ分析者に残す](../adr/0095-the-dialogue-agent-fixes-a-mismatch-with-the-data-and-a-design-whose-scope-changed-stays-with-the-analyst.md):
   ADR-0088 の 2 に、分析者に残す条件を足す。ADR-0085 の 1 に、任せられる判断（データに合わせて範囲を直すこと）を足す。
+- [ADR-0096: データの確かめは手元のデータソースを duckdb で読み、duckdb を plugin の依存に入れる](../adr/0096-the-data-probe-reads-local-sources-with-duckdb-as-a-dependency-of-the-plugin.md):
+  CSV も duckdb で読む。命令が読む `connection` の形は、CSV と DuckDB のファイルの2つ（Story 40.1）。
 
 ### Decision: the-precheck-runs-only-in-step-3h
 
@@ -395,11 +403,46 @@ premortem、分析ノートの実行、実行エージェントの確認は、�
 - Consequences: 全数と推測統計は、任せる前のレビューの `touches` に入れない。書き手が見落とすと、誰も拾わない。F15 の元の事例は確かめていない。
   人間が選んだ（2026-12-13）。
 
+### Decision: a-column-lists-its-values-only-when-it-is-not-numeric-and-has-twelve-or-fewer
+
+Story 40.1 で決めた。
+
+- What: 列の集計が値の一覧を持つのは、数でない列で、値の種類が12以下のときだけにする。文字の値は、最小・最大・一覧のどれも40字で切り、切った値は末尾に「…」を付ける。
+  どちらの数も記録の型（`insight_blueprint.models.precheck` の `MAX_LISTED_VALUES` と `MAX_TEXT_LENGTH`）が持ち、超える記録は型が拒む。
+  並べられない型の列（LIST、STRUCT、BLOB など）は、空の数だけを持つ。
+- Why: 値の一覧は、分析設計が絞り込みや群に使う値（段階、区分、年度の文字列）がデータにあるかを照らすために要る。
+  一方で、記録は対話エージェントの文脈とページに出る。個人を指す値や長い自由記述が、列の全部の値として記録に残ることは避けたい。
+- Criteria: M1 数の列は値を並べない（ADR-0094 の 3）。W1 分析設計が使う区分の値がデータにあるかを照らせる（高、課題1）。
+  W2 個人を指す値が記録に残る量（高、PM のブリーフ）。W3 決まりの数（低、YAGNI）。
+  比べた案は、12以下で並べる、12以下で並べて値が1度しか出ない列は並べない、catalog の列の印（`pii`）がある列は並べない、の3つ。
+  2つ目は、行が群ごとに1つの集計済みの表（civic-insight の `budget_formation` がこの形）で、群の列の値が並ばなくなり、W1 を満たさない。
+  3つ目は、catalog にその印の決まりが無く、付け忘れた列を守れない。決め手は W1 で、W2 は40字の上限と12の上限で抑える。
+  12 は、月と、都道府県より粗い区分が収まる数で、DesignDoc 初版の試作が使った値である。
+- Affected modules: `src/insight_blueprint/models/precheck.py`、`skills/_shared/source_probe.py`。
+- Alternatives considered: 値の一覧を返さない（ADR-0094 の 3 が返すと決めている）。
+- Consequences: 行が12以下の表では、個人の名前の列も全部の値が記録に残る。文字の列の最小と最大は、種類の数に関わらず2つの値を記録に残す。
+  catalog のデータソースが列ごとに例の値を2〜3個持つ（`/catalog-register` の Step 2a）のと同じ程度の露出で、記録は分析のリポジトリの中に留まる。
+  個人を指す列を持つデータソースで困ったら issue にする。
+
+### Decision: the-probe-refuses-a-design-it-cannot-probe-at-all
+
+Story 40.1 で決めた。
+
+- What: `design_io probe` は、分析設計が無い、`source_ids` が空、`source_ids` のデータソースが catalog に無い、分析が始まっている、のどれかのときは何も書かずに断る。
+  データソースを読む間は `.insight/` の書き込みロックを持たず、書く前に分析設計を読み直して、`source_ids` が変わっていたら断る。
+- Why: ADR-0094 の 6 が「失敗にしない」と決めたのは、データソースを流せなかったときである。分析設計の側が欠けているときは、流す相手が決まらない。
+  catalog に無い id は、分析設計の書き間違いか登録の漏れで、対話エージェントがその場で直せる。
+- Criteria: M1 データの確かめは、分析設計のデータソースごとに結果をちょうど1つ持つ（Domain Model の `DataProbe`）。
+  M2 書けるのは分析設計が実行前の間だけ（Domain Model の `DesignPrecheck`）。W1 対話エージェントが、直せる誤りをその場で知る（中、Claude の推測）。
+- Affected modules: `skills/_shared/design_precheck.py`。
+- Alternatives considered: catalog に無いデータソースを「読めなかった」と記録する（登録の漏れが、ファイルが無いことと同じ顔で記録に残り、任せる前の確認まで進む）。
+- Consequences: データソースを1つも持たない分析設計は、設計の事前確認の記録を持てない。Story 40.4 の `tree_io handover` は、その分析設計を挙げ続ける。
+
 ## Test Design Matrix
 
 | Story \ Layer | Unit | Integration | E2E |
 |---|---|---|---|
-| Story 40.1 | ☐ | ☐ | ☐ |
+| Story 40.1 | ✓ | ✓ | —（命令を呼ぶ skill がまだ無い。流れを通すテストは Story 40.7） |
 | Story 40.2 | ☐ | ☐ | ☐ |
 | Story 40.3 | ☐ | ☐ | ☐ |
 | Story 40.4 | ☐ | ☐ | ☐ |
@@ -414,3 +457,5 @@ premortem、分析ノートの実行、実行エージェントの確認は、�
 - 2026-12-13 — 人間が見本を読んだ: 指摘 1 件（今直した 1 件。範囲を変えた分析設計も任せられるよう、任せられる判断を1つ足した。ADR-0095 の 4〜6、US-5、Story 40.6）。Domain Model 図と、範囲を変えた印を付ける条件は承認
 - 2026-12-13 — 人間が初版と Domain Model 図を承認した
 - 2026-12-13 — Story を起票した（#434〜#440）。40.6 は戻ったときの画面の行が 40.4 と重なるので波4に、40.7 は波5に移した
+- 2026-12-13 — Story 40.1 completed: `design_io probe` が、手元のデータソース（DuckDB のファイル、CSV）の行数と列の集計を `{id}_precheck.yaml` に書く。検証 hook が記録への手書きを止める。duckdb を plugin の依存に入れた（ADR-0096）。civic-insight のデータソース `civic-watch-budget-formation` に流し、行数 42 と `fiscal_year` の最小・最大 2026 が記録に出ること、`connection` の値が出力と記録に出ないこと、DuckDB のファイルが変わらないことを確かめた
+- 2026-12-13 — Story 40.1: Domain Model 図に `NotProbedReason` を足した（流さなかった理由の種類を、`NotProbed` の中の文字列から別の型に分けた。人間の承認待ち）

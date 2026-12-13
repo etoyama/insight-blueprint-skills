@@ -46,7 +46,12 @@ from insight_blueprint.validate import (
     validate_update,
     with_analysis_mark,
 )
-from skills._shared import design_check, design_journal, tree_delegation
+from skills._shared import (
+    design_check,
+    design_journal,
+    design_precheck,
+    tree_delegation,
+)
 from skills._shared._atomic import atomic_write_yaml, write_lock
 from skills._shared._stdin import read_payload
 from skills._shared.design_files import (
@@ -563,6 +568,16 @@ def _check(args: argparse.Namespace, base: Path, payload: dict) -> Any:
     return design_check.reading_json(reading)
 
 
+def _probe(args: argparse.Namespace, base: Path, payload: dict) -> Any:
+    # The command takes the id of the design and nothing else: no query, column
+    # or filter can reach the data (ADR-0094 2).
+    if not args.id:
+        raise ValueError("probe requires --id")
+    if args.target is not None or args.status is not None:
+        raise ValueError("probe takes --id only")
+    return design_precheck.precheck_json(design_precheck.record_probe(args.id, base))
+
+
 _Handler = Callable[[argparse.Namespace, Path, dict], Any]
 
 # name -> (handler, whether the command reads a JSON payload from stdin)
@@ -620,6 +635,9 @@ _COMMANDS: dict[str, tuple[_Handler, bool]] = {
     # and the reader of whether it is done for the verdict as it is now.
     "check": (_check, True),
     "checked": (_check, False),
+    # The precheck of the data (ADR-0094): reads the sources of the design, and
+    # is the only writer of its record. It reads no stdin.
+    "probe": (_probe, False),
     "journal-append": (
         lambda a, base, p: design_journal.append_journal_events(
             a.id, p.get("events"), base_dir=base

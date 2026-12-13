@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`design_io probe` reads the data a design names and records what is there.** Given only the id of a
+  design, the command opens each source in its `source_ids` read-only and writes the row count and, column by
+  column, the minimum, the maximum, the nulls, the number of distinct values, the quartiles of a numeric
+  column and the values of a non-numeric column with twelve or fewer of them, to
+  `.insight/designs/{id}_precheck.yaml`. It reads local sources (a DuckDB file, a CSV); a source it cannot
+  read is recorded with the reason and the command still succeeds. The `connection` of a source never
+  reaches the output, an error or the record, and the validation hook refuses a hand write of the record.
+  The plugin now depends on `duckdb`. No skill runs the command yet (#434).
+
 ## [0.26.1] - 2026-12-12
 
 ### Changed

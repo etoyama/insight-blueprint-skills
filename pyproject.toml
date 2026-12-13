@@ -22,6 +22,7 @@ dependencies = [
     "pydantic>=2.10",
     "ruamel.yaml>=0.18",
     "filelock>=3.24.2",
+    "duckdb>=1.2",
 ]
 
 [project.urls]

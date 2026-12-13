@@ -225,6 +225,19 @@ echo '{
 }' | catalog_io create
 ```
 
+For a local DuckDB file, name the file and the table:
+
+```json
+"connection": {"provider": "duckdb", "database_path": "data/warehouse.duckdb", "schema": "main", "table": "daily_sales"}
+```
+
+A relative `database_path` is read from the project root. When the file lives outside the
+project, leave `database_path` out and put the name of an environment variable that holds its
+path in `database_path_env`. `schema` may be left out. `design_io probe`, the command that reads
+a source before a design is handed over, reads a DuckDB source in this shape and a CSV source in
+the shape of the CSV workflow; a source in another shape is recorded as not read
+([ADR-0094](../../docs/adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md)).
+
 ---
 
 ## catalog_io Reference
