@@ -238,7 +238,7 @@ source is read only when it leads into the project; a file outside it is read on
 `database_path_env`. A hidden file, a file under a hidden folder, and a CSV whose name does not
 end in `.csv`, `.tsv` or `.txt` are not read. `design_io probe`, the command that reads
 a source before a design is handed over, reads a DuckDB source in this shape and a CSV source in
-the shape of the CSV workflow; a source in another shape is recorded as not read
+the shape of the CSV workflow, and a BigQuery source as below; a source in another shape is recorded as not read
 ([ADR-0094](../../docs/adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md)).
 
 A BigQuery source in the shape above (`provider`, `project_id`, `dataset`, `table`) is read by

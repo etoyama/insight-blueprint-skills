@@ -217,7 +217,7 @@ classDiagram
     class NotProbed {
         <<Value Object>>
         +reason: NotProbedReason
-        +estimate 見積もりが取れたとき
+        +estimate 上限を超えたとき
         +limit
     }
     class NotProbedReason {

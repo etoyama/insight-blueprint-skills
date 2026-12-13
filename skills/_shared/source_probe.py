@@ -331,7 +331,7 @@ _BQ_QUICK = 120
 _BQ_QUERY = 900
 # The names BigQuery gives its projects, datasets and tables. A name of any other
 # shape is not sent: it is placed in a statement and in an argument of bq.
-_BQ_PROJECT = re.compile(r"(?:[a-z0-9.-]+:)?[a-z][a-z0-9-]*[a-z0-9]")
+_BQ_PROJECT = re.compile(r"(?:[a-z0-9][a-z0-9.-]*:)?[a-z][a-z0-9-]*[a-z0-9]")
 _BQ_DATASET = re.compile(r"[A-Za-z0-9_]+")
 _BQ_TABLE = re.compile(r"\w[\w\- ]*")
 _BQ_NUMBERS = frozenset(
@@ -475,8 +475,8 @@ def _bq_profile(
     if not isinstance(answer, list) or len(answer) != 1:
         raise ValueError("answer")
     row = json.loads(answer[0]["probe"])
-    rows = row["n"]
-    if isinstance(rows, bool) or not isinstance(rows, int):
+    rows = _bq_number(row["n"])
+    if not isinstance(rows, int):
         raise ValueError("answer")
     return rows, [
         _bq_column_profile(name, kind, mode, row[f"c{i}"])
@@ -501,19 +501,47 @@ def _bq_column_profile(
         values = [v for raw in listed if (v := _scalar(raw)) is not None]
     spread = figures.get("spread")
     quartiles = (
-        _finite_quartiles(spread[1:4])
+        _finite_quartiles([_bq_float(q) for q in spread[1:4]])
         if is_number and isinstance(spread, list) and len(spread) == 5
         else None
     )
+    low, high = figures.get("low"), figures.get("high")
+    if is_number:
+        low, high = _bq_number(low), _bq_number(high)
     return ColumnProfile(
         name=_text(name),
-        min=_scalar(figures.get("low")),
-        max=_scalar(figures.get("high")),
+        min=_scalar(low),
+        max=_scalar(high),
         nulls=nulls,
         distinct=distinct,
         values=values,
         quartiles=quartiles,
     )
+
+
+def _bq_number(value: object) -> object:
+    """A number as TO_JSON_STRING wrote it, read back as a number.
+
+    It writes a FLOAT64 of 1.0 as 1, and a NUMERIC with a fraction or an
+    integer beyond 2**53 as a quoted text.
+    """
+    if isinstance(value, bool) or not isinstance(value, str):
+        return value
+    try:
+        return int(value)
+    except ValueError:
+        pass
+    try:
+        return float(value)
+    except ValueError:
+        return value
+
+
+def _bq_float(value: object) -> object:
+    number = _bq_number(value)
+    if isinstance(number, int) and not isinstance(number, bool):
+        return float(number)
+    return number
 
 
 def _read_bigquery(

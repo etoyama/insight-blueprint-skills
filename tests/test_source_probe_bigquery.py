@@ -53,7 +53,8 @@ RESULT = {
         "distinct_values": 3,
         "low": 10,
         "high": 30,
-        "spread": [10.0, 15.0, 20.0, 25.0, 30.0],
+        # TO_JSON_STRING writes a FLOAT64 of 15.0 as 15.
+        "spread": [10, 15, 20, 25, 30],
         "numbers": 0,
         "held": 0,
         "listed": None,
@@ -614,3 +615,39 @@ class TestWhatThePmAskedToHoldInPlace:
         assert seen["argv"][-3:] == ["show", "--schema", "p:d.t"]
         assert not seen["kwargs"].get("shell", False)
         assert seen["kwargs"]["stdin"] is subprocess.DEVNULL
+
+
+class TestNumbersAsTheJsonOfBigQueryWritesThem:
+    """TO_JSON_STRING writes 1.0 as 1, and a NUMERIC with a fraction as a text."""
+
+    def test_quartiles_of_whole_numbers_are_kept_as_floats(
+        self, bq: FakeBq, tmp_path: Path
+    ) -> None:
+        assert _column(_probe(tmp_path), "amount").quartiles == (15.0, 20.0, 25.0)
+
+    def test_a_numeric_written_as_a_text_is_a_number(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        schema = [{"name": "price", "type": "NUMERIC", "mode": "NULLABLE"}]
+        result = {
+            "n": "4",
+            "c0": {
+                **RESULT["c0"],
+                "low": "1.25",
+                "high": "99999999999999999999",
+                "spread": ["1.25", 2, "2.5", 3, "99999999999999999999"],
+            },
+        }
+        _with(monkeypatch, schema=schema, result=result)
+        probe = _probe(tmp_path)
+        price = _column(probe, "price")
+        assert probe.rows == 4
+        assert (price.min, price.max) == (1.25, 99999999999999999999)
+        assert price.quartiles == (2.0, 2.5, 3.0)
+
+    def test_a_text_column_keeps_its_values_as_texts(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        _with(monkeypatch)
+        code = _column(_probe(tmp_path), "code")
+        assert (code.min, code.max) == ("1", "2")

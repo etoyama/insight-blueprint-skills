@@ -83,7 +83,7 @@ B を採る。決め手は W2 と W3 である（PM と子セッションの判�
 1. データの確かめは、`connection.provider` が `bigquery`（大文字と小文字を区別しない）のデータソースを、分析者の環境の `bq` で読む。
    `connection` の `project_id`・`dataset`・`table` が BigQuery の名前の形でなければ「対応していない」と記録し、`bq` を呼ばない。
    job を流す project と認証は `bq` の設定に任せる。plugin は認証情報もトークンも受け取らない。
-2. 全部の列の集計を1つの SELECT にまとめる。dry run の読む量（`totalBytesProcessed`）を見積もりとし、精度が `PRECISE` か `UPPER_BOUND` のときだけ使う。
+2. 全部の列の集計を1つの SELECT にまとめる。dry run の読む量（`totalBytesProcessed`）を見積もりとし、精度が `PRECISE` か `UPPER_BOUND` のときだけ使う。精度の欄が無いときは `bq` と同じく `PRECISE` とみなす（外れても、決定の 4 の `--maximum_bytes_billed` が止める）。
    読む量が無い、精度が下限だけ（`LOWER_BOUND`）、`bq` が無い、表の列が読めない、答えの形が読めないときは「見積もりを取れない」（`no_estimate`）と記録し、流さない。
 3. 上限は `.insight/config.yaml` の `probe.max_bytes_processed`（データソース1つの問い合わせが読むバイト数）。無ければ0とみなし、どのデータソースも流さない。
    記録の `over_limit` は上限0も必ず書く。`limit: 0` は「上限を決めていない」（config に無い、または0と書いた）と読み、`limit` が1以上なら「上限を超えた」と読む。読み手は記録の値だけで2つを言い分ける。
@@ -109,6 +109,8 @@ B を採る。決め手は W2 と W3 である（PM と子セッションの判�
 - 上限が 10MB より小さいと、BigQuery の最小の課金単位のために、見積もりが上限より下でも問い合わせが断られ、「読めなかった」と記録される。
 - 全部の列を集計するので、幅の広い表は上限を超えやすい。
 - job を流す project は `bq` の既定の project で、分析設計ごとに選べない。既定の project が無い環境では「見積もりを取れない」になる。
+- 分析者の `~/.bigqueryrc` の `[query]` 節に書き込み先の flag（`--destination_table` など）があると、`bq` はそれを足して流す。決定の 5 は、命令が渡す引数だけを守る。rc を外す（`--bigqueryrc`）と rc に書いた既定の project も外れるので、外さない。
+- BigQuery の表が無いときも、認証が切れたときも、`bq` が無いときも、同じ「見積もりを取れない」になり、記録からは区別できない。
 - `bq show --schema` と dry run は、上限が0でも流れる（どちらも課金されない）。分析者の認証で BigQuery に要求が届くことは、上限を書かなくても起きる。
 - 記録には `bq` が失敗した理由が残らない（失敗の文は表と project の名前を含むので捨てる）。
 
