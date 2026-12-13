@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from skills._shared import design_io, design_journal, proposal_io, tree_io
+from skills._shared._atomic import atomic_write_yaml
 from skills._shared.tree_proposal import load_proposal, proposal_path
 from tests import _strength_tree as gym
 from tests.tree_io._support import _run_cli
@@ -271,7 +272,7 @@ class TestTheSameReplyAgain:
         _confirm(proposed)
         proposal = load_proposal(gym.THEME, proposed)
         assert proposal is not None
-        tree_io.atomic_write_yaml(
+        atomic_write_yaml(
             proposal_path(gym.THEME, proposed),
             proposal.model_dump(mode="json", exclude={"chosen"}),
         )
@@ -288,7 +289,7 @@ class TestTheSameReplyAgain:
         _confirm(proposed)
         proposal = load_proposal(gym.THEME, proposed)
         assert proposal is not None
-        tree_io.atomic_write_yaml(
+        atomic_write_yaml(
             proposal_path(gym.THEME, proposed),
             proposal.model_dump(mode="json", exclude={"chosen"}),
         )

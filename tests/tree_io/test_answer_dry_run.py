@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from skills._shared import tree_check, tree_io
+from skills._shared import tree_check, tree_io, tree_round
 from skills._shared._atomic import write_lock
 from tests import _wide_tree as wide
 from tests.tree_io._support import _entry, _finish, _run_cli
@@ -414,19 +414,19 @@ class TestTheCheckAndTheWriteGiveTheSameKeys:
         wide.build(base)
         answers = wide.round_2_answers(base, wide.add_round_2_events(base))
         written = tree_io.answer(wide.THEME, answers=answers, base_dir=base)
-        assert set(written) == set(tree_io.RoundCheck.__annotations__)
+        assert set(written) == set(tree_round.RoundCheck.__annotations__)
 
     def test_a_check_adds_only_what_may_be_shown(self, tmp_path: Path) -> None:
         base = tmp_path / ".insight"
         wide.build(base)
         answers = wide.round_2_answers(base, wide.add_round_2_events(base))
         checked = tree_io.check_draft(wide.THEME, answers=answers, base_dir=base)
-        assert set(checked) - set(tree_io.RoundCheck.__annotations__) == {
+        assert set(checked) - set(tree_round.RoundCheck.__annotations__) == {
             "statement_changes"
         }
-        assert issubclass(tree_io.DraftCheck, dict)
-        assert set(tree_io.RoundCheck.__annotations__) < set(
-            tree_io.DraftCheck.__annotations__
+        assert issubclass(tree_round.DraftCheck, dict)
+        assert set(tree_round.RoundCheck.__annotations__) < set(
+            tree_round.DraftCheck.__annotations__
         )
 
 
