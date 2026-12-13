@@ -571,12 +571,15 @@ def validate_precheck_write() -> list[str]:
     """The error for a hand write of the record of a precheck (ADR-0094 6).
 
     There is always one: the record holds what the columns of the sources held
-    when the command read them, so no hand write can be right.
-    ``design_io probe`` writes from Python, which the hook does not see.
+    when the command read them, and the self-check of the design with the fixes
+    it made, so no hand write can be right. ``design_io probe`` and
+    ``design_io self-check`` write from Python, which the hook does not see.
     """
     return [
-        "the record of a precheck is written only by design_io probe, never by "
-        "hand: run design_io probe --id <design id> to replace it"
+        "the record of a precheck is written only by design_io probe and "
+        "design_io self-check, never by hand: run design_io probe --id <design id> "
+        "to read the data again, or design_io self-check --id <design id> to "
+        "record the self-check"
     ]
 
 

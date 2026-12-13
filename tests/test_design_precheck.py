@@ -770,3 +770,360 @@ class TestWhatTheAgentMayGive:
         assert [c.field for c in _changes(insight, design_id, "denominator")] == [
             "hypothesis_background"
         ]
+
+
+def _scope_marked(insight: Path, design_id: str) -> bool:
+    return _on_file(insight, design_id).scope_changed()
+
+
+class TestTheScopeMarkOfTheCommand:
+    def test_a_fix_under_data_fit_marks_the_scope(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        _self_check(insight, design_id, _payload(data_fit=_fixed(title="narrower")))
+        assert _scope_marked(insight, design_id)
+
+    @pytest.mark.parametrize("lens", ["denominator", "grain", "primary_metric"])
+    def test_a_fix_of_the_population_marks_it_under_any_lens(
+        self, insight: Path, data_dir: Path, lens: str
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        new = {**SCOPE, "population": "loans of fiscal 2026"}
+        _self_check(insight, design_id, _payload(**{lens: _fixed(data_scope=new)}))
+        assert _scope_marked(insight, design_id)
+
+    def test_a_fix_of_source_ids_marks_the_scope(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        _good_source(insight, data_dir, "other")
+        payload = _payload(grain=_fixed(source_ids=["good", "other"]))
+        _self_check(insight, design_id, payload)
+        assert _scope_marked(insight, design_id)
+
+    def test_a_fix_of_the_grain_under_grain_does_not(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        new = {**SCOPE, "grain": "one loan per day"}
+        _self_check(insight, design_id, _payload(grain=_fixed(data_scope=new)))
+        assert not _scope_marked(insight, design_id)
+
+    def test_a_fix_of_the_metrics_under_primary_metric_does_not(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        metrics = [{"target": "other_gap", "tier": "primary", "comparison": "x"}]
+        payload = _payload(primary_metric=_fixed(metrics=metrics))
+        _self_check(insight, design_id, payload)
+        assert not _scope_marked(insight, design_id)
+
+
+class TestTheChangesAreKept:
+    def test_a_self_check_done_again_keeps_the_changes_and_the_mark(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        new = {**SCOPE, "population": "loans of fiscal 2026"}
+        _self_check(insight, design_id, _payload(data_fit=_fixed(data_scope=new)))
+        first = _changes(insight, design_id, "data_fit")
+        _self_check(insight, design_id)
+        assert _changes(insight, design_id, "data_fit") == first
+        assert _scope_marked(insight, design_id)
+
+    def test_the_result_and_the_note_are_those_of_the_latest_self_check(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        _self_check(insight, design_id, _payload(grain=_fixed(title="one")))
+        _self_check(insight, design_id, _payload(grain={"note": "still right"}))
+        check = _on_file(insight, design_id).self_check
+        assert check is not None
+        grain = next(i for i in check.items if i.lens.value == "grain")
+        assert (grain.result, grain.note) == ("agrees", "still right")
+        assert [c.field for c in grain.changes] == ["title"]
+
+    def test_a_second_fix_follows_the_first_under_the_same_lens(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        _self_check(insight, design_id, _payload(grain=_fixed(title="one")))
+        _self_check(insight, design_id, _payload(grain=_fixed(title="two")))
+        changes = _changes(insight, design_id, "grain")
+        assert [(c.before, c.after) for c in changes] == [
+            ("Holding books longer", "one"),
+            ("one", "two"),
+        ]
+
+    def test_probing_again_keeps_the_changes_and_the_mark_but_the_reading_is_stale(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        _self_check(insight, design_id, _payload(data_fit=_fixed(title="narrower")))
+        kept = _changes(insight, design_id, "data_fit")
+        design_precheck.record_probe(design_id, insight)
+        assert _changes(insight, design_id, "data_fit") == kept
+        assert _scope_marked(insight, design_id)
+        reading = design_precheck.precheck_reading(design_id, insight)
+        assert reading.state == "stale" and not reading.needs_probe
+        _self_check(insight, design_id)
+        assert design_precheck.precheck_reading(design_id, insight).state == "done"
+
+
+class TestTheReading:
+    def _state(self, insight: Path, design_id: str) -> str:
+        return design_precheck.precheck_reading(design_id, insight).state
+
+    def test_with_no_record_a_probe_is_needed(self, insight: Path) -> None:
+        design_id = _design(insight, ["good"])
+        reading = design_precheck.precheck_reading(design_id, insight)
+        assert (reading.state, reading.needs_probe, reading.precheck) == (
+            "no_record",
+            True,
+            None,
+        )
+        assert not reading.scope_changed
+
+    def test_a_design_that_is_not_there_is_refused(self, insight: Path) -> None:
+        with pytest.raises(ValueError, match="not found"):
+            design_precheck.precheck_reading("LIB-H99", insight)
+
+    def test_after_the_probe_and_after_the_self_check(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        assert self._state(insight, design_id) == "no_self_check"
+        _self_check(insight, design_id)
+        reading = design_precheck.precheck_reading(design_id, insight)
+        assert (reading.state, reading.needs_probe) == ("done", False)
+
+    @pytest.mark.parametrize(
+        ("field", "value", "needs_probe"),
+        [
+            ("source_ids", ["good", "other"], True),
+            ("data_scope", {**SCOPE, "grain": "one loan per day"}, False),
+            (
+                "metrics",
+                [{"target": "other_gap", "tier": "primary", "comparison": "x"}],
+                False,
+            ),
+            ("methodology", {"method": "another method"}, False),
+        ],
+    )
+    def test_an_update_of_a_prechecked_field_makes_it_stale(
+        self,
+        insight: Path,
+        data_dir: Path,
+        field: str,
+        value: object,
+        needs_probe: bool,
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        _good_source(insight, data_dir, "other")
+        _self_check(insight, design_id)
+        design_io.update_design(design_id, {field: value}, insight)
+        reading = design_precheck.precheck_reading(design_id, insight)
+        assert (reading.state, reading.needs_probe) == ("stale", needs_probe)
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            {"title": "another title"},
+            {"hypothesis_background": "another background"},
+            # The whole design is written back, with a default the file left out.
+            {"analysis_intent": "confirmatory"},
+        ],
+    )
+    def test_an_update_of_another_field_keeps_it_done(
+        self, insight: Path, data_dir: Path, change: dict
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        _self_check(insight, design_id)
+        design_io.update_design(design_id, change, insight)
+        assert self._state(insight, design_id) == "done"
+
+    def test_a_record_that_does_not_read_is_no_record(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        _record(insight, design_id).write_text("design_id: [", encoding="utf-8")
+        assert self._state(insight, design_id) == "no_record"
+
+    def test_a_record_of_story_40_1_with_no_self_check_reads(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        assert "self_check" not in _record(insight, design_id).read_text(
+            encoding="utf-8"
+        )
+        assert _on_file(insight, design_id).self_check is None
+        assert self._state(insight, design_id) == "no_self_check"
+
+
+class TestNotCheckableFollowsFromTheProbe:
+    def _none_read(self, insight: Path) -> str:
+        _source(
+            insight,
+            "gone",
+            provider="duckdb",
+            database_path=str(insight / "no.duckdb"),
+            table="t",
+        )
+        design_id = _design(insight, ["gone"])
+        design_precheck.record_probe(design_id, insight)
+        return design_id
+
+    def _not_checkable(self, *lenses: str) -> dict:
+        return _payload(
+            **{lens: {"result": "not_checkable", "note": "no data"} for lens in lenses}
+        )
+
+    def test_it_is_refused_when_every_source_was_read(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        before = _unchanged(insight, design_id)
+        with pytest.raises(ValueError, match="not_checkable"):
+            _self_check(insight, design_id, self._not_checkable("data_fit"))
+        assert _unchanged(insight, design_id) == before
+
+    def test_it_is_required_for_the_two_lenses_when_no_source_was_read(
+        self, insight: Path
+    ) -> None:
+        design_id = self._none_read(insight)
+        with pytest.raises(ValueError, match="data_fit"):
+            _self_check(insight, design_id)
+        with pytest.raises(ValueError, match="census_inference"):
+            _self_check(insight, design_id, self._not_checkable("data_fit"))
+        _self_check(
+            insight, design_id, self._not_checkable("data_fit", "census_inference")
+        )
+        assert design_precheck.precheck_reading(design_id, insight).state == "done"
+
+    @pytest.mark.parametrize("lens", ["denominator", "grain", "primary_metric"])
+    def test_it_is_refused_for_the_lenses_that_need_no_data(
+        self, insight: Path, lens: str
+    ) -> None:
+        design_id = self._none_read(insight)
+        payload = self._not_checkable("data_fit", "census_inference", lens)
+        with pytest.raises(ValueError, match="not_checkable"):
+            _self_check(insight, design_id, payload)
+
+
+class TestSelfCheckRefuses:
+    def test_a_design_that_is_not_there(self, insight: Path) -> None:
+        with pytest.raises(ValueError, match="not found"):
+            _self_check(insight, "LIB-H99")
+
+    def test_a_design_with_no_probe(self, insight: Path) -> None:
+        design_id = _design(insight, ["good"])
+        with pytest.raises(ValueError, match="probe"):
+            _self_check(insight, design_id)
+        assert not _record(insight, design_id).exists()
+
+    def test_a_design_whose_analysis_has_started(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        design_io.transition_status(design_id, "analyzing", insight)
+        before = _unchanged(insight, design_id)
+        with pytest.raises(ValueError, match="analysis has started"):
+            _self_check(insight, design_id)
+        assert _unchanged(insight, design_id) == before
+
+    def test_a_probe_of_other_sources_than_the_design_names(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        design_io.update_design(design_id, {"source_ids": ["good", "other"]}, insight)
+        before = _unchanged(insight, design_id)
+        with pytest.raises(ValueError, match="probe .*again"):
+            _self_check(insight, design_id)
+        assert _unchanged(insight, design_id) == before
+
+    def test_a_record_on_file_that_does_not_read(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        _record(insight, design_id).write_text("design_id: [", encoding="utf-8")
+        before = _unchanged(insight, design_id)
+        with pytest.raises(ValueError, match="remove the file"):
+            _self_check(insight, design_id)
+        assert _unchanged(insight, design_id) == before
+
+    def test_the_probe_of_a_record_that_does_not_read_is_refused_and_writes_nothing(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        _record(insight, design_id).write_text("design_id: [", encoding="utf-8")
+        with pytest.raises(ValueError, match="remove the file"):
+            design_precheck.record_probe(design_id, insight)
+        assert _record(insight, design_id).read_text(encoding="utf-8") == "design_id: ["
+
+
+class TestTheSelfCheckCommand:
+    def test_it_prints_the_state_the_mark_and_the_record(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        payload = _payload(data_fit=_fixed(title="narrower"))
+        run = _cli(insight, "self-check", "--id", design_id, stdin=json.dumps(payload))
+        assert run.returncode == 0, run.stderr
+        printed = json.loads(run.stdout)
+        assert printed["design_id"] == design_id
+        assert (printed["state"], printed["needs_probe"]) == ("done", False)
+        assert printed["scope_changed"] is True
+        assert printed["record"] == design_precheck.precheck_json(
+            _on_file(insight, design_id)
+        )
+
+    def test_no_id_is_refused(self, insight: Path) -> None:
+        run = _cli(insight, "self-check", stdin=json.dumps(_payload()))
+        assert run.returncode == 1 and "--id" in run.stderr
+
+    @pytest.mark.parametrize("flag", ["--target", "--status"])
+    def test_a_flag_for_another_command_is_refused_and_nothing_is_written(
+        self, insight: Path, data_dir: Path, flag: str
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        before = _unchanged(insight, design_id)
+        run = _cli(
+            insight,
+            "self-check",
+            "--id",
+            design_id,
+            flag,
+            "x",
+            stdin=json.dumps(_payload()),
+        )
+        assert run.returncode == 1 and "items on stdin only" in run.stderr
+        assert _unchanged(insight, design_id) == before
+
+    def test_a_refused_payload_exits_with_a_message_and_writes_nothing(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        before = _unchanged(insight, design_id)
+        run = _cli(insight, "self-check", "--id", design_id, stdin="[]")
+        assert run.returncode == 1 and run.stderr.startswith("design_io:")
+        assert _unchanged(insight, design_id) == before
+
+    def test_it_reads_a_payload_from_stdin(self) -> None:
+        _, takes_payload = design_io._COMMANDS["self-check"]
+        assert takes_payload is True
+
+    def test_nothing_of_a_connection_is_in_what_it_prints_or_writes(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        run = _cli(
+            insight,
+            "self-check",
+            "--id",
+            design_id,
+            stdin=json.dumps(_payload(data_fit=_fixed(title="narrower"))),
+        )
+        assert run.returncode == 0, run.stderr
+        written = _record(insight, design_id).read_text(encoding="utf-8")
+        assert MARK not in (run.stdout + run.stderr + written).lower()

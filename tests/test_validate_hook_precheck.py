@@ -1,7 +1,7 @@
 """The record of a precheck is written only by ``design_io probe`` (Epic 40, ADR-0094 6).
 
 Rule 9: every Write, Edit and MultiEdit to ``.insight/designs/*_precheck.yaml``
-is refused by the hook, and the message names the command.
+is refused by the hook, and the message names both commands that write it.
 """
 
 from __future__ import annotations
@@ -62,6 +62,7 @@ def test_writing_a_record_by_hand_is_blocked_and_names_the_command(
     )
     assert result.returncode == 2
     assert "design_io probe" in result.stderr
+    assert "design_io self-check" in result.stderr
 
 
 def test_editing_a_record_is_blocked(tmp_path: Path) -> None:
@@ -70,6 +71,7 @@ def test_editing_a_record_is_blocked(tmp_path: Path) -> None:
     result = edit(path, "rows: 0", "rows: 9")
     assert result.returncode == 2
     assert "design_io probe" in result.stderr
+    assert "design_io self-check" in result.stderr
 
 
 def test_an_edit_that_changes_nothing_is_blocked_too(tmp_path: Path) -> None:

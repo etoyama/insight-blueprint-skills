@@ -14,7 +14,7 @@ Contract:
   ``.insight/designs/*_journal.yaml`` (ADR-0067: only the marks of design_io
   are checked), ``.insight/designs/*_check.yaml`` (ADR-0070: every write is
   refused), ``.insight/designs/*_precheck.yaml`` (ADR-0094: every write is
-  refused) and ``.insight/themes/*_delegation.yaml`` (ADR-0086: every write is
+  refused; only design_io probe and design_io self-check write it) and ``.insight/themes/*_delegation.yaml`` (ADR-0086: every write is
   refused); anything else exits 0 (allow).
 - On a schema or state-transition violation: prints details to stderr and exits
   2 (block the write).
