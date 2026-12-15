@@ -31,20 +31,29 @@ def export_lineage_as_mermaid(
         return ""
 
     lines: list[str] = ["graph LR"]
-    first = steps[0]
-    lines.append(
-        f'    Step0["{_escape_mermaid(session.name)}<br/>{first.rows_before} rows"]'
-    )
-
+    # The last node of each chain: the main table's, and one per other table.
+    last: dict[str, str] = {}
+    tables: dict[str, int] = {}
     for step in steps:
         n = step.step_number
+        if step.table not in last:
+            if step.table == "":
+                start, label = "Step0", session.name
+            else:
+                tables[step.table] = len(tables) + 1
+                start, label = f"Table{tables[step.table]}", step.table
+            lines.append(
+                f'    {start}["{_escape_mermaid(label)}<br/>{step.rows_before} rows"]'
+            )
+            last[step.table] = start
         delta = f"+{step.rows_delta}" if step.rows_delta >= 0 else str(step.rows_delta)
         lines.append(f'    Step{n}["Step {n}<br/>{step.rows_after} rows"]')
         lines.append(
-            f"    Step{n - 1} "
+            f"    {last[step.table]} "
             f'-->|"{_escape_mermaid(step.reason)}<br/>{delta} rows"| '
             f"Step{n}"
         )
+        last[step.table] = f"Step{n}"
 
     mermaid_text = "\n".join(lines) + "\n"
 
