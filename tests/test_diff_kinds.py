@@ -1,0 +1,419 @@
+"""``classify_diff``: which kinds of difference a notebook has from the base (Story 41.7).
+
+Each test writes a notebook of the contract's seven cells, changes one place,
+and asks what kinds the change has. Nothing is run.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from insight_blueprint.models.run import DiffKind
+from skills._shared import design_run
+from skills._shared.diff_kinds import classify_diff
+
+F1, F2, F3, OUT = DiffKind.F1, DiffKind.F2, DiffKind.F3, DiffKind.outside
+
+IMPORTS = "import numpy as np\nimport pandas as pd\nimport random\n"
+LOAD = "raw_df = pd.read_csv('a.csv')\n"
+PREP = "df = raw_df.copy()\n"
+ANALYSIS = "res = df['x'].mean()\n"
+VIZ = "fig = None\n"
+VERDICT = "verdict = {}\n"
+LINEAGE = "session = None\n"
+CELLS = ("imports", "data_load", "data_prep", "analysis", "viz", "verdict", "lineage")
+
+
+def notebook(**bodies: str) -> str:
+    """A notebook of the seven cells; *bodies* replaces the body of a cell by name."""
+    default = dict(
+        zip(CELLS, (IMPORTS, LOAD, PREP, ANALYSIS, VIZ, VERDICT, LINEAGE), strict=True)
+    )
+    default.update(bodies)
+    return "".join(f"# %% {name}\n{default[name]}" for name in CELLS)
+
+
+def kinds(before: str, after: str) -> list[DiffKind]:
+    return classify_diff(before, after)
+
+
+def prep(body: str) -> dict[str, str]:
+    return {"data_prep": body}
+
+
+def test_design_run_shows_the_same_function() -> None:
+    assert design_run.classify_diff is classify_diff
+
+
+class TestWhatIsNotRead:
+    def test_equal_texts_differ_in_no_kind(self) -> None:
+        assert kinds("a", "a") == []
+
+    def test_a_comment_only_change_differs_in_no_kind(self) -> None:
+        after = notebook(data_prep=PREP + "# why this copy\n\n\n")
+        assert kinds(notebook(), after) == []
+
+    def test_a_blank_line_only_change_differs_in_no_kind(self) -> None:
+        assert kinds(notebook(), notebook(analysis="\n" + ANALYSIS)) == []
+
+    def test_a_notebook_that_does_not_parse_is_outside(self) -> None:
+        assert kinds(notebook(), notebook(data_prep="df = (\n")) == [OUT]
+        assert kinds(notebook(data_prep="df = (\n"), notebook()) == [OUT]
+
+    def test_a_deeply_nested_notebook_is_outside(self) -> None:
+        deep = "x = " + "(" * 5000 + "1" + ")" * 5000 + "\n"
+        assert kinds(notebook(), notebook(analysis=deep)) == [OUT]
+
+    def test_a_notebook_that_is_not_the_seven_cells_is_outside(self) -> None:
+        assert kinds("print(1)\n", "print(2)\n") == [OUT]
+        assert kinds(notebook(), notebook().replace("# %% viz\n", "")) == [OUT]
+
+    def test_a_statement_moved_to_another_cell_is_outside_though_the_code_is_equal(
+        self,
+    ) -> None:
+        before = notebook(data_prep="a = 1\nb = 2\n", analysis="c = 3\n")
+        after = notebook(data_prep="a = 1\n", analysis="b = 2\nc = 3\n")
+        assert kinds(before, after) == [OUT]
+
+    def test_a_new_statement_is_outside(self) -> None:
+        after = notebook(data_prep=PREP + "df = df.dropna()\n")
+        assert kinds(notebook(), after) == [OUT]
+
+    def test_a_change_in_the_data_load_cell_is_outside(self) -> None:
+        after = notebook(data_load="raw_df = pd.read_csv('b.csv')\n")
+        assert kinds(notebook(), after) == [OUT]
+
+    def test_a_join_changed_in_the_data_load_cell_is_outside(self) -> None:
+        before = notebook(data_load="raw_df = a.merge(b, on='k')\n")
+        after = notebook(data_load="raw_df = a.merge(b, on='k', validate='m:1')\n")
+        assert kinds(before, after) == [OUT]
+
+    def test_a_notebook_is_never_run_to_be_read(self) -> None:
+        after = notebook(analysis="raise SystemExit(3)\n")
+        assert kinds(notebook(), after) == [OUT]
+
+
+MERGE_PLAIN = "df = a.merge(b, on='k', how='left')\n"
+MERGE_VALID = "df = a.merge(b, on='k', how='left', validate='{}')\n"
+SESSION = "session = LineageSession(df)\n"
+IMPORT_SESSION = IMPORTS + "from insight_blueprint.lineage import LineageSession\n"
+COUNTED = "df = session.merge(a, b, on='k', how='left', expect='{}')\n"
+
+
+class TestF1:
+    @pytest.mark.parametrize("word", ["m:1", "1:1", "many_to_one", "one_to_one"])
+    def test_a_validate_of_one_side_added_is_f1(self, word: str) -> None:
+        after = notebook(**prep(MERGE_VALID.format(word)))
+        assert kinds(notebook(**prep(MERGE_PLAIN)), after) == [F1]
+
+    @pytest.mark.parametrize("old", ["m:m", "1:m"])
+    def test_a_validate_of_many_sides_set_to_one_side_is_f1(self, old: str) -> None:
+        before = notebook(**prep(MERGE_VALID.format(old)))
+        after = notebook(**prep(MERGE_VALID.format("m:1")))
+        assert kinds(before, after) == [F1]
+
+    def test_a_validate_set_to_m_to_m_is_outside(self) -> None:
+        before = notebook(**prep(MERGE_VALID.format("m:1")))
+        after = notebook(**prep(MERGE_VALID.format("m:m")))
+        assert kinds(before, after) == [OUT]
+
+    def test_a_validate_removed_is_outside(self) -> None:
+        before = notebook(**prep(MERGE_VALID.format("m:1")))
+        assert kinds(before, notebook(**prep(MERGE_PLAIN))) == [OUT]
+
+    def test_a_validate_that_is_not_a_constant_is_outside(self) -> None:
+        before = notebook(**prep(MERGE_PLAIN))
+        after = notebook(**prep("df = a.merge(b, on='k', how='left', validate=w)\n"))
+        assert kinds(before, after) == [OUT]
+
+    def test_one_computed_validate_replaced_by_another_is_outside(self) -> None:
+        before = notebook(**prep("df = a.merge(b, on='k', validate=u)\n"))
+        after = notebook(**prep("df = a.merge(b, on='k', validate=w)\n"))
+        assert kinds(before, after) == [OUT]
+
+    @pytest.mark.parametrize(
+        "after_merge",
+        [
+            "df = a.merge(b, on='j', how='left', validate='m:1')\n",
+            "df = a.merge(b, left_on='k', right_on='j', how='left', validate='m:1')\n",
+            "df = a.merge(b, on='k', how='inner', validate='m:1')\n",
+            "df = a.merge(c, on='k', how='left', validate='m:1')\n",
+            "df = c.merge(b, on='k', how='left', validate='m:1')\n",
+        ],
+        ids=["key", "key-names", "how", "right-table", "left-table"],
+    )
+    def test_a_key_how_or_table_changed_is_outside(self, after_merge: str) -> None:
+        before = notebook(**prep(MERGE_VALID.format("m:1")))
+        assert kinds(before, notebook(**prep(after_merge))) == [OUT]
+
+    def test_a_how_left_out_reads_as_inner(self) -> None:
+        before = notebook(**prep("df = a.merge(b, on='k')\n"))
+        after = notebook(
+            **prep("df = a.merge(b, on='k', how='inner', validate='m:1')\n")
+        )
+        assert kinds(before, after) == [F1]
+
+    def test_the_order_of_the_keywords_does_not_matter(self) -> None:
+        before = notebook(**prep("df = a.merge(b, on='k', how='left')\n"))
+        after = notebook(
+            **prep("df = a.merge(b, validate='m:1', how='left', on='k')\n")
+        )
+        assert kinds(before, after) == [F1]
+
+    def test_positional_arguments_read_as_their_names(self) -> None:
+        before = notebook(**prep("df = a.merge(b, 'left', 'k')\n"))
+        after = notebook(
+            **prep("df = a.merge(b, how='left', on='k', validate='m:1')\n")
+        )
+        assert kinds(before, after) == [F1]
+
+    def test_a_function_form_reads_like_the_method_form(self) -> None:
+        before = notebook(**prep("df = pd.merge(a, b, on='k', how='left')\n"))
+        after = notebook(**prep(MERGE_VALID.format("m:1")))
+        assert kinds(before, after) == [F1]
+
+    def test_a_pandas_merge_becomes_the_counted_merge_with_the_same_key_and_how(
+        self,
+    ) -> None:
+        before = notebook(imports=IMPORT_SESSION, data_prep=SESSION + MERGE_PLAIN)
+        after = notebook(
+            imports=IMPORT_SESSION, data_prep=SESSION + COUNTED.format("m:1")
+        )
+        assert kinds(before, after) == [F1]
+
+    def test_a_counted_merge_set_from_m_to_m_to_one_side_is_f1(self) -> None:
+        before = notebook(
+            imports=IMPORT_SESSION, data_prep=SESSION + COUNTED.format("m:m")
+        )
+        after = notebook(
+            imports=IMPORT_SESSION, data_prep=SESSION + COUNTED.format("m:1")
+        )
+        assert kinds(before, after) == [F1]
+
+    def test_a_counted_expect_takes_no_pandas_word(self) -> None:
+        before = notebook(
+            imports=IMPORT_SESSION, data_prep=SESSION + COUNTED.format("m:m")
+        )
+        after = notebook(
+            imports=IMPORT_SESSION, data_prep=SESSION + COUNTED.format("many_to_one")
+        )
+        assert kinds(before, after) == [OUT]
+
+    def test_a_merge_with_a_starred_argument_changes_only_to_outside(self) -> None:
+        before = notebook(**prep("df = a.merge(*args)\n"))
+        after = notebook(**prep("df = a.merge(*args, validate='m:1')\n"))
+        assert kinds(before, after) == [OUT]
+
+
+SEED_BEFORE = "rng = np.random.default_rng()\n"
+
+
+class TestF2:
+    def test_a_seed_given_to_a_generator_is_f2(self) -> None:
+        before = notebook(**prep(PREP + SEED_BEFORE))
+        after = notebook(**prep(PREP + "rng = np.random.default_rng(42)\n"))
+        assert kinds(before, after) == [F2]
+
+    def test_a_seed_given_by_keyword_to_a_generator_is_f2(self) -> None:
+        before = notebook(**prep(PREP + SEED_BEFORE))
+        after = notebook(**prep(PREP + "rng = np.random.default_rng(seed=42)\n"))
+        assert kinds(before, after) == [F2]
+
+    def test_a_none_seed_given_a_number_is_f2(self) -> None:
+        before = notebook(**prep(PREP + "rng = np.random.default_rng(None)\n"))
+        after = notebook(**prep(PREP + "rng = np.random.default_rng(7)\n"))
+        assert kinds(before, after) == [F2]
+
+    def test_a_random_state_given_to_a_sample_is_f2(self) -> None:
+        before = notebook(analysis="part = df.sample(frac=0.5)\n")
+        after = notebook(analysis="part = df.sample(frac=0.5, random_state=0)\n")
+        assert kinds(before, after) == [F2]
+
+    def test_a_random_state_given_to_a_split_is_f2(self) -> None:
+        split = "sklearn.model_selection.train_test_split"
+        head = IMPORTS + "import sklearn.model_selection\n"
+        before = notebook(imports=head, analysis=f"t = {split}(df, test_size=0.2)\n")
+        after = notebook(
+            imports=head, analysis=f"t = {split}(df, test_size=0.2, random_state=3)\n"
+        )
+        assert kinds(before, after) == [F2]
+
+    def test_a_seed_given_to_a_stdlib_generator_is_f2(self) -> None:
+        before = notebook(analysis="r = random.Random()\n")
+        after = notebook(analysis="r = random.Random(5)\n")
+        assert kinds(before, after) == [F2]
+
+    def test_a_seed_statement_added_is_f2(self) -> None:
+        before = notebook(analysis="x = np.random.normal()\n")
+        after = notebook(analysis="np.random.seed(0)\nx = np.random.normal()\n")
+        assert kinds(before, after) == [F2]
+
+    def test_a_stdlib_seed_statement_added_is_f2(self) -> None:
+        before = notebook(analysis="x = random.random()\n")
+        after = notebook(analysis="random.seed(1)\nx = random.random()\n")
+        assert kinds(before, after) == [F2]
+
+    def test_a_seed_statement_added_beside_one_the_base_had_is_f2(self) -> None:
+        before = notebook(analysis="np.random.seed(1)\nx = 1\n")
+        after = notebook(analysis="np.random.seed(1)\nrandom.seed(2)\nx = 1\n")
+        assert kinds(before, after) == [F2]
+
+    def test_a_seed_value_that_was_there_and_changed_is_outside(self) -> None:
+        before = notebook(**prep(PREP + "rng = np.random.default_rng(1)\n"))
+        after = notebook(**prep(PREP + "rng = np.random.default_rng(2)\n"))
+        assert kinds(before, after) == [OUT]
+
+    def test_a_seed_statement_value_changed_is_outside(self) -> None:
+        before = notebook(analysis="np.random.seed(1)\nx = 1\n")
+        after = notebook(analysis="np.random.seed(2)\nx = 1\n")
+        assert kinds(before, after) == [OUT]
+
+    def test_a_seed_removed_is_outside(self) -> None:
+        before = notebook(**prep(PREP + "rng = np.random.default_rng(1)\n"))
+        assert kinds(before, notebook(**prep(PREP + SEED_BEFORE))) == [OUT]
+
+    def test_a_seed_statement_removed_is_outside(self) -> None:
+        before = notebook(analysis="np.random.seed(1)\nx = 1\n")
+        assert kinds(before, notebook(analysis="x = 1\n")) == [OUT]
+
+    @pytest.mark.parametrize("seed", ["True", "1.5", "'a'", "s", "1 + 1"])
+    def test_a_seed_that_is_not_a_whole_number_is_outside(self, seed: str) -> None:
+        before = notebook(**prep(PREP + SEED_BEFORE))
+        after = notebook(**prep(PREP + f"rng = np.random.default_rng({seed})\n"))
+        assert kinds(before, after) == [OUT]
+
+    def test_a_seed_statement_that_is_not_a_whole_number_is_outside(self) -> None:
+        before = notebook(analysis="x = np.random.normal()\n")
+        after = notebook(analysis="np.random.seed(s)\nx = np.random.normal()\n")
+        assert kinds(before, after) == [OUT]
+
+    def test_a_seed_statement_added_in_the_data_load_cell_is_outside(self) -> None:
+        after = notebook(data_load=LOAD + "np.random.seed(1)\n")
+        assert kinds(notebook(), after) == [OUT]
+
+    def test_a_seed_statement_added_inside_a_new_block_is_outside(self) -> None:
+        before = notebook(analysis="x = 1\n")
+        after = notebook(analysis="if x:\n    np.random.seed(1)\nx = 1\n")
+        assert kinds(before, after) == [OUT]
+
+
+FIELDS = (
+    "ci = {{'lower': {lower}, 'upper': res.upper, 'level': {level}}}\n"
+    "out = {{}}\n"
+    "out['p_value'] = {p}\n"
+)
+
+
+def analysis(lower: str = "res.lower", level: str = "0.95", p: str = "res.p") -> str:
+    return ANALYSIS + FIELDS.format(lower=lower, level=level, p=p)
+
+
+class TestF3:
+    def test_a_field_given_another_name_is_f3(self) -> None:
+        before = notebook(analysis=analysis(lower="res.lo"))
+        after = notebook(analysis=analysis(lower="res.lower"))
+        assert kinds(before, after) == [F3]
+
+    def test_a_p_value_assigned_by_subscript_given_another_attribute_is_f3(
+        self,
+    ) -> None:
+        before = notebook(analysis=analysis(p="res.pvalue"))
+        after = notebook(analysis=analysis(p="float(res.p)"))
+        assert kinds(before, after) == [F3]
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "res",
+            "res.a.b",
+            "tbl['p']",
+            "tbl[0]",
+            "float(res.p)",
+            "int(n)",
+            "round(res.p, 3)",
+        ],
+    )
+    def test_a_field_may_hold_a_name_an_attribute_a_constant_index_or_a_wrap(
+        self, value: str
+    ) -> None:
+        before = notebook(analysis=analysis(p="other"))
+        after = notebook(analysis=analysis(p=value))
+        assert kinds(before, after) == [F3]
+
+    @pytest.mark.parametrize(
+        "value",
+        ["res.p * 2", "0.5", "tbl[i]", "f(res.p)", "1 - res.p", "round(res.p, n)"],
+    )
+    def test_a_field_given_a_computation_or_a_number_is_outside(
+        self, value: str
+    ) -> None:
+        before = notebook(analysis=analysis(p="other"))
+        after = notebook(analysis=analysis(p=value))
+        assert kinds(before, after) == [OUT]
+
+    def test_a_level_set_inside_zero_to_one_is_f3(self) -> None:
+        before = notebook(analysis=analysis(level="95"))
+        after = notebook(analysis=analysis(level="0.95"))
+        assert kinds(before, after) == [F3]
+
+    @pytest.mark.parametrize("level", ["0", "1", "1.5", "-0.1", "True"])
+    def test_a_level_set_outside_zero_to_one_is_outside(self, level: str) -> None:
+        before = notebook(analysis=analysis(level="0.95"))
+        after = notebook(analysis=analysis(level=level))
+        assert kinds(before, after) == [OUT]
+
+    def test_a_level_given_a_name_is_outside(self) -> None:
+        before = notebook(analysis=analysis(level="0.95"))
+        after = notebook(analysis=analysis(level="lv"))
+        assert kinds(before, after) == [OUT]
+
+    @pytest.mark.parametrize(
+        "key", ["judgment", "value", "hypothesis_direction", "sample_size"]
+    )
+    def test_a_judgment_a_value_or_a_size_field_changed_is_outside(
+        self, key: str
+    ) -> None:
+        make = "v = {{'" + key + "': {}}}\n"
+        before = notebook(verdict=make.format("a"))
+        after = notebook(verdict=make.format("b"))
+        assert kinds(before, after) == [OUT]
+
+    def test_a_field_of_the_verdict_cell_is_read_too(self) -> None:
+        make = "v = {{'p_value': {}}}\n"
+        before = notebook(verdict=make.format("res.a"))
+        after = notebook(verdict=make.format("res.b"))
+        assert kinds(before, after) == [F3]
+
+    def test_a_field_outside_the_analysis_and_verdict_cells_is_not_read(self) -> None:
+        make = "v = {{'p_value': {}}}\n"
+        before = notebook(data_prep=make.format("res.a"))
+        after = notebook(data_prep=make.format("res.b"))
+        assert kinds(before, after) == [OUT]
+
+
+class TestSeveralKindsAtOnce:
+    def test_f1_and_f2_come_in_the_order_of_diffkind(self) -> None:
+        before = notebook(data_prep=MERGE_PLAIN, analysis="x = np.random.normal()\n")
+        after = notebook(
+            data_prep=MERGE_VALID.format("m:1"),
+            analysis="np.random.seed(0)\nx = np.random.normal()\n",
+        )
+        assert kinds(before, after) == [F1, F2]
+
+    def test_all_three_kinds_at_once(self) -> None:
+        before = notebook(data_prep=MERGE_PLAIN, analysis=analysis(lower="res.lo"))
+        after = notebook(
+            data_prep=MERGE_VALID.format("m:1"),
+            analysis=analysis(lower="res.lower") + "np.random.seed(2)\n",
+        )
+        assert kinds(before, after) == [F1, F2, F3]
+
+    def test_a_change_no_kind_holds_beside_a_legal_one_adds_outside(self) -> None:
+        before = notebook(data_prep=MERGE_PLAIN, analysis="x = 1\n")
+        after = notebook(data_prep=MERGE_VALID.format("m:1"), analysis="x = 2\n")
+        assert kinds(before, after) == [F1, OUT]
+
+    def test_an_illegal_change_of_a_kind_adds_outside_and_not_the_kind(self) -> None:
+        before = notebook(data_prep=MERGE_VALID.format("m:1"))
+        after = notebook(data_prep=MERGE_VALID.format("m:m"))
+        assert kinds(before, after) == [OUT]

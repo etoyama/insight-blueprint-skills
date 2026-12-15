@@ -48,6 +48,7 @@ from skills._shared.design_files import (
     validate_id,
     yaml_loader,
 )
+from skills._shared.diff_kinds import classify_diff
 from skills._shared.notebook_files import (
     finite_number,
     is_own_file,
@@ -104,15 +105,6 @@ def load_runs(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> RunLog | Non
     except (ValueError, YAMLError, OSError):
         return None
     return log if log.design_id == design_id else None
-
-
-def classify_diff(before: str, after: str) -> list[DiffKind]:
-    """The kinds of difference of the notebook *after* from the base *before*."""
-    if before == after:
-        return []
-    # Story 41.7 tells F1 to F3 apart here; until then every difference is
-    # outside the kinds an agent may fix.
-    return [DiffKind.outside]
 
 
 def _imported(source: str) -> set[str]:
