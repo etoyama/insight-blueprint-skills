@@ -134,6 +134,7 @@ results = {
             "effect_size": {"kind": "cohens_d", "value": 0.42},
             "interval": {"kind": "confidence", "level": 0.95, "lower": 0.9, "upper": 1.9},
             "sample_size": 1200,
+            "material": {"aggregation": "mean", "total": 1680.0, "count": 1200},
         },
         # secondary or guardrail — one threshold and whether it passed
         "missing_rate": {"value": 0.01, "threshold": 0.05, "pass": True},
@@ -240,7 +241,7 @@ written.
 
 ## Optional metric items (`analysis` cell) — effect size, interval, sample size (ADR-0013, ADR-0052)
 
-Each entry of `results["metrics"]`, and each row of its `groups`, may carry three **optional**
+Each entry of `results["metrics"]`, and each row of its `groups`, may carry four **optional**
 items, so a reader of the report can tell how large and how certain an effect is, not only how it
 was judged. The notebook (the producer) computes them; the analysis note and the report
 (`tree_io render` and `tree_io report`, read-only consumers) only lay them out and never
@@ -251,7 +252,17 @@ compute a missing one ([ADR-0013](../../../docs/adr/0013-verdict-metric-optional
 | `effect_size` | `{"kind": str, "value": float}` | Standardized size of the effect. `kind` names the measure (`cohens_d`, `r`, `odds_ratio`, …) — an open string, because the measure depends on the method |
 | `interval` | `{"kind": str, "level": float, "lower": float, "upper": float}` | Interval of **this metric's `value`** (not of the effect size). `kind` names the interval (`confidence`, `hdi`, `eti`, …) — an open string, because the interval depends on the method. `level` is a proportion (`0.95`), `lower <= value <= upper` |
 | `sample_size` | `int` | Number of observations the metric was computed from (after data_prep) |
+| `material` | `{"aggregation": str, "numerator": float, "denominator": float, "total": float, "count": int}` | The figures `value` was computed from, so a check can compute `value` again. `aggregation` is `ratio`, `mean`, `sum` or `count`; the other keys are the ones that kind needs (below) |
 
+- `material` holds the figures of the aggregation, by kind: a `ratio` holds `numerator` and
+  `denominator` (`value` = `numerator` / `denominator`), a `mean` holds `total` and `count`
+  (`value` = `total` / `count`), a `sum` holds `total`, and a `count` holds `count`. `count` is a
+  whole number of 0 or more; every figure is a finite number. A key the kind does not need may be
+  held (a `ratio` may hold the `count` of its rows). A kind that lacks a key it needs is refused.
+- Write `material` only for a metric that is one of these four aggregations, and write it from the
+  same data as `value`, in the same cell. A metric no figure of this shape makes (a regression
+  coefficient, a test statistic) has no `material`: never write one, and never fill it with
+  made-up figures.
 - **Each item is independent and optional.** Some methods define no effect size or no interval —
   then leave that key out. Never write `null`, `0`, or a placeholder for an item you cannot compute.
 - **An item is all-or-nothing.** `effect_size` without `kind`, or `interval` without `kind` or

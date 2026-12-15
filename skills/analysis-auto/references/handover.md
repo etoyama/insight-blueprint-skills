@@ -341,8 +341,9 @@ echo '{"items": [{"lens": "denominator", "result": "agrees"}, {"lens": "grain", 
   mark, yourself.
 - A period, a population or a column the data does not hold is fixed under `data_fit`:
   narrow the design to what the data holds. The command marks such a design, and a design
-  whose sources or `data_scope` a fix changed (any key but `grain` and `denominator`, a
-  period too), as `scope_changed`, and the mark stays when the self-check runs again. The analyst reads a design of `scope_changed` before it runs,
+  whose sources or `data_scope` a fix changed (any key but the four that say how a row is
+  counted: `grain`, `denominator`, `grain_keys` and `denominator_count`; a period too), as
+  `scope_changed`, and the mark stays when the self-check runs again. The analyst reads a design of `scope_changed` before it runs,
   unless `scope_fix` is in `delegation.gates`: then a delegated check has it reviewed and
   judges it with the others, as [delegation.md](delegation.md) says. Which designs wait is
   read from `ask_analyst` of `tree_io handover`, never worked out from the two.

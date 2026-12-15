@@ -128,8 +128,8 @@ Before any other field of the design, ask one question:
 | `theme_id` | No | Uppercase identifier — defaults to "DEFAULT" | "FP", "TX", "ECON" |
 | `parent_id` | No | Parent design ID if this is derived | "FP-H01" |
 | `source_ids` | No (always asked) | Ids of the registered catalog data sources the analysis uses — see "Data sources" below | `["crime_stats", "population"]` |
-| `data_scope` | No; yes for a design handed over with others | What the analysis counts, as three sentences: `population` (what is in), `grain` (what one row is) and `denominator` (what a rate divides by; when no rate is measured, say that there is none). All three or none | `{population: "2025年度に取り置いた予約", grain: "予約1件", denominator: "取り置いた予約の全件"}` |
-| `metrics` | No | List of verification metric dicts (tier: "primary" / "secondary" / "guardrail") | `[{target: "crime_rate_per_100k", tier: "primary", data_source: {column: "crime_count"}, grouping: [...], filter: "...", aggregation: "mean", comparison: "..."}]` |
+| `data_scope` | No; yes for a design handed over with others | What the analysis counts, as three sentences: `population` (what is in), `grain` (what one row is) and `denominator` (what a rate divides by; when no rate is measured, say that there is none). All three or none. Seven more keys, all optional, say the same in a form a machine reads: see "Declaring the data scope for a machine to read" below | `{population: "2025年度に取り置いた予約", grain: "予約1件", denominator: "取り置いた予約の全件"}` |
+| `metrics` | No | List of verification metric dicts (tier: "primary" / "secondary" / "guardrail") | `[{target: "crime_rate_per_100k", tier: "primary", data_source: {column: "crime_count"}, grouping: [...], filter: "...", aggregation: "mean", comparison: "..."}]`. When the value of the metric can be computed again from its material, write `aggregation` as exactly `ratio`, `mean`, `sum` or `count`; any other aggregation stays free text, as before |
 | `explanatory` | No | List of explanatory variable dicts (role: "treatment" / "confounder" / "covariate" / "instrumental" / "mediator") | `[{name: "foreign_ratio", description: "外国人比率", role: "treatment", data_source: "population の foreign_count 列", time_points: "2012-2022"}]` |
 | `chart` | No | List of visualization definition dicts (intent: "distribution" / "correlation" / "trend" / "comparison") | `[{intent: "correlation", type: "scatter", description: "FP ratio vs crime rate", x: "foreign_ratio", y: "crime_rate"}]` |
 | `methodology` | **Yes** | Analysis method and package (must include `method` key) | `{method: "OLS", package: "statsmodels", reason: "線形回帰で相関を検証"}` |
@@ -153,6 +153,47 @@ payload. Never write only one side, an empty string, or a placeholder such as "�
 rejects a half-filled context, and a placeholder would later read as a real decision in the report.
 If the answer covers only one side, ask once for the other; if it still is not given, omit the field.
 It can be added later with `design_io update` (Step 3b).
+
+#### Declaring the data scope for a machine to read
+
+The three sentences of `data_scope` are read by people. When the analyst can state a rule a machine
+can hold the data to, write it as one of the keys below, beside the sentences. Every key is optional:
+a design that writes none of them is saved and read as before, and `period` stays a sentence, still
+accepted as it was. A key written wrongly is refused by `design_io create` and `design_io update`,
+and a key this table does not list is kept as written.
+
+| Key | Shape | Meaning |
+|---|---|---|
+| `grain_keys` | list of column names, none blank, none twice | The columns that name one row of the grain. A single name is written as a list of one |
+| `denominator_count` | `{expected: int, tolerance: float}` | How many rows the denominator should hold (`expected`, 0 or more) and how far off is allowed, as a share of `expected` (`tolerance`, 0 to 1). `tolerance` is always written |
+| `period_column` | column name | The date column the period is read from |
+| `period_start` | date, `YYYY-MM-DD` | First day of the period |
+| `period_end` | date, `YYYY-MM-DD` | Last day of the period |
+| `ranges` | `{column: {min: number, max: number}}` | The values a column may take. Each range holds `min`, `max` or both; with both, `min` is not above `max` |
+| `max_dropped_share` | float, 0 to 1 | The largest share of the rows the analysis may drop |
+
+- `period_column` goes with `period_start`, `period_end` or both: one without the other is refused.
+  With both dates, `period_start` is not after `period_end`.
+- Numbers are plain numbers: `true`, `NaN` and text such as `"10"` are refused.
+
+```yaml
+data_scope:
+  population: 2025年度に取り置いた予約
+  grain: 予約1件
+  denominator: 取り置いた予約の全件
+  period: 2025年度（4月から3月）
+  grain_keys: [reservation_id]
+  denominator_count: {expected: 12000, tolerance: 0.05}
+  period_column: reserved_on
+  period_start: 2025-04-01
+  period_end: 2026-03-31
+  ranges: {wait_days: {min: 0, max: 30}}
+  max_dropped_share: 0.1
+```
+
+Changing the declaration, by adding a key or changing a value, changes the design, so the
+computation check and the precheck read as not done after it. Run them again; do not report them as
+done on the strength of a check made before.
 
 #### Data sources (asked before the metrics)
 
