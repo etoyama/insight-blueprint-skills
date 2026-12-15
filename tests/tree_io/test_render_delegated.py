@@ -439,6 +439,26 @@ class TestASetAsideIsReadFirst:
         assert "GYM-J02" in _folded(page)
         assert "GYM-J02" not in _read_first(page)
 
+    def test_a_later_ending_of_another_target_of_a_bundle_folds_nothing(
+        self, marked: Path, tmp_path: Path
+    ) -> None:
+        """A bundle sets GYM-H02 aside; a later judgment ends GYM-H01 alone."""
+        base = _copied(marked, tmp_path)
+
+        def ended_the_other(judgments: list[dict]) -> None:
+            (ending,) = [j for j in judgments if j["id"] == "GYM-J02"]
+            ending["targets"] = ["GYM-H01", "GYM-H02"]
+            checks = [c | {"target": "GYM-H01"} for c in ending["checks"]]
+            judgments.append(
+                ending | {"id": "GYM-J06", "targets": ["GYM-H01"], "checks": checks}
+            )
+
+        _edit_record(base, ended_the_other)
+
+        page = _page(base)
+        assert "GYM-J02" in _read_first(page)
+        assert "GYM-J02" not in _folded(page)
+
     def test_an_analysis_the_analyst_set_aside_reads_nothing_first(
         self, unmarked: Path
     ) -> None:

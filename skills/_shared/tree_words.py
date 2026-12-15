@@ -540,14 +540,14 @@ def judgment_rows(
     record: Delegation | None,
     ids: Iterable[str],
     *,
-    set_aside: Collection[str] = (),
+    set_aside: Collection[tuple[str, str]] = (),
 ) -> tuple[JudgmentRow, ...]:
     """A row for each id of *ids*, once, in the order first named.
 
     An id the record does not hold is a mark whose judgment was removed by
     hand: it is listed and says so, as ``tree_check.check_marks`` reports it.
-    *set_aside* names the judgments a delegated not used yet of the journal
-    names (ADR-0089 5, ADR-0103).
+    *set_aside* pairs each judgment a delegated not used yet of the journal
+    names with the design it set aside (ADR-0089 5, ADR-0103).
     """
     rows: list[JudgmentRow] = []
     for judgment_id in dict.fromkeys(ids):
@@ -565,27 +565,15 @@ def judgment_rows(
                 checks,
                 held,
                 _scope_change_lines(judgment),
-                set_aside=judgment_id in set_aside
-                and not _ended_again(record, judgment),
+                set_aside=record is not None
+                and any(
+                    not record.ended_again(judgment, design_id)
+                    for marked, design_id in set_aside
+                    if marked == judgment_id
+                ),
             )
         )
     return tuple(rows)
-
-
-def _ended_again(record: Delegation | None, judgment: DelegatedJudgment) -> bool:
-    """Whether a later judgment of the same gate names a target of *judgment*.
-
-    The analysis it set aside was answered again: the later judgment is read
-    instead, as ``Delegation.still_held`` folds a check a later one settled.
-    """
-    if record is None:
-        return False
-    judgments = record.judgments()
-    later = judgments[judgments.index(judgment) + 1 :]
-    return any(
-        j.gate is judgment.gate and set(j.targets) & set(judgment.targets)
-        for j in later
-    )
 
 
 def closed_text(decision: TreeDecision, node_id: str) -> str:

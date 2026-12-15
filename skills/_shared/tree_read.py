@@ -553,7 +553,7 @@ def theme_judgments(
     ]
     held = [] if record is None else [j.id for j in record.judgments()]
     set_aside = {
-        e.delegated
+        (e.delegated, note.design.id)
         for note in notes
         for e in note.events
         if e.delegated and e.set_aside

@@ -479,6 +479,17 @@ class Delegation(BaseModel):
             if not check.passed
         )
 
+    def ended_again(self, judgment: DelegatedJudgment, design_id: str) -> bool:
+        """Whether a later judgment of the gate of *judgment* names *design_id* (ADR-0103 5).
+
+        An analysis *judgment* set aside is answered again by it: the later
+        judgment is read instead, as ``still_held`` folds a check a later one
+        settled. Another target of a bundle does not answer it.
+        """
+        judgments = self.judgments()
+        later = judgments[judgments.index(judgment) + 1 :]
+        return any(j.gate is judgment.gate and design_id in j.targets for j in later)
+
     def left_for_analyst(self, design_id: str) -> bool:
         """Whether the last check before handing over *design_id* held it back (ADR-0088 2).
 

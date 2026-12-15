@@ -263,8 +263,8 @@ computation and the review. Its answer is one of three, and only these:
   the judgment with it as its deciding criterion. The execution agent already fixed what it
   may fix, a declaration that does not fit the data is fixed in the design, which is the
   analyst's (ADR-0064), and any other change of the notebook waits for the analyst's answer.
-  When the `line` says that running the notebook again checks it, that run is the
-  analyst's to ask for once back, never yours on a delegated judgment.
+  Never run the notebook again on a delegated judgment: that run is the analyst's to ask
+  for once back, whatever the `line` says.
 
 When `design_io conclude-delegated` refuses a design because a review of its result holds
 it, the review the analyst asked for has not passed: write a new judgment and set the design

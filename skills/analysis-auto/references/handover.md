@@ -274,8 +274,7 @@ echo '{"answers": "LIB-H04-E01", "content": "2025年10月以降の予約に絞�
      nothing for it. Before you hand any other over, write the answer as a `reflect` event
      with `design_io journal-append`: the next run reads it, and does not take over the run
      before a fix, so the same difference is not asked again (ADR-0102 7). Write the
-     `reflect` only for a design the analyst answered in this reply: a compute again on a
-     delegated judgment writes no `reflect` (ADR-0103).
+     `reflect` only for a design the analyst answered in this reply.
 
      ```bash
      echo '{"events": [{"type": "reflect", "content": "点検で見つかった所を、分析設計どおりに計算し直させる"}]}' | design_io journal-append --id LIB-H01
