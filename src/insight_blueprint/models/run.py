@@ -357,7 +357,9 @@ class RunLog(BaseModel):
     ) -> RunLog:
         """A log with one more run; the earlier runs are never changed.
 
-        The base run is the one the first break showed in. A later run keeps it
+        The base run is the first that showed a break and wrote its verdict: a
+        run that stopped before its verdict gave the analyst no number to
+        keep, so the agent is still writing the notebook. A later run keeps it
         until the analyst answers (*after_answer*); a break after an answer is
         a new base. *diff* tells the kinds of difference of the notebook from
         the base notebook, and is asked only when the notebooks differ.
@@ -368,7 +370,7 @@ class RunLog(BaseModel):
         if latest is not None and latest.base_run is not None and not after_answer:
             base_run: int | None = latest.base_run
         else:
-            base_run = number if broke else None
+            base_run = number if broke and verdict_digest is not None else None
         kinds: set[DiffKind] = set()
         if base_run is not None and base_run != number:
             base = self.run(base_run)

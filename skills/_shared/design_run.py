@@ -2,9 +2,9 @@
 
 The command runs the notebook of a design in a subprocess and appends one run
 to ``.insight/designs/{id}_runs.yaml``, a record only this command writes. The
-notebook of the run a break first showed in is copied to ``{id}_runs_base.py``,
-so a later run can be compared with it. It
-passes values to the notebook and takes them back through
+notebook of the first run that showed a break and wrote its verdict is copied
+to ``{id}_runs_base.py``, so a later run can be compared with it. It passes
+values to the notebook and takes them back through
 ``insight_blueprint.lineage.channel``, and asks ``invariants`` and ``scan`` what
 the run held.
 """
@@ -394,10 +394,6 @@ def stop_fixing(log: RunLog) -> list[FixStop]:
     if latest.base_run is None:
         return []
     base = log.run(latest.base_run)
-    # A base that stopped before its verdict is nothing to put back: the
-    # analysis would end with no verdict. The check shows the difference.
-    if base.verdict_digest is None:
-        return []
     reasons: set[FixStop] = set()
     for run in log.runs:
         if run.base_run == base.number and run.diff_from_base:

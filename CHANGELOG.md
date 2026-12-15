@@ -26,7 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lines beside the approval; it changes nothing in the file and stops nothing. `design_io run` scans each run
   too and keeps only the count of each kind in the record of the runs (#471).
 - **An execution agent fixes a broken invariant on its own only in three kinds, and `design_io run` tells
-  the kind.** The command reads the notebook of the run a break first showed in and the notebook as it is
+  the kind.** The command reads the notebook of the base run (the first run that showed a break and wrote its verdict;
+  a notebook that stops before its verdict has no base run yet) and the notebook as it is
   now with `ast`, and records the kinds of difference in `diff_from_base`: `F1` (a join says `1:1` or
   `m:1`, or becomes `session.merge`), `F2` (a seed is added to a draw that had none), `F3` (`lower`,
   `upper`, `p_value` or `level` of `results` or the verdict is put right), `outside` for anything else.

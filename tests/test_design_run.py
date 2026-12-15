@@ -181,7 +181,9 @@ class TestTheRecord:
     ) -> None:
         design_id = _design(insight)
         _notebook(insight, design_id)
-        launched(insight, design_id, capture=RunCapture(declared=[BROKEN]))
+        launched(
+            insight, design_id, capture=RunCapture(declared=[BROKEN]), verdict=VERDICT
+        )
         design_run.run_notebook(design_id, insight)
         first = yaml.safe_load(_record(insight, design_id).read_text("utf-8"))
         design_run.run_notebook(design_id, insight)
@@ -319,8 +321,8 @@ class TestTheBase:
         # NOTEBOOK is not the seven cells of the contract, so no kind reads it.
         assert result["diff_from_base"] == ["outside"]
         assert result["standing"] == "outside"
-        # The base run wrote no verdict, so it kept no snapshot.
-        assert result["base_primary"] == []
+        # The base run wrote a verdict, as every base does, so it kept its snapshot.
+        assert result["base_primary"] == result["primary"] != []
 
     def test_the_same_notebook_whose_break_is_gone_is_unexplained(
         self, insight: Path, launched: Callable[..., Launch]
@@ -864,7 +866,9 @@ class TestAFixToAJoinHoldsOnlyIfTheRunShowsIt:
     ) -> dict[str, Any]:
         design_id = _design(insight)
         _notebook(insight, design_id, _contract(JOINING.format("")))
-        launched(insight, design_id, capture=RunCapture(declared=[BROKEN]))
+        launched(
+            insight, design_id, capture=RunCapture(declared=[BROKEN]), verdict=VERDICT
+        )
         design_run.run_notebook(design_id, insight)
         _notebook(insight, design_id, _contract(JOINING.format(", validate='m:1'")))
         launched(insight, design_id, capture=capture)
@@ -905,7 +909,9 @@ class TestAFixToAJoinHoldsOnlyIfTheRunShowsIt:
     ) -> None:
         design_id = _design(insight)
         _notebook(insight, design_id, _contract(JOINING.format("")))
-        launched(insight, design_id, capture=RunCapture(declared=[BROKEN]))
+        launched(
+            insight, design_id, capture=RunCapture(declared=[BROKEN]), verdict=VERDICT
+        )
         design_run.run_notebook(design_id, insight)
         after = _contract(
             JOINING.format(", validate='m:1'"), analysis="np.random.seed(1)\nx = 1\n"
@@ -928,7 +934,9 @@ class TestTheFirstRunAfterTheAnswer:
     def _broken(
         self, insight: Path, launched: Callable[..., Launch], design_id: str
     ) -> dict[str, Any]:
-        launched(insight, design_id, capture=RunCapture(declared=[BROKEN]))
+        launched(
+            insight, design_id, capture=RunCapture(declared=[BROKEN]), verdict=VERDICT
+        )
         return design_run.run_notebook(design_id, insight)
 
     def _two_runs_with(

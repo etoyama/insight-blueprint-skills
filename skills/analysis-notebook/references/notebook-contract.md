@@ -450,7 +450,7 @@ run the notebook another way. Packages used by *every* analysis belong in the `n
 
 When a run records a break, the agent that wrote the notebook may change the notebook, and only in the
 three kinds below. `design_io run` compares the notebook of the run with the notebook of the base run
-(the run a break first showed in) and prints every kind it finds in `diff_from_base`. The command, not
+(the first run that showed a break and wrote its verdict) and prints every kind it finds in `diff_from_base`. The command, not
 the agent, tells the kind: a difference that is none of the three is `outside`. The command reads the
 joins the way the check of the computation does, so the rules below are the ones it applies.
 

@@ -97,7 +97,7 @@ AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
 - [ ] AC 1: 破れが1つでも残る結果は、計算の点検が「済んだ・食い違いなし」と読まない。点検の節は破れた不変条件の名前と観測した数を出す。
   エージェントが直して破れが消えた結果は、点検の節に「直して通った」と、直した中身を添えて出す。
 - [ ] AC 2: 実行エージェントが自分で直してよいのは、notebook の差分が直してよい種類（F1〜F3）だけに当たるときである。
-  差分の種類は、実行の命令が直す前の実行（破れが最初に出た実行）の notebook と今の notebook を比べて決め、エージェントは申告しない。直す前の実行と分析設計の digest が違う実行は、直してよい種類の外と読む。直す前と後の実行は両方とも実行の記録に残る。
+  差分の種類は、実行の命令が直す前の実行（破れが最初に出て、verdict を書いた実行）の notebook と今の notebook を比べて決め、エージェントは申告しない。直す前の実行と分析設計の digest が違う実行は、直してよい種類の外と読む。直す前と後の実行は両方とも実行の記録に残る。
 - [ ] AC 3: 直してよい種類に当たらない差分（抽出、絞り込み、欠損の扱い、重複の除去、結合のキー、判定の線、宣言、行が増える段の宣言）で破れが消えても、
   直したことにしない。食い違いとして出し、ADR-0071 の「計算し直させる」の道に乗せる。同じ notebook をもう一度走らせても、後で別の破れを直しても、分析者が答えるまで食い違いのままである。
 - [ ] AC 4: 直すと主指標の `judgment` か、書かれている `sample_size` が変わるとき、同じ種類の直しを2回試したとき、直した実行でほかの不変条件が新しく破れたときは、
@@ -647,7 +647,7 @@ classDiagram
 | 型 | 種類 | 不変条件 |
 |---|---|---|
 | `RunLog` | 集約ルート | 実行の命令だけが書く。実行は足すだけで、前の実行を書き換えない。最新の実行の digest の組が今の notebook・verdict・分析設計と違えば、計算の点検は不変条件の項目を食い違いにする。verdict があるのに記録が無いときも同じである |
-| `RunRecord` | エンティティ | 実行の通し番号で区別する。`verdict_digest` が無い実行（途中で止まった実行）と、`closed` が偽の実行（締めの呼び出しが無い実行）は、破れが無くても「成り立った」とは読まない。`design_digest` は点検の記録と同じ関数（`models/check.py::design_digest`。`COMPARED_FIELDS` だけを hash する）で作る。結果のレビューで状態が変わっても、今の組を指さなくはならない。`base_run` は破れが最初に出た実行の番号で、分析者が食い違いに答えるまで後の実行が引き継ぐ。`design_digest` が直す前の実行と違う実行は、notebook が同じでも `diff_from_base` に `outside` を持つ |
+| `RunRecord` | エンティティ | 実行の通し番号で区別する。`verdict_digest` が無い実行（途中で止まった実行）と、`closed` が偽の実行（締めの呼び出しが無い実行）は、破れが無くても「成り立った」とは読まない。`design_digest` は点検の記録と同じ関数（`models/check.py::design_digest`。`COMPARED_FIELDS` だけを hash する）で作る。結果のレビューで状態が変わっても、今の組を指さなくはならない。`base_run` は破れが最初に出て、verdict を書いた実行の番号で（verdict を書かずに止まった実行は、破れがあっても直す前の実行にならない。分析者が読みうる数をまだ出していないため。[ADR-0102](../adr/0102-the-run-command-tells-the-kinds-an-agent-may-fix.md) の 8）、分析者が食い違いに答えるまで後の実行が引き継ぐ。`design_digest` が直す前の実行と違う実行は、notebook が同じでも `diff_from_base` に `outside` を持つ |
 | `InvariantResult` | 値オブジェクト | `observed` は数だけを持つ。`label` は決めた文字の型に合うものだけを持つ。`not_checkable` は破れに数えない |
 | `DiffKind` | 列挙 | 実行の命令が、直す前の実行の notebook の本文と今の本文を比べて決める。エージェントは申告しない。1つの差分に複数の種類が含まれることがある |
 | `PrimarySnapshot` | 値オブジェクト | 実行ごとに、分析設計の primary の指標ごとに1つ、分析設計の順に持つ（41.1 で、1つからリストに変えた。ADR-0100 の 9）。`RunLog.standing()` が、直す前の実行と最新の実行のこの値を比べる。verdict を書かなかった実行は持たない |
@@ -696,7 +696,7 @@ Story の実装に合わせて埋める。
 | `skills/_shared/design_run.py::run_notebook` | 実行の命令の本体。分析設計と notebook を読み、notebook をサブプロセスで走らせ、評価と走査を呼び、実行の記録に実行を1件足す。直す前の実行の notebook の写しを書く | 不変条件を評価しない → `invariants.evaluate`。走査しない → `scan.scan_run`。直す前の実行の番号を決めない → `RunLog.appended`。データソースに問い合わせない |
 | `skills/_shared/design_run.py::load_runs` | 実行の記録を読む。無い、読めない、リンク、別の分析設計の記録は「無い」と返す | 点検の項目を作らない → `design_check.code_items`（41.6） |
 | `skills/_shared/diff_kinds.py::classify_diff` | 直す前の実行の notebook と今の notebook を `ast` で読み、差分の種類（F1・F2・F3・外）を返す。直せる所の値を抜いた残りの木と、文ごとの cell の並びが同じときだけ F1〜F3 と読む。結合と乱数の呼び出しは `invariants_code` の読み取りで見つける。`fixable_by` は、破れの種類と数から、その破れを直せる種類（F1・F2・F3 か、無し）を返す（[ADR-0102](../adr/0102-the-run-command-tells-the-kinds-an-agent-may-fix.md)） | notebook を走らせない。F1 の実行の条件（右のキーの重複と行数）を見ない → `design_run._diff_against_base` が `RunCapture.joins` で確かめる |
-| `skills/_shared/design_run.py::stop_fixing`、`FixStop` | 直しをやめる理由（`outside`・`primary_moved`・`newly_broken`・`same_kind_twice`）を決め、命令の JSON の `stop_fixing` に出す。同じ直す前の実行を持つ実行のどれかで出た理由は、直す前の notebook に戻した後の実行でも出し続ける。直す前の実行が verdict を書いていなければ空。`run_json` は `broken` の各行に `fixable_by` を付ける | 記録に書かない。notebook を戻さない → `/analysis-notebook` の Step 5（実行エージェントが写しを置いて走らせ直す） |
+| `skills/_shared/design_run.py::stop_fixing`、`FixStop` | 直しをやめる理由（`outside`・`primary_moved`・`newly_broken`・`same_kind_twice`）を決め、命令の JSON の `stop_fixing` に出す。同じ直す前の実行を持つ実行のどれかで出た理由は、直す前の notebook に戻した後の実行でも出し続ける。`run_json` は `broken` の各行に `fixable_by` を付ける | 記録に書かない。notebook を戻さない → `/analysis-notebook` の Step 5（実行エージェントが写しを置いて走らせ直す） |
 | `skills/_shared/design_run.py::_answered_since` | journal の `reflect` の出来事の時刻が最新の実行の時刻以上なら、今回の実行を分析者が答えた後の最初の実行と読む。時刻の無い実行と、読めない journal は答えた後と読まない | journal を書かない → `design_io journal-append`（`/analysis-reflection` の Step 3） |
 | `skills/analysis-notebook/SKILL.md` の Step 4・5、`skills/data-lineage/SKILL.md`、`skills/analysis-auto/references/execution-brief.md` | notebook を `design_io run --id <id>` で走らせる。Step 5 は命令の JSON の値（`stop_fixing`・`diff_from_base`・`exit_code`・`broken`・`fixable_by`）だけで場合を分け、`fixable_by` が種類を名指しした破れだけを直す | 差分の種類と、直しをやめる条件を自分で決めない → `design_run`。直してよい種類の条件の正本 → `notebook-contract.md` の「What an agent may fix on its own」 |
 | `skills/_shared/design_run.py::with_packages` | notebook が import する名前と `package_allowlist.yaml` から、`--with` に渡す pip 名を決める | 許可リストの外の import を止めない → `/premortem` とエージェントの手順（今のまま） |
@@ -1014,4 +1014,5 @@ Story 41.6 が「この Story で決めること」として決めた、不変�
 - 2026-12-15 — Story 41.7: Eiji が PM セッションで承認した（PM セッションが伝えた）。承認済みの Domain Model に `RunRecord.created_at`（実行の時刻、任意の欄）を足す
 - 2026-12-15 — Story 41.7: 計画外の判断は7件（PM に3件目の前と5件目の前に知らせた）。命令の JSON に `stop_fixing` を足す。直す前の実行が verdict を書いていないときは `stop_fixing` を空にする。`stop_fixing` の理由を、直す前の notebook に戻した後の実行にも出し続ける。`broken` の各行に `fixable_by` を付ける。F3 は、替えた欄の値をどこも読めない notebook に限る。`level` は百分率だけを割る。種の文は乱数を引く文より上だけ（ADR-0102 の 4・5・8）
 - 2026-12-15 — Story 41.7: `pstack:thermos` の1巡目は2本とも「マージ不可」。直す前の notebook に戻した実行で `stop_fixing` が空に戻ること、区間の端を入れ替えた欄を後ろの行が読んで絞り込む差分が F3 と読まれること、ほか計11件を直した。採らなかった指摘は2件（`FixStop` を `models/run.py` に置く、`created_at` を必須にする。どちらも承認済みの Domain Model を変えるため）
-- 2026-12-15 — Story 41.7: 実物で分かったこと。最初の実行が例外で止まり、かつ層 B の破れを持つ notebook は、その実行が直す前の実行になる。例外を直した実行は差分が外になり、必ず食い違いとして出る（読みの順3・5 のとおり。ADR-0102 の Negative）。verdict を書かなかった実行を直す前の実行にしない案は、承認済みの手順を変えるので、この Story では採らず PM に渡した
+- 2026-12-15 — Story 41.7: 実物で分かったこと。最初の実行が例外で止まり、かつ層 B の破れを持つ notebook は、その実行が直す前の実行になる。例外を直した実行は差分が外になり、必ず食い違いとして出る（読みの順3・5 のとおり。ADR-0102 の Negative）。verdict を書かなかった実行を直す前の実行にしない案は、承認済みの定義を変えるので、Decision Analysis の形で PM に渡した
+- 2026-12-15 — Story 41.7: 2026-12-15 Eiji が PM セッションで承認（PM セッションが伝えた）。直す前の実行の定義を「破れが最初に出て、verdict を書いた実行」に変える（US-2 AC 2、Domain Model の表の `RunRecord`、ADR-0102 の 8）。verdict を書かずに止まった notebook は、分析者が読みうる数をまだ出していないので、例外と一緒に直した破れを食い違いにしない。これで、直す前の実行が verdict を書いていないときに `stop_fixing` を空にする特例（計画外の判断の2件目）は要らなくなり、消した。実物では、例外と `validate` の無い結合を持つ notebook を走らせ、両方を直して走らせ直すと、直す前の実行は無く、食い違いも出なかった

@@ -186,7 +186,7 @@ and `stop_fixing`.
 ### Step 5: Fix and rerun
 
 The command, not you, tells the kind of a difference between the notebook and the one of the base run
-(`base_run`, the run a break first showed in): `diff_from_base` lists `F1`, `F2`, `F3` or `outside`.
+(`base_run`, the first run that showed a break and wrote its verdict): `diff_from_base` lists `F1`, `F2`, `F3` or `outside`.
 You fix only F1 to F3; the exact conditions of each are in
 [references/notebook-contract.md](references/notebook-contract.md) ("What an agent may fix on its
 own"). Read the JSON and take the first case that fits:
