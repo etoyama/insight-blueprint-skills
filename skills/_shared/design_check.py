@@ -12,6 +12,7 @@ done: the analysis note, the tree page and the skills all read it from here.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -164,6 +165,13 @@ def _runs_now(
     return log, current
 
 
+def _latest_run(design_id: str, base_dir: Path) -> int | None:
+    """The number of the latest run on record; None without one that reads."""
+    log = load_runs(design_id, base_dir)
+    latest = None if log is None else log.latest()
+    return None if latest is None else latest.number
+
+
 @dataclass(frozen=True)
 class CheckReading:
     """Whether the check of one design is done for the files as they are now.
@@ -280,6 +288,8 @@ def record_check(
         log, current = _runs_now(
             design_id, base_dir, verdict_bytes, data, notebook_bytes
         )
+        latest = None if log is None else log.latest()
+        latest_run = None if latest is None else latest.number
         items = [
             *_reader_items(payload),
             *code_items(
@@ -299,13 +309,16 @@ def record_check(
                 "checked_by": payload.get("checked_by"),
                 "items": sorted(items, key=lambda item: order.index(item.subject)),
                 "judges": design.form().judges,
+                "run_number": latest_run,
             }
         )
         record = check.model_dump(mode="json") | {
             "items": [_item(item) for item in check.items]
         }
         atomic_write_yaml(_record_path(design_id, base_dir), record)
-        return _reading(design_id, verdict_bytes, data, notebook_bytes, check)
+        return _reading(
+            design_id, verdict_bytes, data, notebook_bytes, check, lambda: latest_run
+        )
 
 
 def _item(item: CheckItem) -> dict[str, Any]:
@@ -345,13 +358,17 @@ def _reading(
     design: dict | None,
     notebook: bytes | None,
     check: DesignCheck | None,
+    latest_run: Callable[[], int | None],
 ) -> CheckReading:
-    """*design* is the file of the design as read; None when it does not read."""
+    """*design* is the file of the design as read; None when it does not read.
+
+    *latest_run* gives the number of the latest run on record now.
+    """
     done = (
         check is not None
         and verdict is not None
         and design is not None
-        and check.is_current(verdict, design, notebook)
+        and check.is_current(verdict, design, notebook, latest_run=latest_run)
     )
     return CheckReading(
         design_id=design_id,
@@ -410,40 +427,11 @@ def check_reading(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> CheckRea
     # A notebook that does not read cannot be told from the one checked.
     except OSError:
         notebook, check = None, None
-    if not _runs_read_as_recorded(
-        design_id, base_dir, check, verdict, design, notebook
-    ):
-        check = None
-    return _reading(design_id, verdict, design, notebook, check)
-
-
-def _runs_read_as_recorded(
-    design_id: str,
-    base_dir: Path,
-    check: DesignCheck | None,
-    verdict: bytes | None,
-    design: dict | None,
-    notebook: bytes | None,
-) -> bool:
-    """Whether the item of the invariants reads now as the check recorded it.
-
-    A run added since may leave the verdict, the notebook and the design byte
-    for byte as they were, so the digests alone would keep a reading of the
-    runs that is no longer one. A record saved before Epic 41 holds no item of
-    the invariants, and reads as it did (US-3 AC 4).
-    """
-    recorded = (
-        next((i for i in check.items if i.subject is CheckSubject.invariants), None)
-        if check is not None
-        else None
+    return _reading(
+        design_id,
+        verdict,
+        design,
+        notebook,
+        check,
+        lambda: _latest_run(design_id, base_dir),
     )
-    if recorded is None:
-        return True
-    if verdict is None or design is None:
-        return False
-    try:
-        read = validate_schema(design)
-    except ValueError:
-        return False
-    log, current = _runs_now(design_id, base_dir, verdict, design, notebook)
-    return invariants_item(read, log, current=current) == recorded

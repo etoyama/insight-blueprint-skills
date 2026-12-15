@@ -185,6 +185,21 @@ class TestARunThatDidNotReachItsEnd:
         assert "最後まで走っていない" in item.note
 
 
+class TestATableHandedInThePlaceOfTheNotebooks:
+    def test_it_says_another_table_was_handed_not_that_material_was_missing(
+        self,
+    ) -> None:
+        # lineage/declared.py::handed_another_table breaks with no counts.
+        broken = _result("C", "close_reads_the_notebook_tables", "broken") | {
+            "label": "df_clean"
+        }
+        note = _item(_log(_run(1, results=[broken]))).note
+        assert "最後に渡した表（df_clean）: 合わなかった。" in note
+        assert "同じ名前の表と違う" in note
+        assert "材料" not in note
+        assert "分析設計のほう" not in note
+
+
 class TestTheReadingOfTheBaseRun:
     def _two(self, *, kinds: list[str], design_digest: str = "sha256:d") -> RunLog:
         base = _run(1, base_run=1, results=[_result("B", "seeded_random", "broken")])
@@ -203,6 +218,14 @@ class TestTheReadingOfTheBaseRun:
         assert "直す前の分析コードは 1 番目の実行" in item.note
         assert DIFF_WORDS[DiffKind.F1] in item.note
         assert DIFF_WORDS[DiffKind.F2] in item.note
+
+    def test_a_fix_that_held_without_the_closing_call_still_says_it(self) -> None:
+        base = _run(1, base_run=1, results=[_result("B", "seeded_random", "broken")])
+        latest = _run(2, base_run=1, diff_from_base=["F2"], closed=False)
+        item = _item(_log(base, latest))
+        assert item.result is CheckResult.not_checkable
+        assert item.note.startswith("エージェントが直して通った。")
+        assert "最後まで走っていない" in item.note
 
     def test_a_difference_outside_the_fixes_differs(self) -> None:
         item = _item(self._two(kinds=["outside"]))

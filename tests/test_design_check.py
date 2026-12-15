@@ -580,11 +580,30 @@ class TestTheCheckReadsTheRecordOfTheRuns:
         _record_run(insight, design_id)
         assert design_check.check_reading(design_id, insight).checked is False
 
-    def test_a_run_that_reads_the_same_keeps_it_done(self, insight: Path) -> None:
+    def test_any_run_added_after_the_check_leaves_it_not_done(
+        self, insight: Path
+    ) -> None:
+        # The check names the latest run it read by its number, not by the
+        # words of its item: a plugin that words the item otherwise leaves the
+        # checks on record done.
         design_id = _confirmation(insight)
         _save_result(insight, design_id)
         design_check.record_check(design_id, _payload(insight, design_id), insight)
+        assert design_check.check_reading(design_id, insight).checked is True
         _record_run(insight, design_id)
+        assert design_check.check_reading(design_id, insight).checked is False
+
+    def test_the_words_of_the_item_on_record_do_not_decide_whether_it_is_done(
+        self, insight: Path
+    ) -> None:
+        design_id = _confirmation(insight)
+        _save_result(insight, design_id)
+        design_check.record_check(design_id, _payload(insight, design_id), insight)
+        record = design_io.read_yaml(_record_path(insight, design_id))
+        for item in record["items"]:
+            if item["subject"] == "invariants":
+                item["note"] = "worded by an earlier plugin"
+        atomic_write_yaml(_record_path(insight, design_id), record)
         assert design_check.check_reading(design_id, insight).checked is True
 
     def test_a_record_saved_before_the_invariants_stays_done(

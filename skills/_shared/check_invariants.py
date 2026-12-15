@@ -123,11 +123,18 @@ def _kind(result: InvariantResult) -> str:
 
 
 def _count(name: str, value: float) -> str:
-    word = OBSERVED_WORDS.get(name, name)
+    # The record of the runs refuses a name not in OBSERVED_NAMES.
+    word = OBSERVED_WORDS[name]
     return f"{word} {value} 件" if isinstance(value, int) else f"{word} {value}"
 
 
 def _broken(result: InvariantResult) -> str:
+    if result.kind == "close_reads_the_notebook_tables":
+        # lineage/declared.py::handed_another_table: no declaration is involved.
+        return (
+            f"{_kind(result)}: {_BROKE}。確かめに渡した表が、"
+            "分析コードの中の同じ名前の表と違う。"
+        )
     if not result.observed:
         # 41.3: a declaration that had nothing to be checked against breaks.
         return f"{_kind(result)}: {_BROKE}。{_NO_MATERIAL}。"
@@ -157,22 +164,35 @@ def _unanswered(design: AnalysisDesign, latest: RunRecord) -> list[str]:
     return [kind for kind in _declared_kinds(design) if kind not in answered]
 
 
-def _of_the_base(log: RunLog, latest: RunRecord, standing: RunStanding) -> str:
-    base = latest.base_run
-    since = f"直す前の分析コード（{base} 番目の実行）"
-    if standing is RunStanding.unexplained:
-        return (
-            f"{since}と分析コードも分析設計も同じなのに、合わなかった所が消えた。"
-            "実行するたびに結果が変わっている。"
-        )
-    if standing is RunStanding.primary_moved:
-        return (
-            f"主指標の判定か標本サイズが、{since}と違う。直したことで結論が変わった。"
-        )
+def _of_the_base(
+    log: RunLog, latest: RunRecord, standing: RunStanding | None
+) -> str | None:
+    """What the latest run says against the run the first break showed in.
+
+    None when it says nothing beyond its own breaks: a break left is told by
+    the breaks, and a fix that held is told where the item agrees.
+    """
+    match standing:
+        case None | RunStanding.broken | RunStanding.untouched | RunStanding.fixed:
+            return None
+        case RunStanding.outside | RunStanding.unexplained | RunStanding.primary_moved:
+            pass
+    # RunLog.standing gives these three only for a run that names its base.
+    assert latest.base_run is not None
+    base = log.run(latest.base_run)
+    since = f"直す前の分析コード（{base.number} 番目の実行）"
+    match standing:
+        case RunStanding.unexplained:
+            return (
+                f"{since}と分析コードも分析設計も同じなのに、合わなかった所が消えた。"
+                "実行するたびに結果が変わっている。"
+            )
+        case RunStanding.primary_moved:
+            return f"主指標の判定か標本サイズが、{since}と違う。直したことで結論が変わった。"
     said = f"{since}から、エージェントが直してよい種類の外の書き換えがある。"
-    if base is not None and log.run(base).design_digest != latest.design_digest:
+    if base.design_digest != latest.design_digest:
         said += "分析設計を書き換えて実行し直した。"
-    if base is not None and log.run(base).notebook_digest != latest.notebook_digest:
+    if base.notebook_digest != latest.notebook_digest:
         said += (
             "分析コードを書き換えた（直して通った後の書き換えか、"
             "エージェントの書き換えで出た合わない所を、書き換える前の分析コードに戻して消した）。"
@@ -211,26 +231,24 @@ def invariants_item(
         said.append(f"分析設計に書いた{words}を確かめた結果が無い。")
         if not latest.closed:
             said.append(_NOT_TO_THE_END)
-    if standing in (
-        RunStanding.outside,
-        RunStanding.unexplained,
-        RunStanding.primary_moved,
-    ):
-        said.append(_of_the_base(log, latest, standing))
+    against_the_base = _of_the_base(log, latest, standing)
+    if against_the_base is not None:
+        said.append(against_the_base)
     if said:
         return _differs("".join(said))
-    if not latest.closed:
-        return CheckItem(
-            subject=CheckSubject.invariants,
-            result=CheckResult.not_checkable,
-            note=f"{_NOT_TO_THE_END}段ごとの行数を読む確かめをしていない。",
-        )
     note = ""
     if standing is RunStanding.fixed:
         fixed = "、".join(DIFF_WORDS[k] for k in latest.diff_from_base)
         note += (
             "エージェントが直して通った。"
             f"直す前の分析コードは {latest.base_run} 番目の実行で、直したのは{fixed}。"
+        )
+    if not latest.closed:
+        # The fix is told here too: the run that held after it is on record.
+        return CheckItem(
+            subject=CheckSubject.invariants,
+            result=CheckResult.not_checkable,
+            note=f"{note}{_NOT_TO_THE_END}段ごとの行数を読む確かめをしていない。",
         )
     unread = list(
         dict.fromkeys(
