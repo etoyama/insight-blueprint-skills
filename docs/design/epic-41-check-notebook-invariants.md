@@ -794,3 +794,4 @@ Story の実装に合わせて書く。
 - 2026-12-15 — Story 41.1: 承認済みの Domain Model から2点を変えた（`RunRecord.primary` をリストに、`RunLog.standing()` の返す値を `RunStanding` に。ADR-0100 の 9）
 - 2026-12-15 — Story 41.1: レビュー（バグ・セキュリティとコード品質）の指摘を直した。同じ分析設計の同時の実行を断る、走らせる間に書き換わった notebook の実行を記録しない、アーカイブの名前の pip 名を断る、ほか。`observed` の名前とラベルを分析設計の名前に限ることは Story 41.3〜41.5 に渡した（ADR-0100 の Negative）
 - 2026-12-15 — Eiji が PM セッションで、Story 41.2 の Domain Model の図の変更（`ExpectedCount`・`ValueRange`・`Aggregation` の追加と、`MetricMaterial` の `total`）を承認した
+- 2026-12-15 — Story 41.1: 2026-12-15 Eiji が PM セッションで承認した（承認済みの Domain Model から変えた2点。`RunRecord.primary` をリストにすることと、`RunLog.standing()` が `RunStanding` を返すこと）
