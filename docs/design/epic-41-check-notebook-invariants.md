@@ -808,7 +808,8 @@ Story の実装に合わせて書く。
   `analysis` と `viz` の cell の行の削減は数えない（PM が案A に決めた。決め手は正しい notebook を破れにしないこと）。`analysis` の `.dropna()` で分母が変わることは、層 E の「全体の分母が名前を付けた段の行数と合う」が捕まえる。ただしそれは verdict に値の材料があり、名前を付けた段があるときだけで、材料の無い指標ではこの削減を誰も捕まえない。
   契約（`notebook-contract.md`）に「欠損と重複の除外は `data_prep` で `tracked_pipe` を通す」を書くかは 41.3 が決める。
   `data_prep` で件数を数えるだけの式（`raw_df["id"].dropna().nunique()`）も削減と数えて破れにする（代入した結果の行き先は追わない）。
-  表示のための `df_clean.sample(5)` も種の無い乱数と数える。直してよい種類の F2（定数の種を足す）で害なく直せるため。`random.Random(1).sample(...)` は `DataFrame.sample` と読み違えて種が無いと数える。
+  表示のための `df_clean.sample(5)` も種の無い乱数と数える。直してよい種類の F2（定数の種を足す）で害なく直せるため。
+  段の関数は、`tracked_pipe` に渡した関数（`def`、名前に代入した lambda、`functools.partial` に包んだ関数、その場の lambda）と、それが名前で呼ぶ notebook の関数で、行の削減・多対多の結合・行が増える段の3つが同じ読み方を使う。関数を作って返す関数（`tracked_pipe(make(a), ...)`）の段は読めず、段の関数が無いものとして読む。段の関数が呼ぶ補助の関数を段の外からも直接呼ぶと、その中の削減は段の中と読んで数えない（見逃す側の穴）。`random.Random(1).sample(...)` は `DataFrame.sample` と読み違えて種が無いと数える。
 
 ### Cross-epic decisions (links to ADR)
 

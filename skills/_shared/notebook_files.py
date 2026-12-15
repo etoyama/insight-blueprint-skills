@@ -24,6 +24,8 @@ from typing import cast, get_args
 
 from insight_blueprint.models.run import Judgment
 
+# The words a judgment of the verdict may be.
+_JUDGMENTS = frozenset(get_args(Judgment))
 # A figure is a bare file name: it becomes a path under notebooks/.
 _FIGURE_FILE = re.compile(r"[A-Za-z0-9_.-]+")
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -32,7 +34,6 @@ _LINE_BREAK = re.compile(r"\r\n|\r|\n")
 # A comment at column 0 that starts with this opens a cell; the rest is its name.
 _SEPARATOR = "# %%"
 # The encoding declaration of PEP 263, read on the first two lines.
-_JUDGMENTS = frozenset(get_args(Judgment))
 _CODING = re.compile(r"[ \t\f]*#.*?coding[:=][ \t]*([-\w.]+)")
 DATA_LOAD_CELL = "data_load"
 # The cells of the notebook contract, in order (notebook-contract.md, ADR-0045).

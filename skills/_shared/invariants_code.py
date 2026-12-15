@@ -67,6 +67,19 @@ _SEED_KEYWORDS = {
 
 
 @dataclass(frozen=True)
+class _Step:
+    """One tracked_pipe step: the functions it runs, and whether it says it adds rows.
+
+    The functions are the one it takes (a def, an assigned lambda, one inside
+    ``functools.partial``, or a lambda in place) and the notebook's functions
+    that one calls by name. None of them for a function the notebook does not define.
+    """
+
+    functions: tuple[ast.AST, ...]
+    expands: bool
+
+
+@dataclass(frozen=True)
 class _Code:
     """The notebook as parsed once, with what every reader looks up in it."""
 
@@ -74,15 +87,20 @@ class _Code:
     names: Mapping[str, str]  # each imported name, with the dotted name it binds
     # The cells from data_prep to verdict by name; None off the contract.
     cells: Mapping[str, ast.Module] | None
-    # The function of each tracked_pipe step, and whether it says it adds rows;
-    # None for a function the notebook does not define.
-    steps: list[tuple[ast.AST | None, bool]]
+    steps: list[_Step]
+    # The names of the functions some step runs: the cells are parsed apart
+    # from the whole file, so a cell knows a step only by name.
+    step_names: frozenset[str]
 
 
 def _read(notebook: str) -> _Code:
     tree = ast.parse(notebook)
     names = _imported_names(tree)
-    return _Code(tree, names, _cells_read(notebook), _steps(tree, names))
+    defined = _defined_functions(tree)
+    steps = _steps(tree, names, defined)
+    ran = {id(function) for step in steps for function in step.functions}
+    step_names = frozenset(name for name, node in defined.items() if id(node) in ran)
+    return _Code(tree, names, _cells_read(notebook), steps, step_names)
 
 
 def code_results(notebook: str) -> list[InvariantResult]:
@@ -199,9 +217,10 @@ def _joins(code: _Code) -> Observed:
     # A join of many to many adds rows: only a step that says so may hold one.
     in_expanding = {
         id(node)
-        for step, expands in code.steps
-        if step is not None and expands
-        for node in ast.walk(step)
+        for step in code.steps
+        if step.expands
+        for function in step.functions
+        for node in ast.walk(function)
     }
     joins = unvalidated = 0
     for call in _calls(code.tree):
@@ -220,10 +239,8 @@ def _joins(code: _Code) -> Observed:
 # --- expanding_steps -----------------------------------------------------------
 
 
-def _steps(
-    tree: ast.Module, names: Mapping[str, str]
-) -> list[tuple[ast.AST | None, bool]]:
-    """The function of each tracked_pipe step, and whether it says it adds rows."""
+def _defined_functions(tree: ast.Module) -> dict[str, ast.AST]:
+    """Each function the notebook defines by name: a def or an assigned lambda."""
     defined: dict[str, ast.AST] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
@@ -232,18 +249,56 @@ def _steps(
             for target in node.targets:
                 if isinstance(target, ast.Name):
                     defined[target.id] = node.value
-    steps: list[tuple[ast.AST | None, bool]] = []
+    return defined
+
+
+def _step_function(
+    call: ast.Call, names: Mapping[str, str], defined: Mapping[str, ast.AST]
+) -> ast.AST | None:
+    """The function a tracked_pipe *call* takes; None for one the code cannot name."""
+    function = call.args[0]
+    if (
+        isinstance(function, ast.Call)
+        and _dotted(function.func, names) == "functools.partial"
+        and function.args
+    ):
+        function = function.args[0]
+    if isinstance(function, ast.Lambda):
+        return function
+    return defined.get(function.id) if isinstance(function, ast.Name) else None
+
+
+def _with_helpers(
+    function: ast.AST, defined: Mapping[str, ast.AST]
+) -> tuple[ast.AST, ...]:
+    """*function* and the notebook's functions it calls by name: they run in the step."""
+    found = {id(function): function}
+    unread = [function]
+    while unread:
+        for call in _calls(unread.pop()):
+            helper = (
+                defined.get(call.func.id) if isinstance(call.func, ast.Name) else None
+            )
+            if helper is not None and id(helper) not in found:
+                found[id(helper)] = helper
+                unread.append(helper)
+    return tuple(found.values())
+
+
+def _steps(
+    tree: ast.Module, names: Mapping[str, str], defined: Mapping[str, ast.AST]
+) -> list[_Step]:
+    steps: list[_Step] = []
     for call in _calls(tree):
         if not (_is_tracked_pipe(call, names) and call.args):
             continue
-        function = call.args[0]
-        if isinstance(function, ast.Name):
-            step = defined.get(function.id)
-        else:
-            step = function if isinstance(function, ast.Lambda) else None
+        function = _step_function(call, names, defined)
         expands = _keyword(call, "expands")
         steps.append(
-            (step, isinstance(expands, ast.Constant) and expands.value is True)
+            _Step(
+                functions=() if function is None else _with_helpers(function, defined),
+                expands=isinstance(expands, ast.Constant) and expands.value is True,
+            )
         )
     return steps
 
@@ -259,9 +314,13 @@ def _adds_rows(call: ast.Call, names: Mapping[str, str]) -> bool:
 def _expansions(code: _Code) -> Observed:
     # The other half, rows that grow in a step that does not say so, is in the
     # steps of the lineage (Story 41.5).
-    expanding = [step for step, expands in code.steps if expands]
+    expanding = [step for step in code.steps if step.expands]
     without = sum(
-        step is None or not any(_adds_rows(call, code.names) for call in _calls(step))
+        not any(
+            _adds_rows(call, code.names)
+            for function in step.functions
+            for call in _calls(function)
+        )
         for step in expanding
     )
     return {"expanding_steps": len(expanding), "without_expansion": without}
@@ -296,7 +355,7 @@ def _is_tracked_pipe(call: ast.Call, names: Mapping[str, str]) -> bool:
 def _drops(code: _Code) -> Observed | None:
     if code.cells is None:
         return None
-    tracked = _step_functions(code)
+    tracked = code.step_names
     # Only data_prep: a subset in analysis or viz is how a metric or a figure
     # is made, and layer E holds the denominator to the named step.
     drops = sum(
@@ -306,47 +365,7 @@ def _drops(code: _Code) -> Observed | None:
     return {"untracked_drops": drops}
 
 
-def _step_function_name(call: ast.Call) -> str | None:
-    """The name of the function a tracked_pipe *call* takes, through ``partial`` too."""
-    if not call.args:
-        return None
-    function = call.args[0]
-    if isinstance(function, ast.Call) and function.args:  # partial(keep, c=...)
-        function = function.args[0]
-    return function.id if isinstance(function, ast.Name) else None
-
-
-def _step_functions(code: _Code) -> set[str]:
-    """The names of the functions a step runs, a def or a lambda, and the helpers they call.
-
-    The cells are parsed apart from the whole file, so a step is known by name.
-    """
-    tracked = {
-        name
-        for call in _calls(code.tree)
-        if _is_tracked_pipe(call, code.names)
-        and (name := _step_function_name(call)) is not None
-    }
-    defined = {
-        node.name: node
-        for node in ast.walk(code.tree)
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
-    }
-    # A helper a step calls runs inside the step.
-    unread = list(tracked)
-    while unread:
-        function = defined.get(unread.pop())
-        if function is None:
-            continue
-        for call in _calls(function):
-            if isinstance(call.func, ast.Name) and call.func.id in defined:
-                if call.func.id not in tracked:
-                    tracked.add(call.func.id)
-                    unread.append(call.func.id)
-    return tracked
-
-
-def _defines_a_step(node: ast.AST, tracked: set[str]) -> bool:
+def _defines_a_step(node: ast.AST, tracked: frozenset[str]) -> bool:
     if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
         return node.name in tracked
     return (
@@ -365,7 +384,7 @@ def _shows(node: ast.AST) -> bool:
 
 
 def _untracked_calls(
-    cell: ast.Module, tracked: set[str], names: Mapping[str, str]
+    cell: ast.Module, tracked: frozenset[str], names: Mapping[str, str]
 ) -> Iterator[ast.Call]:
     """The calls of *cell*, but those a step of tracked_pipe makes or that are shown."""
     stack: list[ast.AST] = [cell]

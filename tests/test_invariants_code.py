@@ -445,3 +445,34 @@ def test_a_step_passed_through_partial_is_tracked() -> None:
 def test_a_helper_no_step_calls_is_still_read() -> None:
     code = "def _clean(df):\n    return df.drop_duplicates()\ndf_clean = _clean(raw_df)"
     assert _one(_notebook(prep=code), "tracked_row_drops").outcome is broken
+
+
+def test_a_many_to_many_join_in_a_helper_of_a_step_that_adds_rows_holds() -> None:
+    code = (
+        "def _join(d):\n    return session.merge(d, items, on='k', expect='m:m')\n"
+        "def grow(df):\n    return _join(df)\n" + EXPAND.format(f="grow")
+    )
+    notebook = _notebook(prep=code)
+    assert _one(notebook, "join_cardinality").outcome is held
+    assert _one(notebook, "expanding_steps").outcome is held
+
+
+def test_a_step_that_adds_rows_through_partial_is_read() -> None:
+    code = (
+        "from functools import partial\n"
+        "def grow(df, how):\n    return df.merge(items, on='k', validate='m:m', how=how)\n"
+        + EXPAND.format(f="partial(grow, how='left')")
+    )
+    notebook = _notebook(prep=code)
+    assert _one(notebook, "join_cardinality").outcome is held
+    assert _one(notebook, "expanding_steps").outcome is held
+
+
+def test_a_step_a_factory_makes_is_not_read_as_its_argument() -> None:
+    # make('a') returns a function the code cannot name: 'a' is no step.
+    code = (
+        "def a(df):\n    return df.dropna()\n"
+        "df_clean = raw_df.pipe(tracked_pipe(make(a), reason='r', session=session))\n"
+        "df_clean = a(df_clean)"
+    )
+    assert _one(_notebook(prep=code), "tracked_row_drops").outcome is broken
