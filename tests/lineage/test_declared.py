@@ -304,6 +304,13 @@ class TestDroppedShare:
         )
         assert self._check(steps, 1.0).observed["dropped"] == 2
 
+    def test_a_step_before_raw_df_is_not_counted(self) -> None:
+        # raw_rows is counted after data_load: its steps are not rows of raw_df.
+        steps = (_step(1000, 100, cell="data_load"), _step(100, 90, cell="data_prep"))
+        result = self._check(steps, 0.5, raw_rows=100)
+        assert result.outcome is HELD
+        assert result.observed == {"rows_before": 100, "dropped": 10, "share": 0.1}
+
     def test_a_step_of_a_cell_the_contract_does_not_name_is_counted(self) -> None:
         # Else a notebook drops rows unseen by naming a cell of its own.
         steps = (_step(4, 3, cell="data_prep"), _step(3, 1, cell="outliers"))
