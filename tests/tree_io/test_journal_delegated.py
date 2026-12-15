@@ -15,9 +15,10 @@ from pathlib import Path
 import pytest
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
-from skills._shared import design_io, design_journal
+from skills._shared import design_io, design_journal, design_run
 from skills._shared._atomic import atomic_write_yaml
 from skills._shared.delegation_io import end_delegation
+from tests._runs import ran, record_run
 from tests.tree_io._support import _judged, _stamped
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -29,6 +30,8 @@ def awaiting(delegated: Path) -> Path:
     for design_id in ("LIB-H01", "LIB-H02"):
         design_io.transition_status(design_id, "analyzing", delegated)
     _stamped(delegated, ["LIB-H01", "LIB-H02"])
+    # Each ran through design_io run and broke nothing (ADR-0100).
+    ran(delegated, ["LIB-H01", "LIB-H02"])
     return delegated
 
 
@@ -417,6 +420,140 @@ class TestAConclusionRestsOnAReviewThatPassed:
 
         reading = design_journal.stage_reading("LIB-H01", awaiting)
         assert reading.stage is AnalysisStage.not_used_yet
+
+
+def _broke(kind: str = "p_value_range", **observed: int) -> dict:
+    observed = observed or {"p_values": 1, "p_out_of_range": 1}
+    return {"layer": "A", "kind": kind, "outcome": "broken", "observed": observed}
+
+
+_HELD = {
+    "layer": "A",
+    "kind": "finite_values",
+    "outcome": "held",
+    "observed": {"numbers": 3, "non_finite": 0},
+}
+
+
+class TestAConclusionRestsOnNumbersThatHeld:
+    """US-2 AC 6: a break left in the numbers of the result concludes nothing.
+
+    The refusal reads what the item of the invariants of the check reads
+    (``check_invariants.invariants_item``), and gives the reason to set the
+    result aside with, as the check says it.
+    """
+
+    def _refused(self, base: Path) -> str:
+        judgment_id = _judged(base, "endings", ["LIB-H01"])
+        before = _events(base)
+        with pytest.raises(ValueError, match="not-used-yet") as refused:
+            _conclude(base, judgment_id)
+        assert _events(base) == before
+        return str(refused.value)
+
+    def test_a_break_left_in_the_latest_run_concludes_nothing(
+        self, awaiting: Path
+    ) -> None:
+        record_run(awaiting, "LIB-H01", results=[_broke()])
+
+        said = self._refused(awaiting)
+
+        assert "数の確かめ: p 値の範囲: 合わなかった。" in said
+        assert "0 から 1 の外の p 値 1 件" in said
+
+    def test_a_result_no_run_is_on_record_for_concludes_nothing(
+        self, awaiting: Path
+    ) -> None:
+        design_run.record_path("LIB-H01", awaiting).unlink()
+
+        said = self._refused(awaiting)
+
+        assert (
+            "数の確かめ: 今の分析コード・結果・分析設計で、分析コードを実行した記録が無い。"
+            in said
+        )
+
+    def test_a_notebook_written_after_its_run_concludes_nothing(
+        self, awaiting: Path
+    ) -> None:
+        (awaiting / "notebooks" / "LIB-H01.py").write_text("# 書き換えた\n", "utf-8")
+
+        said = self._refused(awaiting)
+
+        assert "最後に実行した後に" in said
+
+    def test_a_break_gone_by_a_change_outside_the_fixes_concludes_nothing(
+        self, awaiting: Path
+    ) -> None:
+        record_run(awaiting, "LIB-H01", results=[_broke()], base_run=2)
+        record_run(
+            awaiting, "LIB-H01", results=[_HELD], base_run=2, diff_from_base=["outside"]
+        )
+
+        said = self._refused(awaiting)
+
+        assert "直してよい種類の外の書き換えがある" in said
+
+    def test_a_break_an_agent_fixed_lets_it_conclude(self, awaiting: Path) -> None:
+        # Both runs wrote a verdict that says the same of the primary metric.
+        verdict = awaiting / "notebooks" / "LIB-H01_verdict.json"
+        verdict.write_text('{"conclusion": "減った"}', encoding="utf-8")
+        primary = [{"judgment": "supported", "sample_size": 840}]
+        record_run(awaiting, "LIB-H01", results=[_broke()], base_run=2, primary=primary)
+        record_run(
+            awaiting,
+            "LIB-H01",
+            results=[_HELD],
+            base_run=2,
+            diff_from_base=["F3"],
+            primary=primary,
+        )
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+
+        assert _conclude(awaiting, judgment_id)["metadata"]["delegated"] == judgment_id
+
+    def test_a_run_that_did_not_reach_its_close_with_nothing_declared_concludes(
+        self, awaiting: Path
+    ) -> None:
+        # Nothing broke and nothing was declared: the check says not_checkable,
+        # which is no break left.
+        record_run(awaiting, "LIB-H01", results=[_HELD], closed=False)
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+
+        assert _conclude(awaiting, judgment_id)["metadata"]["delegated"] == judgment_id
+
+    def test_a_broken_result_is_set_aside_with_the_reason_it_was_refused_with(
+        self, awaiting: Path
+    ) -> None:
+        record_run(awaiting, "LIB-H01", results=[_broke()])
+        said = self._refused(awaiting)
+        reason = said[said.index("数の確かめ: ") :]
+
+        design_io.not_used_yet(
+            "LIB-H01",
+            reason,
+            awaiting,
+            delegated=_judged(awaiting, "endings", ["LIB-H01"]),
+        )
+
+        reading = design_journal.stage_reading("LIB-H01", awaiting)
+        assert reading.stage is AnalysisStage.not_used_yet
+        assert _events(awaiting)[-1]["content"] == reason
+
+    def test_the_command_prints_the_refusal_on_stderr_and_exits_1(
+        self, awaiting: Path
+    ) -> None:
+        record_run(awaiting, "LIB-H01", results=[_broke()])
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+
+        done = _cli(
+            awaiting,
+            "conclude-delegated",
+            {"content": "延長を支持する", "delegated": judgment_id},
+        )
+
+        assert done.returncode == 1
+        assert "数の確かめ: p 値の範囲: 合わなかった。" in done.stderr
 
 
 class TestAReviewCoversOnlyTheResultItRead:

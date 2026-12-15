@@ -153,7 +153,7 @@ def code_items(
 def _runs_now(
     design_id: str,
     base_dir: Path,
-    verdict: bytes,
+    verdict: bytes | None,
     design: dict,
     notebook: bytes | None,
 ) -> tuple[RunLog | None, bool]:
@@ -163,6 +163,23 @@ def _runs_now(
         verdict=verdict, notebook=notebook, design=design
     )
     return log, current
+
+
+def invariants_now(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> CheckItem:
+    """The item of the invariants of *design_id*, for its files as they are now.
+
+    What ``record_check`` would write for it at this moment, read the same way
+    (``check_invariants.invariants_item``): ``tree_delegation`` refuses a
+    delegated conclusion on it (US-2 AC 6), so the two never read a run apart.
+    Writes nothing.
+    """
+    data = load_design(design_id, base_dir)
+    if not data:
+        raise ValueError(f"Design '{design_id}' not found")
+    verdict = read_own_bytes(verdict_path(design_id, base_dir))
+    notebook = read_own_bytes(notebook_path(design_id, base_dir))
+    log, current = _runs_now(design_id, base_dir, verdict, data, notebook)
+    return invariants_item(validate_schema(data), log, current=current)
 
 
 def _latest_run(log: RunLog | None) -> int | None:

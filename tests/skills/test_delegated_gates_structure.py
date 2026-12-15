@@ -25,6 +25,7 @@ from skills._shared import (
 )
 from skills._shared.delegation_io import delegate
 from tests import _strength_tree as gym
+from tests._runs import ran
 from tests.skills._auto import (
     auto_gates,
     gate_row,
@@ -104,6 +105,8 @@ def awaiting(tmp_path: Path) -> Path:
         )
         design_io.transition_status(design_id, "analyzing", base)
         _stamped(base, [design_id])
+        # It ran through design_io run and broke nothing (ADR-0100).
+        ran(base, [design_id])
     tree_io.decide(
         "LIB", kind="start", node_id="LIB-Q02", reason="最初に", base_dir=base
     )

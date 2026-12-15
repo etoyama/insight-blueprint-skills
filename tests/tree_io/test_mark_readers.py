@@ -18,6 +18,7 @@ from skills._shared.delegation_io import delegate
 from skills._shared.tree_check import check_marks
 from skills._shared.tree_read import load_tree_model
 from tests import _strength_tree as gym
+from tests._runs import ran
 from tests.tree_io._delegated_theme import CHOICES, judged
 from tests.tree_io._support import ALL_GATES
 
@@ -44,6 +45,7 @@ def marked(tmp_path_factory: pytest.TempPathFactory) -> Path:
         delegated=judged(base, "strength", "2"),
         base_dir=base,
     )
+    ran(base, ["GYM-H01"])
     design_io.conclude_delegated(
         "GYM-H01",
         "入会から間もない月の退会が多い",

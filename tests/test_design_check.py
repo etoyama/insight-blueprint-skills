@@ -19,17 +19,16 @@ from insight_blueprint.models.check import (
     CheckResult,
     CheckSubject,
     design_digest,
-    file_digest,
 )
-from insight_blueprint.models.run import RunLog
 from insight_blueprint.validate import validate_schema
-from skills._shared import design_check, design_io, design_run
+from skills._shared import design_check, design_io
 from skills._shared._atomic import atomic_write_yaml
 from skills._shared.design_note_check import (
     CHECK_SUBJECT_WORDS,
     NoteCheck,
     check_summary,
 )
+from tests._runs import record_run as _record_run
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 NOTEBOOK = (
@@ -123,31 +122,6 @@ def _save_result(
     if run:
         _record_run(insight, design_id)
     return path
-
-
-def _record_run(insight: Path, design_id: str, **fields: object) -> None:
-    """Add a run of the files of *design_id* as they are now to its record of runs."""
-    notebooks = insight / "notebooks"
-    log = design_run.load_runs(design_id, insight)
-    runs = [] if log is None else [r.model_dump(mode="json") for r in log.runs]
-    runs.append(
-        {
-            "number": len(runs) + 1,
-            "notebook_digest": file_digest(
-                (notebooks / f"{design_id}.py").read_bytes()
-            ),
-            "verdict_digest": file_digest(
-                (notebooks / f"{design_id}_verdict.json").read_bytes()
-            ),
-            "design_digest": design_digest(design_io.load_design(design_id, insight)),
-            "closed": True,
-        }
-        | fields
-    )
-    record = RunLog.model_validate({"design_id": design_id, "runs": runs})
-    atomic_write_yaml(
-        design_run.record_path(design_id, insight), record.model_dump(mode="json")
-    )
 
 
 def _payload(

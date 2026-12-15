@@ -13,6 +13,7 @@ from pathlib import Path
 from skills._shared import design_io, design_journal, proposal_io, tree_io
 from skills._shared.delegation_io import delegate
 from tests import _strength_tree as gym
+from tests._runs import ran
 from tests.tree_io._support import ALL_GATES, _judged
 
 CHOICES = {"1": "suggested", "2": "stated", "3": "undetermined"}
@@ -92,6 +93,8 @@ def build(base: Path, *, delegated: bool) -> Path:
         return {"delegated": judged(base, gate, target)} if delegated else {}
 
     if delegated:
+        # It ran through design_io run and broke nothing (ADR-0100).
+        ran(base, ["GYM-H01"])
         concluded = design_io.conclude_delegated(
             "GYM-H01", CONCLUSION, base_dir=base, **mark("endings", "GYM-H01")
         )
