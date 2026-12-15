@@ -26,6 +26,7 @@ from insight_blueprint.lineage.channel import (
 )
 from insight_blueprint.models.design import AnalysisDesign
 from insight_blueprint.models.run import (
+    CapturedStep,
     DiffKind,
     InvariantLayer,
     InvariantOutcome,
@@ -193,7 +194,7 @@ class TestTheRecord:
         design_id = _design(insight)
         _notebook(insight, design_id, NOTEBOOK + "# secret notebook line\n")
         capture = RunCapture(
-            steps=[{"reason": "secret reason", "rows_before": 3}],
+            steps=[CapturedStep(rows_before=3, rows_after=2)],
             declared=[BROKEN],
         )
         launched(insight, design_id, capture=capture, verdict=VERDICT)
@@ -201,7 +202,7 @@ class TestTheRecord:
         text = _record(insight, design_id).read_text("utf-8")
         run = yaml.safe_load(text)["runs"][0]
         assert set(run) == set(RunRecord.model_fields)
-        assert "secret reason" not in text and "secret notebook line" not in text
+        assert "secret notebook line" not in text
 
     def test_a_float_the_record_holds_reads_back(
         self, insight: Path, launched: Callable[..., Launch]

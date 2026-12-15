@@ -74,6 +74,25 @@ Judgment = Literal["supported", "rejected", "inconclusive"]
 # Unicode \w: a metric or a column may be named in Japanese.
 LABEL_PATTERN = re.compile(r"[\w.:-]{1,64}")
 _NAME_PATTERN = re.compile(r"[a-z][a-z0-9_]{0,63}")
+_FUNCTION_NAME_PATTERN = re.compile(r"[\w<>]{1,128}")
+_CELL_PATTERN = re.compile(r"[A-Za-z_]\w{0,63}")
+
+JoinExpect = Literal["1:1", "m:1", "m:m"]
+EXPECTS: tuple[JoinExpect, ...] = ("1:1", "m:1", "m:m")
+# The names a step may be marked with. The list is closed: a free name could
+# carry a value of a row into the record.
+STEP_MARKS = frozenset({"denominator"})
+
+# Which kinds of layer C answer for which declared keys, so that a declared
+# key with no result can be told from one that was never declared.
+DECLARED_KINDS: dict[str, tuple[str, ...]] = {
+    "grain_unique": ("grain_keys",),
+    "grain_no_missing": ("grain_keys",),
+    "period_within": ("period_column", "period_start", "period_end"),
+    "value_range": ("ranges",),
+    "dropped_share": ("max_dropped_share",),
+    "denominator_count": ("denominator_count",),
+}
 
 # The names ``InvariantResult.observed`` may hold. Each names the result of
 # counting rows, or a share of two such counts: never a value a row holds (a
@@ -111,6 +130,7 @@ OBSERVED_NAMES = frozenset(
         "untracked_drops",  # the calls that drop rows outside tracked_pipe
         "random_calls",  # the calls that draw random numbers
         "unseeded",  # those that pass no seed
+        "dropped",  # the rows the steps dropped
     }
 )
 
@@ -339,15 +359,75 @@ class RunLog(BaseModel):
         return RunLog(design_id=self.design_id, runs=[*self.runs, run])
 
 
+class CapturedStep(BaseModel):
+    """A step as the command reads it: counts and names, no reason, no time."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    rows_before: Count
+    rows_after: Count
+    function_name: str = ""
+    # The ``# %% name`` cell the step ran in.
+    cell: str = ""
+    # "" is the main table.
+    table: str = ""
+    # The step declared that it may add rows.
+    expands: bool = False
+    mark: str = ""
+
+    @field_validator("function_name")
+    @classmethod
+    def _function_name_fits(cls, name: str) -> str:
+        if name and not _FUNCTION_NAME_PATTERN.fullmatch(name):
+            raise ValueError("function_name: letters, digits, _, < and > only")
+        return name
+
+    @field_validator("cell")
+    @classmethod
+    def _cell_is_a_name(cls, cell: str) -> str:
+        if cell and not _CELL_PATTERN.fullmatch(cell):
+            raise ValueError("cell: a name like data_prep")
+        return cell
+
+    @field_validator("table")
+    @classmethod
+    def _table_fits(cls, table: str) -> str:
+        if table and not LABEL_PATTERN.fullmatch(table):
+            raise ValueError("table: a name of 1 to 64 characters, no spaces")
+        return table
+
+    @field_validator("mark")
+    @classmethod
+    def _mark_is_listed(cls, mark: str) -> str:
+        if mark and mark not in STEP_MARKS:
+            raise ValueError(f"mark: '{mark}' is not in STEP_MARKS")
+        return mark
+
+
+class JoinRecord(BaseModel):
+    """What one join of the notebook counted."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    expect: JoinExpect
+    rows_left: Count
+    rows_after: Count
+    # The rows of a table whose key another row of it also has.
+    duplicated_left_keys: Count
+    duplicated_right_keys: Count
+
+
 class RunCapture(BaseModel):
     """What the closing call of a notebook hands to the command."""
 
     model_config = ConfigDict(extra="forbid")
 
-    steps: list[dict[str, object]] = []  # Story 41.3 gives these their shape
-    joins: list[dict[str, object]] = []
+    steps: list[CapturedStep] = []
+    joins: list[JoinRecord] = []
     declared: list[InvariantResult] = []  # the results of layer C
     raw_rows: Count | None = None
+    # len(df_clean): layer B compares it with the last step of data_prep.
+    clean_rows: Count | None = None
     hypothesis_direction: Judgment | None = None
 
     @model_validator(mode="after")

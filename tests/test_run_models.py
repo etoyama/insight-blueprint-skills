@@ -15,12 +15,17 @@ from pydantic import ValidationError
 
 import insight_blueprint.models.run as run_module
 from insight_blueprint.models.check import design_digest, file_digest
+from insight_blueprint.models.design import DECLARED_KEYS
 from insight_blueprint.models.run import (
+    DECLARED_KINDS,
     OBSERVED_NAMES,
+    STEP_MARKS,
+    CapturedStep,
     DiffKind,
     InvariantLayer,
     InvariantOutcome,
     InvariantResult,
+    JoinRecord,
     PrimarySnapshot,
     RunCapture,
     RunLog,
@@ -661,3 +666,97 @@ class TestACaptureSpeaksForLayerCOnly:
     def test_a_result_of_another_layer_is_refused(self, layer: str) -> None:
         with pytest.raises(ValidationError, match="layer C only"):
             RunCapture.model_validate({"declared": [self._result(layer)]})
+
+
+class TestCapturedStepAndJoinRecord:
+    def test_a_step_holds_counts_and_names_only(self) -> None:
+        step = CapturedStep(rows_before=10, rows_after=8)
+        assert step.function_name == "" and step.cell == "" and step.table == ""
+        assert step.expands is False and step.mark == ""
+
+    def test_a_step_is_refused_a_reason(self) -> None:
+        with pytest.raises(ValidationError):
+            CapturedStep.model_validate(
+                {"rows_before": 1, "rows_after": 1, "reason": "free text"}
+            )
+
+    @pytest.mark.parametrize(
+        "field, value",
+        [
+            ("function_name", "has space"),
+            ("function_name", "x" * 129),
+            ("cell", "1bad"),
+            ("cell", "a" * 65),
+            ("table", "has space"),
+            ("mark", "free_name"),
+            ("rows_before", -1),
+            ("rows_after", 1.5),
+        ],
+    )
+    def test_a_step_refuses_a_name_that_is_not_one(
+        self, field: str, value: object
+    ) -> None:
+        with pytest.raises(ValidationError):
+            CapturedStep.model_validate(
+                {"rows_before": 1, "rows_after": 1, field: value}
+            )
+
+    def test_a_lambda_name_fits(self) -> None:
+        assert CapturedStep(rows_before=1, rows_after=1, function_name="<lambda>")
+
+    def test_the_marks_are_a_closed_list(self) -> None:
+        assert STEP_MARKS == frozenset({"denominator"})
+
+    def test_a_join_holds_counts_and_an_expectation(self) -> None:
+        join = JoinRecord(
+            expect="m:1",
+            rows_left=3,
+            rows_after=3,
+            duplicated_left_keys=2,
+            duplicated_right_keys=0,
+        )
+        assert join.expect == "m:1"
+
+    def test_a_join_refuses_an_expectation_not_in_the_list(self) -> None:
+        with pytest.raises(ValidationError):
+            JoinRecord.model_validate(
+                {
+                    "expect": "1:m",
+                    "rows_left": 1,
+                    "rows_after": 1,
+                    "duplicated_left_keys": 0,
+                    "duplicated_right_keys": 0,
+                }
+            )
+
+    def test_a_capture_holds_typed_steps_and_joins(self) -> None:
+        capture = RunCapture.model_validate(
+            {
+                "steps": [{"rows_before": 2, "rows_after": 1}],
+                "joins": [
+                    {
+                        "expect": "1:1",
+                        "rows_left": 1,
+                        "rows_after": 1,
+                        "duplicated_left_keys": 0,
+                        "duplicated_right_keys": 0,
+                    }
+                ],
+                "clean_rows": 1,
+            }
+        )
+        assert capture.steps[0].rows_after == 1 and capture.clean_rows == 1
+
+    def test_a_capture_refuses_a_step_with_a_reason(self) -> None:
+        with pytest.raises(ValidationError):
+            RunCapture.model_validate(
+                {"steps": [{"rows_before": 1, "rows_after": 1, "reason": "x"}]}
+            )
+
+    def test_the_declared_kinds_cover_the_declared_keys_exactly(self) -> None:
+        # grain_keys answers for two kinds, so this is a set, not a partition.
+        keys = {key for keys in DECLARED_KINDS.values() for key in keys}
+        assert keys == set(DECLARED_KEYS)
+
+    def test_dropped_is_a_name_observed_may_hold(self) -> None:
+        assert "dropped" in OBSERVED_NAMES
