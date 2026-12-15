@@ -22,7 +22,7 @@ def test_evaluate_reads_the_verdict_and_then_the_code() -> None:
         }
     )
     results = evaluate(design, None, "", None)
-    assert [r.layer.value for r in results] == ["A"] * 6 + ["B"] * 4
+    assert [r.layer.value for r in results] == ["A"] * 6 + ["B"] * 5
     # Without a verdict, no invariant of the verdict can be checked.
     assert {r.outcome.value for r in results if r.layer.value == "A"} == {
         "not_checkable"

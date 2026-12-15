@@ -66,6 +66,7 @@ def test_a_clean_notebook_holds_every_invariant_of_the_code() -> None:
     results = code_results(_notebook())
     assert [r.kind for r in results] == [
         "join_cardinality",
+        "expanding_steps",
         "no_try",
         "tracked_row_drops",
         "seeded_random",
@@ -281,3 +282,99 @@ def test_a_draw_from_a_seeded_generator_is_no_call_to_seed() -> None:
 def test_a_notebook_that_draws_nothing_holds_with_no_call() -> None:
     result = _one(_notebook(), "seeded_random")
     assert result.observed == {"random_calls": 0, "unseeded": 0}
+
+
+# --- the counted join and the step that adds rows (Story 41.3's calls) -------
+
+EXPAND = "df_clean = raw_df.pipe(tracked_pipe({f}, reason='r', session=session, expands=True))"
+
+
+@pytest.mark.parametrize("expect", ["1:1", "m:1"])
+def test_a_counted_join_that_expects_one_side_holds(expect: str) -> None:
+    code = (
+        "def add(df):\n"
+        f"    return session.merge(df, groups, on='g', expect='{expect}')\n"
+        "df_clean = raw_df.pipe(tracked_pipe(add, reason='r', session=session))"
+    )
+    result = _one(_notebook(prep=code), "join_cardinality")
+    assert result.outcome is held
+    assert result.observed == {"joins": 1, "unvalidated": 0}
+
+
+def test_a_counted_join_without_expect_breaks() -> None:
+    code = "df_clean = session.merge(raw_df, groups, on='g')"
+    assert _one(_notebook(prep=code), "join_cardinality").outcome is broken
+
+
+@pytest.mark.parametrize(
+    "join",
+    [
+        "session.merge(df, items, on='k', expect='m:m')",
+        "df.merge(items, on='k', validate='m:m')",
+        "df.merge(items, on='k', validate='many_to_many')",
+    ],
+)
+def test_a_many_to_many_join_holds_inside_a_step_that_adds_rows(join: str) -> None:
+    code = f"def explode_items(df):\n    return {join}\n" + EXPAND.format(
+        f="explode_items"
+    )
+    notebook = _notebook(prep=code)
+    assert _one(notebook, "join_cardinality").outcome is held
+    assert _one(notebook, "expanding_steps").observed == {
+        "expanding_steps": 1,
+        "without_expansion": 0,
+    }
+
+
+@pytest.mark.parametrize(
+    "join",
+    [
+        "session.merge(df, items, on='k', expect='m:m')",
+        "df.merge(items, on='k', validate='m:m')",
+    ],
+)
+def test_a_many_to_many_join_breaks_outside_a_step_that_adds_rows(join: str) -> None:
+    code = (
+        f"def add(df):\n    return {join}\n"
+        "df_clean = raw_df.pipe(tracked_pipe(add, reason='r', session=session))"
+    )
+    assert _one(_notebook(prep=code), "join_cardinality").outcome is broken
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "df.explode('items')",
+        "pd.concat([df, df])",
+        "df.merge(o, on='k', validate='m:1')",
+    ],
+)
+def test_a_step_that_adds_rows_by_a_join_an_explode_or_a_concat_holds(
+    body: str,
+) -> None:
+    code = f"def grow(df):\n    return {body}\n" + EXPAND.format(f="grow")
+    result = _one(_notebook(prep=code), "expanding_steps")
+    assert result.outcome is held
+
+
+def test_a_step_that_says_it_adds_rows_with_no_way_to_add_them_breaks() -> None:
+    code = "def grow(df):\n    return df.dropna()\n" + EXPAND.format(f="grow")
+    result = _one(_notebook(prep=code), "expanding_steps")
+    assert result.outcome is broken
+    assert result.observed == {"expanding_steps": 1, "without_expansion": 1}
+
+
+def test_a_lambda_that_adds_rows_is_read_too() -> None:
+    code = EXPAND.format(f="lambda df: df.explode('items')")
+    assert _one(_notebook(prep=code), "expanding_steps").outcome is held
+
+
+def test_a_step_whose_function_the_notebook_does_not_define_breaks() -> None:
+    # The reason the rows grow must be in the code the analyst reads.
+    code = EXPAND.format(f="grow")
+    assert _one(_notebook(prep=code), "expanding_steps").outcome is broken
+
+
+def test_a_notebook_with_no_step_that_adds_rows_holds_with_none() -> None:
+    result = _one(_notebook(), "expanding_steps")
+    assert result.observed == {"expanding_steps": 0, "without_expansion": 0}

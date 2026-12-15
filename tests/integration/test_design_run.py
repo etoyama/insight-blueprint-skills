@@ -151,6 +151,7 @@ def test_the_run_of_the_sample_notebook_holds_the_invariants_of_layers_a_and_b(
         ("A", "hypothesis_direction"): "not_checkable",
         ("A", "sample_size_integer"): "held",
         ("B", "join_cardinality"): "held",
+        ("B", "expanding_steps"): "held",
         ("B", "no_try"): "held",
         ("B", "tracked_row_drops"): "held",
         ("B", "seeded_random"): "held",

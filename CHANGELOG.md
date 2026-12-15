@@ -20,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Each run of `design_io run` checks the verdict and the code of the notebook.** The record of the run now
   holds, for each metric of the design, whether its numbers are finite, its interval is in order, its p-value is
   from 0 to 1, a value between the two lines is judged `inconclusive`, and its sample size is a whole number;
-  and, for the notebook, whether each merge validates one side, `data_prep` to `verdict` hold no `try`, no row
+  and, for the notebook, whether each merge validates one side (many to many only in a step declared with `expands=True`, which must
+  join, explode or concat), `data_prep` to `verdict` hold no `try`, no row
   is dropped outside `tracked_pipe`, and each random draw passes a seed. The code is read, never run. An
   invariant with nothing to read says `not_checkable`; a broken one does not stop the run (#467).
 - **A design may declare, in `data_scope`, what a machine can hold the data to.** Seven optional keys sit

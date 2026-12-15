@@ -27,6 +27,7 @@ from skills._shared.notebook_files import notebook_cells
 # Each kind, with the count that breaks it when it is not 0.
 _BREAKING = {
     "join_cardinality": "unvalidated",
+    "expanding_steps": "without_expansion",
     "no_try": "try_blocks",
     "tracked_row_drops": "untracked_drops",
     "seeded_random": "unseeded",
@@ -36,6 +37,10 @@ KINDS = tuple(_BREAKING)
 _CELLS_READ = ("data_prep", "analysis", "viz", "verdict")
 # A merge that tells pandas at most one row of the right matches each row.
 _ONE_SIDE = frozenset({"1:1", "one_to_one", "m:1", "many_to_one"})
+_MANY_SIDES = frozenset({"m:m", "many_to_many"})
+# The counted join of Story 41.3: ``session.merge(left, right, on=..., expect=...)``.
+_COUNTED_ONE_SIDE = frozenset({"1:1", "m:1"})
+_COUNTED_MANY_SIDES = frozenset({"m:m"})
 _DROPS = frozenset(
     {"drop_duplicates", "dropna", "head", "tail", "nlargest", "nsmallest", "query"}
 )
@@ -85,8 +90,10 @@ def code_results(notebook: str) -> list[InvariantResult]:
         return [_result(kind, None) for kind in KINDS]
     names = _imported_names(tree)
     cells = _cells_read(notebook)
+    expanding = _expanding_steps(tree, names)
     observed = {
-        "join_cardinality": _joins(tree, names),
+        "join_cardinality": _joins(tree, names, expanding),
+        "expanding_steps": _expansions(expanding, names),
         "no_try": None if cells is None else _tries(cells),
         "tracked_row_drops": None if cells is None else _drops(cells, names),
         "seeded_random": _draws(tree, names),
@@ -162,20 +169,107 @@ def _is_none(node: ast.expr | None) -> bool:
 # --- join_cardinality ----------------------------------------------------------
 
 
-def _joins(tree: ast.Module, names: Mapping[str, str]) -> Observed:
+def _sessions(tree: ast.Module, names: Mapping[str, str]) -> set[str]:
+    """The names the notebook binds to a ``LineageSession(...)``."""
+    return {
+        target.id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Assign)
+        and isinstance(node.value, ast.Call)
+        and (_dotted(node.value.func, names) or "").split(".")[-1] == "LineageSession"
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+
+
+def _join_sides(
+    call: ast.Call, names: Mapping[str, str], sessions: set[str]
+) -> tuple[ast.expr | None, frozenset[str], frozenset[str]] | None:
+    """The side a join says, and the words of one side and of many; None for no join."""
+    func = call.func
+    if (
+        isinstance(func, ast.Attribute)
+        and func.attr == "merge"
+        and isinstance(func.value, ast.Name)
+        and func.value.id in sessions
+    ):
+        return _keyword(call, "expect"), _COUNTED_ONE_SIDE, _COUNTED_MANY_SIDES
+    if _method(call, names) == "merge" or _dotted(func, names) == "pandas.merge":
+        return _keyword(call, "validate"), _ONE_SIDE, _MANY_SIDES
+    return None
+
+
+def _joins(
+    tree: ast.Module, names: Mapping[str, str], expanding: list[ast.AST | None]
+) -> Observed:
+    sessions = _sessions(tree, names)
+    # A join of many to many adds rows: only a step that says so may hold one.
+    in_expanding = {id(n) for step in expanding if step for n in ast.walk(step)}
     joins = unvalidated = 0
     for call in _calls(tree):
-        if (
-            _method(call, names) != "merge"
-            and _dotted(call.func, names) != "pandas.merge"
-        ):
+        sides = _join_sides(call, names, sessions)
+        if sides is None:
             continue
+        side, one, many = sides
         joins += 1
-        validate = _keyword(call, "validate")
-        # A validate the code computes cannot be read without running it.
-        if not (isinstance(validate, ast.Constant) and validate.value in _ONE_SIDE):
+        # A side the code computes cannot be read without running it.
+        said = side.value if isinstance(side, ast.Constant) else None
+        if not (said in one or (said in many and id(call) in in_expanding)):
             unvalidated += 1
     return {"joins": joins, "unvalidated": unvalidated}
+
+
+# --- expanding_steps -----------------------------------------------------------
+
+
+def _expanding_steps(
+    tree: ast.Module, names: Mapping[str, str]
+) -> list[ast.AST | None]:
+    """The function of each step that says it adds rows (``expands=True``).
+
+    None for a step whose function the notebook does not define.
+    """
+    defined = {
+        node.name: node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+    }
+    steps: list[ast.AST | None] = []
+    for call in _calls(tree):
+        expands = _keyword(call, "expands")
+        if not (
+            _is_tracked_pipe(call, names)
+            and isinstance(expands, ast.Constant)
+            and expands.value is True
+            and call.args
+        ):
+            continue
+        function = call.args[0]
+        if isinstance(function, ast.Lambda):
+            steps.append(function)
+        else:
+            steps.append(
+                defined.get(function.id) if isinstance(function, ast.Name) else None
+            )
+    return steps
+
+
+def _adds_rows(call: ast.Call, names: Mapping[str, str]) -> bool:
+    method = _method(call, names)
+    return method in ("merge", "explode") or _dotted(call.func, names) in (
+        "pandas.merge",
+        "pandas.concat",
+    )
+
+
+def _expansions(expanding: list[ast.AST | None], names: Mapping[str, str]) -> Observed:
+    # The other half, rows that grow in a step that does not say so, is in the
+    # steps of the lineage (Story 41.5).
+    without = sum(
+        step is None or not any(_adds_rows(call, names) for call in _calls(step))
+        for step in expanding
+    )
+    return {"expanding_steps": len(expanding), "without_expansion": without}
 
 
 def _calls(node: ast.AST) -> Iterator[ast.Call]:

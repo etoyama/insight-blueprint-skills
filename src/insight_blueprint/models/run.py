@@ -104,6 +104,8 @@ OBSERVED_NAMES = frozenset(
         # Layer B counts calls in the code of the notebook (41.4).
         "joins",  # the merge calls
         "unvalidated",  # the merges that pass no validate of one side
+        "expanding_steps",  # the steps that say they add rows
+        "without_expansion",  # those whose function holds no join, explode or concat
         "try_blocks",  # the try statements from data_prep to verdict
         "untracked_drops",  # the calls that drop rows outside tracked_pipe
         "random_calls",  # the calls that draw random numbers
