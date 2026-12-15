@@ -16,7 +16,7 @@ Story 41.5 reads the steps of the lineage in ``invariants``, not here.
 from __future__ import annotations
 
 import ast
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Set
 from dataclasses import dataclass
 from typing import Literal
 
@@ -58,8 +58,13 @@ _STDLIB_DRAWS = frozenset(
         "getrandbits",
     }
 )
+# The calls that seed every later draw of a family, by the family.
+SEED_STATEMENTS: Mapping[str, Literal["numpy", "random"]] = {
+    "numpy.random.seed": "numpy",
+    "random.seed": "random",
+}
 # Functions that draw through a keyword of their own.
-SEED_KEYWORDS = {
+_SEED_KEYWORDS = {
     "sklearn.model_selection.train_test_split": ("random_state",),
     "scipy.stats.bootstrap": ("random_state", "rng"),
     "scipy.stats.permutation_test": ("random_state", "rng"),
@@ -164,7 +169,7 @@ def dotted(node: ast.expr, names: Mapping[str, str]) -> str | None:
     return ".".join([names[node.id], *reversed(attributes)])
 
 
-def method_of(call: ast.Call, names: Mapping[str, str]) -> str | None:
+def _method(call: ast.Call, names: Mapping[str, str]) -> str | None:
     """The name of the method *call* calls on a value, not on a module."""
     func = call.func
     if isinstance(func, ast.Attribute) and dotted(func, names) is None:
@@ -172,7 +177,7 @@ def method_of(call: ast.Call, names: Mapping[str, str]) -> str | None:
     return None
 
 
-def keyword_of(call: ast.Call, name: str) -> ast.expr | None:
+def _keyword(call: ast.Call, name: str) -> ast.expr | None:
     return next((k.value for k in call.keywords if k.arg == name), None)
 
 
@@ -207,9 +212,9 @@ def join_sides(
         and isinstance(func.value, ast.Name)
         and func.value.id in sessions
     ):
-        return keyword_of(call, "expect"), COUNTED_ONE_SIDE, _COUNTED_MANY_SIDES
-    if method_of(call, names) == "merge" or dotted(func, names) == "pandas.merge":
-        return keyword_of(call, "validate"), ONE_SIDE, _MANY_SIDES
+        return _keyword(call, "expect"), COUNTED_ONE_SIDE, _COUNTED_MANY_SIDES
+    if _method(call, names) == "merge" or dotted(func, names) == "pandas.merge":
+        return _keyword(call, "validate"), ONE_SIDE, _MANY_SIDES
     return None
 
 
@@ -294,7 +299,7 @@ def _steps(
         if not (_is_tracked_pipe(call, names) and call.args):
             continue
         function = _step_function(call, names, defined)
-        expands = keyword_of(call, "expands")
+        expands = _keyword(call, "expands")
         steps.append(
             _Step(
                 functions=() if function is None else _with_helpers(function, defined),
@@ -305,7 +310,7 @@ def _steps(
 
 
 def _adds_rows(call: ast.Call, names: Mapping[str, str]) -> bool:
-    method = method_of(call, names)
+    method = _method(call, names)
     return method in ("merge", "explode") or dotted(call.func, names) in (
         "pandas.merge",
         "pandas.concat",
@@ -360,7 +365,7 @@ def _drops(code: _Code) -> Observed | None:
     # Only data_prep: a subset in analysis or viz is how a metric or a figure
     # is made, and layer E holds the denominator to the named step.
     drops = sum(
-        method_of(call, code.names) in _DROPS
+        _method(call, code.names) in _DROPS
         for call in _untracked_calls(code.cells[_PREP_CELL], tracked, code.names)
     )
     return {"untracked_drops": drops}
@@ -380,7 +385,7 @@ def _shows(node: ast.AST) -> bool:
     """Whether *node* is a call written alone, to show rows; never one in place."""
     if not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)):
         return False
-    inplace = keyword_of(node.value, "inplace")
+    inplace = _keyword(node.value, "inplace")
     return not (isinstance(inplace, ast.Constant) and inplace.value is True)
 
 
@@ -408,11 +413,10 @@ def _untracked_calls(
 def _draws(code: _Code) -> Observed:
     names = code.names
     called = [(call, dotted(call.func, names)) for call in _calls(code.tree)]
-    numpy_seeded = any(name == "numpy.random.seed" for _, name in called)
-    stdlib_seeded = any(name == "random.seed" for _, name in called)
+    families = seeded_families(name for _, name in called)
     draws = unseeded = 0
     for call, name in called:
-        is_seeded = seeded(call, name, names, numpy_seeded, stdlib_seeded)
+        is_seeded = _seeded(call, name, names, families)
         if is_seeded is not None:
             draws += 1
             unseeded += not is_seeded
@@ -423,6 +427,15 @@ def _draws(code: _Code) -> Observed:
 SeedPlace = tuple[Literal["arg"], Literal[0]] | tuple[Literal["kw"], str]
 
 
+def seeded_families(called: Iterable[str | None]) -> frozenset[str]:
+    """The families the calls named *called* seed for every later draw."""
+    return frozenset(
+        SEED_STATEMENTS[name]
+        for name in called
+        if name is not None and name in SEED_STATEMENTS
+    )
+
+
 def seed_places(
     call: ast.Call, name: str | None, names: Mapping[str, str]
 ) -> list[SeedPlace] | None:
@@ -431,11 +444,11 @@ def seed_places(
     A draw that leans on a module-level seed (``numpy.random.normal``) takes none.
     """
     if name is None:
-        if method_of(call, names) == "sample":  # DataFrame.sample
+        if _method(call, names) == "sample":  # DataFrame.sample
             return [("kw", "random_state")]
         return None
-    if name in SEED_KEYWORDS:
-        return [("kw", key) for key in SEED_KEYWORDS[name]]
+    if name in _SEED_KEYWORDS:
+        return [("kw", key) for key in _SEED_KEYWORDS[name]]
     module, _, function = name.rpartition(".")
     if module == "numpy.random" and (
         function == "default_rng" or function[:1].isupper()
@@ -465,15 +478,14 @@ def seed_at(call: ast.Call, place: SeedPlace) -> ast.expr | None:
     """The expression *call* passes at *place*; None when it passes none."""
     if place[0] == "arg":
         return call.args[0] if call.args else None
-    return keyword_of(call, place[1])
+    return _keyword(call, place[1])
 
 
-def seeded(
+def _seeded(
     call: ast.Call,
     name: str | None,
     names: Mapping[str, str],
-    numpy_seeded: bool,
-    stdlib_seeded: bool,
+    seeded_families: Set[str],
 ) -> bool | None:
     """Whether *call* draws with a seed; None for a call that draws nothing.
 
@@ -484,9 +496,7 @@ def seeded(
     if places is not None:
         return any(not is_none(seed_at(call, place)) for place in places)
     family = seed_family(call, name, names)
-    if family is None:
-        return None
-    return numpy_seeded if family == "numpy" else stdlib_seeded
+    return None if family is None else family in seeded_families
 
 
 Reader = Callable[[_Code], Observed | None]

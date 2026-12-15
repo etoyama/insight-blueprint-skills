@@ -26,6 +26,7 @@ from insight_blueprint.models.run import DiffKind
 from skills._shared.invariants_code import (
     COUNTED_ONE_SIDE,
     ONE_SIDE,
+    SEED_STATEMENTS,
     SeedPlace,
     dotted,
     imported_names,
@@ -35,6 +36,7 @@ from skills._shared.invariants_code import (
     seed_at,
     seed_family,
     seed_places,
+    seeded_families,
 )
 from skills._shared.notebook_files import CONTRACT_CELLS, DATA_LOAD_CELL, notebook_cells
 
@@ -52,14 +54,16 @@ _FIELD_KEYS = _POINTER_KEYS | {_LEVEL}
 # The cells that read ``results`` by the contract: the verdict is made of it,
 # and the closing call takes it. No computation comes after them.
 _READER_CELLS = frozenset({"verdict", "lineage"})
-# The statements that seed a family of draws, by the family.
-_SEED_STATEMENTS = {"numpy.random.seed": "numpy", "random.seed": "random"}
 # The objects the contract names: results of the analysis and the verdict.
 _CONTRACT_NAMES = frozenset({"results", "verdict"})
 # What pandas calls the arguments after the right table, in order.
 _PANDAS_POSITIONAL = ("how", "on")
 
 Verdict = Literal["same", "legal", "illegal"]
+# (form, the session of a counted join, the word a validate or expect says);
+# the word is the text of a constant, "\0" and the dump of any other
+# expression, or None for none.
+_Join = tuple[str, str | None, str | None]
 
 
 @dataclass(frozen=True)
@@ -69,13 +73,11 @@ class _Reading:
     skeleton: str
     # The cell of each top-level statement left in the skeleton.
     cells: tuple[str, ...]
-    # (form, the session of a counted join, the word a validate or expect
-    # says); the word is the text of a constant, "\0" and the dump of any
-    # other expression, or None for none.
-    joins: tuple[tuple[str, str | None, str | None], ...]
+    joins: tuple[_Join, ...]
     # The seed of each draw: a whole number, None for none, or "\0" and a dump.
     seeds: tuple[int | str | None, ...]
-    # (family, dump) of each module-level ``numpy.random.seed(<whole number>)`` statement.
+    # (family, dump) of each module-level seed statement, as
+    # ``numpy.random.seed(<whole number>)`` or ``random.seed(<whole number>)``.
     seed_calls: tuple[tuple[str, str], ...]
     # The families some call seeds anywhere in the notebook, nested or not.
     seed_families: frozenset[str]
@@ -84,10 +86,10 @@ class _Reading:
     late_seeds: frozenset[str]
     # (key, a number for a level, "\0" and a dump for the others).
     fields: tuple[tuple[str, int | float | str], ...]
-    # The names of fields the notebook writes as a constant anywhere but as
-    # the key of a dict or of an item written to ``results`` or ``verdict``:
-    # an index, a ``get``, a column. A value put in such a field may be read.
-    keys_written_elsewhere: frozenset[str]
+    # The names of fields the source spells as a constant anywhere but as the
+    # key of a dict or of an item written to ``results`` or ``verdict``: an
+    # index, a ``get``, a column. A value put in such a field may be read.
+    keys_named_elsewhere: frozenset[str]
     # Whether a cell before the verdict cell reads ``results`` or ``verdict``.
     results_read_early: bool
 
@@ -178,20 +180,19 @@ class _Reader(ast.NodeTransformer):
         self.names = imported_names(tree)
         self.sessions = lineage_sessions(tree, self.names)
         self.cell = ""
-        self.seed_families = frozenset(
-            _SEED_STATEMENTS[name]
+        self.seed_families = seeded_families(
+            dotted(call.func, self.names)
             for call in ast.walk(tree)
             if isinstance(call, ast.Call)
-            and (name := dotted(call.func, self.names)) in _SEED_STATEMENTS
         )
-        self.joins: list[tuple[str, str | None, str | None]] = []
+        self.joins: list[_Join] = []
         self.seeds: list[int | str | None] = []
         self.seed_calls: list[tuple[str, str]] = []
         self.fields: list[tuple[str, int | float | str]] = []
         # The nodes that write to the contract names: a read is any other.
         self.written: set[int] = set()
         self.depth = 0
-        self.keys_written_elsewhere: set[str] = set()
+        self.keys_named_elsewhere: set[str] = set()
         self.results_read_early = False
 
     def reading(self) -> _Reading:
@@ -201,15 +202,19 @@ class _Reader(ast.NodeTransformer):
         late: set[str] = set()
         for statement in self.tree.body:
             self.cell = self._cell_of(statement.lineno)
-            if self._lifts(statement):
-                late |= {self.seed_calls[-1][0]} & drawn
+            family = self._lifted_family(statement)
+            if family is not None:
+                self.seed_calls.append((family, ast.dump(statement)))
+                late |= {family} & drawn
                 continue
             drawn |= self._families_drawn(statement)
             read = self.visit(statement)
             if read is not None:
-                self._note_reads(read)
                 body.append(read)
                 cells.append(self.cell)
+        # Only now is every write known, so that what is left is a read.
+        for statement, cell in zip(body, cells, strict=True):
+            self._note_reads(statement, cell)
         self.tree.body = body
         return _Reading(
             skeleton=ast.dump(self.tree),
@@ -220,12 +225,15 @@ class _Reader(ast.NodeTransformer):
             seed_families=self.seed_families,
             late_seeds=frozenset(late),
             fields=tuple(self.fields),
-            keys_written_elsewhere=frozenset(self.keys_written_elsewhere),
+            keys_named_elsewhere=frozenset(self.keys_named_elsewhere),
             results_read_early=self.results_read_early,
         )
 
-    def _note_reads(self, statement: ast.AST) -> None:
-        """Note what *statement*, the fields taken out, still says of the fields."""
+    def _note_reads(self, statement: ast.AST, cell: str) -> None:
+        """Note what *statement* of *cell*, the fields taken out, still says of the fields.
+
+        A ``results`` read inside a function counts too: the narrow side.
+        """
         for node in ast.walk(statement):
             if id(node) in self.written:
                 continue
@@ -234,9 +242,9 @@ class _Reader(ast.NodeTransformer):
                 and isinstance(node.value, str)
                 and node.value in _FIELD_KEYS
             ):
-                self.keys_written_elsewhere.add(node.value)
+                self.keys_named_elsewhere.add(node.value)
             elif isinstance(node, ast.Name) and node.id in _CONTRACT_NAMES:
-                self.results_read_early |= self.cell not in _READER_CELLS
+                self.results_read_early |= cell not in _READER_CELLS
 
     def _cell_of(self, line: int) -> str:
         passed = sum(start <= line for start in self.separators)
@@ -246,19 +254,24 @@ class _Reader(ast.NodeTransformer):
         # data_load holds the connection values; nothing in it is an agent's to fix.
         return self.cell != DATA_LOAD_CELL
 
-    def _lifts(self, statement: ast.stmt) -> bool:
-        """Take a seed statement at module level out of the skeleton, noting it.
+    def _lifted_family(self, statement: ast.stmt) -> str | None:
+        """The family *statement* seeds when it is a seed statement to take out, else None.
 
-        One in a block stays: whether it runs is the block's, so it is no
-        statement an agent may add.
+        Only one at module level is taken out. One in a block stays: whether
+        it runs is the block's, so it is no statement an agent may add.
         """
         if not (self._open() and isinstance(statement, ast.Expr)):
-            return False
-        family = self._seed_family(statement.value)
-        if family is None:
-            return False
-        self.seed_calls.append((family, ast.dump(statement)))
-        return True
+            return None
+        value = statement.value
+        if (
+            isinstance(value, ast.Call)
+            and len(value.args) == 1
+            and not value.keywords
+            and isinstance(value.args[0], ast.Constant)
+            and type(value.args[0].value) is int
+        ):
+            return SEED_STATEMENTS.get(dotted(value.func, self.names) or "")
+        return None
 
     def _families_drawn(self, statement: ast.stmt) -> set[str]:
         """The families of the draws in *statement*, run now or in a function it defines."""
@@ -269,27 +282,25 @@ class _Reader(ast.NodeTransformer):
             and (family := seed_family(call, dotted(call.func, self.names), self.names))
         }
 
-    def _seed_family(self, value: ast.expr) -> str | None:
-        if (
-            isinstance(value, ast.Call)
-            and len(value.args) == 1
-            and not value.keywords
-            and isinstance(value.args[0], ast.Constant)
-            and type(value.args[0].value) is int
-        ):
-            return _SEED_STATEMENTS.get(dotted(value.func, self.names) or "")
-        return None
-
     def visit_Call(self, node: ast.Call) -> ast.AST:
         if self._open():
             join = join_sides(node, self.names, self.sessions)
             if join is not None:
-                node = self._joined(node, join[0], join[1] is COUNTED_ONE_SIDE)
+                node = self._joined(node, join[0], self._is_counted(node))
             else:
                 name = dotted(node.func, self.names)
                 for place in seed_places(node, name, self.names) or ():
                     self.seeds.append(_seed(_take(node, place)))
         return self.generic_visit(node)
+
+    def _is_counted(self, join: ast.Call) -> bool:
+        """Whether *join* is the merge of a lineage session, which counts its rows."""
+        func = join.func
+        return (
+            isinstance(func, ast.Attribute)
+            and isinstance(func.value, ast.Name)
+            and func.value.id in self.sessions
+        )
 
     def _joined(self, call: ast.Call, side: ast.expr | None, counted: bool) -> ast.Call:
         """*call* as ``\\0join(left, right, **keywords)``, or as it is when it cannot be named."""
@@ -338,13 +349,13 @@ class _Reader(ast.NodeTransformer):
         )
 
     def _nested(self, node: ast.AST) -> ast.AST:
-        # A ``results`` inside a function is a local of it, not the contract's.
+        # A ``results`` written inside a function is a local of it, not the contract's.
         self.depth += 1
         node = self.generic_visit(node)
         self.depth -= 1
         return node
 
-    visit_FunctionDef = visit_AsyncFunctionDef = visit_Lambda = visit_ClassDef = _nested
+    visit_FunctionDef = visit_AsyncFunctionDef = visit_ClassDef = _nested
 
     def visit_Assign(self, node: ast.Assign) -> ast.AST:
         # One target only: with two, the key of one would stand for the other.
@@ -430,7 +441,7 @@ def _pairwise(
     return judge
 
 
-def _join_fixed(old: tuple, new: tuple) -> bool:
+def _join_fixed(old: _Join, new: _Join) -> bool:
     (old_form, old_session, _), (form, session, word) = old, new
     if old_form == "counted" and form == "plain":
         return False
@@ -459,7 +470,7 @@ def _fields_fixed(old: _Reading, new: _Reading) -> Verdict:
     if verdict != "legal":
         return verdict
     changed = {a[0] for a, b in zip(old.fields, new.fields, strict=True) if a != b}
-    read = new.results_read_early or changed & new.keys_written_elsewhere
+    read = new.results_read_early or changed & new.keys_named_elsewhere
     return "illegal" if read else "legal"
 
 

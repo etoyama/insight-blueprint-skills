@@ -20,9 +20,7 @@ from insight_blueprint.models.design import AnalysisDesign  # noqa: E402
 from skills._shared import design_io, design_journal, design_run  # noqa: E402
 from skills._shared._atomic import atomic_write_yaml  # noqa: E402
 from skills._shared.notebook_files import verdict_path  # noqa: E402
-from tests.integration.test_check_invariants_run import (  # noqa: E402
-    _invariants as invariants_of_the_check,
-)
+from tests.integration._check import invariants_of_the_check  # noqa: E402
 
 FIXTURE = Path(__file__).parent / "fixtures" / "sample_notebook.py"
 DESIGN_ID = "SAMPLE"

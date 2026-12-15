@@ -14,7 +14,6 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-import insight_blueprint.models.run as run_module
 from insight_blueprint.models.check import design_digest, file_digest
 from insight_blueprint.models.design import DECLARED_KEYS
 from insight_blueprint.models.run import (
@@ -671,14 +670,25 @@ class TestStanding:
             ]
             assert len(after.runs) == cut + 1
 
-    def test_the_slot_of_the_primary_metric_is_wired(
-        self, monkeypatch: pytest.MonkeyPatch
+    def test_a_fix_that_moves_the_judgment_of_the_primary_metric_is_no_fix(
+        self,
     ) -> None:
-        steps = [_step(B, "a"), _step(OK, "b")]
-        log = _build(steps, {("a", "b"): [F1]})
-        assert log.standing() == RunStanding.fixed
-        monkeypatch.setattr(run_module, "primary_moved", lambda base, latest: True)
-        assert log.standing() == RunStanding.primary_moved
+        def run(log: RunLog, notebook: str, broken: bool, judgment: str) -> RunLog:
+            return log.appended(
+                notebook_digest=notebook,
+                verdict_digest="v",
+                design_digest="d",
+                closed=True,
+                results=[_result() if broken else _result(InvariantOutcome.held)],
+                primary=[_snap(judgment)],
+                scan=[],
+                after_answer=False,
+                diff=lambda base: [F1],
+            )
+
+        base = run(RunLog(design_id="D"), "a", True, "supported")
+        assert run(base, "b", False, "supported").standing() == RunStanding.fixed
+        assert run(base, "b", False, "rejected").standing() == RunStanding.primary_moved
 
 
 def _verdict_run(*primary: PrimarySnapshot, written: bool = True) -> RunRecord:
