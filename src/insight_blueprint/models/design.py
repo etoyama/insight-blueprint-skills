@@ -1,14 +1,16 @@
 """Pydantic data models for analysis designs."""
 
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
-from typing import Any, Self
+from typing import Annotated, Any, Self
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
     SerializerFunctionWrapHandler,
+    StrictInt,
+    StrictStr,
     field_validator,
     model_serializer,
     model_validator,
@@ -195,12 +197,65 @@ class DecisionContext(BaseModel):
     decision: str = Field(min_length=1)
 
 
+# A number a rule compares against: a real one (no bool, NaN or inf).
+_Number = Annotated[float, Field(strict=True, allow_inf_nan=False)]
+_Share = Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)]
+
+
+class ExpectedCount(BaseModel):
+    """How many rows the denominator should hold, and how far off is allowed.
+
+    *tolerance* is a share of *expected* and has no default: a count with no
+    stated slack would be read as either exact or loose, and the analyst
+    should say which (ADR-0101).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    expected: Annotated[StrictInt, Field(ge=0)]
+    tolerance: _Share
+
+
+class ValueRange(BaseModel):
+    """The values a column may take; an open end is left out."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    min: _Number | None = None
+    max: _Number | None = None
+
+    @model_validator(mode="after")
+    def _bounds_something_in_order(self) -> Self:
+        if self.min is None and self.max is None:
+            raise ValueError("a range needs min or max, or both")
+        if self.min is not None and self.max is not None and self.min > self.max:
+            raise ValueError(f"min {self.min} is above max {self.max}")
+        return self
+
+
+# The keys a machine reads, beyond the three sentences. A design that leaves
+# one out is written back without it, so the digests of a saved design stay
+# what they were (ADR-0101).
+DECLARED_KEYS = (
+    "grain_keys",
+    "denominator_count",
+    "period_column",
+    "period_start",
+    "period_end",
+    "ranges",
+    "max_dropped_share",
+)
+
+
 class DataScope(BaseModel):
     """What one analysis counts: its population, grain and denominator (ADR-0066).
 
     All three are written as sentences and none is blank, so a design never
     names a population without the unit it counts it in. An analysis that
     measures no share says in its denominator that it has none.
+
+    The keys of ``DECLARED_KEYS`` are optional and say the same things in a
+    form a machine reads: ``period`` stays a sentence (ADR-0101).
     """
 
     # Like the other parts of a design, a field this plugin does not know yet
@@ -210,6 +265,13 @@ class DataScope(BaseModel):
     population: str
     grain: str
     denominator: str
+    grain_keys: list[StrictStr] | None = None
+    denominator_count: ExpectedCount | None = None
+    period_column: StrictStr | None = None
+    period_start: date | None = None
+    period_end: date | None = None
+    ranges: dict[StrictStr, ValueRange] | None = None
+    max_dropped_share: _Share | None = None
 
     @field_validator("population", "grain", "denominator")
     @classmethod
@@ -217,6 +279,64 @@ class DataScope(BaseModel):
         if not value.strip():
             raise ValueError("a data scope needs it written")
         return value
+
+    @field_validator("grain_keys")
+    @classmethod
+    def _keys_are_named_once(cls, keys: list[str] | None) -> list[str] | None:
+        if keys is None:
+            return keys
+        if not keys:
+            raise ValueError("grain_keys: name at least one column")
+        if any(not key.strip() for key in keys):
+            raise ValueError("grain_keys: a column is named by a non-blank text")
+        if len(set(keys)) != len(keys):
+            raise ValueError("grain_keys: a column is named once")
+        return keys
+
+    @field_validator("period_column")
+    @classmethod
+    def _column_is_named(cls, column: str | None) -> str | None:
+        if column is not None and not column.strip():
+            raise ValueError("period_column: name a column")
+        return column
+
+    @field_validator("ranges")
+    @classmethod
+    def _ranges_name_their_columns(
+        cls, ranges: dict[str, ValueRange] | None
+    ) -> dict[str, ValueRange] | None:
+        if ranges is None:
+            return ranges
+        if not ranges:
+            raise ValueError("ranges: give at least one column")
+        if any(not column.strip() for column in ranges):
+            raise ValueError("ranges: a column is named by a non-blank text")
+        return ranges
+
+    @model_validator(mode="after")
+    def _period_has_a_column_and_an_end(self) -> Self:
+        bounded = self.period_start is not None or self.period_end is not None
+        if bounded and self.period_column is None:
+            raise ValueError("period_column: period_start and period_end need it")
+        if self.period_column is not None and not bounded:
+            raise ValueError("period_start or period_end: period_column needs one")
+        if (
+            self.period_start is not None
+            and self.period_end is not None
+            and self.period_start > self.period_end
+        ):
+            raise ValueError("period_start: it is after period_end")
+        return self
+
+    @model_serializer(mode="wrap")
+    def _leave_out_the_keys_not_declared(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, Any]:
+        data = handler(self)
+        for name in DECLARED_KEYS:
+            if data.get(name, "") is None:
+                del data[name]
+        return data
 
 
 class AnalysisDesign(BaseModel):

@@ -1,0 +1,75 @@
+"""The material a verdict's metric may hold, so a value can be computed again (Epic 41, Story 41.2)."""
+
+from __future__ import annotations
+
+import pytest
+from pydantic import ValidationError
+
+from insight_blueprint.models.material import (
+    NEEDED_FIELDS,
+    Aggregation,
+    MetricMaterial,
+)
+
+
+def test_the_kinds_of_aggregation_are_the_four() -> None:
+    assert [a.value for a in Aggregation] == ["ratio", "mean", "sum", "count"]
+
+
+def test_every_kind_has_the_fields_it_needs_in_the_table() -> None:
+    assert set(NEEDED_FIELDS) == set(Aggregation)
+
+
+class TestWhatEachKindNeeds:
+    @pytest.mark.parametrize(
+        "material",
+        [
+            {"aggregation": "ratio", "numerator": 3, "denominator": 10},
+            {"aggregation": "mean", "total": 30.5, "count": 10},
+            {"aggregation": "sum", "total": 30},
+            {"aggregation": "count", "count": 10},
+            {"aggregation": "ratio", "numerator": 0, "denominator": 0, "count": 4},
+        ],
+    )
+    def test_the_fields_a_kind_needs_are_accepted(self, material: dict) -> None:
+        assert MetricMaterial.model_validate(material).aggregation in Aggregation
+
+    @pytest.mark.parametrize(
+        ("material", "missing"),
+        [
+            ({"aggregation": "ratio", "numerator": 3}, "denominator"),
+            ({"aggregation": "ratio", "denominator": 3}, "numerator"),
+            ({"aggregation": "mean", "total": 3}, "count"),
+            ({"aggregation": "mean", "count": 3}, "total"),
+            ({"aggregation": "sum"}, "total"),
+            ({"aggregation": "count", "total": 3}, "count"),
+        ],
+    )
+    def test_a_missing_field_is_refused_by_name(
+        self, material: dict, missing: str
+    ) -> None:
+        with pytest.raises(ValidationError, match=missing):
+            MetricMaterial.model_validate(material)
+
+
+class TestWhatIsRefused:
+    @pytest.mark.parametrize(
+        "material",
+        [
+            {"aggregation": "median", "total": 1},
+            {"aggregation": "Ratio", "numerator": 1, "denominator": 2},
+            {"aggregation": "sum", "total": True},
+            {"aggregation": "sum", "total": "3"},
+            {"aggregation": "sum", "total": float("nan")},
+            {"aggregation": "sum", "total": float("inf")},
+            {"aggregation": "count", "count": -1},
+            {"aggregation": "count", "count": 1.5},
+            {"aggregation": "count", "count": True},
+            {"aggregation": "count", "count": "3"},
+            {"aggregation": "sum", "total": 1, "other": 1},
+            {"total": 1},
+        ],
+    )
+    def test_a_value_that_is_not_material_is_refused(self, material: dict) -> None:
+        with pytest.raises(ValidationError):
+            MetricMaterial.model_validate(material)

@@ -568,6 +568,38 @@ classDiagram
         population
         grain
         denominator
+        grain_keys
+        denominator_count
+        period_column
+        period_start
+        period_end
+        ranges
+        max_dropped_share
+    }
+    class ExpectedCount {
+        <<Value Object>>
+        expected
+        tolerance
+    }
+    class ValueRange {
+        <<Value Object>>
+        min
+        max
+    }
+    class MetricMaterial {
+        <<Value Object>>
+        aggregation
+        numerator
+        denominator
+        total
+        count
+    }
+    class Aggregation {
+        <<enumeration>>
+        ratio
+        mean
+        sum
+        count
     }
     class Metric {
         <<Value Object>>
@@ -1125,6 +1157,9 @@ classDiagram
     AnalysisDesign "1" *-- "0..1" Methodology
     AnalysisDesign "1" *-- "0..1" DecisionContext
     AnalysisDesign "1" *-- "0..1" DataScope
+    DataScope *-- ExpectedCount
+    DataScope *-- ValueRange
+    MetricMaterial --> Aggregation
     AnalysisDesign "1" *-- "*" Metric
     AnalysisDesign "1" *-- "*" ExplanatoryVariable
     AnalysisDesign "1" *-- "*" ChartSpec
