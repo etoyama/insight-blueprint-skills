@@ -11,10 +11,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from datetime import datetime
 from enum import StrEnum
 from typing import Literal, Self
 
 from pydantic import (
+    AwareDatetime,
     BaseModel,
     ConfigDict,
     Field,
@@ -233,6 +235,8 @@ class RunRecord(BaseModel):
     # One per primary metric of the design, in its order; empty without a verdict.
     primary: list[PrimarySnapshot] = []
     scan: list[ScanCount] = []
+    # None: the time is not known, and the run is never read as before an answer.
+    created_at: AwareDatetime | None = None
 
     @model_validator(mode="after")
     def _the_base_is_a_run_up_to_this_one(self) -> Self:
@@ -250,9 +254,22 @@ class RunRecord(BaseModel):
         return [r for r in self.results if r.outcome is InvariantOutcome.broken]
 
 
-def _primary_moved(base: RunRecord, latest: RunRecord) -> bool:
-    # Story 41.7 writes the rule (US-2 AC 4).
-    return False
+def primary_moved(base: RunRecord, latest: RunRecord) -> bool:
+    """Whether a fix moved what the verdict says of a primary metric (US-2 AC 4).
+
+    A value that differs alone does not count: fixing a join changes numbers.
+    Runs that cannot be compared count as moved, so the fix is not kept.
+    """
+    if base.verdict_digest is None or latest.verdict_digest is None:
+        return True
+    if len(base.primary) != len(latest.primary):
+        return True
+    return any(
+        before.judgment is None
+        or before.judgment != after.judgment
+        or (before.sample_size is not None and before.sample_size != after.sample_size)
+        for before, after in zip(base.primary, latest.primary, strict=True)
+    )
 
 
 class RunLog(BaseModel):
@@ -320,7 +337,7 @@ class RunLog(BaseModel):
         if not latest.diff_from_base:
             # The same notebook and design, yet the break is gone.
             return RunStanding.unexplained
-        if _primary_moved(self.run(latest.base_run), latest):
+        if primary_moved(self.run(latest.base_run), latest):
             return RunStanding.primary_moved
         return RunStanding.fixed
 
@@ -336,6 +353,7 @@ class RunLog(BaseModel):
         scan: Sequence[ScanCount],
         after_answer: bool,
         diff: Callable[[RunRecord], Iterable[DiffKind]],
+        created_at: datetime | None = None,
     ) -> RunLog:
         """A log with one more run; the earlier runs are never changed.
 
@@ -370,6 +388,7 @@ class RunLog(BaseModel):
             after_answer=after_answer,
             primary=list(primary),
             scan=list(scan),
+            created_at=created_at,
         )
         return RunLog(design_id=self.design_id, runs=[*self.runs, run])
 

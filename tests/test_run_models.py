@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -33,6 +34,7 @@ from insight_blueprint.models.run import (
     RunStanding,
     ScanCount,
     ScanKind,
+    primary_moved,
     safe_label,
 )
 
@@ -331,7 +333,8 @@ def _build(steps: list[Step], table: dict[tuple[str, str], list[DiffKind]]) -> R
     for broken, notebook, design, after in steps:
         log = log.appended(
             notebook_digest=notebook,
-            verdict_digest=None,
+            # A run that wrote no verdict cannot be compared: say each wrote one.
+            verdict_digest="v",
             design_digest=design,
             closed=True,
             results=[_result()] if broken else [_result(InvariantOutcome.held)],
@@ -648,8 +651,109 @@ class TestStanding:
         steps = [_step(B, "a"), _step(OK, "b")]
         log = _build(steps, {("a", "b"): [F1]})
         assert log.standing() == RunStanding.fixed
-        monkeypatch.setattr(run_module, "_primary_moved", lambda base, latest: True)
+        monkeypatch.setattr(run_module, "primary_moved", lambda base, latest: True)
         assert log.standing() == RunStanding.primary_moved
+
+
+def _verdict_run(*primary: PrimarySnapshot, written: bool = True) -> RunRecord:
+    return _record(verdict_digest="v" if written else None, primary=list(primary))
+
+
+def _snap(
+    judgment: str | None = "supported", value: float | None = 1.0, size: int | None = 10
+) -> PrimarySnapshot:
+    return PrimarySnapshot.model_validate(
+        {"value": value, "judgment": judgment, "sample_size": size}
+    )
+
+
+class TestPrimaryMoved:
+    """US-2 AC 4: a fix that moves the verdict of the primary metric is not a fix."""
+
+    def test_the_same_judgment_and_size_is_not_moved(self) -> None:
+        assert not primary_moved(_verdict_run(_snap()), _verdict_run(_snap()))
+
+    def test_only_the_value_differing_is_not_moved(self) -> None:
+        assert not primary_moved(
+            _verdict_run(_snap(value=1.0)), _verdict_run(_snap(value=9.5))
+        )
+
+    def test_a_base_run_without_a_verdict_is_moved(self) -> None:
+        assert primary_moved(_verdict_run(written=False), _verdict_run(_snap()))
+
+    def test_a_latest_run_without_a_verdict_is_moved(self) -> None:
+        assert primary_moved(_verdict_run(_snap()), _verdict_run(written=False))
+
+    def test_two_runs_without_a_verdict_are_moved(self) -> None:
+        assert primary_moved(_verdict_run(written=False), _verdict_run(written=False))
+
+    def test_a_different_number_of_primary_metrics_is_moved(self) -> None:
+        assert primary_moved(_verdict_run(_snap()), _verdict_run(_snap(), _snap()))
+
+    def test_a_judgment_that_changed_is_moved(self) -> None:
+        assert primary_moved(
+            _verdict_run(_snap("supported")), _verdict_run(_snap("rejected"))
+        )
+
+    def test_a_judgment_the_base_did_not_have_is_moved(self) -> None:
+        assert primary_moved(_verdict_run(_snap(None)), _verdict_run(_snap(None)))
+
+    def test_a_sample_size_that_changed_is_moved(self) -> None:
+        assert primary_moved(_verdict_run(_snap(size=10)), _verdict_run(_snap(size=9)))
+
+    def test_a_sample_size_that_went_is_moved(self) -> None:
+        assert primary_moved(
+            _verdict_run(_snap(size=10)), _verdict_run(_snap(size=None))
+        )
+
+    def test_a_sample_size_the_base_did_not_write_may_be_written(self) -> None:
+        assert not primary_moved(
+            _verdict_run(_snap(size=None)), _verdict_run(_snap(size=12))
+        )
+
+    def test_the_second_of_two_metrics_is_compared_by_place(self) -> None:
+        base = _verdict_run(_snap("supported"), _snap("rejected"))
+        assert primary_moved(base, _verdict_run(_snap("supported"), _snap("supported")))
+        assert not primary_moved(
+            base, _verdict_run(_snap("supported"), _snap("rejected"))
+        )
+
+
+class TestWhenARunHappened:
+    def test_a_run_has_no_time_unless_told(self) -> None:
+        assert _record().created_at is None
+
+    def test_a_run_holds_a_time_with_its_zone(self) -> None:
+        at = datetime(2026, 12, 15, 9, 0, tzinfo=UTC)
+        assert _record(created_at=at).created_at == at
+
+    def test_a_time_without_a_zone_is_refused(self) -> None:
+        with pytest.raises(ValidationError):
+            _record(created_at=datetime(2026, 12, 15, 9, 0))
+
+    def test_appended_stamps_the_run_with_the_time_it_is_given(self) -> None:
+        at = datetime(2026, 12, 15, 9, 0, tzinfo=UTC)
+        log = RunLog(design_id="D").appended(
+            notebook_digest="a",
+            verdict_digest=None,
+            design_digest="d",
+            closed=True,
+            results=[],
+            primary=[],
+            scan=[],
+            after_answer=False,
+            diff=lambda base: [],
+            created_at=at,
+        )
+        assert log.runs[0].created_at == at
+
+    def test_appended_without_a_time_leaves_it_unknown(self) -> None:
+        assert _build([_step(B, "a")], {}).runs[0].created_at is None
+
+    def test_a_record_with_a_time_reads_back_from_json(self) -> None:
+        at = datetime(2026, 12, 15, 9, 0, tzinfo=UTC)
+        run = _record(created_at=at)
+        assert RunRecord.model_validate(run.model_dump(mode="json")) == run
 
 
 class TestACaptureSpeaksForLayerCOnly:
