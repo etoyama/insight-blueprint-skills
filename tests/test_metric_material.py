@@ -5,19 +5,11 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from insight_blueprint.models.material import (
-    NEEDED_FIELDS,
-    Aggregation,
-    MetricMaterial,
-)
+from insight_blueprint.models.material import Aggregation, MetricMaterial
 
 
-def test_the_kinds_of_aggregation_are_the_four() -> None:
-    assert [a.value for a in Aggregation] == ["ratio", "mean", "sum", "count"]
-
-
-def test_every_kind_has_the_fields_it_needs_in_the_table() -> None:
-    assert set(NEEDED_FIELDS) == set(Aggregation)
+def test_the_four_spellings_of_a_kind_of_aggregation_are_the_contract() -> None:
+    assert {a.value for a in Aggregation} == {"ratio", "mean", "sum", "count"}
 
 
 class TestWhatEachKindNeeds:
@@ -32,7 +24,11 @@ class TestWhatEachKindNeeds:
         ],
     )
     def test_the_fields_a_kind_needs_are_accepted(self, material: dict) -> None:
-        assert MetricMaterial.model_validate(material).aggregation in Aggregation
+        held = MetricMaterial.model_validate(material)
+        assert held.aggregation.value == material["aggregation"]
+        for name, figure in material.items():
+            if name != "aggregation":
+                assert getattr(held, name) == figure
 
     @pytest.mark.parametrize(
         ("material", "missing"),

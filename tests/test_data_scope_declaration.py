@@ -6,7 +6,7 @@ digests below were computed before the keys existed and are pinned.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 from pydantic import ValidationError
@@ -16,7 +16,7 @@ from insight_blueprint.models.check import (
     design_digest,
     file_digest,
 )
-from insight_blueprint.models.design import AnalysisDesign, DataScope
+from insight_blueprint.models.design import DECLARED_KEYS, AnalysisDesign, DataScope
 from insight_blueprint.models.precheck import (
     ColumnProfile,
     DataProbe,
@@ -101,70 +101,91 @@ class TestWhatEachKeyAccepts:
                 max_dropped_share=0.1,
             )
         )
-        assert scope.grain_keys == ["user_id", "month"]
-        assert scope.denominator_count is not None
-        assert scope.denominator_count.expected == 1200
-        assert scope.ranges is not None
-        assert scope.ranges["score"].max is None
-        assert scope.max_dropped_share == 0.1
+        assert scope.model_dump(mode="json") == _scope(
+            grain_keys=["user_id", "month"],
+            denominator_count={"expected": 1200, "tolerance": 0.05},
+            period_column="ordered_at",
+            period_start="2024-01-01",
+            period_end="2024-12-31",
+            ranges={"age": {"min": 0.0, "max": 120.0}, "score": {"min": 0.0}},
+            max_dropped_share=0.1,
+        )
+
+    def test_the_declared_keys_are_the_optional_fields_of_the_scope(self) -> None:
+        optional = {
+            name
+            for name, field in DataScope.model_fields.items()
+            if not field.is_required()
+        }
+        assert set(DECLARED_KEYS) == optional
 
     def test_a_key_left_unwritten_is_none(self) -> None:
         scope = DataScope.model_validate(_SCOPE)
-        for key in (
-            "grain_keys",
-            "denominator_count",
-            "period_column",
-            "period_start",
-            "period_end",
-            "ranges",
-            "max_dropped_share",
-        ):
+        for key in DECLARED_KEYS:
             assert getattr(scope, key) is None
+
+    def test_an_open_end_of_a_range_is_left_out_of_what_is_written(self) -> None:
+        scope = DataScope.model_validate(
+            _scope(ranges={"low": {"min": 0}, "high": {"max": 9}})
+        )
+        assert scope.model_dump(mode="json")["ranges"] == {
+            "low": {"min": 0.0},
+            "high": {"max": 9.0},
+        }
 
     @pytest.mark.parametrize(
         ("keys", "message"),
         [
-            ({"grain_keys": "user_id"}, "grain_keys"),
-            ({"grain_keys": []}, "grain_keys"),
-            ({"grain_keys": [" "]}, "grain_keys"),
-            ({"grain_keys": [""]}, "grain_keys"),
-            ({"grain_keys": ["a", "a"]}, "grain_keys"),
-            ({"grain_keys": [1]}, "grain_keys"),
-            ({"denominator_count": {"expected": 10}}, "tolerance"),
-            ({"denominator_count": {"expected": -1, "tolerance": 0.1}}, "expected"),
-            ({"denominator_count": {"expected": True, "tolerance": 0.1}}, "expected"),
-            ({"denominator_count": {"expected": "10", "tolerance": 0.1}}, "expected"),
-            ({"denominator_count": {"expected": 10.5, "tolerance": 0.1}}, "expected"),
-            ({"denominator_count": {"expected": 10, "tolerance": -0.1}}, "tolerance"),
-            ({"denominator_count": {"expected": 10, "tolerance": 1.5}}, "tolerance"),
+            ({"grain_keys": "user_id"}, "valid list"),
+            ({"grain_keys": []}, "grain_keys: name at least one column"),
+            ({"grain_keys": [" "]}, "non-blank text"),
+            ({"grain_keys": [""]}, "non-blank text"),
+            ({"grain_keys": ["a", "a"]}, "grain_keys: a column is named once"),
+            ({"grain_keys": [1]}, "valid string"),
+            ({"denominator_count": {"expected": 10}}, "Field required"),
+            ({"denominator_count": {"expected": -1, "tolerance": 0.1}}, "greater than"),
+            ({"denominator_count": {"expected": True, "tolerance": 0.1}}, "valid int"),
+            ({"denominator_count": {"expected": "10", "tolerance": 0.1}}, "valid int"),
+            ({"denominator_count": {"expected": 10.5, "tolerance": 0.1}}, "valid int"),
+            (
+                {"denominator_count": {"expected": 10, "tolerance": -0.1}},
+                "greater than",
+            ),
+            ({"denominator_count": {"expected": 10, "tolerance": 1.5}}, "less than"),
             (
                 {"denominator_count": {"expected": 10, "tolerance": 0.1, "x": 1}},
-                "x",
+                "Extra inputs are not permitted",
             ),
-            ({"period_column": " "}, "period_column"),
-            ({"period_start": "2024-01-01"}, "period_column"),
-            ({"period_end": "2024-01-01"}, "period_column"),
-            ({"period_column": "d"}, "period_start"),
+            ({"period_column": " "}, "non-blank text"),
+            ({"period_start": "2024-01-01"}, "period_start and period_end need it"),
+            ({"period_end": "2024-01-01"}, "period_start and period_end need it"),
+            ({"period_column": "d"}, "period_column needs one"),
             (
                 {
                     "period_column": "d",
                     "period_start": "2024-02-01",
                     "period_end": "2024-01-01",
                 },
-                "period_start",
+                "it is after period_end",
             ),
-            ({"period_column": "d", "period_start": "soon"}, "period_start"),
-            ({"ranges": {}}, "ranges"),
-            ({"ranges": {" ": {"min": 0}}}, "ranges"),
-            ({"ranges": {"a": {}}}, "min"),
-            ({"ranges": {"a": {"min": 5, "max": 1}}}, "min"),
-            ({"ranges": {"a": {"min": True}}}, "min"),
-            ({"ranges": {"a": {"min": float("nan")}}}, "min"),
-            ({"ranges": {"a": {"max": float("inf")}}}, "max"),
-            ({"ranges": {"a": {"min": 0, "extra": 1}}}, "extra"),
-            ({"max_dropped_share": -0.1}, "max_dropped_share"),
-            ({"max_dropped_share": 1.1}, "max_dropped_share"),
-            ({"max_dropped_share": True}, "max_dropped_share"),
+            (
+                {"period_column": "d", "period_start": "soon"},
+                "valid date or datetime",
+            ),
+            ({"ranges": {}}, "ranges: give at least one column"),
+            ({"ranges": {" ": {"min": 0}}}, "non-blank text"),
+            ({"ranges": {"a": {}}}, "a range needs min or max, or both"),
+            ({"ranges": {"a": {"min": 5, "max": 1}}}, "min 5.0 is above max 1.0"),
+            ({"ranges": {"a": {"min": True}}}, "valid number"),
+            ({"ranges": {"a": {"min": float("nan")}}}, "finite number"),
+            ({"ranges": {"a": {"max": float("inf")}}}, "finite number"),
+            (
+                {"ranges": {"a": {"min": 0, "extra": 1}}},
+                "Extra inputs are not permitted",
+            ),
+            ({"max_dropped_share": -0.1}, "greater than"),
+            ({"max_dropped_share": 1.1}, "less than"),
+            ({"max_dropped_share": True}, "valid number"),
         ],
     )
     def test_a_value_the_key_cannot_hold_is_refused(
@@ -226,8 +247,6 @@ class TestADeclarationMovesTheDigests:
         assert precheck_digest(a) != precheck_digest(b)
 
     def test_a_date_written_as_text_or_as_a_date_is_one_digest(self) -> None:
-        from datetime import date
-
         text = _design(data_scope=_scope(period_column="d", period_start="2024-01-01"))
         made = _design(
             data_scope=_scope(period_column="d", period_start=date(2024, 1, 1))

@@ -10,12 +10,11 @@ design and carries no material.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, Self
+from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
+from pydantic import BaseModel, ConfigDict, model_validator
 
-# A figure of the material: a real number (no bool, NaN or inf).
-_Figure = Annotated[float, Field(strict=True, allow_inf_nan=False)]
+from insight_blueprint.models.common import Count, FiniteNumber
 
 
 class Aggregation(StrEnum):
@@ -33,7 +32,7 @@ class Aggregation(StrEnum):
 
 # The fields each kind needs. A field a kind does not need may be held all the
 # same: a ratio may hold the count of the rows it was computed over.
-NEEDED_FIELDS: dict[Aggregation, tuple[str, ...]] = {
+_NEEDED_FIELDS: dict[Aggregation, tuple[str, ...]] = {
     Aggregation.ratio: ("numerator", "denominator"),
     Aggregation.mean: ("total", "count"),
     Aggregation.sum: ("total",),
@@ -47,16 +46,16 @@ class MetricMaterial(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     aggregation: Aggregation
-    numerator: _Figure | None = None
-    denominator: _Figure | None = None
-    total: _Figure | None = None
-    count: Annotated[StrictInt, Field(ge=0)] | None = None
+    numerator: FiniteNumber | None = None
+    denominator: FiniteNumber | None = None
+    total: FiniteNumber | None = None
+    count: Count | None = None
 
     @model_validator(mode="after")
     def _holds_what_its_kind_needs(self) -> Self:
         missing = [
             name
-            for name in NEEDED_FIELDS[self.aggregation]
+            for name in _NEEDED_FIELDS[self.aggregation]
             if getattr(self, name) is None
         ]
         if missing:

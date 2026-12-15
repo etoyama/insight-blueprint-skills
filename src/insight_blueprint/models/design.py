@@ -5,18 +5,18 @@ from enum import StrEnum
 from typing import Annotated, Any, Self
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
     SerializerFunctionWrapHandler,
-    StrictInt,
     StrictStr,
     field_validator,
     model_serializer,
     model_validator,
 )
 
-from insight_blueprint.models.common import now_jst
+from insight_blueprint.models.common import Count, FiniteNumber, now_jst
 
 
 class DesignStatus(StrEnum):
@@ -197,8 +197,6 @@ class DecisionContext(BaseModel):
     decision: str = Field(min_length=1)
 
 
-# A number a rule compares against: a real one (no bool, NaN or inf).
-_Number = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 _Share = Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)]
 
 
@@ -212,7 +210,7 @@ class ExpectedCount(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    expected: Annotated[StrictInt, Field(ge=0)]
+    expected: Count
     tolerance: _Share
 
 
@@ -221,8 +219,8 @@ class ValueRange(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    min: _Number | None = None
-    max: _Number | None = None
+    min: FiniteNumber | None = None
+    max: FiniteNumber | None = None
 
     @model_validator(mode="after")
     def _bounds_something_in_order(self) -> Self:
@@ -232,6 +230,27 @@ class ValueRange(BaseModel):
             raise ValueError(f"min {self.min} is above max {self.max}")
         return self
 
+    @model_serializer(mode="wrap")
+    def _leave_out_the_open_end(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, Any]:
+        return _without_none(handler(self), ("min", "max"))
+
+
+def _without_none(data: dict[str, Any], names: tuple[str, ...]) -> dict[str, Any]:
+    """*data* without the *names* that hold None, so a record written before a
+    field existed is written back as it was (ADR-0048, ADR-0066, ADR-0101)."""
+    return {k: v for k, v in data.items() if k not in names or v is not None}
+
+
+def _named(column: str) -> str:
+    if not column.strip():
+        raise ValueError("a column is named by a non-blank text")
+    return column
+
+
+# The name of a column: a text with something in it.
+_Column = Annotated[StrictStr, AfterValidator(_named)]
 
 # The keys a machine reads, beyond the three sentences. A design that leaves
 # one out is written back without it, so the digests of a saved design stay
@@ -265,12 +284,12 @@ class DataScope(BaseModel):
     population: str
     grain: str
     denominator: str
-    grain_keys: list[StrictStr] | None = None
+    grain_keys: list[_Column] | None = None
     denominator_count: ExpectedCount | None = None
-    period_column: StrictStr | None = None
+    period_column: _Column | None = None
     period_start: date | None = None
     period_end: date | None = None
-    ranges: dict[StrictStr, ValueRange] | None = None
+    ranges: dict[_Column, ValueRange] | None = None
     max_dropped_share: _Share | None = None
 
     @field_validator("population", "grain", "denominator")
@@ -287,18 +306,9 @@ class DataScope(BaseModel):
             return keys
         if not keys:
             raise ValueError("grain_keys: name at least one column")
-        if any(not key.strip() for key in keys):
-            raise ValueError("grain_keys: a column is named by a non-blank text")
         if len(set(keys)) != len(keys):
             raise ValueError("grain_keys: a column is named once")
         return keys
-
-    @field_validator("period_column")
-    @classmethod
-    def _column_is_named(cls, column: str | None) -> str | None:
-        if column is not None and not column.strip():
-            raise ValueError("period_column: name a column")
-        return column
 
     @field_validator("ranges")
     @classmethod
@@ -309,8 +319,6 @@ class DataScope(BaseModel):
             return ranges
         if not ranges:
             raise ValueError("ranges: give at least one column")
-        if any(not column.strip() for column in ranges):
-            raise ValueError("ranges: a column is named by a non-blank text")
         return ranges
 
     @model_validator(mode="after")
@@ -332,11 +340,7 @@ class DataScope(BaseModel):
     def _leave_out_the_keys_not_declared(
         self, handler: SerializerFunctionWrapHandler
     ) -> dict[str, Any]:
-        data = handler(self)
-        for name in DECLARED_KEYS:
-            if data.get(name, "") is None:
-                del data[name]
-        return data
+        return _without_none(handler(self), DECLARED_KEYS)
 
 
 class AnalysisDesign(BaseModel):
@@ -450,11 +454,7 @@ class AnalysisDesign(BaseModel):
     def _leave_out_the_fields_of_the_other_form(
         self, handler: SerializerFunctionWrapHandler
     ) -> dict[str, Any]:
-        data = handler(self)
-        for name in _LEFT_OUT_WHEN_NONE:
-            if data.get(name, "") is None:
-                del data[name]
-        return data
+        return _without_none(handler(self), _LEFT_OUT_WHEN_NONE)
 
     def form(self) -> DesignForm:
         """The form this design takes (ADR-0048, ADR-0049)."""
