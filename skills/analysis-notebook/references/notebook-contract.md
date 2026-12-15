@@ -134,8 +134,8 @@ session.close(raw_df=raw_df, df_clean=df_clean, results=results)
 - **Drop missing values and duplicates in `data_prep`, through `tracked_pipe`.** A `dropna`, a
   `drop_duplicates` or a filter that decides which rows the analysis counts is a step of
   `data_prep`, never a bare call in the `analysis` cell: the checks count the rows the steps
-  between `raw_df` and `df_clean` dropped (the steps of `data_prep`, and of any cell this contract
-  does not name), so rows dropped later change the denominator with no record. When
+  of `data_prep` dropped (and those of a cell this contract does not name, or of `data_load` once
+  `raw_df` is made), so rows dropped later change the denominator with no record. When
   the analysis has to narrow the rows itself, that is a `tracked_pipe` step too, and the
   `"denominator"` mark goes after it.
 - **Name only the denominator step.** Call `session.mark("denominator")` right after the step whose

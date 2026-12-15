@@ -36,13 +36,12 @@ _Observed = dict[str, int | float]
 # What a check says: whether it held, and the counts it saw.
 _Check = Callable[[], tuple[bool, _Observed]]
 
-# The cells of the contract whose steps did not make df_clean out of raw_df:
-# the two before raw_df exists (raw_rows is counted after them) and the four
-# after df_clean. A step of any other cell counts, so a notebook cannot drop
+# The cells of the contract that run after df_clean is made. A step of any
+# other cell counts as a step that made df_clean, so a notebook cannot drop
 # rows unseen by naming a cell of its own.
-_CELLS_OUTSIDE_PREP = frozenset(
-    {"imports", "data_load", "analysis", "viz", "verdict", "lineage"}
-)
+_CELLS_AFTER_CLEAN = frozenset({"analysis", "viz", "verdict", "lineage"})
+# The cells that run until raw_df is made.
+_CELLS_UNTIL_RAW = frozenset({"imports", "data_load"})
 # The contract names of the two tables the closing call takes.
 _TABLE_NAMES = ("raw_df", "df_clean")
 
@@ -263,13 +262,34 @@ def _dropped_share(
         raise ValueError("the rows of the raw table are not known")
     dropped = sum(
         max(0, step.rows_before - step.rows_after)
-        for step in steps
-        if step.table == "" and step.cell not in _CELLS_OUTSIDE_PREP
+        for step in _steps_from_raw_to_clean(steps, raw_rows)
     )
     # Exact, so that a share equal to the limit holds.
     share = Fraction(dropped, raw_rows) if raw_rows else Fraction(0)
     held = share <= Fraction(Decimal(str(limit)))
     return held, {"rows_before": raw_rows, "dropped": dropped, "share": float(share)}
+
+
+def _steps_from_raw_to_clean(
+    steps: Sequence[CapturedStep], raw_rows: int
+) -> list[CapturedStep]:
+    """The steps of the main table that ran on raw_df and made df_clean.
+
+    A step of the cells until raw_df made raw_df itself (a filter at load),
+    so its rows are not rows of raw_df: those steps count only from the first
+    one that starts at the rows of raw_df, which ran after raw_df was made.
+    """
+    out: list[CapturedStep] = []
+    on_raw = False
+    for step in steps:
+        if step.table or step.cell in _CELLS_AFTER_CLEAN:
+            continue
+        if step.cell in _CELLS_UNTIL_RAW and not on_raw:
+            if step.rows_before != raw_rows:
+                continue
+            on_raw = True
+        out.append(step)
+    return out
 
 
 def _denominator_count(
