@@ -91,12 +91,12 @@ def declared_value(key: str, value: object) -> str:
     return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
 
 
-def declares(scope: DataScope) -> bool:
+def _declares(scope: DataScope) -> bool:
     """Whether *scope* declares at least one key the machine reads."""
     return any(getattr(scope, key) is not None for key in DECLARED_KEYS)
 
 
-def declaration_lines(scope: DataScope) -> tuple[str, ...]:
+def _lines(scope: DataScope) -> tuple[str, ...]:
     """Each declared key of *scope* on a line, then the keys it keeps unread.
 
     No line for a scope that declares nothing and keeps no other key: the
@@ -122,5 +122,5 @@ def declaration(scope: DataScope) -> tuple[str, ...]:
     nothing and keeps no other key: each place says that in its own way (the
     note by ``NOT_DECLARED``, the check by the word of an empty row).
     """
-    lines = declaration_lines(scope)
-    return lines if declares(scope) or not lines else (NOT_DECLARED, *lines)
+    lines = _lines(scope)
+    return lines if _declares(scope) or not lines else (NOT_DECLARED, *lines)

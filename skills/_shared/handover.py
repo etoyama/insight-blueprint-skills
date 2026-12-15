@@ -116,7 +116,7 @@ def _criterion(design: AnalysisDesign, primary: list[Metric]) -> str | Absent:
 
 def _declared(scope: DataScope | None) -> tuple[str, ...] | Absent:
     # The lines of the analysis note (declared_words.declaration).
-    return (declaration(scope) if scope else ()) or Absent.not_written
+    return (declaration(scope) if scope is not None else ()) or Absent.not_written
 
 
 def _values(design: AnalysisDesign) -> dict[HandoverRow, Value]:

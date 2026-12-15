@@ -960,7 +960,7 @@ Story 41.6 が「この Story で決めること」として決めた、不変�
 
 ### Decision: the-declaration-is-said-in-one-place-and-not-compared
 
-- What: 不変条件の宣言を見せる言葉を `skills/_shared/declared_words.py` の1か所に置き、分析ノートの手法の節、任せる前の確認の行（見出しは「数の確かめに使う値」）、出す前の読み直しの直しの行（`precheck_words.change_label`・`change_texts`）がそこから取る。キーごとに1行で、`DECLARED_KEYS` の順に出す。何を出すかは `declared_words.declaration` の1か所で決める。宣言が無ければ「数の確かめに使う値: 書かれていない。」と出す（任せる前の確認で、読まないキーも無ければ、ほかの行と同じく「書かれていない。」）。`DataScope` が残す知らないキー（綴りの違う `grain_key`、文の `period` など）は「数の確かめに使わないキー」として名前だけ並べる。任せる前の確認の行は、分析設計の間で比べない。直しの行では、粒度のキーを項目に分けず、分析ノートと同じ1行で出す。`data_scope` を丸ごと直した行は、キーを「。」で区切る（値の中に「、」があるため）。新しいモジュールと比べないことの2つは計画外の判断で、PM が了承した（2026-12-16）。
+- What: 不変条件の宣言を見せる言葉を `skills/_shared/declared_words.py` の1か所に置き、分析ノートの手法の節、任せる前の確認の行（見出しは「数の確かめに使う値」）、出す前の読み直しの直しの行（`precheck_words.change_label`・`change_texts`）がそこから取る。キーごとに1行で、`DECLARED_KEYS` の順に出す。何を出すかは `declared_words.declaration` の1か所で決める。宣言が無ければ「数の確かめに使う値: 書かれていない。」と出す（任せる前の確認で、読まないキーも無ければ、ほかの行と同じく「書かれていない。」）。`DataScope` が残す知らないキー（綴りの違う `grain_key`、文の `period` など）は「数の確かめに使わないキー」として名前だけ並べる。任せる前の確認の行は、分析設計の間で比べない。直しの行では、粒度のキーを項目に分けず、分析ノートと同じ1行で出す。`data_scope` を丸ごと直した行は、キーを「。」で区切る（値の中に「、」があるため）。機械が読まないキーは、直しの行でも分析ノートと同じく名前だけで呼ぶ（`period`）。新しいモジュールと比べないことの2つは計画外の判断で、PM が了承した（2026-12-16）。
 - Why: US-3 AC 6。41.2 の申し送り（`_CHANGE_LABELS` にキーの語が無く、直しの行に `data_scope.grain_keys` がそのまま出る。綴りを間違えたキーは拒まれない）。宣言が無いことを出すのは、`data_scope` を文だけで渡して宣言が消えた分析設計（Decisions `a-fix-of-the-data-scope-passes-the-whole-scope`）を、分析ノートで見えるようにするためである。
 - Criteria: 同じ値を出す所が同じ言葉と同じ決まりで出すこと（FLOW-0027）、ADR-0101 の 2（綴りを間違えたキーを拒まない）を分析者が気づける形で補うこと、ADR-0063 の 4（比べる行は何を数えるかと何から数えるか）。決め手は1つ目。
 - Affected modules: `skills/_shared/declared_words.py`（新規）、`design_note.py::_data_scope`、`handover.py`（`HandoverRow.declared`、`_declared`。言葉を持たないモジュールで、この行だけが言葉の層を通した値を持つ）、`handover_words.py`、`precheck_words.py`、`docs/UBIQUITOUS_LANGUAGE.md`
@@ -969,7 +969,7 @@ Story 41.6 が「この Story で決めること」として決めた、不変�
 
 ### Decision: a-break-of-a-declaration-says-to-fix-it-with-analysis-design
 
-- What: 層 C の破れの文（`check_invariants._FIX_THE_DESIGN`）に、「分析設計の値は /analysis-design で直す。直した後に計算し直させると、直した値で確かめ直す。」を足す。最新の実行の破れが全部、数のある層 C の破れで、確かめた結果が無い宣言も直す前の実行との違いも無いときだけ、「数の確かめで合わなかったのはこの値だけなので、直すまでは「このまま読む」と答えてよい。」を続ける。文に出すキーの名前は `DECLARED_WORDS` から組む。終え方の問い（`design-ask.md`）の2択は変えない。
+- What: 層 C の破れの文（`check_invariants._FIX_THE_DESIGN`）に、「分析設計の値は /analysis-design で直す。直した後に計算し直させると、直した値で確かめ直す。」を足す。最新の実行の破れが全部、数のある層 C の破れで、確かめた結果が無い宣言も無いときだけ、「数の確かめで合わなかったのは、分析設計に書いた値だけである。分析設計の値のほうが違うなら、直すまでは「このまま読む」と答えてよい。」を続ける（層 C の破れは分析コードのせいでも起きるので、条件を文に残す。破れのある実行は `RunLog.standing()` が broken と読むので、直す前の実行との違いはこのとき出ない）。文に出すキーの名前は `DECLARED_WORDS` から組む。終え方の問い（`design-ask.md`）の2択は変えない。
 - Why: 41.6 の残した論点。文は「直すのは分析設計のほう」と言うが、問いの2択に分析設計を直す答えが無かった。PM が「2択の構造は変えず、文で案内する」と決めた。
 - Criteria: 画面と手順は `note` をそのまま出し、場合で文を足さない（41.6、FLOW-0027）。`design-ask.md` は「宣言がデータに合わなければ分析設計で直すことと、このまま読んでよい場合を、コードが note に書いた」と既に言っているので、変えない。`design_io update` は分析が始まった後も `data_scope` を直せる（`skills/analysis-design/SKILL.md` が止めるのは検証仮説・主指標・意図だけ）。
 - Affected modules: `skills/_shared/check_invariants.py`

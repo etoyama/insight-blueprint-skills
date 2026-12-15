@@ -20,12 +20,12 @@ from insight_blueprint.models.precheck import (
     NotProbedReason,
     SelfCheckLens,
 )
-from skills._shared.declared_words import DECLARED_WORDS, declared_value
+from skills._shared.declared_words import DECLARED_WORDS, NOT_WRITTEN, declared_value
 from skills._shared.design_note import SECTION_WORDS
 from skills._shared.design_note_check import CHECK_SUBJECT_WORDS
 from skills._shared.design_note_words import step_text
 from skills._shared.handover import AskWhy, HandoverRow
-from skills._shared.handover_words import HANDOVER_ROW_WORDS, NOT_WRITTEN
+from skills._shared.handover_words import HANDOVER_ROW_WORDS
 
 PROBE_ROW = "データの確かめ"
 SELF_CHECK_ROW = "出す前の読み直し"
@@ -196,8 +196,14 @@ _CHANGE_LABELS = {
 
 
 def change_label(field: str) -> str:
-    """The field a fix moved, in the analyst's word; a field without one, as written."""
-    return _CHANGE_LABELS.get(field, field)
+    """The field a fix moved, in the analyst's word; a field without one, as written.
+
+    A key the scope keeps but the machine does not read is named by itself, as
+    the analysis note lists it (declared_words).
+    """
+    if field in _CHANGE_LABELS:
+        return _CHANGE_LABELS[field]
+    return field.removeprefix("data_scope.")
 
 
 def _declared_key(field: str) -> str | None:
@@ -207,11 +213,15 @@ def _declared_key(field: str) -> str | None:
 
 
 def _scope_part(key: str, value: object) -> str:
-    # A declared key as the note says it; a sentence as written; a key the
-    # scope keeps unread by its own name, as the note lists it.
+    # A declared key as the note says it; a sentence as written, without the
+    # full stop that parts the keys; anything else as JSON, as the fix rows say it.
     if key in DECLARED_WORDS:
-        return f"{DECLARED_WORDS[key]}: {declared_value(key, value)}"
-    return f"{_CHANGE_LABELS.get(f'data_scope.{key}', key)}: {value}"
+        said = declared_value(key, value)
+    elif isinstance(value, str):
+        said = value.rstrip("。")
+    else:
+        said = json.dumps(value, ensure_ascii=False)
+    return f"{change_label(f'data_scope.{key}')}: {said}"
 
 
 def _item_text(field: str, item: object) -> str:

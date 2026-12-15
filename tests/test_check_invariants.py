@@ -142,7 +142,41 @@ class TestABreakLeftDiffers:
     def test_a_break_of_a_declaration_alone_may_be_read_as_it_is(self) -> None:
         run = _run(1, results=[_result("C", "value_range", "broken", rows=5)])
         item = _item(_log(run), design=_design(ranges={"rate": {"min": 0, "max": 1}}))
-        assert "「このまま読む」と答えてよい" in item.note
+        assert (
+            "分析設計の値のほうが違うなら、直すまでは「このまま読む」と答えてよい"
+            in item.note
+        )
+
+    def test_a_declaration_with_no_result_beside_it_says_nothing_of_reading_as_it_is(
+        self,
+    ) -> None:
+        # The grain keys are declared and the run holds no result for them.
+        run = _run(1, results=[_result("C", "value_range", "broken", rows=5)])
+        design = _design(grain_keys=["id"], ranges={"rate": {"min": 0, "max": 1}})
+        item = _item(_log(run), design=design)
+        assert "/analysis-design" in item.note
+        assert "このまま読む" not in item.note
+
+    @pytest.mark.parametrize(
+        "beside",
+        [
+            # Nothing to check the declaration against: no count.
+            _result("C", "denominator_count", "broken"),
+            # Another table was handed to the closing call: no declaration is involved.
+            _result("C", "close_reads_the_notebook_tables", "broken"),
+        ],
+    )
+    def test_a_break_of_layer_c_without_a_count_says_nothing_of_reading_as_it_is(
+        self, beside: dict
+    ) -> None:
+        run = _run(1, results=[_result("C", "value_range", "broken", rows=5), beside])
+        design = _design(
+            ranges={"rate": {"min": 0, "max": 1}},
+            denominator_count={"expected": 9, "tolerance": 0},
+        )
+        item = _item(_log(run), design=design)
+        assert "/analysis-design" in item.note
+        assert "このまま読む" not in item.note
 
     def test_a_break_of_the_code_beside_it_says_nothing_of_reading_as_it_is(
         self,

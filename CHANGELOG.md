@@ -17,7 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `period` sentence, is named as 「数の確かめに使わないキー」. The check before a hand-over gains the row
   「数の確かめに使う値」 with the same lines; it is not compared between the designs. A fix of a declared key
   in 「出す前の読み直し」 and in `tree_io handover` is said in the same words. The note of a broken
-  declaration now says to fix it with `/analysis-design` and to answer 「このまま読む」 until then (#474).
+  declaration now says to fix it with `/analysis-design` and that running again after the fix checks the
+  fixed values; only when every break of the latest run is such a break and no declared key lacks its
+  result, it adds that 「このまま読む」 is a fine answer until then if the design's values are what is
+  wrong (#474).
 - **The check of the computation now holds a tenth subject, the invariants of the runs (数の確かめ).**
   `design_io check` reads the record of the runs and decides it itself; a check agent never answers it. It
   differs when no run on record ran the verdict, the notebook and the design as they are now, when the

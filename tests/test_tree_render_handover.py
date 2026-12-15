@@ -15,11 +15,9 @@ import pytest
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
 from insight_blueprint.models.design import AnalysisDesign
+from skills._shared.declared_words import NOT_WRITTEN
 from skills._shared.handover import HandoverDesign, HandoverRow
-from skills._shared.handover_words import (
-    HANDOVER_ROW_WORDS,
-    NOT_WRITTEN,
-)
+from skills._shared.handover_words import HANDOVER_ROW_WORDS
 from skills._shared.tree_words import (
     ASKS_LEAD,
     DIFFERS_WORD,

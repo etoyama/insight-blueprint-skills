@@ -20,9 +20,7 @@ from skills._shared.declared_words import (
     DECLARED_WORDS,
     NOT_DECLARED,
     declaration,
-    declaration_lines,
     declared_value,
-    declares,
 )
 
 _SENTENCES = {
@@ -56,7 +54,7 @@ class TestADeclarationIsSaidOneKeyALine:
             grain_keys=["reservation_id", "guest_id"],
         )
 
-        assert declaration_lines(scope) == (
+        assert declaration(scope) == (
             "粒度のキー: reservation_id、guest_id",
             "分母の期待件数: 12,000件（許容幅 ±5%）",
             "期間の列: reserved_on",
@@ -69,29 +67,28 @@ class TestADeclarationIsSaidOneKeyALine:
     def test_only_the_keys_declared(self) -> None:
         scope = _scope(grain_keys=["reservation_id"])
 
-        assert declaration_lines(scope) == ("粒度のキー: reservation_id",)
+        assert declaration(scope) == ("粒度のキー: reservation_id",)
 
     def test_a_range_open_below_says_its_upper_end(self) -> None:
         scope = _scope(ranges={"price": {"max": 99.5}})
 
-        assert declaration_lines(scope) == ("値域: price は 99.5 以下",)
+        assert declaration(scope) == ("値域: price は 99.5 以下",)
 
     def test_an_exact_count_says_no_tolerance(self) -> None:
         scope = _scope(denominator_count={"expected": 7, "tolerance": 0})
 
-        assert declaration_lines(scope) == ("分母の期待件数: 7件（許容幅 ±0%）",)
+        assert declaration(scope) == ("分母の期待件数: 7件（許容幅 ±0%）",)
 
     def test_a_share_with_a_fraction_of_a_percent_keeps_it(self) -> None:
         scope = _scope(max_dropped_share=0.025)
 
-        assert declaration_lines(scope) == ("落としてよい行の割合の上限: 2.5%",)
+        assert declaration(scope) == ("落としてよい行の割合の上限: 2.5%",)
 
-    def test_a_scope_that_declares_nothing_gives_no_line(self) -> None:
-        assert declaration_lines(_scope()) == ()
-        assert not declares(_scope())
-
-    def test_a_scope_that_declares_a_key_declares(self) -> None:
-        assert declares(_scope(max_dropped_share=0.1))
+    def test_a_scope_that_declares_nothing_and_keeps_no_other_key_gives_no_line(
+        self,
+    ) -> None:
+        # Each place says it is not written in its own way.
+        assert declaration(_scope()) == ()
 
 
 class TestAKeyTheMachineDoesNotRead:
@@ -100,20 +97,20 @@ class TestAKeyTheMachineDoesNotRead:
     def test_a_key_spelt_wrongly_is_named_after_the_declaration(self) -> None:
         scope = _scope(grain_keys=["reservation_id"], grain_key=["guest_id"])
 
-        assert declaration_lines(scope) == (
+        assert declaration(scope) == (
             "粒度のキー: reservation_id",
             "数の確かめに使わないキー: grain_key",
         )
 
-    def test_a_key_spelt_wrongly_alone_still_names_it_but_declares_nothing(
+    def test_a_key_spelt_wrongly_alone_says_nothing_is_declared_first(
         self,
     ) -> None:
         scope = _scope(grain_key=["guest_id"], period="2026年1〜3月")
 
-        assert declaration_lines(scope) == (
+        assert declaration(scope) == (
+            NOT_DECLARED,
             "数の確かめに使わないキー: grain_key、period",
         )
-        assert not declares(scope)
 
 
 class TestAValueOfAFix:
@@ -153,24 +150,3 @@ class TestAValueOfAFix:
         written = value if isinstance(value, str) else json.dumps(value)
 
         assert declared_value(key, value) == written
-
-
-class TestWhatAPlaceShows:
-    """The one rule of the note and the check before a hand-over."""
-
-    def test_a_declaration_is_its_lines(self) -> None:
-        scope = _scope(grain_keys=["a"])
-
-        assert declaration(scope) == declaration_lines(scope)
-
-    def test_keys_kept_unread_alone_say_nothing_is_declared_first(self) -> None:
-        scope = _scope(grain_key=["a"])
-
-        assert declaration(scope) == (
-            NOT_DECLARED,
-            "数の確かめに使わないキー: grain_key",
-        )
-
-    def test_a_scope_with_no_key_at_all_gives_nothing(self) -> None:
-        # Each place says it is not written in its own way.
-        assert declaration(_scope()) == ()

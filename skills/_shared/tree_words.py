@@ -40,6 +40,7 @@ from insight_blueprint.models.tree import (
     TreeDecisionKind,
 )
 from skills._shared._html import Html, el, join
+from skills._shared.declared_words import NOT_WRITTEN
 from skills._shared.delegated_words import (
     NOT_IN_RECORD,
     NOT_PASSED,
@@ -65,7 +66,7 @@ from skills._shared.handover import (
     Absent,
     ChartPlan,
 )
-from skills._shared.handover_words import HANDOVER_ROW_WORDS, NOT_WRITTEN
+from skills._shared.handover_words import HANDOVER_ROW_WORDS
 from skills._shared.precheck_words import (
     PROBE_ROW,
     SCOPE_CHANGED_MARK,

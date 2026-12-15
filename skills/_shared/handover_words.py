@@ -8,7 +8,7 @@ A leaf below ``tree_words`` and ``precheck_words``, which both read it.
 from __future__ import annotations
 
 from insight_blueprint.models.check import CheckSubject
-from skills._shared.declared_words import DECLARED_LABEL, NOT_WRITTEN
+from skills._shared.declared_words import DECLARED_LABEL
 from skills._shared.design_note import (
     FIGURES_HEADING,
     INTENT_LABEL,
@@ -33,5 +33,3 @@ HANDOVER_ROW_WORDS = {
     HandoverRow.extraction: CHECK_SUBJECT_WORDS[CheckSubject.extraction],
     HandoverRow.chart: FIGURES_HEADING,
 }
-
-__all__ = ["HANDOVER_ROW_WORDS", "NOT_WRITTEN"]

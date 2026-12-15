@@ -145,7 +145,10 @@ _FIX_THE_DESIGN = (
 )
 # Said only when the code knows the declaration is all that broke (FLOW-0027):
 # a break the notebook is to fix asks for running again, not for reading.
-_READ_AS_IT_IS = "数の確かめで合わなかったのはこの値だけなので、直すまでは「このまま読む」と答えてよい。"
+_READ_AS_IT_IS = (
+    "数の確かめで合わなかったのは、分析設計に書いた値だけである。"
+    "分析設計の値のほうが違うなら、直すまでは「このまま読む」と答えてよい。"
+)
 # The same words as design_note_check.INVARIANT_RESULT_WORDS[not_checkable]:
 # this one opens the list in the note, that one is the result of the row.
 _NOT_READ = "確かめるものが無かった"
@@ -269,7 +272,8 @@ def invariants_item(
     against_the_base = _of_the_base(log, latest, standing)
     if any(of_the_data):
         said.append(_FIX_THE_DESIGN)
-        if all(of_the_data) and not unanswered and against_the_base is None:
+        # A run with a break stands as broken, so against_the_base is None here.
+        if all(of_the_data) and not unanswered:
             said.append(_READ_AS_IT_IS)
     if unanswered:
         words = "、".join(KIND_WORDS.get(k, k) for k in unanswered)
