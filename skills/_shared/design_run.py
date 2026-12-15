@@ -17,6 +17,8 @@ import re
 import subprocess
 import tempfile
 from collections.abc import Callable, Iterable, Sequence
+from datetime import datetime
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
@@ -25,12 +27,15 @@ from ruamel.yaml import YAMLError
 
 from insight_blueprint.lineage import channel
 from insight_blueprint.models.check import design_digest, file_digest
+from insight_blueprint.models.common import now_jst
 from insight_blueprint.models.design import AnalysisDesign, MetricTier
 from insight_blueprint.models.run import (
     DiffKind,
     PrimarySnapshot,
+    RunCapture,
     RunLog,
     RunRecord,
+    primary_moved,
 )
 from insight_blueprint.validate import validate_schema
 from skills._shared import invariants, scan
@@ -48,6 +53,7 @@ from skills._shared.design_files import (
     validate_id,
     yaml_loader,
 )
+from skills._shared.design_journal import journal_events
 from skills._shared.diff_kinds import classify_diff
 from skills._shared.notebook_files import (
     finite_number,
@@ -237,8 +243,20 @@ def _log_on_file(design_id: str, base_dir: Path) -> RunLog:
     return log
 
 
+def _joins_hold(capture: RunCapture | None) -> bool:
+    """Whether the run shows the joins keep every row of the left table, key by key.
+
+    No join counted is fine: pandas stops the run on a repeated key of the
+    right table, so a run that reached the closing call already shows it.
+    """
+    return capture is not None and all(
+        join.duplicated_right_keys == 0 and join.rows_after == join.rows_left
+        for join in capture.joins
+    )
+
+
 def _diff_against_base(
-    design_id: str, base_dir: Path, text: str
+    design_id: str, base_dir: Path, text: str, capture: RunCapture | None
 ) -> Callable[[RunRecord], Iterable[DiffKind]]:
     def diff(base: RunRecord) -> Iterable[DiffKind]:
         raw = read_own_bytes(base_notebook_path(design_id, base_dir))
@@ -246,10 +264,46 @@ def _diff_against_base(
         # A body that is not the one the base run ran cannot be trusted.
         if raw is not None and before is not None:
             if file_digest(raw) == base.notebook_digest:
-                return classify_diff(before, text)
+                kinds = classify_diff(before, text)
+                # A fix to a join is only F1 when this run shows it kept the rows.
+                if DiffKind.F1 in kinds and not _joins_hold(capture):
+                    kinds = [DiffKind.outside if k is DiffKind.F1 else k for k in kinds]
+                return sorted(set(kinds), key=list(DiffKind).index)
         return [DiffKind.outside]
 
     return diff
+
+
+def _read_time(value: object) -> datetime | None:
+    """The time of a journal event; None when it is not a time with a zone."""
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value)
+        except ValueError:
+            return None
+    if isinstance(value, datetime) and value.tzinfo is not None:
+        return value
+    return None
+
+
+def _answered_since(design_id: str, base_dir: Path, latest: RunRecord | None) -> bool:
+    """Whether the analyst answered after the latest run: a ``reflect`` event at or after it.
+
+    A run with no time, or a journal that is missing or does not read, is no
+    answer: the base stays, which is the side of keeping the agent's fixes few.
+    """
+    if latest is None or latest.created_at is None:
+        return False
+    try:
+        events = journal_events(design_id, base_dir)
+    except (ValueError, YAMLError, OSError):
+        return False
+    return any(
+        (at := _read_time(event.get("created_at"))) is not None
+        and at >= latest.created_at
+        for event in events
+        if event.get("type") == "reflect"
+    )
 
 
 def _notebook_to_run(design_id: str, base: Path) -> tuple[Path, bytes, str]:
@@ -284,6 +338,55 @@ def _written_verdict(
         return raw, None
 
 
+class FixStop(StrEnum):
+    """Why an agent must stop fixing and put the base back (US-2 AC 3 and 4)."""
+
+    outside = "outside"
+    primary_moved = "primary_moved"
+    newly_broken = "newly_broken"
+    same_kind_twice = "same_kind_twice"
+
+
+def _kinds_tried_twice(log: RunLog, run: RunRecord) -> bool:
+    """Whether a kind of fix was tried in two notebooks on the base of *run*."""
+    tries = [
+        r for r in log.runs if r.base_run == run.base_run and r.number != r.base_run
+    ]
+    return any(
+        len({r.notebook_digest for r in tries if kind in r.diff_from_base}) >= 2
+        for kind in (DiffKind.F1, DiffKind.F2, DiffKind.F3)
+    )
+
+
+def stop_fixing(log: RunLog) -> list[FixStop]:
+    """The reasons the latest run of *log* gives to stop fixing; [] to go on.
+
+    The command decides and prints them, so the agent never weighs the
+    conditions in words (FLOW-0027).
+    """
+    run = log.runs[-1]
+    if run.base_run is None or run.base_run == run.number or not run.diff_from_base:
+        return []
+    base = log.run(run.base_run)
+    had = {(r.layer, r.kind, r.label) for r in base.broken()}
+    return [
+        reason
+        for reason, holds in (
+            (FixStop.outside, DiffKind.outside in run.diff_from_base),
+            (FixStop.primary_moved, primary_moved(base, run)),
+            (
+                FixStop.newly_broken,
+                any((r.layer, r.kind, r.label) not in had for r in run.broken()),
+            ),
+            (
+                FixStop.same_kind_twice,
+                bool(run.broken()) and _kinds_tried_twice(log, run),
+            ),
+        )
+        if holds
+    ]
+
+
 def run_json(log: RunLog, exit_code: int) -> dict[str, Any]:
     """What ``design_io run`` prints of the latest run of *log*."""
     run = log.runs[-1]
@@ -306,6 +409,7 @@ def run_json(log: RunLog, exit_code: int) -> dict[str, Any]:
         "base_primary": base_primary,
         "scan": [s.model_dump(mode="json") for s in run.scan],
         "standing": standing.value if standing else None,
+        "stop_fixing": [reason.value for reason in stop_fixing(log)],
     }
 
 
@@ -358,7 +462,8 @@ def run_notebook(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str,
             *invariants.evaluate(design, verdict, text, capture),
         ]
         with write_lock(base):
-            log = _log_on_file(design_id, base).appended(
+            on_file = _log_on_file(design_id, base)
+            log = on_file.appended(
                 notebook_digest=file_digest(notebook_bytes),
                 verdict_digest=None
                 if verdict_bytes is None
@@ -368,9 +473,9 @@ def run_notebook(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str,
                 results=results,
                 primary=_primary(design, verdict),
                 scan=scan.scan_run(verdict, text, capture),
-                # Story 41.7 reads the answer of the analyst here.
-                after_answer=False,
-                diff=_diff_against_base(design_id, base, text),
+                after_answer=_answered_since(design_id, base, on_file.latest()),
+                diff=_diff_against_base(design_id, base, text, capture),
+                created_at=now_jst(),
             )
             run = log.runs[-1]
             contents = log.model_dump(mode="json")

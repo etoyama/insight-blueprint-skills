@@ -12,6 +12,7 @@ import os
 import re
 import tomllib
 from collections.abc import Callable, Mapping, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -31,12 +32,13 @@ from insight_blueprint.models.run import (
     InvariantLayer,
     InvariantOutcome,
     InvariantResult,
+    JoinRecord,
     PrimarySnapshot,
     RunCapture,
     RunLog,
     RunRecord,
 )
-from skills._shared import design_io, design_run
+from skills._shared import design_io, design_journal, design_run
 from skills._shared._atomic import WRITE_LOCK_NAME
 from skills._shared.notebook_files import parse_verdict
 from tests.skills._markdown import section
@@ -272,11 +274,19 @@ class TestTheRecord:
 
 class TestTheBase:
     def _broken_run(
-        self, insight: Path, launched: Callable[..., Launch]
+        self,
+        insight: Path,
+        launched: Callable[..., Launch],
+        verdict: str | None = None,
     ) -> tuple[str, dict[str, Any]]:
         design_id = _design(insight)
         _notebook(insight, design_id)
-        launched(insight, design_id, capture=RunCapture(declared=[BROKEN]))
+        launched(
+            insight,
+            design_id,
+            capture=RunCapture(declared=[BROKEN]),
+            verdict=verdict,
+        )
         return design_id, design_run.run_notebook(design_id, insight)
 
     def test_a_broken_result_makes_the_run_its_own_base(
@@ -292,14 +302,14 @@ class TestTheBase:
         base = insight / "designs" / f"{design_id}_runs_base.py"
         assert base.read_bytes() == NOTEBOOK.encode()
 
-    def test_a_changed_notebook_that_no_longer_breaks_is_outside_for_now(
+    def test_a_changed_notebook_off_the_contract_is_outside(
         self, insight: Path, launched: Callable[..., Launch]
     ) -> None:
         design_id, _ = self._broken_run(insight, launched)
         _notebook(insight, design_id, NOTEBOOK + "# fixed\n")
         launched(insight, design_id, verdict=VERDICT)
         result = design_run.run_notebook(design_id, insight)
-        # classify_diff is the slot of Story 41.7.
+        # NOTEBOOK is not the seven cells of the contract, so no kind reads it.
         assert result["diff_from_base"] == ["outside"]
         assert result["standing"] == "outside"
         # The base run wrote no verdict, so it kept no snapshot.
@@ -338,9 +348,10 @@ class TestTheBase:
             return [DiffKind.F1]
 
         monkeypatch.setattr(design_run, "classify_diff", classify)
-        design_id, _ = self._broken_run(insight, launched)
+        design_id, _ = self._broken_run(insight, launched, verdict=VERDICT)
         _notebook(insight, design_id, NOTEBOOK + "# fixed\n")
-        launched(insight, design_id)
+        # A closed run: an F1 only stands when the run shows the joins held.
+        launched(insight, design_id, verdict=VERDICT, capture=RunCapture())
         result = design_run.run_notebook(design_id, insight)
         assert asked == [(NOTEBOOK, NOTEBOOK + "# fixed\n")]
         assert result["diff_from_base"] == ["F1"] and result["standing"] == "fixed"
@@ -794,8 +805,392 @@ class TestClassifyDiff:
     def test_equal_texts_differ_in_no_kind(self) -> None:
         assert design_run.classify_diff("a", "a") == []
 
-    def test_any_difference_is_outside_until_story_41_7(self) -> None:
+    def test_a_difference_in_a_text_off_the_contract_is_outside(self) -> None:
         assert design_run.classify_diff("a", "b") == [DiffKind.outside]
+
+
+CELLS = ("imports", "data_load", "data_prep", "analysis", "viz", "verdict", "lineage")
+JOINING = "df = raw_df.merge(other, on='k'{})\n"
+
+
+def _contract(prep: str, analysis: str = "x = 1\n") -> str:
+    """A notebook of the seven cells with *prep* and *analysis* as the body of two."""
+    imports = "import pandas as pd\nimport numpy as np\n"
+    bodies = (imports, "raw_df = None\n", prep, analysis) + (
+        "y = 1\n",
+        "z = 1\n",
+        "w = 1\n",
+    )
+    return "".join(
+        f"# %% {name}\n{body}" for name, body in zip(CELLS, bodies, strict=True)
+    )
+
+
+def _join(*, duplicated: int = 0, left: int = 5, after: int = 5) -> RunCapture:
+    return RunCapture(
+        declared=[BROKEN],
+        joins=[
+            JoinRecord(
+                expect="m:1",
+                rows_left=left,
+                rows_after=after,
+                duplicated_left_keys=0,
+                duplicated_right_keys=duplicated,
+            )
+        ],
+    )
+
+
+class TestAFixToAJoinHoldsOnlyIfTheRunShowsIt:
+    """US-2: the command reads the counts of the run before it calls a join fix F1."""
+
+    def _fixed(
+        self,
+        insight: Path,
+        launched: Callable[..., Launch],
+        capture: RunCapture | None,
+    ) -> dict[str, Any]:
+        design_id = _design(insight)
+        _notebook(insight, design_id, _contract(JOINING.format("")))
+        launched(insight, design_id, capture=RunCapture(declared=[BROKEN]))
+        design_run.run_notebook(design_id, insight)
+        _notebook(insight, design_id, _contract(JOINING.format(", validate='m:1'")))
+        launched(insight, design_id, capture=capture)
+        return design_run.run_notebook(design_id, insight)
+
+    def test_counts_that_show_a_right_table_without_repeats_leave_it_f1(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        result = self._fixed(insight, launched, _join())
+        assert result["diff_from_base"] == ["F1"]
+
+    def test_a_join_without_counts_leaves_it_f1(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        # Pandas stopped the run on a repeated key, so reaching the close shows it.
+        result = self._fixed(insight, launched, RunCapture())
+        assert result["diff_from_base"] == ["F1"]
+
+    def test_a_run_that_never_closed_is_outside(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        assert self._fixed(insight, launched, None)["diff_from_base"] == ["outside"]
+
+    def test_a_repeated_key_in_the_right_table_is_outside(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        result = self._fixed(insight, launched, _join(duplicated=1))
+        assert result["diff_from_base"] == ["outside"]
+
+    def test_a_join_that_changed_the_rows_is_outside(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        result = self._fixed(insight, launched, _join(after=6))
+        assert result["diff_from_base"] == ["outside"]
+
+    def test_the_other_kinds_stay_when_f1_is_turned_outside(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight)
+        _notebook(insight, design_id, _contract(JOINING.format("")))
+        launched(insight, design_id, capture=RunCapture(declared=[BROKEN]))
+        design_run.run_notebook(design_id, insight)
+        after = _contract(
+            JOINING.format(", validate='m:1'"), analysis="np.random.seed(1)\nx = 1\n"
+        )
+        _notebook(insight, design_id, after)
+        launched(insight, design_id, capture=None)
+        result = design_run.run_notebook(design_id, insight)
+        assert result["diff_from_base"] == ["F2", "outside"]
+
+
+def _reflect(insight: Path, design_id: str, kind: str = "reflect") -> None:
+    design_journal.append_journal_event(
+        design_id, {"type": kind, "content": "the analyst answered"}, insight
+    )
+
+
+class TestTheFirstRunAfterTheAnswer:
+    """The answer is a ``reflect`` event of the journal, later than the latest run."""
+
+    def _broken(
+        self, insight: Path, launched: Callable[..., Launch], design_id: str
+    ) -> dict[str, Any]:
+        launched(insight, design_id, capture=RunCapture(declared=[BROKEN]))
+        return design_run.run_notebook(design_id, insight)
+
+    def _two_runs_with(
+        self, insight: Path, launched: Callable[..., Launch], event: str | None
+    ):
+        design_id = _design(insight)
+        _notebook(insight, design_id)
+        self._broken(insight, launched, design_id)
+        if event is not None:
+            _reflect(insight, design_id, event)
+        return design_id, self._broken(insight, launched, design_id)
+
+    def test_a_reflect_event_after_the_latest_run_makes_the_next_a_new_base(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id, second = self._two_runs_with(insight, launched, "reflect")
+        assert second["base_run"] == 2
+        assert _log(insight, design_id).run(2).after_answer is True
+
+    def test_a_reflect_event_before_the_latest_run_is_inherited_over(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight)
+        _notebook(insight, design_id)
+        _reflect(insight, design_id)
+        self._broken(insight, launched, design_id)
+        second = self._broken(insight, launched, design_id)
+        assert second["base_run"] == 1
+        assert _log(insight, design_id).run(2).after_answer is False
+
+    def test_an_event_of_another_type_is_no_answer(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        _, second = self._two_runs_with(insight, launched, "observation")
+        assert second["base_run"] == 1
+
+    def test_without_a_journal_the_base_is_inherited(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        _, second = self._two_runs_with(insight, launched, None)
+        assert second["base_run"] == 1
+
+    def test_each_run_is_stamped_with_a_time(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id, _ = self._two_runs_with(insight, launched, None)
+        log = _log(insight, design_id)
+        first, second = log.run(1).created_at, log.run(2).created_at
+        assert first is not None and second is not None and first <= second
+
+
+class TestAnsweredSince:
+    def _record(self, **more: Any) -> RunRecord:
+        fields: dict[str, Any] = {
+            "number": 1,
+            "notebook_digest": "n",
+            "verdict_digest": None,
+            "design_digest": "d",
+            "closed": True,
+            "created_at": datetime(2026, 12, 15, 9, 0, tzinfo=UTC),
+        }
+        return RunRecord(**(fields | more))
+
+    def _journal(self, insight: Path, *events: tuple[str, object]) -> None:
+        journal = {
+            "metadata": {"design_id": "D1"},
+            "events": [
+                {"id": f"D1-E{n:02d}", "type": kind, "created_at": at}
+                for n, (kind, at) in enumerate(events, start=1)
+            ],
+        }
+        path = insight / "designs" / "D1_journal.yaml"
+        path.write_text(yaml.safe_dump(journal), encoding="utf-8")
+
+    def test_no_run_is_no_answer(self, insight: Path) -> None:
+        assert design_run._answered_since("D1", insight, None) is False
+
+    def test_a_run_without_a_time_is_no_answer(self, insight: Path) -> None:
+        self._journal(insight, ("reflect", "2030-01-01T00:00:00+09:00"))
+        run = self._record(created_at=None)
+        assert design_run._answered_since("D1", insight, run) is False
+
+    def test_a_reflect_event_at_the_time_of_the_run_or_later_is_an_answer(
+        self, insight: Path
+    ) -> None:
+        self._journal(insight, ("reflect", "2026-12-15T18:00:00+09:00"))
+        assert design_run._answered_since("D1", insight, self._record()) is True
+
+    def test_a_reflect_event_before_the_run_is_no_answer(self, insight: Path) -> None:
+        self._journal(insight, ("reflect", "2026-12-15T08:59:00+00:00"))
+        assert design_run._answered_since("D1", insight, self._record()) is False
+
+    def test_the_zones_are_compared_as_times(self, insight: Path) -> None:
+        # 09:00 UTC is 18:00 in Tokyo: 17:59 there is the minute before.
+        self._journal(insight, ("reflect", "2026-12-15T17:59:00+09:00"))
+        assert design_run._answered_since("D1", insight, self._record()) is False
+
+    def test_an_event_time_that_cannot_be_read_is_no_answer(
+        self, insight: Path
+    ) -> None:
+        self._journal(
+            insight,
+            ("reflect", "yesterday"),
+            ("reflect", None),
+            ("reflect", "2030-01-01T00:00:00"),
+        )
+        assert design_run._answered_since("D1", insight, self._record()) is False
+
+    def test_a_journal_that_does_not_read_is_no_answer(self, insight: Path) -> None:
+        (insight / "designs" / "D1_journal.yaml").write_text("- not\n- a mapping\n")
+        assert design_run._answered_since("D1", insight, self._record()) is False
+
+
+def _snap(judgment: str = "supported", size: int | None = 10) -> PrimarySnapshot:
+    return PrimarySnapshot.model_validate(
+        {"value": 1.0, "judgment": judgment, "sample_size": size}
+    )
+
+
+def _broke(*labels: str) -> list[InvariantResult]:
+    return [BROKEN.model_copy(update={"label": label}) for label in labels]
+
+
+def _logged(*runs: dict[str, Any]) -> RunLog:
+    """A log of the runs given as the keywords of ``RunLog.appended``."""
+    log = RunLog(design_id="D1")
+    for run in runs:
+        kinds = run.get("diff", [])
+        log = log.appended(
+            notebook_digest=run["notebook"],
+            verdict_digest="v",
+            design_digest="d",
+            closed=True,
+            results=_broke(*run.get("broke", ())),
+            primary=run.get("primary", [_snap()]),
+            scan=[],
+            after_answer=run.get("after", False),
+            diff=lambda base, kinds=kinds: kinds,
+        )
+    return log
+
+
+class TestStopFixing:
+    """US-2 AC 3 and 4: the command says when the agent must stop and put the base back."""
+
+    def test_a_log_without_a_break_has_nothing_to_stop(self) -> None:
+        assert design_run.stop_fixing(_logged({"notebook": "a"})) == []
+
+    def test_the_run_that_broke_first_has_nothing_to_stop(self) -> None:
+        assert design_run.stop_fixing(_logged({"notebook": "a", "broke": ["x"]})) == []
+
+    def test_a_notebook_equal_to_the_base_again_has_nothing_to_stop(self) -> None:
+        log = _logged({"notebook": "a", "broke": ["x"]}, {"notebook": "a"})
+        assert design_run.stop_fixing(log) == []
+
+    def test_a_fix_inside_the_kinds_that_kept_the_primary_has_nothing_to_stop(
+        self,
+    ) -> None:
+        log = _logged(
+            {"notebook": "a", "broke": ["x"]}, {"notebook": "b", "diff": [DiffKind.F1]}
+        )
+        assert design_run.stop_fixing(log) == []
+
+    def test_a_difference_outside_stops(self) -> None:
+        log = _logged(
+            {"notebook": "a", "broke": ["x"]},
+            {"notebook": "b", "diff": [DiffKind.outside]},
+        )
+        assert design_run.stop_fixing(log) == [design_run.FixStop.outside]
+
+    def test_a_primary_metric_that_moved_stops(self) -> None:
+        log = _logged(
+            {"notebook": "a", "broke": ["x"]},
+            {"notebook": "b", "diff": [DiffKind.F1], "primary": [_snap("rejected")]},
+        )
+        assert design_run.stop_fixing(log) == [design_run.FixStop.primary_moved]
+
+    def test_a_break_the_base_did_not_have_stops(self) -> None:
+        log = _logged(
+            {"notebook": "a", "broke": ["x"]},
+            {"notebook": "b", "diff": [DiffKind.F1], "broke": ["x", "y"]},
+        )
+        assert design_run.stop_fixing(log) == [design_run.FixStop.newly_broken]
+
+    def test_a_break_the_base_had_does_not_stop_by_itself(self) -> None:
+        log = _logged(
+            {"notebook": "a", "broke": ["x", "y"]},
+            {"notebook": "b", "diff": [DiffKind.F1], "broke": ["x"]},
+        )
+        assert design_run.stop_fixing(log) == []
+
+    def test_the_same_kind_tried_in_two_notebooks_with_the_break_left_stops(
+        self,
+    ) -> None:
+        log = _logged(
+            {"notebook": "a", "broke": ["x"]},
+            {"notebook": "b", "diff": [DiffKind.F1], "broke": ["x"]},
+            {"notebook": "c", "diff": [DiffKind.F1], "broke": ["x"]},
+        )
+        assert design_run.stop_fixing(log) == [design_run.FixStop.same_kind_twice]
+
+    def test_the_same_notebook_run_twice_is_one_try(self) -> None:
+        log = _logged(
+            {"notebook": "a", "broke": ["x"]},
+            {"notebook": "b", "diff": [DiffKind.F1], "broke": ["x"]},
+            {"notebook": "b", "diff": [DiffKind.F1], "broke": ["x"]},
+        )
+        assert design_run.stop_fixing(log) == []
+
+    def test_two_tries_of_the_same_kind_end_in_a_run_that_holds_say_nothing(
+        self,
+    ) -> None:
+        log = _logged(
+            {"notebook": "a", "broke": ["x"]},
+            {"notebook": "b", "diff": [DiffKind.F1], "broke": ["x"]},
+            {"notebook": "c", "diff": [DiffKind.F1]},
+        )
+        assert design_run.stop_fixing(log) == []
+
+    def test_two_tries_of_different_kinds_are_not_the_same_kind(self) -> None:
+        log = _logged(
+            {"notebook": "a", "broke": ["x"]},
+            {"notebook": "b", "diff": [DiffKind.F1], "broke": ["x"]},
+            {"notebook": "c", "diff": [DiffKind.F2], "broke": ["x"]},
+        )
+        assert design_run.stop_fixing(log) == []
+
+    def test_tries_on_an_earlier_base_are_not_counted(self) -> None:
+        # Run 3 broke after the analyst answered, so it is a base of its own.
+        log = _logged(
+            {"notebook": "a", "broke": ["x"]},
+            {"notebook": "b", "diff": [DiffKind.F1], "broke": ["x"]},
+            {"notebook": "c", "broke": ["x"], "after": True},
+            {"notebook": "d", "diff": [DiffKind.F1], "broke": ["x"]},
+        )
+        assert design_run.stop_fixing(log) == []
+
+    def test_every_reason_is_listed_in_the_order_of_the_enum(self) -> None:
+        log = _logged(
+            {"notebook": "a", "broke": ["x"]},
+            {"notebook": "b", "diff": [DiffKind.F1], "broke": ["x"]},
+            {
+                "notebook": "c",
+                "diff": [DiffKind.F1, DiffKind.outside],
+                "broke": ["x", "y"],
+                "primary": [_snap("rejected")],
+            },
+        )
+        assert design_run.stop_fixing(log) == list(design_run.FixStop)
+
+    def test_the_members_are_the_four_reasons(self) -> None:
+        assert [r.value for r in design_run.FixStop] == [
+            "outside",
+            "primary_moved",
+            "newly_broken",
+            "same_kind_twice",
+        ]
+
+    def test_the_json_prints_the_reasons(self) -> None:
+        log = _logged(
+            {"notebook": "a", "broke": ["x"]},
+            {"notebook": "b", "diff": [DiffKind.outside]},
+        )
+        assert design_run.run_json(log, 0)["stop_fixing"] == ["outside"]
+
+    def test_the_json_prints_none_for_a_first_run(self) -> None:
+        assert design_run.run_json(_logged({"notebook": "a"}), 0)["stop_fixing"] == []
+
+    def test_the_record_does_not_hold_the_reasons(self) -> None:
+        log = _logged(
+            {"notebook": "a", "broke": ["x"]},
+            {"notebook": "b", "diff": [DiffKind.outside]},
+        )
+        assert "stop_fixing" not in json.dumps(log.model_dump(mode="json"))
 
 
 class TestTheCommand:
