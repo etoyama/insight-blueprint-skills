@@ -198,10 +198,11 @@ own"). Read the JSON and take the first case that fits:
 2. `stop_fixing` is not empty and `diff_from_base` is empty (the notebook is the one of the base run
    again): fix nothing. The check shows the break as a difference. Go on to Step 6; when
    `wrote_verdict` is false, skip Step 6 and say that the notebook stopped and why.
-3. `exit_code` is not 0 (the notebook stopped on an exception): read the traceback, fix the cell,
-   and run the command again. Never wrap code in `try`, and never drop rows outside `tracked_pipe`
-   to get past an error. When a break showed before the fix (`base_run` is not null), the check
-   shows the fix as a difference, since it is none of F1 to F3: fix the error all the same.
+3. `base_run` is null, and `exit_code` is not 0 or `wrote_verdict` is false (the notebook stopped
+   on an exception, or ended without its verdict): read the traceback, fix the cell, and run the
+   command again. Never wrap code in `try`, and never drop rows outside `tracked_pipe` to get past
+   an error. Once `base_run` is not null, the command reads the fix of an error as `outside`: leave
+   the error, take the cases below, and say that the notebook stopped and why.
 4. `broken` is empty: go on to Step 6.
 5. A break of `broken` has a `fixable_by` that is not null: make only the change of that kind for
    that break, and run the command again.

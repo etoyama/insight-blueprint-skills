@@ -220,6 +220,15 @@ class TestStepFiveIsTheFixLoop:
         assert re.search(r"[Nn]ever wrap code in `try`", step)
         assert "`tracked_pipe`" in step
 
+    def test_a_run_that_wrote_no_verdict_is_fixed_like_one_that_stopped(self) -> None:
+        # Without a verdict nothing of layer A can break: read by `broken`
+        # alone, such a run would go on to a step that reads the verdict.
+        assert "`exit_code` is not 0 or `wrote_verdict` is false" in _step(5)
+
+    def test_an_error_is_fixed_only_while_no_run_is_the_base(self) -> None:
+        # After a base run the command reads the fix of an error as `outside`.
+        assert re.search(r"`base_run` is null[^.:]*`exit_code` is not 0", _step(5))
+
     def test_a_restored_run_without_a_verdict_records_nothing(self) -> None:
         assert re.search(r"`wrote_verdict` is false[^.]*Step 6", _step(5))
 
