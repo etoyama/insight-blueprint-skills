@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import linecache
+import re
+import sys
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from uuid import uuid4
+
+from insight_blueprint.models.run import LABEL_PATTERN, STEP_MARKS
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -24,6 +29,43 @@ class StepRecord:
     rows_delta: int
     timestamp: datetime
     function_name: str
+    # The ``# %% name`` cell the step ran in; "" when it is not known.
+    cell: str = ""
+    # "" is the main table.
+    table: str = ""
+    # The step declared that it may add rows.
+    expands: bool = False
+    mark: str = ""
+
+
+_CELL_MARKER = re.compile(r"#\s*%%\s+(\w+)\s*$")
+
+
+def cell_at(source: str, line: int) -> str:
+    """The name in the last ``# %% name`` marker at or above *line* (1-based).
+
+    "" when there is none, or the marker holds no name.
+    """
+    name = ""
+    for text in source.splitlines()[:line]:
+        marker = text.strip()
+        if marker.startswith("# %%") or marker.startswith("#%%"):
+            found = _CELL_MARKER.match(marker)
+            name = found.group(1) if found else ""
+    return name
+
+
+def _running_cell() -> str:
+    """The cell of the notebook line that is running, by the ``__main__`` frame."""
+    frame = sys._getframe(1)
+    while frame is not None:
+        if frame.f_globals.get("__name__") == "__main__" and (
+            frame.f_code.co_name == "<module>"
+        ):
+            source = "".join(linecache.getlines(frame.f_code.co_filename))
+            return cell_at(source, frame.f_lineno)
+        frame = frame.f_back  # type: ignore[assignment]
+    return ""
 
 
 class LineageSession:
@@ -64,6 +106,14 @@ class LineageSession:
         """Record a transformation step."""
         self._steps.append(record)
 
+    def mark(self, name: str) -> None:
+        """Name the last recorded step, so the command can find it."""
+        if name not in STEP_MARKS:
+            raise ValueError(f"mark: '{name}' is not in STEP_MARKS")
+        if not self._steps:
+            raise ValueError("mark: no step has been recorded yet")
+        self._steps[-1] = replace(self._steps[-1], mark=name)
+
     def next_step_number(self) -> int:
         """Return the next step number."""
         return len(self._steps) + 1
@@ -74,8 +124,16 @@ def tracked_pipe(
     *,
     reason: str,
     session: LineageSession,
+    table: str = "",
+    expands: bool = False,
 ) -> Callable[[pd.DataFrame], pd.DataFrame]:
-    """Wrap a pipe function and record row count changes."""
+    """Wrap a pipe function and record row count changes.
+
+    *table* names the table the step works on ("" is the main one); *expands*
+    says the step may add rows.
+    """
+    if table and not LABEL_PATTERN.fullmatch(table):
+        raise ValueError("table: a name of 1 to 64 characters, no spaces")
 
     def wrapper(df: pd.DataFrame) -> pd.DataFrame:
         rows_before = len(df)
@@ -90,6 +148,9 @@ def tracked_pipe(
             rows_delta=rows_after - rows_before,
             timestamp=datetime.now(UTC),
             function_name=getattr(fn, "__name__", "<lambda>"),
+            cell=_running_cell(),
+            table=table,
+            expands=expands,
         )
         session.record(record)
         return result

@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from dataclasses import FrozenInstanceError
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
-from insight_blueprint.lineage.tracker import LineageSession, StepRecord, tracked_pipe
+from insight_blueprint.lineage.tracker import (
+    LineageSession,
+    StepRecord,
+    cell_at,
+    tracked_pipe,
+)
 
 # ---------------------------------------------------------------------------
 # StepRecord
@@ -200,3 +208,114 @@ class TestTrackedPipe:
     def test_timestamp_is_utc(self, session: LineageSession) -> None:
         tracked_pipe(lambda x: x, reason="test", session=session)([1])
         assert session.steps[0].timestamp.tzinfo is not None
+
+
+# ---------------------------------------------------------------------------
+# Story 41.3: cell, table, expands, mark
+# ---------------------------------------------------------------------------
+
+SOURCE = "\n".join(
+    [
+        '"""doc"""',  # 1
+        "# %% imports",  # 2
+        "import x",  # 3
+        "# %% data_prep",  # 4
+        "df = 1",  # 5
+        "# %% not a name",  # 6
+        "y = 2",  # 7
+    ]
+)
+
+
+class TestCellAt:
+    def test_the_last_marker_at_or_above_the_line_names_the_cell(self) -> None:
+        assert cell_at(SOURCE, 3) == "imports"
+        assert cell_at(SOURCE, 5) == "data_prep"
+
+    def test_the_marker_line_itself_is_in_its_cell(self) -> None:
+        assert cell_at(SOURCE, 4) == "data_prep"
+
+    def test_a_line_above_every_marker_has_no_cell(self) -> None:
+        assert cell_at(SOURCE, 1) == ""
+
+    def test_a_marker_that_is_not_a_name_gives_no_cell(self) -> None:
+        assert cell_at(SOURCE, 7) == ""
+
+    def test_a_source_with_no_marker_has_no_cell(self) -> None:
+        assert cell_at("a = 1\n", 1) == ""
+
+
+class TestStepKnowledge:
+    @pytest.fixture()
+    def session(self) -> LineageSession:
+        return LineageSession(name="s")
+
+    def test_a_step_defaults_to_the_main_table_and_no_expansion(
+        self, session: LineageSession
+    ) -> None:
+        tracked_pipe(lambda x: x, reason="r", session=session)([1])
+        step = session.steps[0]
+        assert (step.table, step.expands, step.mark, step.cell) == ("", False, "", "")
+
+    def test_a_step_keeps_its_table_and_expansion(
+        self, session: LineageSession
+    ) -> None:
+        tracked_pipe(
+            lambda x: x, reason="r", session=session, table="orders", expands=True
+        )([1])
+        assert session.steps[0].table == "orders"
+        assert session.steps[0].expands is True
+
+    @pytest.mark.parametrize("table", ["has space", "x" * 65, "a/b"])
+    def test_a_table_that_is_not_a_label_is_refused_at_the_call(
+        self, session: LineageSession, table: str
+    ) -> None:
+        with pytest.raises(ValueError, match="table"):
+            tracked_pipe(lambda x: x, reason="r", session=session, table=table)
+
+    def test_the_cell_is_the_marker_of_the_notebook_line_that_ran_the_step(
+        self, tmp_path: Path
+    ) -> None:
+        notebook = tmp_path / "nb.py"
+        notebook.write_text(
+            "\n".join(
+                [
+                    "from insight_blueprint.lineage import LineageSession, tracked_pipe",
+                    "s = LineageSession()",
+                    "# %% data_prep",
+                    "tracked_pipe(lambda x: x, reason='r', session=s)([1])",
+                    "# %% analysis",
+                    "tracked_pipe(lambda x: x, reason='r', session=s)([1])",
+                    "print([st.cell for st in s.steps])",
+                ]
+            ),
+            encoding="utf-8",
+        )
+        done = subprocess.run(
+            [sys.executable, str(notebook)], capture_output=True, text=True
+        )
+        assert done.stdout.strip() == "['data_prep', 'analysis']", done.stderr
+
+    def test_a_step_run_outside_a_notebook_module_has_no_cell(
+        self, session: LineageSession
+    ) -> None:
+        tracked_pipe(lambda x: x, reason="r", session=session)([1])
+        assert session.steps[0].cell == ""
+
+    def test_mark_names_the_last_step(self, session: LineageSession) -> None:
+        tracked_pipe(lambda x: x, reason="a", session=session)([1])
+        tracked_pipe(lambda x: x, reason="b", session=session)([1])
+        session.mark("denominator")
+        assert [s.mark for s in session.steps] == ["", "denominator"]
+        assert session.steps[1].reason == "b"
+
+    def test_mark_refuses_a_name_not_in_the_list(
+        self, session: LineageSession
+    ) -> None:
+        tracked_pipe(lambda x: x, reason="a", session=session)([1])
+        with pytest.raises(ValueError, match="STEP_MARKS"):
+            session.mark("anything")
+
+    def test_mark_with_no_step_is_refused(self, session: LineageSession) -> None:
+        with pytest.raises(ValueError, match="no step"):
+            session.mark("denominator")
