@@ -276,7 +276,7 @@ class TestTheBase:
         self,
         insight: Path,
         launched: Callable[..., Launch],
-        verdict: str | None = None,
+        verdict: str | None = VERDICT,
     ) -> tuple[str, dict[str, Any]]:
         design_id = _design(insight)
         _notebook(insight, design_id)
@@ -300,6 +300,14 @@ class TestTheBase:
         assert result["base_primary"] is None
         base = insight / "designs" / f"{design_id}_runs_base.py"
         assert base.read_bytes() == NOTEBOOK.encode()
+
+    def test_a_broken_run_that_wrote_no_verdict_is_no_base(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id, result = self._broken_run(insight, launched, verdict=None)
+        assert result["standing"] == "broken"
+        assert result["base_run"] is None
+        assert not (insight / "designs" / f"{design_id}_runs_base.py").exists()
 
     def test_a_changed_notebook_off_the_contract_is_outside(
         self, insight: Path, launched: Callable[..., Launch]
@@ -1136,16 +1144,21 @@ class TestStopFixing:
         )
         assert design_run.stop_fixing(log) == []
 
-    def test_a_base_that_stopped_before_its_verdict_gives_nothing_to_put_back(
-        self,
-    ) -> None:
-        # Putting back a notebook that stops on an exception ends the analysis
-        # with no verdict; the check shows the difference instead.
+    def test_a_break_before_any_verdict_has_no_base_and_nothing_to_stop(self) -> None:
         log = _logged(
             {"notebook": "a", "broke": ["x"], "verdict": None, "primary": []},
-            {"notebook": "b", "diff": [DiffKind.outside]},
+            {"notebook": "b"},
         )
+        assert log.runs[-1].base_run is None
         assert design_run.stop_fixing(log) == []
+
+    def test_a_fix_that_stops_before_its_verdict_stops_the_fixing(self) -> None:
+        # The base always wrote a verdict, so there is a notebook to put back.
+        log = _logged(
+            {"notebook": "a", "broke": ["x"]},
+            {"notebook": "b", "diff": [DiffKind.F1], "verdict": None, "primary": []},
+        )
+        assert design_run.stop_fixing(log) == [design_run.FixStop.primary_moved]
 
     def test_a_difference_outside_stops(self) -> None:
         log = _logged(

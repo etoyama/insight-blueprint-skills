@@ -597,6 +597,32 @@ class TestStanding:
         assert (last.base_run, last.diff_from_base) == (base_run, diff)
         assert _build(steps, table).standing() == standing
 
+    def _append(self, log: RunLog, notebook: str, verdict: str | None) -> RunLog:
+        return log.appended(
+            notebook_digest=notebook,
+            verdict_digest=verdict,
+            design_digest="d",
+            closed=verdict is not None,
+            results=[_result()],
+            primary=[],
+            scan=[],
+            after_answer=False,
+            diff=lambda base: [DiffKind.outside],
+        )
+
+    def test_a_broken_run_that_wrote_no_verdict_is_no_base(self) -> None:
+        # It gave the analyst no number to keep: the agent is still writing the notebook.
+        log = self._append(RunLog(design_id="D"), "a", None)
+        assert log.runs[-1].base_run is None
+        assert log.standing() is RunStanding.broken
+
+    def test_the_first_broken_run_that_wrote_a_verdict_is_the_base(self) -> None:
+        log = self._append(RunLog(design_id="D"), "a", None)
+        log = self._append(log, "b", "v")
+        assert (log.runs[-1].base_run, log.runs[-1].diff_from_base) == (2, [])
+        log = self._append(log, "c", None)
+        assert (log.runs[-1].base_run, log.runs[-1].diff_from_base) == (2, [OUT])
+
     def test_diff_is_not_called_when_the_notebook_is_the_base_notebook(self) -> None:
         calls: list[RunRecord] = []
 

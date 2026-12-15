@@ -393,3 +393,21 @@ def test_the_first_run_after_the_analyst_answered_starts_without_a_base(
     log = design_run.load_runs(DESIGN_ID, insight)
     assert log is not None
     assert [run.after_answer for run in log.runs] == [False, False, False, True]
+
+
+def test_a_notebook_that_stopped_before_its_verdict_is_fixed_without_a_base(
+    insight: Path,
+) -> None:
+    # A first draft that stops on an exception gave the analyst no number yet:
+    # what the agent fixes with the exception is no difference to ask about.
+    stopped = _fix_notebook(_UNCHECKED).replace("# %% analysis", "# %% analysis\nboom")
+    _write_notebook(insight, stopped)
+    first = design_run.run_notebook(DESIGN_ID, insight)
+    assert first["exit_code"] != 0 and first["wrote_verdict"] is False
+    assert [r["kind"] for r in first["broken"]] == ["join_cardinality"]
+    assert _standing(first) == (None, [], "broken", [])
+
+    _write_notebook(insight, _fix_notebook(_COUNTED))
+    second = design_run.run_notebook(DESIGN_ID, insight)
+    assert second["wrote_verdict"] is True
+    assert _standing(second) == (None, [], "untouched", [])
