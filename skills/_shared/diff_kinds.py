@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import ast
 import io
+import math
 import re
 import tokenize
 from collections.abc import Callable, Sequence
@@ -44,7 +45,10 @@ _FIELD_CELLS = frozenset({"analysis", "verdict"})
 # Fields that hold a name or a path to one: an agent may point them elsewhere.
 _POINTER_KEYS = frozenset({"lower", "upper", "p_value"})
 _LEVEL = "level"
-_SEED_STATEMENTS = frozenset({"numpy.random.seed", "random.seed"})
+# The statements that seed a family of draws, by the family.
+_SEED_STATEMENTS = {"numpy.random.seed": "numpy", "random.seed": "random"}
+# The objects the contract names: results of the analysis and the verdict.
+_CONTRACT_NAMES = frozenset({"results", "verdict"})
 # What pandas calls the arguments after the right table, in order.
 _PANDAS_POSITIONAL = ("how", "on")
 
@@ -59,13 +63,16 @@ class _Reading:
     skeleton: str
     # The cell of each top-level statement left in the skeleton.
     cells: tuple[str, ...]
-    # (form, the word a validate or expect says); the word is the text of a
-    # constant, "\0" and the dump of any other expression, or None for none.
-    joins: tuple[tuple[str, str | None], ...]
+    # (form, the session of a counted join, the word a validate or expect
+    # says); the word is the text of a constant, "\0" and the dump of any
+    # other expression, or None for none.
+    joins: tuple[tuple[str, str | None, str | None], ...]
     # The seed of each draw: a whole number, None for none, or "\0" and a dump.
     seeds: tuple[int | str | None, ...]
-    # The dump of each ``numpy.random.seed(<whole number>)`` statement.
-    seed_calls: tuple[str, ...]
+    # (family, dump) of each module-level ``numpy.random.seed(<whole number>)`` statement.
+    seed_calls: tuple[tuple[str, str], ...]
+    # The families some call seeds anywhere in the notebook, nested or not.
+    seed_families: frozenset[str]
     # (key, a number for a level, "\0" and a dump for the others).
     fields: tuple[tuple[str, int | float | str], ...]
 
@@ -129,6 +136,13 @@ def _field_key(target: ast.expr) -> str | None:
     return None
 
 
+def _base_name(target: ast.expr) -> str | None:
+    """The name a target is part of: ``results`` for ``results["a"][0]``."""
+    while isinstance(target, ast.Subscript | ast.Attribute):
+        target = target.value
+    return target.id if isinstance(target, ast.Name) else None
+
+
 def _seed_places(call: ast.Call, name: str | None) -> list[_Place]:
     """Where a call that draws takes its seed; the branches of ``invariants_code.seeded``."""
     if name is None:  # DataFrame.sample
@@ -164,9 +178,16 @@ class _Reader(ast.NodeTransformer):
         self.names = imported_names(tree)
         self.sessions = lineage_sessions(tree, self.names)
         self.cell = ""
-        self.joins: list[tuple[str, str | None]] = []
+        self.contract = False
+        self.seed_families = frozenset(
+            _SEED_STATEMENTS[name]
+            for call in ast.walk(tree)
+            if isinstance(call, ast.Call)
+            and (name := dotted(call.func, self.names)) in _SEED_STATEMENTS
+        )
+        self.joins: list[tuple[str, str | None, str | None]] = []
         self.seeds: list[int | str | None] = []
-        self.seed_calls: list[str] = []
+        self.seed_calls: list[tuple[str, str]] = []
         self.fields: list[tuple[str, int | float | str]] = []
 
     def reading(self) -> _Reading:
@@ -174,6 +195,8 @@ class _Reader(ast.NodeTransformer):
         cells: list[str] = []
         for statement in self.tree.body:
             self.cell = self._cell_of(statement.lineno)
+            if self._lifts(statement):
+                continue
             read = self.visit(statement)
             if read is not None:
                 body.append(read)
@@ -185,6 +208,7 @@ class _Reader(ast.NodeTransformer):
             joins=tuple(self.joins),
             seeds=tuple(self.seeds),
             seed_calls=tuple(self.seed_calls),
+            seed_families=self.seed_families,
             fields=tuple(self.fields),
         )
 
@@ -196,21 +220,30 @@ class _Reader(ast.NodeTransformer):
         # data_load holds the connection values; nothing in it is an agent's to fix.
         return self.cell != DATA_LOAD_CELL
 
-    def visit_Expr(self, node: ast.Expr) -> ast.AST | None:
-        if self._open() and self._is_seed_statement(node.value):
-            self.seed_calls.append(ast.dump(node))
-            return None
-        return self.generic_visit(node)
+    def _lifts(self, statement: ast.stmt) -> bool:
+        """Take a seed statement at module level out of the skeleton, noting it.
 
-    def _is_seed_statement(self, value: ast.expr) -> bool:
-        return (
+        One in a block stays: whether it runs is the block's, so it is no
+        statement an agent may add.
+        """
+        if not (self._open() and isinstance(statement, ast.Expr)):
+            return False
+        family = self._seed_family(statement.value)
+        if family is None:
+            return False
+        self.seed_calls.append((family, ast.dump(statement)))
+        return True
+
+    def _seed_family(self, value: ast.expr) -> str | None:
+        if (
             isinstance(value, ast.Call)
-            and dotted(value.func, self.names) in _SEED_STATEMENTS
             and len(value.args) == 1
             and not value.keywords
             and isinstance(value.args[0], ast.Constant)
             and type(value.args[0].value) is int
-        )
+        ):
+            return _SEED_STATEMENTS.get(dotted(value.func, self.names) or "")
+        return None
 
     def visit_Call(self, node: ast.Call) -> ast.AST:
         if self._open():
@@ -250,7 +283,14 @@ class _Reader(ast.NodeTransformer):
             keywords[name] = value
         rest = rest[len(named) :]
         keywords.setdefault("how", ast.Constant("inner"))
-        self.joins.append(("counted" if counted else "plain", _word(side)))
+        session = (
+            func.value.id
+            if counted
+            and isinstance(func, ast.Attribute)
+            and isinstance(func.value, ast.Name)
+            else None
+        )
+        self.joins.append(("counted" if counted else "plain", session, _word(side)))
         return ast.copy_location(
             ast.Call(
                 func=ast.Name(id=_JOIN, ctx=ast.Load()),
@@ -264,7 +304,7 @@ class _Reader(ast.NodeTransformer):
         )
 
     def visit_Dict(self, node: ast.Dict) -> ast.AST:
-        if self.cell in _FIELD_CELLS:
+        if self.contract and self.cell in _FIELD_CELLS:
             node.values = [
                 self._field(key.value if isinstance(key, ast.Constant) else None, value)
                 for key, value in zip(node.keys, node.values, strict=True)
@@ -272,11 +312,17 @@ class _Reader(ast.NodeTransformer):
         return self.generic_visit(node)
 
     def visit_Assign(self, node: ast.Assign) -> ast.AST:
-        if self.cell in _FIELD_CELLS:
-            keys = [key for key in map(_field_key, node.targets) if key is not None]
-            if keys:
-                node.value = self._field(keys[0], node.value)
-        return self.generic_visit(node)
+        if self.cell not in _FIELD_CELLS:
+            return self.generic_visit(node)
+        named = any(_base_name(target) in _CONTRACT_NAMES for target in node.targets)
+        keys = [key for key in map(_field_key, node.targets) if key is not None]
+        if named and keys:
+            node.value = self._field(keys[0], node.value)
+        outer, self.contract = self.contract, self.contract or named
+        try:
+            return self.generic_visit(node)
+        finally:
+            self.contract = outer
 
     def _field(self, key: object, value: ast.expr) -> ast.expr:
         """A slot in place of *value* when an agent may fix this field, else *value*."""
@@ -313,23 +359,28 @@ def _read(text: str) -> _Reading | None:
 
 # --- what a value may change to -------------------------------------------------
 
+Judge = Callable[["_Reading", "_Reading"], Verdict]
 
-def _pairwise(
-    legal: Callable[[Any, Any], bool],
-) -> Callable[[Sequence, Sequence], Verdict]:
-    def judge(old: Sequence, new: Sequence) -> Verdict:
-        if old == new:
+
+def _pairwise(name: str, legal: Callable[[Any, Any], bool]) -> Judge:
+    def judge(old: _Reading, new: _Reading) -> Verdict:
+        before, after = getattr(old, name), getattr(new, name)
+        if before == after:
             return "same"
-        if len(old) != len(new):
+        if len(before) != len(after):
             return "illegal"
-        changed = [(a, b) for a, b in zip(old, new, strict=True) if a != b]
+        changed = [(a, b) for a, b in zip(before, after, strict=True) if a != b]
         return "legal" if all(legal(a, b) for a, b in changed) else "illegal"
 
     return judge
 
 
-def _join_fixed(old: tuple[str, str | None], new: tuple[str, str | None]) -> bool:
-    form, word = new
+def _join_fixed(old: tuple, new: tuple) -> bool:
+    (old_form, old_session, _), (form, session, word) = old, new
+    if old_form == "counted" and form == "plain":
+        return False
+    if old_form == "counted" and old_session != session:
+        return False
     return word in (COUNTED_ONE_SIDE if form == "counted" else ONE_SIDE)
 
 
@@ -339,23 +390,37 @@ def _seed_given(old: int | str | None, new: int | str | None) -> bool:
 
 
 def _field_fixed(old: tuple[str, Any], new: tuple[str, Any]) -> bool:
-    key, value = new
-    return key != _LEVEL or (isinstance(value, int | float) and 0 < value < 1)
+    key, was = old
+    _, value = new
+    if key != _LEVEL:
+        return True
+    # A level written as a percent is put as a fraction; no other change is a fix.
+    return 0 < value < 1 and math.isclose(value, was / 100, rel_tol=1e-9)
 
 
-def _seed_calls_added(old: Sequence[str], new: Sequence[str]) -> Verdict:
-    if old == new:
+def _seed_calls_added(old: _Reading, new: _Reading) -> Verdict:
+    """Seed statements may be added, one for a family the base never seeds."""
+    if old.seed_calls == new.seed_calls:
         return "same"
-    rest = iter(new)
-    return "legal" if all(call in rest for call in old) else "illegal"
+    rest = iter(new.seed_calls)
+    if not all(call in rest for call in old.seed_calls):
+        return "illegal"
+    left = list(new.seed_calls)
+    for call in old.seed_calls:
+        left.remove(call)
+    families = [family for family, _ in left]
+    fresh = (
+        len(set(families)) == len(families) and not set(families) & old.seed_families
+    )
+    return "legal" if fresh else "illegal"
 
 
-# Each kind with the list of values it reads and the rule for a change of them.
-_UNITS: tuple[tuple[DiffKind, str, Callable[[Sequence, Sequence], Verdict]], ...] = (
-    (DiffKind.F1, "joins", _pairwise(_join_fixed)),
-    (DiffKind.F2, "seeds", _pairwise(_seed_given)),
-    (DiffKind.F2, "seed_calls", _seed_calls_added),
-    (DiffKind.F3, "fields", _pairwise(_field_fixed)),
+# Each kind with the rule for a change of the values it reads.
+_UNITS: tuple[tuple[DiffKind, Judge], ...] = (
+    (DiffKind.F1, _pairwise("joins", _join_fixed)),
+    (DiffKind.F2, _pairwise("seeds", _seed_given)),
+    (DiffKind.F2, _seed_calls_added),
+    (DiffKind.F3, _pairwise("fields", _field_fixed)),
 )
 
 
@@ -373,8 +438,8 @@ def classify_diff(before: str, after: str) -> list[DiffKind]:
         return [DiffKind.outside]
     kinds: set[DiffKind] = set()
     outside = old.skeleton != new.skeleton
-    for kind, name, judge in _UNITS:
-        verdict = judge(getattr(old, name), getattr(new, name))
+    for kind, judge in _UNITS:
+        verdict = judge(old, new)
         if verdict == "legal":
             kinds.add(kind)
         outside = outside or verdict == "illegal"

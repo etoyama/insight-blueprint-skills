@@ -199,6 +199,26 @@ class TestF1:
         )
         assert kinds(before, after) == [OUT]
 
+    def test_a_counted_merge_dropped_for_a_pandas_merge_is_outside(self) -> None:
+        before = notebook(
+            imports=IMPORT_SESSION, data_prep=SESSION + COUNTED.format("m:m")
+        )
+        after = notebook(
+            imports=IMPORT_SESSION,
+            data_prep=SESSION
+            + MERGE_VALID.format("m:1").replace("a.merge(b", "a.merge(b"),
+        )
+        assert kinds(before, after) == [OUT]
+
+    def test_a_counted_merge_called_on_another_session_is_outside(self) -> None:
+        two = SESSION + "other_session = LineageSession(df)\n"
+        before = notebook(imports=IMPORT_SESSION, data_prep=two + COUNTED.format("m:m"))
+        after = notebook(
+            imports=IMPORT_SESSION,
+            data_prep=two + COUNTED.format("m:1").replace("session.", "other_session."),
+        )
+        assert kinds(before, after) == [OUT]
+
     def test_a_merge_with_a_starred_argument_changes_only_to_outside(self) -> None:
         before = notebook(**prep("df = a.merge(*args)\n"))
         after = notebook(**prep("df = a.merge(*args, validate='m:1')\n"))
@@ -291,6 +311,51 @@ class TestF2:
         after = notebook(data_load=LOAD + "np.random.seed(1)\n")
         assert kinds(notebook(), after) == [OUT]
 
+    @pytest.mark.parametrize(
+        "block",
+        [
+            "def f():\n    np.random.seed(1)\n",
+            "for i in x:\n    np.random.seed(1)\n",
+            "with a:\n    np.random.seed(1)\n",
+            "try:\n    np.random.seed(1)\nexcept E:\n    pass\n",
+        ],
+    )
+    def test_a_seed_statement_not_at_module_level_stays_in_the_skeleton(
+        self, block: str
+    ) -> None:
+        before = notebook(analysis="x = 1\n" + block.replace("(1)", "(5)"))
+        after = notebook(analysis="x = 1\n" + block)
+        assert kinds(notebook(analysis="x = 1\n"), after) == [OUT]
+        assert kinds(before, after) == [OUT]
+
+    def test_a_second_seed_statement_of_a_family_the_base_seeds_is_outside(
+        self,
+    ) -> None:
+        before = notebook(analysis="np.random.seed(1)\nx = 1\n")
+        after = notebook(analysis="np.random.seed(1)\nnp.random.seed(2)\nx = 1\n")
+        assert kinds(before, after) == [OUT]
+
+    def test_a_seed_the_base_made_in_a_function_counts_as_seeding_the_family(
+        self,
+    ) -> None:
+        before = notebook(analysis="def f():\n    np.random.seed(1)\n")
+        after = notebook(
+            analysis="def f():\n    np.random.seed(1)\nnp.random.seed(2)\n"
+        )
+        assert kinds(before, after) == [OUT]
+
+    def test_two_seed_statements_of_one_new_family_added_at_once_are_outside(
+        self,
+    ) -> None:
+        before = notebook(analysis="x = 1\n")
+        after = notebook(analysis="np.random.seed(1)\nnp.random.seed(2)\nx = 1\n")
+        assert kinds(before, after) == [OUT]
+
+    def test_a_seed_statement_of_the_other_family_is_f2(self) -> None:
+        before = notebook(analysis="np.random.seed(1)\nx = 1\n")
+        after = notebook(analysis="np.random.seed(1)\nrandom.seed(2)\nx = 1\n")
+        assert kinds(before, after) == [F2]
+
     def test_a_seed_statement_added_inside_a_new_block_is_outside(self) -> None:
         before = notebook(analysis="x = 1\n")
         after = notebook(analysis="if x:\n    np.random.seed(1)\nx = 1\n")
@@ -298,9 +363,9 @@ class TestF2:
 
 
 FIELDS = (
-    "ci = {{'lower': {lower}, 'upper': res.upper, 'level': {level}}}\n"
-    "out = {{}}\n"
-    "out['p_value'] = {p}\n"
+    "results = {{'lower': {lower}, 'upper': res.upper, 'level': {level}}}\n"
+    "results['metrics'] = {{}}\n"
+    "results['metrics']['m']['p_value'] = {p}\n"
 )
 
 
@@ -362,6 +427,18 @@ class TestF3:
         after = notebook(analysis=analysis(level=level))
         assert kinds(before, after) == [OUT]
 
+    @pytest.mark.parametrize(
+        ("old", "new"),
+        [("0.95", "0.99"), ("90", "0.95"), ("0.5", "0.95"), ("95", "0.9")],
+    )
+    def test_a_level_changes_only_by_a_hundredth(self, old: str, new: str) -> None:
+        before = notebook(analysis=analysis(level=old))
+        assert kinds(before, notebook(analysis=analysis(level=new))) == [OUT]
+
+    def test_a_level_given_a_percent_as_a_fraction_is_f3(self) -> None:
+        before = notebook(analysis=analysis(level="90"))
+        assert kinds(before, notebook(analysis=analysis(level="0.9"))) == [F3]
+
     def test_a_level_given_a_name_is_outside(self) -> None:
         before = notebook(analysis=analysis(level="0.95"))
         after = notebook(analysis=analysis(level="lv"))
@@ -373,22 +450,50 @@ class TestF3:
     def test_a_judgment_a_value_or_a_size_field_changed_is_outside(
         self, key: str
     ) -> None:
-        make = "v = {{'" + key + "': {}}}\n"
+        make = "verdict = {{'" + key + "': {}}}\n"
         before = notebook(verdict=make.format("a"))
         after = notebook(verdict=make.format("b"))
         assert kinds(before, after) == [OUT]
 
     def test_a_field_of_the_verdict_cell_is_read_too(self) -> None:
-        make = "v = {{'p_value': {}}}\n"
+        make = "verdict = {{'p_value': {}}}\n"
         before = notebook(verdict=make.format("res.a"))
         after = notebook(verdict=make.format("res.b"))
         assert kinds(before, after) == [F3]
 
     def test_a_field_outside_the_analysis_and_verdict_cells_is_not_read(self) -> None:
-        make = "v = {{'p_value': {}}}\n"
+        make = "results = {{'p_value': {}}}\n"
         before = notebook(data_prep=make.format("res.a"))
         after = notebook(data_prep=make.format("res.b"))
         assert kinds(before, after) == [OUT]
+
+
+class TestFieldsOfTheContractObjectsOnly:
+    @pytest.mark.parametrize(
+        "make",
+        [
+            "helper = {{'p_value': {}}}\n",
+            "show({{'p_value': {}}})\n",
+            "other['p_value'] = {}\n",
+            "other['a']['p_value'] = {}\n",
+        ],
+    )
+    def test_a_field_outside_results_and_verdict_is_outside(self, make: str) -> None:
+        before = notebook(analysis=make.format("res.a"))
+        assert kinds(before, notebook(analysis=make.format("res.b"))) == [OUT]
+
+    @pytest.mark.parametrize(
+        "make",
+        [
+            "results = {{'metrics': [{{'p_value': {}}}]}}\n",
+            "results['metrics'][0]['p_value'] = {}\n",
+            "results['metrics'][0] = {{'p_value': {}}}\n",
+            "verdict = {{'a': {{'p_value': {}}}}}\n",
+        ],
+    )
+    def test_a_field_inside_them_is_f3(self, make: str) -> None:
+        before = notebook(analysis=make.format("res.a"))
+        assert kinds(before, notebook(analysis=make.format("res.b"))) == [F3]
 
 
 class TestSeveralKindsAtOnce:
