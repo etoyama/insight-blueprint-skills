@@ -557,6 +557,25 @@ class TestAConclusionRestsOnNumbersThatHeld:
 
         assert _conclude(awaiting, judgment_id)["metadata"]["delegated"] == judgment_id
 
+    def test_a_verdict_that_moved_when_run_again_concludes_nothing(
+        self, awaiting: Path
+    ) -> None:
+        """Story 41.10: layer D reaches the refusal through the record alone."""
+        moved = {
+            "layer": "D",
+            "kind": "same_verdict_again",
+            "outcome": "broken",
+            "observed": {"metrics_moved": 1, "parts_moved": 0},
+        }
+        record_run(awaiting, "LIB-H01", results=[_HELD, moved], base_run=2)
+
+        said = self._refused(awaiting)
+
+        assert (
+            "数の確かめ: 同じ入力で実行し直した結果（手元のデータソースだけ）: 合わなかった。"
+            in said
+        )
+
     def test_a_broken_result_is_set_aside_with_the_reason_it_was_refused_with(
         self, awaiting: Path
     ) -> None:
