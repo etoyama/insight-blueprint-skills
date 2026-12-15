@@ -9,7 +9,10 @@ handed-over analysis comes back with a result.
 The check tells whether the notebook computed what its design says: one result for each
 subject, `agrees`, `differs` or `not_checkable`
 ([ADR-0070](../../../docs/adr/0070-the-computation-is-checked-against-the-design-before-the-analyst-reads.md)).
-It asks the analyst nothing, touches no data and changes neither the design nor its status.
+It asks the analyst nothing and changes neither the design nor its status. Who reads it touches
+no data: only its first step runs the notebook once more through the run command, for a design
+that reads local sources alone
+([ADR-0104](../../../docs/adr/0104-the-check-runs-a-notebook-of-local-sources-again-first.md)).
 What a difference leads to is asked later, where the design's ending is asked.
 
 1. Run the notebook once more on the same input, so that the check reads whether it

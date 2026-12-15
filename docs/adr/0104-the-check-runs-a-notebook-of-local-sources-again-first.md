@@ -1,0 +1,117 @@
+# ADR-0104: 計算の点検の最初の段で、手元のデータソースだけを読む notebook を同じ入力でもう1回走らせる
+
+## Status
+
+Accepted
+
+## Context
+
+Epic 41（[#462](https://github.com/etoyama/insight-blueprint-skills/issues/462)、[DesignDoc](../design/epic-41-check-notebook-invariants.md)）の
+Story 41.10（[#473](https://github.com/etoyama/insight-blueprint-skills/issues/473)）で決めた。
+
+US-1 AC 6 は、手元のデータソース（DuckDB、CSV）だけを読む分析を、結論を聞く前に1回、同じ入力で走らせ直し、verdict が同じことを確かめる（層 D）ことを求める。
+費用のかかるデータソースを読む分析は走らせ直さず、確かめられないと記録する。
+[ADR-0070](0070-the-computation-is-checked-against-the-design-before-the-analyst-reads.md) の 1 は、計算の点検を「データには触らない」と決めた。
+この ADR は、点検の最初の段に実行の命令での走らせ直しを置くので、ADR-0070 の 1 を改める。
+
+比較の土台にした事実（`epic/462-check-notebook-invariants` の 30b56c0 を読んで確かめた）。
+
+- 結論を聞く前に必ず通る段は、計算の点検（`skills/analysis-reflection/references/computation-check.md`）である。
+  対話の流れでは `/analysis-reflection` の Step 2 が、まとめて任せた実行では `skills/analysis-auto/references/handover.md` の item 6 が、結果が戻るたびにこの手順を呼ぶ。
+- 点検の記録は、点検したときの最新の実行の番号を覚える（`DesignCheck.run_number`、41.6）。点検の後に実行を1件足すと、点検は済んでいないと読む。
+- 実行の記録（`RunLog`）は、実行の命令だけが足す。直す前の実行の番号・差分の種類・`after_answer` は `RunLog.appended` が決める（ADR-0100、ADR-0102）。
+- データソースの種類の正本は `skills/_shared/source_probe.py` で、CSV（`type: csv` と `file_path`）と DuckDB（`provider: duckdb` と `table`）を手元の種類として読む。
+- verdict は時刻を持たない（`notebook-contract.md` の「`verdict` shape」）。同じ notebook と同じデータで計算が決まっていれば、同じ verdict になる。
+
+## Problem
+
+- 課題1: 種を渡さない乱数のほかにも、時刻や行の並び順に頼った計算は、実行するたびに数が変わる。層 B はコードの乱数の呼び出ししか見ないので、ほかは誰も拾わない。
+- 課題2: 走らせ直す所を対話の流れと任せた実行で別に書くと、片方だけが変わったときに、層 D を回さずに結論を聞く経路ができる。
+- 課題3: 点検の後に走らせ直すと、点検が古くなり、点検をもう1回走らせることになる。
+- 課題4: 走らせ直した実行を記録に持つ形を新しく作ると、記録の型（Domain Model）と、点検・任された結論を拒む判定の読み口が増える。
+
+扱わない範囲: 費用のかかるデータソースを読む分析の走らせ直し。verdict が変わらない破れの出入り（DesignDoc の「直してよい種類」の残る穴）。
+
+## Decision Analysis
+
+| # | 基準 | 区分 | 分類 | 重み（決めた人） | 出典 |
+|---|---|---|---|---|---|
+| M1 | 手元のデータソースだけを読む分析は、対話の流れでも任せた実行でも、結論を聞く前に1回走らせ直す | Must | - | - | US-1 AC 6、課題2 |
+| M2 | 走らせ直した結果を、点検と任された結論を拒む判定が、今の読み口（`RunRecord.results`）で読む | Must | - | - | 課題4、ブリーフの 5 |
+| W1 | 走らせ直す所の決まりが1か所にある | Want | 解決 | 高（ブリーフ、FLOW-0027） | 課題2 |
+| W2 | 点検が古くならない | Want | 解決 | 中（Claude の推測） | 課題3 |
+| W3 | 任せた実行で、対話エージェントが notebook の実行を待たない | Want | 費用 | 低（Claude の推測） | handover.md item 6（点検を待って誰も止めない） |
+
+走らせ直す所の案。
+
+| Must | A: 点検の最初の段（`computation-check.md`） | B: `/analysis-reflection` Step 2 と `handover.md` item 6 に別に書く | C: 実行エージェントが最後の実行の後に（`/analysis-notebook` Step 5） | 何もしない |
+|---|---|---|---|---|
+| M1 | 満たす（両方の流れが同じ手順を呼ぶ） | 満たす | 対話の流れで、分析者が `/analysis-notebook` を通らずに notebook を書いた分析を拾わない | 満たさない |
+| M2 | 満たす | 満たす | 満たす | — |
+
+| Want | A | B | C |
+|---|---|---|---|
+| W1 | 1か所 | 2か所 | 1か所だが、結論を聞く前の段ではない |
+| W2 | 点検の前に走らせるので古くならない | 書く順しだい | 後で直すと、走らせ直した実行は最新でなくなる |
+| W3 | 任せた実行では、対話エージェントが手元のデータで1回走らせる間待つ | A と同じ | 待たない |
+
+走らせ直した実行の持ち方の案。
+
+| Must | D: 新しい `RunRecord` を `RunLog.appended` で足し、層 D の結果をその `results` に入れる | E: 1回目の実行の層 D の欄に、2回目の verdict の digest を持つ |
+|---|---|---|
+| M2 | 満たす（型を変えない） | `RunRecord` に欄を足す（Domain Model の変更）。2回目の verdict と図がファイルに残るのに、最新の実行がそれを指さなくなる |
+
+- 差がつく基準: W1（A と B）、M1（A と C）、M2（D と E）。
+- 感度: W3 の重みが高く、手元のデータでも1回の実行が長い分析が多いと分かれば、A の段を実行エージェントに回す案（C に近い）が勝つ。実データで使う段で見る。
+
+| 案 | 起きうる悪い結果 | 抑え方 |
+|---|---|---|
+| A | 点検を呼ぶたびに notebook を走らせる | 命令は、最新の実行がもう層 D を確かめていて、ファイルが変わっていなければ走らせない（`not_run_because: ran_again`） |
+| D | 走らせ直した実行が破れると、それが直す前の実行になり、後の直しはそれと比べられる | 1回目と notebook も分析設計も同じなので、差分の種類は1回目と変わらない。破れは点検が食い違いにする |
+
+## Decision
+
+A と D を採る。決め手は W1、M1、M2 である。
+
+1. 実行の命令に `design_io run-again --id <id>` を足す。分析設計の `source_ids` が全部カタログにあり、全部が手元のデータソース（`source_probe.is_local_source`。CSV と DuckDB）のときだけ、
+   notebook を `design_io run` と同じ道でもう1回走らせ、実行を1件足す。`source_ids` が空、カタログに無いデータソースがある、ほかの種類を読む分析は、手元と読まない。
+2. 走らせ直すのは、最新の実行が verdict を書き、今の notebook・verdict・分析設計を指すときだけである。最新の実行がもう層 D を確かめていれば走らせない。
+   走らせないときは実行を足さず、`{"ran_again": false, "not_run_because": ...}` を出す（`not_local`・`not_current`・`ran_again`）。手順はこの値で道を分けない。
+3. 層 D の結果（種類 `same_verdict_again`）は、走らせ直した実行の `RunRecord.results` に入れる。今のファイルの verdict と、走らせ直した後の verdict を
+   `notebook_files.parse_verdict` で読んで比べる。数は書かれた文字のまま比べ、キーの順は差にしない。違う指標の数（`metrics_moved`）と、`metrics` のほかに違うキーの数（`parts_moved`）を数え、
+   どちらかが 0 でなければ破れ。2回目が verdict を書かなければ `not_checkable`。記録の型は変えない（`OBSERVED_NAMES` に名前を2つ足すだけ）。
+4. 走らせ直した実行も `RunLog.appended` を通る。直す前の実行の引き継ぎ、差分の種類、`after_answer` は、ほかの実行と同じ規則で決まる。
+   直す前の実行が無いときに層 D が破れると、その実行が直す前の実行になる。図と verdict は2回目の実行が書いたものが残り、最新の実行はそれを指す。
+5. 手元でないデータソースを読む分析は、`design_io run` の実行ごとに、層 D を `not_checkable` と記録する。点検は「確かめるものが無かった」に、この種類を並べる。
+6. 計算の点検の手順（`computation-check.md`）の最初の段で `design_io run-again` を呼び、何が出ても次の段（`design_io checked`）に進む。
+   ADR-0070 の 1 の「データには触らない」は、読み手（点検エージェント）がデータに触らないことに改める。最初の段だけが、実行の命令を通して手元のデータソースを読む。
+7. まとめて任せた実行の「任された判断では notebook を走らせ直さない」（`delegation.md`）は、点検の最初の段の走らせ直しを含まない。
+
+## Consequences
+
+### Positive
+
+- 時刻や行の並び順に頼った計算のように、層 B が拾わない、実行するたびに変わる数を、結論を聞く前に拾う。
+- 走らせ直す所は点検の1か所で、対話の流れと任せた実行で同じになる。点検は走らせ直した実行を読むので、古くならない。
+- 層 D の破れは、ほかの層と同じく点検の数の確かめと、任された結論を拒む判定（ADR-0103）に入る。
+
+### Negative
+
+- 任せた実行では、対話エージェントが、戻った分析ごとに手元のデータで notebook を1回走らせる間待つ。
+- Epic 41 より前に点検した分析は、次に点検を呼ぶと走らせ直し、点検がもう1回要る。
+- 手元でないデータソースを読む分析と、`source_ids` が空の分析は、点検が合っているときの文に「確かめるものが無かった: 同じ入力で実行し直した結果（手元のデータソースだけ）」が増える。
+- 走らせ直しの後に notebook を直すと、最新の実行は層 D を持たない。次の点検の最初の段がもう1回走らせる。
+- 1回目の verdict は、2回目の実行が上書きする。比べた後の記録には、2回目の verdict の digest だけが残る（1回目の digest は1回目の実行にある）。
+- CSV の `file_path` と DuckDB のファイルは、notebook が実際に読むファイルと同じかを確かめない。カタログが手元の種類と言えば、手元と読む。
+
+## Alternatives considered
+
+- **`design_io run` に `--again` の引数を足す** — `design_io` の引数はどの命令にも共通で、ほかの命令が受けない引数が増える。命令の表に1行足すほうが、受けない引数を断る所が要らない。
+- **層 D の結果を、走らせ直していない手元の分析にも `not_checkable` で毎回書く** — 走らせ直した後に notebook を直すと、点検の最初の段がまた走らせるので、手元の分析で `not_checkable` が点検に出ることは無い。書いても読まれない。
+
+## Related
+
+- Epic: [docs/design/epic-41-check-notebook-invariants.md](../design/epic-41-check-notebook-invariants.md)
+- Stories: #473
+- 改める: [ADR-0070](0070-the-computation-is-checked-against-the-design-before-the-analyst-reads.md) の 1（「データには触らない」）
+- 関係: [ADR-0100](0100-the-run-command-alone-writes-the-record-of-the-runs.md)、[ADR-0102](0102-the-run-command-tells-the-kinds-an-agent-may-fix.md)、[ADR-0103](0103-a-delegated-conclusion-waits-for-numbers-that-held.md)

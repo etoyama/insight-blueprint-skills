@@ -102,6 +102,7 @@ cross-epic な設計判断・長期制約・`docs/ARCHITECTURE.md` への変更�
 | [0101](0101-the-data-scope-declares-invariants-in-typed-optional-keys-left-out-of-the-digest.md) | データの範囲は不変条件の宣言を型つきの任意のキーで持ち、省いたキーは digest に入らない。知らないキーは残す。集約の種類の機械で読める値は `ratio`・`mean`・`sum`・`count`（ADR-0095 の 3 の数え方のキーに2つ足す） | Accepted |
 | [0102](0102-the-run-command-tells-the-kinds-an-agent-may-fix.md) | 実行エージェントが分析者に聞かずに直してよいのは、notebook の差分が F1〜F3 だけに当たるとき。種類は実行の命令が `ast` で読んで決め、分析者が答えた後かは journal の `reflect` と実行の時刻から読む。直しをやめる理由は命令が `stop_fixing` に出す。走らせる手順は全部 `design_io run` を呼ぶ（ADR-0071 の 5 を改める） | Accepted |
 | [0103](0103-a-delegated-conclusion-waits-for-numbers-that-held.md) | 任された結論は、点検の数の確かめが食い違いになる分析に書かない。`design_io conclude-delegated` が点検と同じ読みで拒み、対話エージェントは理由「数の確かめ: {note}」で「まだ使わない」にする。「計算し直させる」と答えた分析は、渡し直す前に答えを `reflect` として書く（ADR-0089 の 2 を広げる） | Accepted |
+| [0104](0104-the-check-runs-a-notebook-of-local-sources-again-first.md) | 計算の点検の最初の段で、手元のデータソース（CSV、DuckDB）だけを読む notebook を `design_io run-again` で同じ入力でもう1回走らせ、verdict が同じかを層 D として記録する。手元でないデータソースを読む分析は実行ごとに層 D を確かめられないと記録する（ADR-0070 の 1 を改める） | Accepted |
 
 - ADR-0001〜0008 は旧形式のまま残す。ADR-0009 からは新形式（Problem と Decision Analysis の節を持つ）で書く。
 - 開発フローの決定の出典は [flow/](flow/README.md) にある。repo-template の ADR のコピーで、`FLOW-000N` と表記する。
