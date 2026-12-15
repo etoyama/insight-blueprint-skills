@@ -413,7 +413,11 @@ class TestTheRunAgainOfLayerD:
         )
         item = _item(_log(_run(1), run))
         assert item.result is CheckResult.differs
-        assert "（実行し直して書かれなかったか読めなかった verdict 1 件）" in item.note
+        assert item.note == (
+            "同じ入力で実行し直した結果（手元のデータソースだけ）: 合わなかった。"
+            "同じ分析コードを同じデータで実行し直すと、結果が変わった"
+            "（実行し直して書かれなかったか読めなかった verdict 1 件）。"
+        )
 
     @pytest.mark.parametrize(
         ("kind", "said"),
@@ -424,7 +428,7 @@ class TestTheRunAgainOfLayerD:
             ),
             (
                 "not_run_again_yet",
-                "同じ入力での実行し直し（まだしていない。計算の点検の最初の段でする）",
+                "同じ入力での実行し直し（最新の実行では、まだしていない）",
             ),
         ],
     )

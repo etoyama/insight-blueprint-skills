@@ -73,7 +73,7 @@ US-1 AC 6 は、手元のデータソース（DuckDB、CSV）だけを読む分�
 
 A と D を採る。決め手は W1、M1、M2 である。
 
-1. 実行の命令に `design_io run-again --id <id>` を足す。分析設計の `source_ids` が全部カタログにあり、全部が手元のデータソース（`source_probe.is_local_source`。データの確かめが読むのと同じ関数 `_local_path` で、分析のリポジトリの中のファイルに行き着く CSV と DuckDB。`s3://`・`https://` の CSV、`md:` の DuckDB、リポジトリの外のファイル、無いファイルは手元と読まない）のときだけ、
+1. 実行の命令に `design_io run-again --id <id>` を足す。分析設計の `source_ids` が全部カタログにあり、全部が手元のデータソース（`source_probe.is_local_source`。データの確かめが読むのと同じ関数 `_local_path` で、分析のリポジトリの中のファイルに行き着く CSV と DuckDB。環境変数 `database_path_env` で指す DuckDB は、分析者が指すファイルなのでリポジトリの外でもよい。`s3://`・`https://` の CSV、`md:` の DuckDB、リポジトリの外のファイル、無いファイルは手元と読まない）のときだけ、
    notebook を `design_io run` と同じ道でもう1回走らせ、実行を1件足す。`source_ids` が空、カタログに無いデータソースがある、ほかの種類を読む分析は、手元と読まない。
 2. 走らせ直すのは、最新の実行が verdict を書き、今の notebook・verdict・分析設計を指し、その verdict が読めて、最新の実行が走らせ直した実行（層 D の種類 `same_verdict_again` を持つ）でないときだけである。
    走らせないときは実行を足さず、記録を変えず、`{"ran_again": false, "not_run_because": ...}` を出す（`design_run.NotRunBecause`: `not_local`・`not_current`・`unreadable_verdict`・`ran_again`）。

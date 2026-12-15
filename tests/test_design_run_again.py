@@ -293,6 +293,16 @@ class TestTheRunAgain:
         assert DiffKind.outside in again.diff_from_base
 
 
+class TestWhatMoved:
+    def test_metrics_that_are_no_mapping_and_differ_count_as_a_metric(self) -> None:
+        result = invariants.again_result({"metrics": [1]}, {"metrics": [2]})
+        assert result.observed == {
+            "metrics_moved": 1,
+            "parts_moved": 0,
+            "verdict_unread": 0,
+        }
+
+
 class TestWhenThereIsNothingToRunAgain:
     def test_a_design_with_no_run_is_not_run_again(
         self, insight: Path, launched: Callable[..., Launch]
@@ -355,10 +365,7 @@ class TestWhenThereIsNothingToRunAgain:
         assert len(fake.calls) == 1
         design = validate_schema(design_io.load_design(design_id, insight))
         item = invariants_item(design, _log(insight, design_id), current=True)
-        assert (
-            "同じ入力での実行し直し（まだしていない。計算の点検の最初の段でする）"
-            in (item.note)
-        )
+        assert "同じ入力での実行し直し（最新の実行では、まだしていない）" in (item.note)
 
     @pytest.mark.parametrize(
         "source",

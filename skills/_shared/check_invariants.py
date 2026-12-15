@@ -33,7 +33,7 @@ from insight_blueprint.models.run import (
     RunStanding,
 )
 from skills._shared.declared_words import DECLARED_WORDS
-from skills._shared.invariants import AGAIN_KIND
+from skills._shared.invariants import AgainKind
 
 # What each kind of invariant is called on the screens. A kind not here is
 # named as it is written, so a run of a newer plugin still reads.
@@ -68,9 +68,9 @@ KIND_WORDS: Mapping[str, str] = {
     "denominator_count": "分母の件数",
     "close_reads_the_notebook_tables": "最後に渡した表",
     # Layer D: the same input run again (41.10).
-    "same_verdict_again": "同じ入力で実行し直した結果（手元のデータソースだけ）",
-    "not_run_again_yet": "同じ入力での実行し直し（まだしていない。計算の点検の最初の段でする）",
-    "source_not_local": "同じ入力での実行し直し（手元に無いデータソースを読むので、しない）",
+    AgainKind.same_verdict_again: "同じ入力で実行し直した結果（手元のデータソースだけ）",
+    AgainKind.not_run_again_yet: "同じ入力での実行し直し（最新の実行では、まだしていない）",
+    AgainKind.source_not_local: "同じ入力での実行し直し（手元に無いデータソースを読むので、しない）",
 }
 
 # What each count of ``OBSERVED_NAMES`` is called on the screens.
@@ -182,17 +182,25 @@ def _count(name: str, value: float) -> str:
 _WHY_BROKEN = {
     # lineage/declared.py::handed_another_table: no declaration is involved.
     "close_reads_the_notebook_tables": "確かめに渡した表が、分析コードの中の同じ名前の表と違う",
-    AGAIN_KIND: "同じ分析コードを同じデータで実行し直すと、結果が変わった",
+    AgainKind.same_verdict_again: "同じ分析コードを同じデータで実行し直すと、結果が変わった",
 }
-_AFTER_WHY = {AGAIN_KIND: _EVERY_RUN_OTHERWISE}
+# What may have caused a count that is not 0: said once after the counts.
+_AFTER_COUNT = {
+    "metrics_moved": _EVERY_RUN_OTHERWISE,
+    "parts_moved": _EVERY_RUN_OTHERWISE,
+}
 
 
 def _broken(result: InvariantResult) -> str:
     why = _WHY_BROKEN.get(result.kind)
     if why is not None:
-        counts = "、".join(_count(n, v) for n, v in result.observed.items() if v != 0)
+        moved = {n: v for n, v in result.observed.items() if v != 0}
+        counts = "、".join(_count(n, v) for n, v in moved.items())
         said = f"{why}（{counts}）" if counts else why
-        return f"{_kind(result)}: {_BROKE}。{said}。{_AFTER_WHY.get(result.kind, '')}"
+        after = "".join(
+            dict.fromkeys(_AFTER_COUNT[n] for n in moved if n in _AFTER_COUNT)
+        )
+        return f"{_kind(result)}: {_BROKE}。{said}。{after}"
     if not result.observed:
         # 41.3: a declaration that had nothing to be checked against breaks.
         return f"{_kind(result)}: {_BROKE}。{_NO_MATERIAL}。"

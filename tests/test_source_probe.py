@@ -714,3 +714,13 @@ class TestALocalSource:
     )
     def test_any_other_source_is_not_local(self, root: Path, source: dict) -> None:
         assert not source_probe.is_local_source(source, root)
+
+    def test_a_path_that_cannot_be_resolved_is_not_local(
+        self, root: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def unresolved(*_: object) -> Path:
+            raise OSError("a loop of links")
+
+        monkeypatch.setattr(source_probe, "_local_path", unresolved)
+        source = {"type": "csv", "connection": {"file_path": "data/a.csv"}}
+        assert not source_probe.is_local_source(source, root)

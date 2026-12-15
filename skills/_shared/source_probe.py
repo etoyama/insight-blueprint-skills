@@ -720,7 +720,7 @@ def is_local_source(source: Mapping[str, Any], root: Path) -> bool:
         return False
     try:
         _local_path(source, connection, root)
-    except _Refused:
+    except (_Refused, OSError):
         return False
     return True
 

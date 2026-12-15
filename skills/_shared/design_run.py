@@ -60,6 +60,7 @@ from skills._shared.design_files import (
 from skills._shared.design_journal import journal_events
 from skills._shared.design_precheck import catalog_source
 from skills._shared.diff_kinds import classify_diff, fixable_by
+from skills._shared.invariants import AgainKind
 from skills._shared.notebook_files import (
     finite_number,
     is_own_file,
@@ -578,9 +579,13 @@ def run_notebook(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str,
     """
     base = Path(base_dir)
     run = _prepared(design_id, base)
-    local = reads_locally(run.design, base)
+    not_run = (
+        AgainKind.not_run_again_yet
+        if reads_locally(run.design, base)
+        else AgainKind.source_not_local
+    )
     with _running(design_id, base):
-        log, exit_code = _record(run, lambda _: invariants.not_run_again(local=local))
+        log, exit_code = _record(run, lambda _: invariants.not_run_again(not_run))
     return run_json(log, exit_code)
 
 

@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Callable, Iterator, Mapping
+from enum import StrEnum
 from functools import partial
 from itertools import groupby, pairwise
 from typing import cast
@@ -484,13 +485,22 @@ def material_results(
 
 # --- layer D: the same input run again ------------------------------------------
 
-# What a run again found: held or broken.
-AGAIN_KIND = "same_verdict_again"
-# A run of a design that reads local sources only, not run again yet: the
-# first step of the check runs it again.
-NOT_YET_KIND = "not_run_again_yet"
-# A run of a design that reads another source: never run again.
-NOT_LOCAL_KIND = "source_not_local"
+
+class AgainKind(StrEnum):
+    """The kinds of layer D; the check picks its sentence by them (FLOW-0027)."""
+
+    # What a run again found: held or broken.
+    same_verdict_again = "same_verdict_again"
+    # A run of a design that reads local sources only, not run again yet: the
+    # first step of the check runs it again.
+    not_run_again_yet = "not_run_again_yet"
+    # A run of a design that reads another source: never run again.
+    source_not_local = "source_not_local"
+
+
+AGAIN_KIND = AgainKind.same_verdict_again.value
+NOT_YET_KIND = AgainKind.not_run_again_yet.value
+NOT_LOCAL_KIND = AgainKind.source_not_local.value
 
 
 def _moved(
@@ -504,7 +514,7 @@ def _moved(
         if key != "metrics" and before.get(key) != after.get(key)
     ]
     if not all(isinstance(m, dict) for m in metrics):
-        return 0, len(whole) + (metrics[0] != metrics[1])
+        return int(metrics[0] != metrics[1]), len(whole)
     first, second = cast(tuple[dict, dict], metrics)
     return (
         sum(first.get(n) != second.get(n) for n in first.keys() | second.keys()),
@@ -531,8 +541,6 @@ def again_result(
     return counted(InvariantLayer.D, AGAIN_KIND, observed, tuple(observed))
 
 
-def not_run_again(*, local: bool) -> InvariantResult:
+def not_run_again(kind: AgainKind) -> InvariantResult:
     """Layer D of a run that was not run again: not yet, or never for a source not local."""
-    return counted(
-        InvariantLayer.D, NOT_YET_KIND if local else NOT_LOCAL_KIND, None, ()
-    )
+    return counted(InvariantLayer.D, kind.value, None, ())
