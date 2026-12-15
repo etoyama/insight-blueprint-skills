@@ -239,7 +239,7 @@ def test_a_p_value_outside_zero_to_one_breaks_p_value_range(p: float) -> None:
         _layer_a(_verdict({"gap": {**PRIMARY, "p_value": p}})), "p_value_range"
     )
     assert result.outcome is broken
-    assert result.observed == {"p_values": 1, "out_of_range": 1}
+    assert result.observed == {"p_values": 1, "p_out_of_range": 1}
 
 
 @pytest.mark.parametrize("p", [0, 1, 0.5])

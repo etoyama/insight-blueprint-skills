@@ -90,6 +90,24 @@ OBSERVED_NAMES = frozenset(
         "rows_after",  # the rows after them
         "share",  # one count over another, 0 to 1
         "count",  # the denominator the notebook counted
+        # Layer A counts the numbers of the verdict, never a value of one (41.4).
+        "numbers",  # the numbers a metric writes that must be finite
+        "non_finite",  # those that are NaN, infinite, null or no number
+        "intervals",  # the whole intervals of a metric and its groups
+        "reversed",  # the intervals whose lower end is above the upper
+        "level_out_of_range",  # the intervals whose level is not in (0, 1)
+        "value_outside",  # the confidence intervals that leave their value out
+        "p_values",  # the p-values a metric and its groups write
+        "p_out_of_range",  # those that are not from 0 to 1
+        "sample_sizes",  # the sample sizes a primary metric and its groups write
+        "not_count",  # those that are no whole number of 0 or more
+        # Layer B counts calls in the code of the notebook (41.4).
+        "joins",  # the merge calls
+        "unvalidated",  # the merges that pass no validate of one side
+        "try_blocks",  # the try statements from data_prep to verdict
+        "untracked_drops",  # the calls that drop rows outside tracked_pipe
+        "random_calls",  # the calls that draw random numbers
+        "unseeded",  # those that pass no seed
     }
 )
 

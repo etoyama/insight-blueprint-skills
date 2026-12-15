@@ -174,7 +174,10 @@ def _interval_bounds(entry: Entry, capture: RunCapture | None) -> Observation:
 def _p_value_range(entry: Entry, capture: RunCapture | None) -> Observation:
     written = [row["p_value"] for row in _rows(entry) if "p_value" in row]
     out = sum(not (p is not None and 0 <= p <= 1) for p in map(_number, written))
-    return _outcome(len(written), out), {"p_values": len(written), "out_of_range": out}
+    return _outcome(len(written), out), {
+        "p_values": len(written),
+        "p_out_of_range": out,
+    }
 
 
 def _judgment_between_lines(entry: Entry, capture: RunCapture | None) -> Observation:
