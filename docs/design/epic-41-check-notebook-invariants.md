@@ -51,8 +51,19 @@ Epic issue（[#462](https://github.com/etoyama/insight-blueprint-skills/issues/4
 | 4 | 実行時の結果は、`design_io run` だけが書く実行の記録に置く。verdict には置かない |
 | 5 | 任せた実行で不変条件が破れた結果は、任されて「まだ使わない」にする。命令がコードで拒む |
 | 6 | 走査の候補は並べるだけで、送ることを止めない。走査は毎回の実行でも回す |
-| 7 | 実行エージェントは、直してよい種類（F1〜F4）の破れだけを直して走らせ直す。直す前と後を実行の記録に残す |
+| 7 | 実行エージェントは、直してよい種類（決めたときは F1〜F4。下の判断E で F1〜F3 にした）の破れだけを直して走らせ直す。直す前と後を実行の記録に残す |
 | 8 | 検算は、値の材料から計算し直す層 E を既定にする。データソースから数え直すことはこの Epic でしない |
+
+初版は、承認の前に4つのモデル（opus、fable、sonnet、haiku）に反論の立場で読ませた（`pstack:interrogate`）。
+実際のコードに当てて示せた指摘は25件あり、人間は 2026-12-15 に次の5つを決めた。本書はこの5つも前提にする。
+
+| 判断 | 決めたこと |
+|---|---|
+| A | 期間を機械で読むキーは新しい名前（`period_column`、`period_start`、`period_end`）にする。`period` は今までどおり文のまま残す |
+| B | 層 A は主指標の `sample_size` を必須にしない。書かれていれば整数であることを確かめ、無ければ確かめられないと記録する（ADR-0013 を変えない） |
+| C | 新しく記録する点検は、必ず不変条件の項目を持つ。verdict があるのに今の組を指す実行が記録に無ければ食い違い、締めの呼び出しが無い実行は見比べるものが無かった、と読む。分析設計に宣言があるのに締めの呼び出しが無い実行は、US-3 AC 2 のとおり食い違いにする |
+| D | 粒度のキーと分母の期待件数を、データに合わせる観点（`data_fit`）で直したときは、ほかの欄と同じく範囲を変えた印が付く |
+| E | 直してよい種類から F4（`judgment` の導き直し）を外す。判断7の種類は F1〜F3 の3つになる |
 
 データソースから数え直す独立な検算は ADR-0094 の 7 を改めるので、[#463](https://github.com/etoyama/insight-blueprint-skills/issues/463) に出した。
 範囲の印のバグ（#443〜#446）は、この Epic と同じ `COUNTING_KEYS` を触るので、この Epic の後に回す。
@@ -66,14 +77,15 @@ AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
 分析者として、notebook を走らせるたびに、行数・一意性・分母などの不変条件を機械で確かめてほしい。
 分析設計どおりでも数が間違っている結果を、読む前に見つけるためである。
 
-- [ ] AC 1: notebook の実行は実行の命令を通る。命令は実行ごとに、notebook の digest、verdict の digest、不変条件と検算の結果を、実行の記録に1件ずつ足す。
-  前の実行の記録は消さない。
+- [ ] AC 1: notebook の実行は実行の命令を通る。notebook を走らせる手順（`/analysis-notebook`、`/data-lineage`、実行エージェント）は、どれも実行の命令を呼ぶ。
+  命令は実行ごとに、notebook の digest、verdict の digest、分析設計の digest、不変条件と検算の結果を、実行の記録に1件ずつ足す。前の実行の記録は消さない。
 - [ ] AC 2: 実行の記録を書くのは実行の命令だけである。Write と Edit での手書きは、検証 hook が中身を読まずに止める。
-  記録の最新の実行が今の notebook と verdict の組を指さなければ、計算の点検は不変条件の項目を食い違いにする。
+  verdict があるのに、今の notebook・verdict・分析設計の組を指す実行が記録に無ければ、計算の点検は不変条件の項目を食い違いにする。
+  実行の記録そのものが無いときも同じである。
 - [ ] AC 3: 不変条件と検算の評価に LLM を使わない。同じ notebook と同じデータでは、結果は何度評価しても同じである。
-- [ ] AC 4: 不変条件と検算の評価はデータソースを読み直さない。notebook がすでにメモリに持つ表、verdict、lineage の段の記録、notebook のコードだけを読む。
+- [ ] AC 4: 不変条件と検算の評価はデータソースを読み直さない。notebook がすでにメモリに持つ表、verdict、lineage の段の記録、notebook のコード、分析設計だけを読む。
 - [ ] AC 5: 実行の記録が持つのは、不変条件の種類、ラベル、結果、観測した数（行数、重複の数、欠損の数、範囲外の数）だけである。
-  行の値（重複したキーの値、範囲外の値、最大値や最小値）は持たない。ラベルと lineage の段の理由は決めた文字の型に合うものだけを記録する。
+  行の値（重複したキーの値、範囲外の値、最大値や最小値）は持たない。ラベルは決めた文字の型に合うものだけを記録する。lineage の段の理由は実行の記録に持たない。
 - [ ] AC 6: 手元のデータソース（DuckDB、CSV）だけを読む分析は、結論を聞く前に1回、同じ入力で走らせ直し、verdict が同じことを確かめる（層 D）。
   費用のかかるデータソースを読む分析は走らせ直さず、確かめられないと記録する。
 
@@ -83,12 +95,14 @@ AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
 新しい確認の段を増やさないためである。
 
 - [ ] AC 1: 破れが1つでも残る結果は、計算の点検が「済んだ・食い違いなし」と読まない。点検の節は破れた不変条件の名前と観測した数を出す。
-- [ ] AC 2: 実行エージェントが自分で直してよいのは、notebook の差分が直してよい種類（F1〜F4）だけに当たるときである。
-  差分の種類は実行の命令が前の実行の notebook と比べて決め、エージェントは申告しない。直す前と後の実行は両方とも実行の記録に残り、点検の節に「直して通った」と出る。
+  エージェントが直して破れが消えた結果は、点検の節に「直して通った」と、直した中身を添えて出す。
+- [ ] AC 2: 実行エージェントが自分で直してよいのは、notebook の差分が直してよい種類（F1〜F3）だけに当たるときである。
+  差分の種類は、実行の命令が直す前の実行（破れが最初に出た実行）の notebook と今の notebook を比べて決め、エージェントは申告しない。直す前の実行と分析設計の digest が違う実行は、直してよい種類の外と読む。直す前と後の実行は両方とも実行の記録に残る。
 - [ ] AC 3: 直してよい種類に当たらない差分（抽出、絞り込み、欠損の扱い、重複の除去、結合のキー、判定の線、宣言、行が増える段の宣言）で破れが消えても、
-  直したことにしない。食い違いとして出し、ADR-0071 の「計算し直させる」の道に乗せる。
-- [ ] AC 4: 直すと主指標の `judgment` か `sample_size` が変わるとき、同じ種類の直しを2回試したとき、直した実行でほかの不変条件が新しく破れたときは、
-  実行エージェントは直しをやめ、notebook を直す前に戻す。破れは食い違いとして出る。
+  直したことにしない。食い違いとして出し、ADR-0071 の「計算し直させる」の道に乗せる。同じ notebook をもう一度走らせても、後で別の破れを直しても、分析者が答えるまで食い違いのままである。
+- [ ] AC 4: 直すと主指標の `judgment` か、書かれている `sample_size` が変わるとき、同じ種類の直しを2回試したとき、直した実行でほかの不変条件が新しく破れたときは、
+  実行エージェントは直しをやめ、notebook を直す前に戻して走らせ直す。破れは食い違いとして出る。
+  エージェントが直しをやめずに残しても、主指標の `judgment` か `sample_size` が直す前の実行と違う結果は、点検が食い違いにする。
 - [ ] AC 5: 不変条件の評価と直しは、実行の途中で分析者を待たない。分析者が決めることは、実行の前（宣言）と最後（直さなかった食い違い）に集まる。
 - [ ] AC 6: 任せた実行では、破れが残る分析に任された結論を書けない。対話エージェントは任されて「まだ使わない」にし、理由に破れた不変条件を書く。
   結論を書く命令は、破れが残る分析を拒む。
@@ -99,14 +113,17 @@ AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
 保存済みの分析設計と、単独の流れの手間を増やさないためである。
 
 - [ ] AC 1: verdict、lineage の段の記録、notebook のコードだけから導ける不変条件（層 A・B）は、宣言なしで効く。
+  段の記録は締めの呼び出しが渡す。締めの呼び出しが無い実行では、段の記録を読む不変条件は確かめられないと記録する。
 - [ ] AC 2: 宣言が要る不変条件（層 C）は、宣言が無ければ確かめられないと記録し、破れにはしない。
   分析設計に宣言があるのに評価の記録が無ければ、食い違いにする。
 - [ ] AC 3: 不変条件の宣言は分析設計の `data_scope` に機械で読めるキーで書く。評価する表とキーは宣言から決まり、notebook の引数では選べない。
-  宣言を変えると、計算の点検は済んでいないと読む。
+  宣言を変えると、計算の点検は済んでいないと読み、実行の記録の最新の実行は今の組を指さなくなる。
 - [ ] AC 4: 実行の記録の無い保存済みの分析設計と、不変条件の項目を持たない保存済みの点検の記録は、そのまま読める。
-  不変条件の項目が要るのは、実行の記録がある分析設計だけである。
-- [ ] AC 5: 自己点検が粒度のキーと分母の期待件数を直しても、範囲を変えた印は付かない
-  （[ADR-0095](../adr/0095-the-dialogue-agent-fixes-a-mismatch-with-the-data-and-a-design-whose-scope-changed-stays-with-the-analyst.md) の 3 の数え方と同じ扱い）。
+  `data_scope` にキーを足す前と後で、キーを書いていない分析設計の digest は変わらない。新しく記録する点検は、必ず不変条件の項目を持つ。
+- [ ] AC 5: 自己点検が粒度か分母の観点で、粒度のキーと分母の期待件数を直しても、範囲を変えた印は付かない。
+  データに合わせる観点（`data_fit`）で直したときは、ほかの欄と同じく印が付く
+  （[ADR-0095](../adr/0095-the-dialogue-agent-fixes-a-mismatch-with-the-data-and-a-design-whose-scope-changed-stays-with-the-analyst.md) の 3）。
+- [ ] AC 6: 分析設計に書いた不変条件の宣言は、分析ノートの手法の節と、任せる前の確認に出る。
 
 ### US-4: 外へ送る前に、出力に認証情報と個人情報が無いかを機械で見る
 
@@ -131,24 +148,27 @@ AC の正本はここ。AC は守りたい規則で書く（FLOW-0013）。
 ## Stories
 
 Story issue と、ユーザーストーリーの対応。Story issue は、人間が初版を承認した後に PM セッションが起票する。
-同じファイルを触る Story は同じ波に置かない。
+同じファイルを触る Story は同じ波に置かない。`docs/UBIQUITOUS_LANGUAGE.md` と `docs/ARCHITECTURE.md` だけは例外で、同じ波の Story が行を足す。
+ぶつかったら、後から積む Story が rebase で解く。
 
 | Story issue | 波 | User Story | 扱う AC | 前提 |
 |---|---|---|---|---|
-| 起票前 41.1 実行の命令と実行の記録 | 1 | US-1、US-2 | US-1 AC 1・2・5、US-2 AC 2 のうち直す前と後の実行と差分の種類を記録に持つ所 | — |
-| 起票前 41.2 宣言と値の材料の形 | 1 | US-3、US-5 | US-3 AC 3・5、US-5 AC 1 のうち verdict の材料の欄 | — |
-| 起票前 41.3 結合の件数と段の名前を記録し、層 C を評価する | 2 | US-1、US-3 | US-1 AC 4、US-1 AC 3 のうち層 C、US-3 AC 2 のうち宣言が無ければ確かめられないと記録する所 | 41.1、41.2 |
-| 起票前 41.4 層 A と、層 B のコードを読む部分 | 2 | US-1、US-3 | US-3 AC 1、US-1 AC 3 のうち層 A・B | 41.1 |
+| 起票前 41.1 実行の命令と実行の記録 | 1 | US-1、US-2 | US-1 AC 1 のうち命令が実行の記録に足す所、US-1 AC 2 のうち命令だけが書く所、US-1 AC 5、US-2 AC 2 のうち直す前の実行の番号と差分の種類を記録に持つ所、US-3 AC 3 のうち宣言を変えると最新の実行が今の組を指さなくなる所 | — |
+| 起票前 41.2 宣言と値の材料の形 | 1 | US-3、US-5 | US-3 AC 3 のうちキーで書く所と点検が済んでいないと読む所、US-3 AC 5、US-3 AC 4 のうちキーを足しても digest が変わらない所、US-5 AC 1 のうち verdict の材料の欄 | — |
+| 起票前 41.3 結合の件数と段の名前を記録し、層 C を評価する | 2 | US-1、US-3 | US-1 AC 4、US-1 AC 3 のうち層 C、US-3 AC 2 のうち宣言が無ければ確かめられないと記録する所、US-3 AC 3 のうち評価する表とキーを notebook の引数で選べない所 | 41.1、41.2 |
+| 起票前 41.4 層 A と、層 B のコードを読む部分 | 2 | US-1、US-3 | US-3 AC 1 のうち verdict と notebook のコードから導く不変条件、US-1 AC 3 のうち層 A・B | 41.1 |
 | 起票前 41.8 外へ送る前と実行の後の走査 | 2 | US-4 | US-4 AC 1〜5 | 41.1 |
-| 起票前 41.5 層 E と、層 B の段の記録を読む部分 | 3 | US-5、US-3 | US-5 AC 1 の残り、US-5 AC 2・3、US-3 AC 1 のうち段の記録から導く不変条件 | 41.2、41.3、41.4 |
-| 起票前 41.6 点検の項目に不変条件を足す | 3 | US-2、US-3 | US-2 AC 1、US-3 AC 2 の残り、US-3 AC 4 | 41.3、41.4 |
-| 起票前 41.7 直してよい種類だけを直して走らせ直す | 3 | US-2 | US-2 AC 2 の残り、US-2 AC 3・4・5 | 41.3、41.4 |
+| 起票前 41.5 層 E と、層 B の段の記録を読む部分 | 3 | US-5、US-3 | US-5 AC 1 の残り、US-5 AC 2・3、US-3 AC 1 のうち段の記録から導く不変条件、US-1 AC 3 のうち層 E | 41.2、41.3、41.4 |
+| 起票前 41.6 点検の項目に不変条件を足す | 3 | US-2、US-3 | US-2 AC 1、US-2 AC 3 のうち点検が食い違いにする所、US-1 AC 2 のうち点検が食い違いにする所、US-3 AC 2 の残り、US-3 AC 4 の残り | 41.1、41.3、41.4 |
+| 起票前 41.7 直してよい種類だけを直して走らせ直す | 3 | US-2 | US-1 AC 1 のうち走らせる手順が命令を呼ぶ所、US-2 AC 2 の残り、US-2 AC 3 のうち命令が差分の種類を決める所、US-2 AC 4・5 | 41.1、41.3、41.4 |
 | 起票前 41.9 任せた実行で破れた結果を「まだ使わない」にする | 4 | US-2 | US-2 AC 6 | 41.6、41.7 |
-| 起票前 41.10 手元のデータソースで走らせ直して確かめる（層 D） | 4 | US-1 | US-1 AC 6 | 41.6 |
+| 起票前 41.11 宣言を分析ノートと任せる前の確認に出す | 4 | US-3 | US-3 AC 6 | 41.2、41.6 |
+| 起票前 41.10 手元のデータソースで走らせ直して確かめる（層 D） | 5 | US-1 | US-1 AC 6 | 41.6、41.9 |
 
 - 41.8 は画面を初めて変える Story なので、その後に人間が実物の画面と言い回しの一覧を読む（FLOW-0019）。
-  画面に言葉を出す 41.6・41.7・41.9 は、その段の後に始める。41.5 は画面に言葉を出さないので待たない。
+  画面に言葉を出す 41.6・41.7・41.9・41.11 は、その段の後に始める。41.5 は画面に言葉を出さないので待たない。
 - 41.3 は千万行の表で層 C の評価にかかる時間とメモリを計測し、結果を本書に書く（複数キーの一意性はメモリが倍になりうる）。
+- 41.10 は、任せた実行で層 D を回す所を `skills/analysis-auto/references/delegation.md` に書く。同じファイルを 41.9 が触るので、41.9 の後の波5に置く。
 - 最後の波の後、ゲートの前に、合成のテーマで流れ（宣言、実行、直し、点検、任された「まだ使わない」）を端から端まで通すテストを置く
   （[ADR-0090](../adr/0090-run-a-flow-across-stories-end-to-end-before-the-gate.md)）。
 - ADR は 0100〜0104 をこの Epic に振った。次の3本は、該当する Story が書く。初版では書かない。
@@ -160,16 +180,17 @@ Story ごとに触る所:
 
 | Story | 触る所 |
 |---|---|
-| 41.1 | `src/insight_blueprint/models/`（実行の記録の型。直す前と後、差分の種類、検算の材料、走査の候補の欄まで、形の全部を決める）、`skills/_shared/` に新しいモジュール（実行の命令の本体、評価を呼ぶ関数と走査を呼ぶ関数。この2つは中身を空で置く）、`skills/_shared/design_io.py`（命令の表に1行足すだけ）、`hooks/validate-design.py` と `hooks/hooks.json` |
-| 41.2 | `src/insight_blueprint/models/design.py`（`DataScope` のキー）、`src/insight_blueprint/models/precheck.py`（`COUNTING_KEYS`）、`skills/analysis-notebook/references/notebook-contract.md`（指標の任意の項目に材料を足す）、`skills/analysis-design/`（宣言の書き方） |
-| 41.3 | `src/insight_blueprint/lineage/tracker.py`（`LineageSession` に、件数を記録する結合、段に名前を付ける呼び出し、締めの呼び出しを足す。`StepRecord` を広げる）、`skills/analysis-notebook/references/notebook-contract.md`（Lineage calls と cell の規則） |
+| 41.1 | `src/insight_blueprint/models/`（実行の記録の型。直す前の実行の番号、直す前の実行との差分の種類、主指標の値、走査の候補の種類と件数の欄まで、形の全部を決める。`RunLog` は `models/check.py` ではなく新しいファイルに置く。`RunLog.standing()` と、その返す値の形（主指標が違う読みも含む）も作る。主指標を比べる規則の中身だけは 41.7 が足す。直す前の実行の番号を決める手順（引き継ぐか、この実行を直す前の実行にするか）は 41.1 が作る。verdict に書く値の材料の形は 41.2 が決める）、`skills/_shared/` に新しいモジュールを3つ（実行の命令の本体、評価のモジュール、走査のモジュール。評価と走査は別のファイルにし、命令が呼ぶ関数だけを中身が空のまま置く）、`skills/_shared/design_io.py`（命令の表に1行足すだけ）、`hooks/validate-design.py` と `hooks/hooks.json`、`docs/ARCHITECTURE.md`（Domain Model の図。`tests/docs/test_canonical_docs.py` が、図と `models/` のクラスが同じことを確かめる） |
+| 41.2 | `src/insight_blueprint/models/design.py`（`DataScope` のキー。期待件数と許容幅、列ごとの値域のように形を持つキーにクラスを足すなら、`docs/ARCHITECTURE.md` の Domain Model の図も直す）、`src/insight_blueprint/models/precheck.py`（`COUNTING_KEYS`）、`skills/analysis-notebook/references/notebook-contract.md`（指標の任意の項目に材料を足す）、`skills/analysis-design/`（宣言の書き方） |
+| 41.3 | `src/insight_blueprint/lineage/tracker.py`（`LineageSession` に、件数を記録する結合、段に名前を付ける呼び出し、締めの呼び出しを足す。`StepRecord` を広げる。宣言は実行の命令から受け取り、`src/insight_blueprint` の中では分析設計のファイルを探さない）、`skills/analysis-notebook/references/notebook-contract.md`（Lineage calls と cell の規則） |
 | 41.4 | 評価のモジュール（層 A と、層 B のうち notebook のコードを読む部分） |
 | 41.8 | 走査のモジュール、`skills/tree-upload/SKILL.md` と `skills/report-export/SKILL.md`（Step 3 の KEEP ゲート）、`docs/UBIQUITOUS_LANGUAGE.md`（分析者に見せる言葉） |
 | 41.5 | 評価のモジュール（層 E と、層 B のうち段の記録を読む部分） |
-| 41.6 | `src/insight_blueprint/models/check.py`（`CheckSubject`、`CODE_SUBJECTS`、`COMPARED_FIELDS`）、`skills/_shared/design_check.py::code_items`、`skills/_shared/design_note.py` と `skills/_shared/design_note_check.py`（点検の節と点検の1行）、`skills/analysis-reflection/references/computation-check.md`。点検の状態は、この4か所が同じ値を出している |
-| 41.7 | `skills/analysis-notebook/SKILL.md`（Step 4 と Step 5）、`skills/analysis-notebook/references/notebook-contract.md`（直してよい種類）、`skills/analysis-auto/references/execution-brief.md`、実行の命令（差分の種類を決める所） |
-| 41.9 | `skills/_shared/design_journal.py`（任された結論を拒む所）、`skills/analysis-auto/references/delegation.md`、戻ったときの画面の節を作るモジュール（`skills/_shared/delegated_words.py`） |
-| 41.10 | 実行の命令（走らせ直す道）、`skills/analysis-reflection/SKILL.md`（結論を聞く前に回す所） |
+| 41.6 | `src/insight_blueprint/models/check.py`（`CheckSubject`、`CODE_SUBJECTS`、`COMPARED_FIELDS`、`required_subjects`、`CheckItem` が食い違いに cell の名前を求める規則）、`docs/ARCHITECTURE.md`（Domain Model の図）、`skills/_shared/design_check.py::code_items`、`skills/_shared/design_note.py` と `skills/_shared/design_note_check.py`（点検の節と点検の1行）、`skills/analysis-reflection/references/computation-check.md`、`skills/analysis-reflection/references/design-ask.md`（不変条件の行に出す文）。点検の状態は、この4か所が同じ値を出している |
+| 41.7 | `skills/analysis-notebook/SKILL.md`（Step 4 と Step 5）、`skills/analysis-notebook/references/notebook-contract.md`（直してよい種類）、`skills/analysis-auto/references/execution-brief.md`、`skills/data-lineage/SKILL.md`（Running the notebook）、`tests/skills/_notebook_run.py`、実行の命令（差分の種類を決める所と、分析者が答えた後の実行に印を書く所）、`RunLog.standing()`（主指標を比べる規則。US-2 AC 4 のうち点検が食い違いにする所） |
+| 41.9 | `skills/_shared/tree_delegation.py::require_conclusion_mark`（任された結論を拒む所。`design_io.py::conclude_delegated` がこれを渡している）、`skills/analysis-auto/references/delegation.md`、戻ったときの画面の節を作るモジュール（`skills/_shared/delegated_words.py`） |
+| 41.11 | `skills/_shared/design_note.py::_data_scope`（手法の節）、`skills/_shared/handover.py::_values`、`skills/_shared/handover_words.py`、`skills/_shared/tree_render_handover.py`（任せる前の確認の行と、その言葉） |
+| 41.10 | 実行の命令（走らせ直す道）、`skills/analysis-reflection/SKILL.md`（結論を聞く前に回す所）、`skills/analysis-auto/references/delegation.md`（任せた実行で回す所） |
 
 ### Story への申し送り
 
@@ -177,23 +198,60 @@ Story ごとに触る所:
 
 - 41.1: `hooks/hooks.json` は今 `Write|Edit|MultiEdit` だけを見ている。Bash の書き込みを文字の照合で拒んでも、`python -c` などを取りこぼす
   （[#317](https://github.com/etoyama/insight-blueprint-skills/issues/317) と同じ種類の穴）。
-  守りの主は実行の記録が持つ digest の組にする。今の notebook と verdict を指さない記録は、計算の点検が食い違いにする（US-1 AC 2）。
+  守りの主は実行の記録が持つ digest の組にする。今の notebook・verdict・分析設計を指さない記録は、計算の点検が食い違いにする（US-1 AC 2）。
   digest を計算して記録を作り直す書き込みは、この守りでも見つけられない。塞ぐ範囲と残る穴は、41.1 の ADR に書く。
 - 41.1: `skills/_shared/design_io.py` は762行で、上限の1000行（[ADR-0099](../adr/0099-each-module-of-the-plugin-stays-at-or-under-1000-lines.md)）に近い。
   実行の命令の本体は別のモジュールに置き、`design_io.py` には命令の表の1行だけを足す。
-- 41.1: 実行の命令は差分の種類を決めるためと、直しをやめたときに戻すために、前の実行の notebook の本文が要る。
+- 41.1: 実行の命令が差分の種類を決めるためと、直しをやめたエージェントが notebook を戻すために、直す前の実行の notebook の本文が要る。
   digest だけでは比べられないので、本文をどこに持つかを決める。
-- 41.1: notebook はサブプロセスで走る。層 C の結果と段の記録を notebook から実行の命令へ渡す道（Domain Model の `RunCapture`）を決める。
+- 41.1: notebook はサブプロセスで走る。次の2つの道を決める。
+  - 実行の命令から notebook へ、分析設計の宣言を渡す道。`.insight` の場所を決める関数は `skills/_shared/design_files.py` にあり、
+    notebook が import できる `src/insight_blueprint` には無い。締めの呼び出しは分析設計のファイルを自分で探さず、命令から渡された宣言で評価する。
+  - notebook から実行の命令へ、層 C の結果と段の記録を渡す道（Domain Model の `RunCapture`）。
   notebook はエージェントが書くので、渡す道に notebook のコードが直接書けることは残る穴になる。41.1 の ADR に書く。
-- 41.1: 波2の 41.3・41.4・41.8 が同じファイルを触らないように、評価を呼ぶ関数と走査を呼ぶ関数を、中身が空のまま 41.1 で置く。
+  締めの呼び出しを書かないことは穴にしない。点検の項目が、分析設計に宣言が無ければ「見比べるものが無かった」に、宣言があれば食い違いになる（判断C、US-3 AC 2）。
+- 41.1: 実行の命令がどの環境で notebook を走らせるかを決める。`bin/design_io` は `uv run python -m skills._shared.design_io` で、
+  `--extra notebook` も `--with` も付けない。dev の dependency group（`pyproject.toml`）に pandas、matplotlib、scikit-learn、statsmodels があるので、これらの import は `--with` が無くても通る。
+  group に無い手法のパッケージは入らない。許可リストに書いていなくても dev の group のパッケージが import できることは、パッケージ許可リストの守りの穴として 41.1 の ADR に書く。今の実行は `uv run --project ... --extra notebook [--with <pip名>]` で、`--with` はエージェントが足している
+  （`notebook-contract.md` の「Supplying an allowlisted package to the run」）。命令は分析設計の id だけを受け取るので、
+  `.insight/rules/package_allowlist.yaml` を読んで `--with` を組むのは命令の側になる。
+- 41.1: 波2の 41.3・41.4・41.8 が同じファイルを触らないように、評価のモジュールと走査のモジュールを別のファイルで作り、命令が呼ぶ関数を中身が空のまま置く。
+  波2では、評価のモジュールを 41.4 だけが、走査のモジュールを 41.8 だけが書く。
+- 41.2: `fields_digest`（`src/insight_blueprint/models/check.py`）は `data_scope` を丸ごと hash する。
+  足すキーを既定値つきの欄として `DataScope` に足すと、キーを書いていない保存済みの分析設計の digest が変わり、
+  点検と事前確認が全部「済んでいない」になる。キーは、省いたときに digest に入らない形で持つ（US-3 AC 4）。
+- 41.2: `DataScope` は `extra="allow"` なので、今は綴りを間違えたキー（`grain_key`）も、型の違う値（文字列の `grain_keys`）も検証を通る。
+  足すキーの型と、知らないキーをどう扱うかを決める。文で書く `period` は今までどおり受ける（判断A）。
+- 41.2: 層 E が照らす集約の種類は、分析設計の指標の `aggregation`（`Metric.aggregation`。今は自由な文字で、既定は空）である。
+  機械で読める値の一覧を決める。
+- 41.7: 直す前の実行は、分析者が食い違いに答えるまで引き継ぐ。直してよい種類の外の差分で破れが消えた結果は、それまで食い違いのままである（US-2 AC 3）。
+  分析者が答えた後の実行まで引き継ぐと、「計算し直させる」と答えて書き直した実行にも同じ問いが出る（ADR-0071 の 4）。
+  そこで、分析者が食い違いに答えた後の最初の実行は、直す前の実行を引き継がない。実行の命令が、その実行の記録に印（`after_answer`）を書く。
+  答えた後かどうかは、エージェントの申告ではなく、答えの記録を命令が読んで決める。どの記録を読むか（無ければどこに持つか）を 41.7 が決める。
+- 41.7: US-2 AC 4 の直しをやめる条件のうち、点検が読むのは主指標の変化だけである。同じ種類の直しを2回試したかと、直した実行でほかの不変条件が新しく破れたかは、
+  点検が読まない（間の実行を読まないため）。この2つは、実行エージェントの手順と、手順の文を確かめる構造テストで守る。
+  新しく破れた不変条件が最新の実行に残っていれば、点検は「破れがある」と読む。
+- 41.6: 次の3つの実行も、直す前の実行と比べると差分の種類が「外」になり、食い違いとして出る。
+  分析者が分析設計の宣言を直して走らせ直した実行、直して通った後に notebook を書き換えた実行、エージェントの書き換えで出た破れを書き換える前の notebook に戻して消した実行である。
+  問いの文に、どちらに当たるかを書く。分析者は「このまま読む」と答えて抜ける。
 - 41.8: 小さい群と読む件数の線（k）に根拠が無い（判断6）。既定値と、`.insight/config.yaml` で変えられるかを 41.8 が決める。
 - 41.9: 機械で確かめた破れで任された結論を拒むことは、ADR-0089 の 2（分母・粒度・主指標に触れる指摘が出た分析を「まだ使わない」にする）を広げる。
   ADR にするか本書の Decisions に書くかを 41.9 が決める（ADR-0103・0104 が空いている）。
+- 41.9: 戻ったときの画面は、列の見出しに「確かめ」を、任されて決めた判断のレビューの意味で使っている（`delegated_words.py` の `CHECK_HEADER`）。
+  不変条件を見せる言葉の案「数の確かめ」と、同じ画面で意味が2つになる。41.9 が見本で確かめ、人間が画面を読む段で決める。
 - 41.10: 走らせ直した実行を実行の記録にどう持つか（2回目の実行が図と verdict を書き直すことの扱いを含む）と、任せた実行で誰がいつ回すかを決める。
 - 41.6: 見本を作って分かったこと。点検の結果の今の言葉（分析設計どおり、分析設計と違う、見比べるものが無かった）は、不変条件の行に合わない。
   見本では、この行だけ別の言葉（合っている、合わなかった所がある、エージェントが直して通った、確かめるものが無かった）を出した。
   点検の1行と、節の「この点検は、数が正しいか（計算し直していない）…は確かめていない」の文も書き換えが要る。
   見本は今の部品（表と文）で組んだが、`CheckSubject` に値が無いので、`check_section` そのものは通していない。
+- 41.6: 食い違いへの問いは今「分析設計どおりに計算し直させますか」と聞く（`skills/analysis-reflection/references/design-ask.md`）。
+  不変条件の破れは「分析設計と違う計算」ではない。宣言が実データと合わない破れは、計算し直しても同じ破れに戻る。
+  問いの段の数と答えの2択は変えずに、不変条件の行に出す文を 41.6 が見本で確かめる。次の2つの文は必ず入れる。
+  - 実行の記録が無い、または今の組を指さない食い違いでは、「実行の命令で走らせ直すと確かめられる」こと。
+  - 宣言と実データが合わない破れでは、直すのは分析設計の宣言であること。
+- 41.6: 保存済みの9項目の点検の記録は、読むときだけ不変条件の項目が無いことを認める。新しく書く記録は項目を必ず持つ（判断C）。
+  `CheckItem` は今、食い違いに notebook の cell の名前を求める。組を指さない食い違いは読んだ cell が無いので、不変条件の項目ではこの規則を外す。
+  「直して通った」は `CheckResult` に値を足さず、`agrees` の項目に直した中身を添える形で持つ。
 - 41.6: 計算の点検の定義は「数が正しいかは確かめない」と言っている。不変条件の項目を足すと、この文は点検エージェントが読む項目だけの話になる。
   用語集の「計算の点検」「点検の項目」「食い違い」の定義は、41.1 の ADR と一緒に 41.6 が書き直す。
 
@@ -209,7 +267,7 @@ Story ごとに触る所:
 
 - Epic 範囲内: [docs/PRD.md](../PRD.md) のコアバリュー「notebook 契約 & lineage」を前進させる。
   [docs/ARCHITECTURE.md](../ARCHITECTURE.md) のコンポーネントでは、`design_io`（実行の命令を足す）、`insight_blueprint.lineage`、計算の点検、検証 hook、
-  `/analysis-notebook`、`/analysis-auto` の実行エージェント、`/tree-upload` と `/report-export` の KEEP ゲートを前進させる。
+  `/analysis-notebook`、`/data-lineage`（notebook を走らせる手順）、`/analysis-auto` の実行エージェント、`/tree-upload` と `/report-export` の KEEP ゲートを前進させる。
 - Epic 範囲外:
   - データソースから数え直す独立な検算。ADR-0094 の 7（データソースに問い合わせる命令はデータの確かめだけ）を改めるので、#463 に委ねる。
   - 範囲の印のバグ（#443〜#446）。この Epic の後に回す。
@@ -222,10 +280,12 @@ Story ごとに触る所:
   - cell の数と並び（理由: ADR-0045。締めの呼び出しは verdict の cell の中に置き、cell は足さない）。
   - 点検エージェントが読む項目と、その読み方（理由: 不変条件はコードが決める項目で、点検エージェントの返事では上書きできない。ADR-0070 の 6）。
     `computation-check.md` に足すのは、点検エージェントは不変条件の項目を返さない、という文だけである。
-  - `/analysis-reflection` の終え方の問いと、食い違いへの問い（理由: 不変条件の食い違いは ADR-0071 の 2〜4 の道にそのまま乗る。新しい確認の段を足さない）。
+  - `/analysis-reflection` の終え方の問いと、食い違いへの問いの段の数と答えの2択（理由: 不変条件の食い違いは ADR-0071 の 2〜4 の道にそのまま乗る。新しい確認の段を足さない）。
+    不変条件の行に出す文だけは 41.6 が足す。
   - 結果のレビューが見るものと、勧める目安（理由: ADR-0071 の 6・7 を変えない）。
   - データの確かめ（`design_io probe`、`skills/_shared/source_probe.py`）（理由: 実行の命令はデータソースに問い合わせない。ADR-0094 の 7 を変えない）。
   - `src/insight_blueprint/models/precheck.py` のうち、`COUNTING_KEYS` に足す2行のほか（理由: #443〜#446 が範囲の印の規則を直す。重なる変更を避ける）。
+    `_scope_changes_of` は触らないので、`data_fit` の観点の直しには今までどおり印が付く（判断D）。
   - 分析者への確認（ADR-0064）の条件（理由: 宣言が実データと合わないときも、実行エージェントは宣言を直さず、破れとして記録して最後に出す。途中で聞く点を増やさない）。
   - `tests/skills/test_connection_guard_structure.py` と `test_connection_boundary_structure.py` が守る規則
     （理由: 実行の命令は `connection` を読まない。接続の値を書くのは今までどおり notebook の `data_load` の cell だけである）。
@@ -233,24 +293,25 @@ Story ごとに触る所:
 ## Architecture
 
 notebook の実行を実行の命令（`design_io run`）に移す。この命令だけが書く実行の記録（`.insight/designs/{id}_runs.yaml`）に、
-実行ごとの notebook の digest、verdict の digest、不変条件と検算の結果を足す。
-`design_io check` は記録の最新の実行を読み、計算の点検の新しい項目（不変条件）1つにまとめる。点検の記録、食い違いの出し方、終え方の問いは今のまま使う。
+実行ごとの notebook の digest、verdict の digest、分析設計の digest、不変条件と検算の結果を足す。
+`design_io check` は実行の記録を読み、計算の点検の新しい項目（不変条件）1つにまとめる。点検の記録、食い違いの出し方、終え方の問いは今のまま使う。
 
 ```mermaid
 flowchart TD
     AG["実行エージェント / 同じセッション<br/>skills/analysis-notebook/SKILL.md Step 4・5"] -->|"1 notebook を書く"| NB[("notebooks/&#123;id&#125;.py")]
     AG -->|"2 実行する（分析設計の id だけを渡す）"| RUN["design_io run<br/>実行の命令"]
-    RUN -->|"サブプロセスで走らせる"| NBRUN["notebook の実行<br/>insight_blueprint.lineage"]
-    D[("designs/&#123;id&#125;_hypothesis.yaml<br/>data_scope の宣言")] -->|"締めの呼び出しが宣言を読む"| NBRUN
+    D[("designs/&#123;id&#125;_hypothesis.yaml<br/>data_scope の宣言")] -->|"宣言を読む"| RUN
+    RUN -->|"サブプロセスで走らせ、宣言を渡す"| NBRUN["notebook の実行<br/>insight_blueprint.lineage"]
     NBRUN -->|"verdict を書く"| V[("notebooks/&#123;id&#125;_verdict.json")]
     NBRUN -->|"段の記録、結合の件数、層 C の結果"| RUN
-    RUN -->|"層 A・B・E を評価する<br/>verdict、段の記録、notebook のコードを読む"| EV["評価<br/>LLM もデータソースも使わない"]
+    RUN -->|"層 A・B・E を評価する<br/>verdict、段の記録、notebook のコード、分析設計を読む"| EV["評価<br/>LLM もデータソースも使わない"]
     RUN -->|"走査する"| SC["走査<br/>verdict の文、図の題、コードの定数"]
     RUN -->|"実行を1件足す"| R[("designs/&#123;id&#125;_runs.yaml<br/>実行の記録")]
     RUN -.->|"破れと差分の種類を返す"| AG
+    DL["/data-lineage<br/>skills/data-lineage/SKILL.md"] -->|"実行する"| RUN
     AG -->|"3 直してよい種類だけ直して、もう一度 2"| NB
     AG -->|"4 点検"| CK["design_io check"]
-    CK -->|"最新の実行を読み、不変条件の項目を作る"| R
+    CK -->|"実行の記録を読み、不変条件の項目を作る"| R
     CK --> C[("designs/&#123;id&#125;_check.yaml")]
     C --> NOTE["分析ノート<br/>点検の節"]
     C --> REF["/analysis-reflection<br/>終え方の問いの冒頭"]
@@ -263,16 +324,18 @@ flowchart TD
 ### 不変条件の層
 
 不変条件と検算は5つの層に分ける。層 A・B・E は宣言なしで効き、層 C は分析設計の宣言が要る。層 D は実行をもう1回するので、手元のデータソースのときだけ回す。
-どの層も、評価するのは実行の命令と、命令が走らせた notebook の中の締めの呼び出しである。エージェントは評価するかどうかを選べない。
+層 A・E と、層 B のうち notebook のコードを読む部分は、実行の命令が実行の後に評価する。notebook の書き方では外せない。
+段の記録と層 C の結果は、notebook の中の締めの呼び出しが渡す。締めの呼び出しが無い実行では、段の記録を読む層 B と層 C は確かめられないになり、
+点検の項目は、分析設計に宣言が無ければ「見比べるものが無かった」に、宣言があれば食い違いになる（判断C、US-3 AC 2）。実行の命令を通さない実行は実行の記録に残らないので、点検の項目は食い違いになる。
 
 | 層 | 不変条件 | 捕まえる誤り | 読むもの | 評価する所 |
 |---|---|---|---|---|
 | A | 指標の値・判定の線・区間の端が有限である。`sample_size` が 0 の群の欠損だけは許す | 空の群の平均や0除算が NaN で書かれる | verdict | 実行の後 |
 | A | `interval` で lower ≤ upper、0 < level < 1。値が区間の外にあれば破れ。点推定を含まないことがある種類の区間は除く | 別の量の区間を写した、端の取り違え | verdict | 実行の後 |
 | A | `p_value` が 0 以上 1 以下 | 検定統計量を p の欄に書いた | verdict | 実行の後 |
-| A | 値が2本の線の間なら `judgment` は `inconclusive`。`hypothesis_direction` は主指標の `judgment` と同じ | 判定の書き間違い | verdict | 実行の後 |
-| A | 主指標の `sample_size` が整数で書かれている | 件数の欄の書き忘れ、文字の混入 | verdict | 実行の後 |
-| B | 段の連続: 段 n の `rows_before` は段 n−1 の `rows_after` と同じ。最初の段は `raw_df` の行数、data_prep の終わりの段は `df_clean` の行数と同じ | `tracked_pipe` を通さずに行を変えた | 段の記録 | 実行の後 |
+| A | 値が2本の線の間なら `judgment` は `inconclusive`。`hypothesis_direction` は主指標の `judgment` と同じ | 判定の書き間違い | verdict と、締めの呼び出しが渡す `hypothesis_direction`（verdict には無い） | 実行の後 |
+| A | 主指標の `sample_size` は、書かれていれば整数である。無ければ確かめられないと記録する（ADR-0013 のとおり任意） | 件数の欄への文字の混入 | verdict | 実行の後 |
+| B | 段の連続: 段は表ごとに連なる（2つ目のデータソースの段は別の列にする）。同じ表で、段 n の `rows_before` は段 n−1 の `rows_after` と同じ。主の表の最初の段は締めの呼び出しが受けた `raw_df` の行数、data_prep の終わりの段は `df_clean` の行数と同じ | `tracked_pipe` を通さずに行を変えた | 段の記録と、締めの呼び出しが渡す `raw_df` の行数 | 実行の後 |
 | B | 行数が増える段は、増えることを宣言していて、その段の関数に結合・展開・連結がある | 1対多の結合による重複、理由の無い宣言 | 段の記録と notebook のコード | 実行の後 |
 | B | 結合は、件数を記録する結合の呼び出しを通るか、`validate="1:1"` か `"m:1"` を渡す。`m:m` は行が増える段の宣言と組でだけ認める | カーディナリティを決めない結合 | notebook のコード | 実行の後 |
 | B | `data_prep` から `verdict` の cell に try が無い。行を減らす呼び出し（`drop_duplicates`、`head` など）が `tracked_pipe` の外に無い | 失敗を握りつぶす、重複を黙って消す | notebook のコード | 実行の後 |
@@ -280,14 +343,14 @@ flowchart TD
 | C | 粒度のキーで一意で、キーに欠損が無い | 重複による二重計上、群から黙って漏れる行 | 宣言と `df_clean` | 実行の中（締め） |
 | C | 期間と値域（日付の列が期間に収まる、率が 0 以上 1 以下） | 期間のずれ、% と率の取り違え | 宣言と `df_clean` | 実行の中（締め） |
 | C | 落とした行の割合が上限以下 | 欠損の除外で対象が偏った | 宣言と段の記録 | 実行の中（締め） |
-| C | 分母の件数が、宣言した期待件数と許容幅に収まる。期待件数の無い分析は、データの確かめの行数と照らす | 分母に別の集合を置いた | 宣言、設計の事前確認の記録 | 実行の後 |
-| E | 主指標と各群で、値が材料から計算し直した値と合う（宣言した集約の種類に合わせる） | 比の平均と平均の比の取り違え、別の列で割った | verdict | 実行の後 |
+| C | 分母の件数が、宣言した期待件数と許容幅に収まる。期待件数の無い分析は、確かめられないと記録する | 分母に別の集合を置いた | 宣言、`results` の全体の分母（材料）、名前を付けた段の行数 | 実行の中（締め） |
+| E | 主指標と各群で、値が材料から計算し直した値と合う。集約の種類は分析設計の指標の `aggregation` と照らし、verdict の材料が書いた種類と違えば破れにする。分析設計に無ければ、材料が書いた種類で計算し直し、照らせなかったことを記録する | 比の平均と平均の比の取り違え、別の列で割った | verdict と分析設計 | 実行の後 |
 | E | 群が分母を分けるとき、群の分子の合計・分母の合計・`sample_size` の合計が、全体と合う | 欠損の群が黙って落ちた、群の重なり、全体の行の混入 | verdict | 実行の後 |
 | E | 全体の分母が、名前を付けた段の行数と合う | 分析の cell の絞り込みや結合で分母が変わった | verdict と段の記録 | 実行の後 |
 | D | 同じ入力で走らせ直した verdict が同じ | 種の無い乱数、並び順に頼った処理 | 2回目の実行 | 結論を聞く前に1回 |
 
-- 同じ表から両辺を数える照合は分母の集合そのものの誤りを捕まえない（両辺が一緒にずれる）。そのため分母は、宣言した期待件数かデータの確かめの行数という、
-  notebook の外の数と照らす。
+- 同じ表から両辺を数える照合は分母の集合そのものの誤りを捕まえない（両辺が一緒にずれる）。そのため分母は、宣言した期待件数という notebook の外の数と照らす。
+  データの確かめの行数は表全体の行数で、絞り込みのある分母とは比べられない（ADR-0094 の Negative）ので、照らす先にしない。
 - 層 E は記録された数を使うだけなので、点検エージェントは計算し直さない（ADR-0070）ことにも、
   対話エージェントが任せる前に答えを計算しない（[ADR-0093](../adr/0093-the-dialogue-agent-may-see-the-data-before-the-check-but-not-the-answer.md)）ことにも触れない。
   回帰の係数のように材料で書けない指標は、層 E の外に置く。
@@ -300,17 +363,40 @@ flowchart TD
 
 ### 直してよい種類
 
-実行エージェントが自分で直してよいのは、notebook の差分が次の4つだけに当たるときである。
-差分の種類は、実行の命令が前の実行の notebook と比べて決め、実行の記録に残す。
+実行エージェントが自分で直してよいのは、notebook の差分が次の3つだけに当たるときである。
+差分の種類は、実行の命令が直す前の実行の notebook と今の notebook を比べて決め、実行の記録に残す。
+宣言は notebook に無いので、直す前の実行と分析設計の digest が違う実行は、notebook の差分が無くても直してよい種類の外にする。
 
 | 種類 | 直す内容 | 条件 |
 |---|---|---|
 | F1 | 結合に `validate="1:1"` か `"m:1"` を足す。件数を記録する結合の呼び出しに置き換える | キーと `how` は変えない。直した実行で、右の表のキーの重複が0件で、結合の前後で行数が同じ。重複があれば、どの行を残すかの判断が要るので F1 にしない |
 | F2 | 乱数を使う呼び出しに定数の種を足す | 値の流れを変えない |
 | F3 | `results` や verdict の欄を正す（区間の端の入れ替え、p の欄の取り違え） | 計算の式を変えない |
-| F4 | `judgment` を、値と判定の線から導き直す | 判定の線を変えない |
 
-- 直しをやめる条件（US-2 AC 4）に当たったら、試した差分と両方の実行を記録に残し、notebook を直す前に戻す。
+- 実行の命令は実行ごとに、主指標の値・`judgment`・`sample_size` と、直す前の実行の番号、直す前の実行との差分の種類を記録に残す。
+  直す前の実行は、次の順で決める。
+  1. 直前の実行が直す前の実行を持っていれば、同じ番号を引き継ぐ。破れが消えた後の実行も、途中で止まった実行も引き継ぐ。
+  2. 分析者が食い違いに答えた後の最初の実行は、引き継がない。
+  3. 引き継ぐものが無く、この実行に破れがあれば、この実行が直す前の実行になる。破れが無ければ、直す前の実行は無い。
+  4. 直す前の実行があり、それがこの実行でなければ、直す前の実行の notebook の本文と今の本文を比べ、差分に含まれる種類（F1、F2、F3、外）を全部記録する。
+     本文が同じなら、種類は空になる。分析設計の digest が直す前の実行と違えば、「外」を足す。
+- 点検は、最新の実行と、その直す前の実行の2件だけを読む（Domain Model の `RunLog.standing()`）。上から順に当てる。
+  1. 最新の実行に破れが残っていれば、破れがある。
+  2. 直す前の実行が無ければ、直しは無い。
+  3. 差分の種類に「外」があれば、食い違い。
+  4. 差分の種類が空なら、食い違い。notebook も分析設計も同じなのに破れが消えたので、走らせるたびに結果が変わっている。
+  5. 主指標の `judgment` が直す前の実行と違うか、直す前の実行に書かれていた `sample_size` が違うか消えていれば、食い違い。
+     直す前の実行が verdict を書く前に止まっていて主指標の値が無いときも、比べられないので食い違い。エージェントが直しをやめずに残したときは、ここで止まる。
+  6. どれでもなければ「直して通った」。直した中身は、差分の種類を全部並べる。
+- 点検は間の実行を読まない。何回走らせ直しても、直しを戻しても、別の破れを後から直しても、読みは直す前の notebook と今の notebook の差分だけで決まる。
+  その代わり、直して通った後に notebook を直してよい種類の外の差分で書き換えると、食い違いになる。
+  破れを消したのがどの差分かを機械は分けられないので、分析者に聞く側に倒した。分析者が答えると、次の実行から直す前の実行は無くなる。
+  同じ notebook で破れが出たり消えたりする結果（走らせるたびに変わる結果）も、間の実行なので点検は読まない。これは層 D の走らせ直しが受け持つ。
+  この規則は試作のコードにして、実行の並び27通りで確かめた（Story Timeline）。
+- `judgment` が値と判定の線に合わない破れは、直してよい種類に入れない（判断E）。`judgment` を直すと主指標の結論が変わるので、食い違いとして分析者に出す。
+- 直しをやめる条件（US-2 AC 4）に当たったら、試した差分と両方の実行を記録に残し、notebook を直す前に戻して、実行の命令でもう一度走らせる。
+  走らせ直さないと、verdict と図は捨てた直しの実行のものが残り、最新の実行は今の notebook を指さなくなる。
+  戻した後の実行は、notebook が直す前の実行と同じで、破れが残る。点検は「破れがある」と読む。
   任せた実行なら、その分析を「まだ使わない」にして巡回を続ける（[ADR-0080](../adr/0080-an-analysis-not-used-yet-keeps-its-reason-and-does-not-hold-the-walk.md)、
   [ADR-0089](../adr/0089-a-delegated-analysis-with-a-flagged-result-is-not-used-yet.md)）。
 - 宣言が実データと合わないときも、実行エージェントは宣言を直さない。宣言を直すことは分析設計の変更で、任せた実行では分析者への確認に当たる（ADR-0064）。
@@ -320,7 +406,7 @@ flowchart TD
 
 | いつ | 分析者が決めること | どこで |
 |---|---|---|
-| 実行の前 | 不変条件の宣言（粒度のキー、分母の期待件数など） | 宣言は `data_scope` にあるので、分析設計と一緒に読む。任せるときは任せる前の確認で読む |
+| 実行の前 | 不変条件の宣言（粒度のキー、分母の期待件数など） | 宣言は `data_scope` にあるので、分析設計と一緒に読む。分析ノートの手法の節と、任せる前の確認に出す（US-3 AC 6） |
 | 実行の後 | 直さなかった食い違いを「計算し直させる」か | 単独の実行では、終え方の問いの冒頭。任せた実行では、戻ったときの画面の「任されて決めたこと」で、「まだ使わない」にした分析が先に並ぶ |
 | 実行の途中 | 不変条件のためには足さない | 分析者への確認（ADR-0064）は今のまま残る |
 
@@ -337,6 +423,9 @@ lineage の段の理由、journal の出来事、レポートの本文を見る�
 | 接続の値 | 利用者名を含むパス、内部のホスト名が `data_load` の cell の外に出ていないかを、値を出さずに照らす | 少ない |
 | 小さい群 | verdict の群の行で、`sample_size` が決めた件数より小さい行 | 無い（数だけで決まる） |
 
+実行の記録に残すのは、候補の種類と件数だけである（US-4 AC 5）。場所と伏せた先頭の数文字は、承認の画面に出すだけで保存しない。
+実行の記録の中身は点検の節に載り、分析ノートごと外へ送られることがあるので、接続の文字列やメールアドレスの先頭を記録に残さないためである。
+
 人事のデータでは、「部署 × 性別 × 年代」で3人の群の平均給与は、名前が無くても個人の値に近い。小さい群は件数だけで決まるので、正規表現のような誤検知が無い。
 
 ## Domain Model
@@ -352,17 +441,23 @@ classDiagram
         +design_id
         +runs: list~RunRecord~ 足すだけ
         +latest() 最新の実行
-        +is_current(verdict, notebook) 最新の実行が今の組を指すか。書かない
+        +is_current(verdict, notebook, design) 最新の実行が今の組を指すか。書かない
         +broken() 最新の実行に残る破れ
+        +standing() 最新の実行と、その直す前の実行の読み
     }
     class RunRecord {
         <<Entity>>
         +number 実行の通し番号
         +notebook_digest
         +verdict_digest 実行が verdict を書かなかったら無い
+        +design_digest 評価に使った分析設計。点検と同じ欄だけを hash する
+        +closed 締めの呼び出しがあったか
         +results: list~InvariantResult~
-        +fix: FixAttempt 無いことがある
-        +scan: list~ScanCandidate~
+        +base_run 直す前の実行の番号。無いことがある
+        +diff_from_base: list~DiffKind~ 直す前の実行との差分の種類
+        +after_answer 分析者が食い違いに答えた後の最初の実行か
+        +primary: PrimarySnapshot 無いことがある
+        +scan: list~ScanCount~
     }
     class InvariantResult {
         <<Value Object>>
@@ -386,21 +481,23 @@ classDiagram
         broken 破れ
         not_checkable 確かめられない
     }
-    class FixAttempt {
+    class PrimarySnapshot {
         <<Value Object>>
-        +kind: FixKind
-        +from_run 直す前の実行の番号
-        +primary_before 主指標の値・judgment・sample_size
-        +primary_after
-        +kept 直しを残したか、戻したか
+        +value 主指標の値
+        +judgment
+        +sample_size 無いことがある
     }
-    class FixKind {
+    class DiffKind {
         <<enumeration>>
         F1 結合のカーディナリティ
         F2 乱数の種
         F3 欄の取り違え
-        F4 judgment の導き直し
-        outside 直してよい種類の外
+        outside 直してよい種類の外。分析設計が違う実行を含む
+    }
+    class ScanCount {
+        <<Value Object>>
+        +kind: ScanKind
+        +count
     }
     class ScanCandidate {
         <<Value Object>>
@@ -421,12 +518,15 @@ classDiagram
         +steps: list~StepRecord~
         +joins: list~JoinRecord~
         +declared: list~InvariantResult~ 層 C の結果
+        +raw_rows raw_df の行数
+        +direction hypothesis_direction
     }
     class StepRecord {
         <<Value Object>>
         +rows_before
         +rows_after
         +cell どの cell の段か（足す）
+        +table どの表の段か（足す。無ければ主の表）
         +expands 行が増えると宣言したか（足す）
         +mark 段の名前（足す。無いことがある）
     }
@@ -440,7 +540,7 @@ classDiagram
     class LineageSession {
         +merge(left, right, on, expect) 件数を記録し、例外を出さない（足す）
         +mark(name) 段に名前を付ける（足す）
-        +close(df_clean, results) 宣言を読み、層 C を評価する（足す）
+        +close(raw_df, df_clean, results) 渡された宣言で層 C を評価する（足す）
     }
     class DataScope {
         <<Value Object>>
@@ -449,13 +549,16 @@ classDiagram
         +denominator
         +grain_keys 粒度のキーの列（足す）
         +denominator_count 分母の期待件数と許容幅（足す）
-        +period 日付の列と期間（足す）
+        +period 文。今のまま
+        +period_column 日付の列（足す）
+        +period_start 期間の始め（足す）
+        +period_end 期間の終わり（足す）
         +ranges 列ごとの値域（足す）
         +max_dropped_share 落としてよい行の割合の上限（足す）
     }
     class MetricMaterial {
         <<Value Object>>
-        +aggregation 集約の種類
+        +aggregation 集約の種類。分析設計の指標の aggregation と照らす
         +numerator
         +denominator
         +count
@@ -471,56 +574,64 @@ classDiagram
     }
     RunLog "1" *-- "0..*" RunRecord
     RunRecord "1" *-- "0..*" InvariantResult
-    RunRecord "1" *-- "0..1" FixAttempt
-    RunRecord "1" *-- "0..*" ScanCandidate
+    RunRecord "1" *-- "0..1" PrimarySnapshot
+    RunRecord --> DiffKind
+    RunRecord "1" *-- "0..*" ScanCount
+    ScanCandidate ..> ScanCount : 実行の記録には種類と件数だけを残す
     InvariantResult --> InvariantLayer
     InvariantResult --> InvariantOutcome
-    FixAttempt --> FixKind
     ScanCandidate --> ScanKind
+    ScanCount --> ScanKind
     LineageSession ..> RunCapture : close が渡す
     RunCapture "1" *-- "0..*" StepRecord
     RunCapture "1" *-- "0..*" JoinRecord
     RunCapture ..> RunRecord : 実行の命令が results に写す
-    LineageSession ..> DataScope : close が design_id から宣言を読む
+    LineageSession ..> DataScope : close が、実行の命令から渡された宣言で評価する
     MetricMaterial ..> InvariantResult : 層 E が読む
-    DesignCheck ..> RunLog : 不変条件の項目は最新の実行から作る
+    DesignCheck ..> RunLog : 不変条件の項目は実行の記録から作る
     DesignCheck --> CheckSubject
 ```
 
 | 型 | 種類 | 不変条件 |
 |---|---|---|
-| `RunLog` | 集約ルート | 実行の命令だけが書く。実行は足すだけで、前の実行を書き換えない。最新の実行の digest の組が今の notebook と verdict と違えば、計算の点検は不変条件の項目を食い違いにする |
-| `RunRecord` | エンティティ | 実行の通し番号で区別する。`verdict_digest` が無い実行（途中で止まった実行）は、破れが無くても「成り立った」とは読まない |
+| `RunLog` | 集約ルート | 実行の命令だけが書く。実行は足すだけで、前の実行を書き換えない。最新の実行の digest の組が今の notebook・verdict・分析設計と違えば、計算の点検は不変条件の項目を食い違いにする。verdict があるのに記録が無いときも同じである |
+| `RunRecord` | エンティティ | 実行の通し番号で区別する。`verdict_digest` が無い実行（途中で止まった実行）と、`closed` が偽の実行（締めの呼び出しが無い実行）は、破れが無くても「成り立った」とは読まない。`design_digest` は点検の記録と同じ関数（`models/check.py::design_digest`。`COMPARED_FIELDS` だけを hash する）で作る。結果のレビューで状態が変わっても、今の組を指さなくはならない。`base_run` は破れが最初に出た実行の番号で、分析者が食い違いに答えるまで後の実行が引き継ぐ。`design_digest` が直す前の実行と違う実行は、notebook が同じでも `diff_from_base` に `outside` を持つ |
 | `InvariantResult` | 値オブジェクト | `observed` は数だけを持つ。`label` は決めた文字の型に合うものだけを持つ。`not_checkable` は破れに数えない |
-| `FixAttempt` | 値オブジェクト | `kind` は実行の命令が notebook の差分から決める。`outside` の差分で破れが消えても、直して通ったとは読まない。`kept` が偽なら、notebook は直す前の中身に戻っている |
-| `ScanCandidate` | 値オブジェクト | 候補の値そのものを持たない。`masked` は先頭の数文字だけで、残りは伏せる |
-| `RunCapture` | 値オブジェクト | notebook の実行から実行の命令へ1回だけ渡る。保存する形は実行の記録の中だけである |
-| `StepRecord` | 値オブジェクト | 今の欄は変えない。足す欄は既定値を持ち、保存済みの notebook はそのまま走る |
-| `DataScope` に足すキー | 値オブジェクトの欄 | 対象・粒度・分母の文は今のまま要る。足すキーはどれも任意である。無いキーの不変条件は、確かめられないと記録する。粒度のキーと分母の期待件数は数え方で、変えても範囲を変えた印を付けない |
-| `MetricMaterial` | 値オブジェクト | 任意の項目で、あるときは集約の種類と、その集約に要る材料が揃っている。揃わないものは、無いものとして読む（ADR-0013 と同じ） |
-| `CheckSubject.invariants` | 列挙の値 | コードが決める項目（`CODE_SUBJECTS`）に入る。実行の記録がある分析設計の点検だけが持つ |
+| `DiffKind` | 列挙 | 実行の命令が、直す前の実行の notebook の本文と今の本文を比べて決める。エージェントは申告しない。1つの差分に複数の種類が含まれることがある |
+| `PrimarySnapshot` | 値オブジェクト | 実行ごとに持つ。`RunLog.standing()` が、直す前の実行と最新の実行のこの値を比べる。verdict を書かなかった実行は持たない |
+| `RunLog.standing()` | 集約ルートの問い合わせ | 最新の実行と、その `base_run` の実行の2件だけを読む。読む順は「直してよい種類」の節の1〜6である。間の実行は読まない |
 
 ### State Diagram
 
-不変条件の項目の結果は保存した状態ではなく、`design_io check` が実行の記録の最新の実行から読む。直しの流れを合わせて描く。
+不変条件の項目の結果は保存した状態ではなく、`design_io check` が実行の記録から読む（`RunLog.standing()`）。直しの流れを合わせて描く。
 
 ```mermaid
 stateDiagram-v2
     [*] --> 実行した: design_io run
-    実行した --> 成り立った: 破れが無い
+    実行した --> 成り立った: 破れが無く、締めの呼び出しがある
     実行した --> 破れがある: 破れが1つ以上
-    破れがある --> 直して実行した: 差分が F1〜F4 だけ
+    破れがある --> 直して実行した: 差分が F1〜F3 だけ
     破れがある --> 食い違い: 直してよい種類に当たらない
-    直して実行した --> 直して通った: 破れが消え、主指標の judgment と sample_size が同じ
-    直して実行した --> 食い違い: 直しをやめる条件に当たり、直す前に戻した
+    直して実行した --> 直して通った: 破れが消え、主指標の judgment と sample_size が直す前の実行と同じ
+    直して実行した --> 破れがある: 破れが残り、直しをやめる条件に当たらない
+    直して実行した --> 食い違い: 直しをやめる条件に当たり、直す前に戻して走らせ直した（元の破れが残る）
+    直して実行した --> 食い違い: 直しを残したが、主指標が直す前の実行と違う（点検が止める）
     成り立った --> [*]: 点検の項目は agrees
     直して通った --> [*]: 点検の項目は agrees（直した中身を添える）
     食い違い --> [*]: 点検の項目は differs。終え方の問いの冒頭に出る
 ```
 
-締めの呼び出しの無い保存済みの notebook を走らせた実行は、層 C が確かめられないになる。層 A・B・E に破れが無ければ、項目は `agrees` で、確かめられなかった不変条件を添える。
-どの不変条件も確かめられなかった実行（verdict を書かずに止まった実行など）は、項目を `not_checkable` にする。
-最新の実行が今の notebook と verdict の組を指さないときは、項目を `differs` にする（実行の命令を通さずに走らせた、実行の後に notebook を書き換えた）。
+図は、最新の実行が今の組を指していて、締めの呼び出しがある場合の流れである。それ以外の場合を含めた読み方は次の表のとおり（判断C）。上の行ほど先に当てる。
+
+| 最新の実行 | 点検の項目 |
+|---|---|
+| verdict があるのに、実行の記録が無い。または最新の実行が今の notebook・verdict・分析設計の組を指さない（実行の命令を通さずに走らせた、実行の後に notebook か宣言を書き換えた） | `differs` |
+| 破れが1つ以上残る。または、分析設計に宣言があるのに層 C の結果が無い（US-3 AC 2）。または、`RunLog.standing()` が食い違いと読む（直す前の実行との差分に直してよい種類の外がある。US-2 AC 3。差分が無いのに破れが消えた。主指標の `judgment` か `sample_size` が直す前の実行と違う。US-2 AC 4） | `differs` |
+| 締めの呼び出しが無く、分析設計に宣言も無い（段の記録を読む層 B が確かめられない） | `not_checkable` |
+| 破れが無く、締めの呼び出しがある。宣言や `sample_size` が無くて確かめられなかった不変条件があってもよい | `agrees`。確かめられなかった不変条件を添える。`RunLog.standing()` が「直して通った」と読めば、直した中身（差分の種類の全部）も添える |
+
+宣言は任意なので、宣言が無いことは項目を `not_checkable` にしない。締めの呼び出しは契約が求めるので、無いことは `agrees` にしない。
+verdict を書かずに止まった実行は、この表に入らない。verdict のファイルが無ければ点検そのものが無く、古い verdict が残っていれば1行目に当たる。
 
 ## Module Responsibilities
 
@@ -543,29 +654,35 @@ sequenceDiagram
     U->>A: 分析設計（data_scope に不変条件の宣言）を承認する
     A->>A: notebook を書く（結合は件数を記録する呼び出し、締めは verdict の cell）
     A->>R: run（分析設計の id）
-    R->>N: 走らせる
-    N->>N: 締めの呼び出しが宣言を読み、層 C を評価する
-    N-->>R: verdict、段の記録、結合の件数、層 C の結果
+    R->>R: 分析設計から宣言を読む
+    R->>N: 走らせる（宣言を渡す）
+    N->>N: 締めの呼び出しが、渡された宣言で層 C を評価する
+    N-->>R: verdict、段の記録、結合の件数、層 C の結果、raw_df の行数
     R->>R: 層 A・B・E を評価し、走査する（LLM もデータソースも使わない）
-    R->>L: 実行を1件足す（digest の組、結果、走査の候補）
-    R-->>A: 破れの一覧と、前の実行との差分の種類
+    R->>L: 実行を1件足す（digest の組、結果、走査の候補の種類と件数）
+    R-->>A: 破れの一覧と、直す前の実行との差分の種類
     alt 破れが無い
         Note over A: そのまま journal に記録する
     else 破れが直してよい種類に当たる
-        A->>A: notebook を直す（F1〜F4 だけ）
+        A->>A: notebook を直す（F1〜F3 だけ）
         A->>R: run（もう一度）
-        R->>L: 実行を1件足す（差分の種類、主指標の前後）
-        alt 破れが消え、judgment と sample_size が同じ
-            R-->>A: 直して通った
+        R->>L: 実行を1件足す（直す前の実行の番号、差分の種類、主指標の値）
+        R-->>A: 破れの一覧、差分の種類、直す前の実行と今の主指標の値
+        alt 破れが消え、judgment と sample_size が直す前の実行と同じ
+            Note over A: 直しを残す。点検が「直して通った」と読む
         else 直しをやめる条件に当たった
-            R-->>A: 直しをやめる
+            Note over A: 直しをやめる（US-2 AC 4）
             A->>A: notebook を直す前に戻す
+            A->>R: run（戻した notebook）
+            R->>L: 実行を1件足す（直す前の実行と同じ notebook。破れが残る）
+        else 破れが残り、直しをやめる条件に当たらない
+            Note over A: 別の種類の直しを試す（同じ種類は2回まで）
         end
     else 破れが直してよい種類に当たらない
         Note over A: 直さない。食い違いとして出る
     end
     A->>C: check（点検エージェントの返事）
-    C->>L: 最新の実行を読む
+    C->>L: 実行の記録を読む（最新の実行が今の組を指すか。直す前の実行との差分の種類と主指標）
     C->>C: 不変条件の項目を作る（コードが決める。返事では上書きできない）
     C-->>A: 点検の1行
     A->>P: 分析ノートを作り直す（点検の節に不変条件の行）
@@ -599,9 +716,12 @@ Story の実装に合わせて書く。
 | Story 41.8 | ☐ | ☐ | ☐ |
 | Story 41.9 | ☐ | ☐ | ☐ |
 | Story 41.10 | ☐ | ☐ | ☐ |
+| Story 41.11 | ☐ | ☐ | ☐ |
 | Story をまたぐ流れ | —（通しテストは Integration に書く） | ☐ | ☐ |
 
 ## Story Timeline
 
 - 2026-12-15 — 初版: 設計案の判断1〜8（人間が 2026-12-15 に決めた）を移し、構成図・Domain Model 図・シーケンス図を足した
 - 2026-12-15 — 初版: 見本を Artifact で見せた（分析ノートの点検の節、外へ送る前の承認の文、任されて決めたこと、実行の命令の出力、言い回しの一覧）。小さい群と読む件数は仮に5件未満とした
+- 2026-12-15 — 初版のレビュー: 承認の前に `pstack:interrogate`（opus、fable、sonnet、haiku）に読ませた。実際のコードに当てて示せた指摘は25件。人間が判断A〜E を決め、本書を直した（Story を 41.11 まで11本、波を5つにした。直してよい種類は F1〜F3 の3つにした）
+- 2026-12-15 — 初版のレビュー: 直した後に、書いた本人ではないレビュアーにもう4巡読ませた（指摘は16件、9件、8件、8件）。後の3巡の指摘は、エージェントの直しを実行の記録からどう読むかに集まった。実行を1件ずつたどる読み方は、巡ごとに別の実行の並びで破れた。そこで、破れが最初に出た実行（直す前の実行）と最新の実行の2件だけを比べる形にした。読み方は試作のコードにして、レビュアーが破った並びを含む27通りで確かめた（コミットしていない）
