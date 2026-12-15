@@ -1,4 +1,4 @@
-"""The entry points the later Stories of Epic 41 fill; each returns nothing for now."""
+"""The entry points the later Stories of Epic 41 fill; tests/test_scan.py holds the scan."""
 
 from __future__ import annotations
 
@@ -26,10 +26,3 @@ def test_evaluate_reads_the_verdict_and_then_the_code() -> None:
     assert {r.outcome.value for r in results if r.layer.value == "A"} == {
         "not_checkable"
     }
-
-
-def test_scan_run_of_nothing_counts_zero_of_each_kind() -> None:
-    # Story 41.8 filled it: tests/test_scan.py holds the rest.
-    assert [c.count for c in scan_run(None, "", None)] == [0, 0, 0, 0]
-
-    assert evaluate(design, None, "", None) == []
