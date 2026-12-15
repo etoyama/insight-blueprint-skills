@@ -15,6 +15,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from filelock import FileLock
 
 from insight_blueprint.models.run import (
     DiffKind,
@@ -26,6 +27,8 @@ from insight_blueprint.models.run import (
     RunStanding,
 )
 from skills._shared import catalog_io, design_io, design_run, invariants
+from skills._shared.check_invariants import invariants_item
+from skills._shared.design_io import validate_schema
 from tests import test_design_run as _run_tests
 from tests.test_design_run import BROKEN, VERDICT, Launch, _notebook
 
@@ -52,6 +55,10 @@ OTHER_VERDICT = json.dumps(
 
 
 def _design(insight: Path, *sources: dict) -> str:
+    # The local source is a file of the project, as the run again reads it.
+    data = insight.parent / "data"
+    data.mkdir(exist_ok=True)
+    (data / "loans.csv").write_text("days\n7\n", encoding="utf-8")
     for number, source in enumerate(sources):
         catalog_io.create_source(
             id=f"src{number}",
@@ -106,7 +113,7 @@ class TestWhichDesignIsRunAgain:
         assert _d_of(_log(insight, design_id), 1) == [
             InvariantResult(
                 layer=InvariantLayer.D,
-                kind=invariants.AGAIN_KIND,
+                kind=invariants.NOT_LOCAL_KIND,
                 outcome=InvariantOutcome.not_checkable,
             )
         ]
@@ -117,8 +124,8 @@ class TestWhichDesignIsRunAgain:
         design_id = _design(insight)
         launched(insight, design_id, verdict=VERDICT)
         design_run.run_notebook(design_id, insight)
-        assert [r.outcome for r in _d_of(_log(insight, design_id), 1)] == [
-            InvariantOutcome.not_checkable
+        assert [r.kind for r in _d_of(_log(insight, design_id), 1)] == [
+            invariants.NOT_LOCAL_KIND
         ]
 
     def test_a_source_missing_from_the_catalog_is_not_read_as_local(
@@ -128,17 +135,34 @@ class TestWhichDesignIsRunAgain:
         (insight / "catalog" / "sources" / "src0.yaml").unlink()
         launched(insight, design_id, verdict=VERDICT)
         design_run.run_notebook(design_id, insight)
-        assert [r.outcome for r in _d_of(_log(insight, design_id), 1)] == [
-            InvariantOutcome.not_checkable
+        assert [r.kind for r in _d_of(_log(insight, design_id), 1)] == [
+            invariants.NOT_LOCAL_KIND
         ]
 
-    def test_a_run_of_a_local_design_leaves_layer_d_to_the_run_again(
+    def test_a_run_of_a_local_design_says_it_is_not_run_again_yet(
         self, insight: Path, launched: Callable[..., Launch]
     ) -> None:
         design_id = _design(insight, LOCAL, LOCAL)
         launched(insight, design_id, verdict=VERDICT)
         design_run.run_notebook(design_id, insight)
-        assert _d_of(_log(insight, design_id), 1) == []
+        assert _d_of(_log(insight, design_id), 1) == [
+            InvariantResult(
+                layer=InvariantLayer.D,
+                kind=invariants.NOT_YET_KIND,
+                outcome=InvariantOutcome.not_checkable,
+            )
+        ]
+
+    def test_the_run_again_holds_layer_d_once(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight, LOCAL)
+        launched(insight, design_id, verdict=VERDICT)
+        design_run.run_notebook(design_id, insight)
+        design_run.run_again(design_id, insight)
+        assert [r.kind for r in _d_of(_log(insight, design_id), 2)] == [
+            invariants.AGAIN_KIND
+        ]
 
     def test_a_design_that_reads_a_costly_source_is_not_run_again(
         self, insight: Path, launched: Callable[..., Launch]
@@ -172,7 +196,7 @@ class TestTheRunAgain:
                 layer=InvariantLayer.D,
                 kind=invariants.AGAIN_KIND,
                 outcome=InvariantOutcome.held,
-                observed={"metrics_moved": 0, "parts_moved": 0},
+                observed={"metrics_moved": 0, "parts_moved": 0, "verdict_unread": 0},
             )
         ]
         assert log.standing() is RunStanding.untouched
@@ -204,7 +228,7 @@ class TestTheRunAgain:
                 layer=InvariantLayer.D,
                 kind=invariants.AGAIN_KIND,
                 outcome=InvariantOutcome.broken,
-                observed={"metrics_moved": 1, "parts_moved": 1},
+                observed={"metrics_moved": 1, "parts_moved": 1, "verdict_unread": 0},
             )
         ]
         assert [b["kind"] for b in result["broken"]] == [invariants.AGAIN_KIND]
@@ -228,17 +252,24 @@ class TestTheRunAgain:
         assert _log(insight, design_id).run(2).base_run == 2
         assert design_run.base_notebook_path(design_id, insight).exists()
 
-    def test_a_run_again_that_writes_no_verdict_cannot_be_compared(
-        self, insight: Path, launched: Callable[..., Launch]
+    @pytest.mark.parametrize("second", [None, "{not json"])
+    def test_a_run_again_that_writes_no_verdict_it_can_read_breaks(
+        self, insight: Path, launched: Callable[..., Launch], second: str | None
     ) -> None:
+        # The same input did not give the same verdict: 1 run in 2 wrote none.
         design_id = _design(insight, LOCAL)
         fake = launched(insight, design_id, verdict=VERDICT)
         design_run.run_notebook(design_id, insight)
-        fake.verdict, fake.code = None, 1
+        fake.verdict, fake.code = second, 1
         result = design_run.run_again(design_id, insight)
         assert result["ran_again"] is True and result["exit_code"] == 1
-        assert [r.outcome for r in _d_of(_log(insight, design_id), 2)] == [
-            InvariantOutcome.not_checkable
+        assert _d_of(_log(insight, design_id), 2) == [
+            InvariantResult(
+                layer=InvariantLayer.D,
+                kind=invariants.AGAIN_KIND,
+                outcome=InvariantOutcome.broken,
+                observed={"metrics_moved": 0, "parts_moved": 0, "verdict_unread": 1},
+            )
         ]
 
     def test_a_fixed_run_run_again_keeps_its_base_and_its_kinds(
@@ -307,6 +338,95 @@ class TestWhenThereIsNothingToRunAgain:
             "not_run_because": "ran_again",
         }
         assert len(fake.calls) == 2
+
+    def test_a_verdict_that_does_not_parse_is_not_run_again_and_stays_not_yet(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        # Nothing to compare with: the check reads layer D as not run again yet.
+        design_id = _design(insight, LOCAL)
+        fake = launched(insight, design_id, verdict="{not json", capture=RunCapture())
+        design_run.run_notebook(design_id, insight)
+        result = design_run.run_again(design_id, insight)
+        assert result == {
+            "design_id": design_id,
+            "ran_again": False,
+            "not_run_because": "unreadable_verdict",
+        }
+        assert len(fake.calls) == 1
+        design = validate_schema(design_io.load_design(design_id, insight))
+        item = invariants_item(design, _log(insight, design_id), current=True)
+        assert (
+            "同じ入力での実行し直し（まだしていない。計算の点検の最初の段でする）"
+            in (item.note)
+        )
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            {"type": "csv", "connection": {"file_path": "s3://bucket/loans.csv"}},
+            {"type": "csv", "connection": {"file_path": "https://example.com/l.csv"}},
+            {
+                "type": "sql",
+                "connection": {
+                    "provider": "duckdb",
+                    "table": "loans",
+                    "database_path": "md:prod",
+                },
+            },
+        ],
+    )
+    def test_a_remote_csv_or_duckdb_is_never_run_again(
+        self, insight: Path, launched: Callable[..., Launch], source: dict
+    ) -> None:
+        design_id = _design(insight, source)
+        fake = launched(insight, design_id, verdict=VERDICT)
+        design_run.run_notebook(design_id, insight)
+        assert [r.kind for r in _d_of(_log(insight, design_id), 1)] == [
+            invariants.NOT_LOCAL_KIND
+        ]
+        result = design_run.run_again(design_id, insight)
+        assert result["not_run_because"] == "not_local"
+        assert len(fake.calls) == 1
+
+
+class TestARunAgainThatIsRefused:
+    def test_another_run_under_way_is_said_in_the_output_and_nothing_is_added(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight, LOCAL)
+        launched(insight, design_id, verdict=VERDICT)
+        design_run.run_notebook(design_id, insight)
+        lock = FileLock(str(design_run.record_path(design_id, insight)) + ".run.lock")
+        with lock:
+            result = design_run.run_again(design_id, insight)
+        assert result == {
+            "design_id": design_id,
+            "ran_again": False,
+            "not_run_because": "refused",
+            "refused": f"{design_id}: another run is under way",
+        }
+        log = _log(insight, design_id)
+        assert len(log.runs) == 1
+        assert [r.kind for r in _d_of(log, 1)] == [invariants.NOT_YET_KIND]
+
+    def test_the_command_exits_0_with_the_reason(
+        self,
+        insight: Path,
+        launched: Callable[..., Launch],
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        design_id = _design(insight, LOCAL)
+        launched(insight, design_id, verdict=VERDICT)
+        design_run.run_notebook(design_id, insight)
+        (insight / "notebooks" / f"{design_id}.py").write_bytes(b"\xff\xfe")
+        capsys.readouterr()
+        code = design_io._main(
+            ["run-again", "--id", design_id, "--base-dir", str(insight)]
+        )
+        shown = json.loads(capsys.readouterr().out)
+        assert code == 0
+        assert shown["not_run_because"] == "refused"
+        assert "not UTF-8" in shown["refused"]
 
 
 class TestTheCommand:

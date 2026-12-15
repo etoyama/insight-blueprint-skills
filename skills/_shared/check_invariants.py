@@ -69,6 +69,8 @@ KIND_WORDS: Mapping[str, str] = {
     "close_reads_the_notebook_tables": "最後に渡した表",
     # Layer D: the same input run again (41.10).
     "same_verdict_again": "同じ入力で実行し直した結果（手元のデータソースだけ）",
+    "not_run_again_yet": "同じ入力での実行し直し（まだしていない。計算の点検の最初の段でする）",
+    "source_not_local": "同じ入力での実行し直し（手元に無いデータソースを読むので、しない）",
 }
 
 # What each count of ``OBSERVED_NAMES`` is called on the screens.
@@ -116,6 +118,7 @@ OBSERVED_WORDS: Mapping[str, str] = {
     "denominator_off": "印を付けた段の行数と合わない分母",
     "metrics_moved": "実行し直して値が変わった指標",
     "parts_moved": "実行し直して変わったほかの欄",
+    "verdict_unread": "実行し直して書かれなかったか読めなかった verdict",
 }
 
 # What an agent changed, by the kind of difference the command told.
@@ -174,19 +177,22 @@ def _count(name: str, value: float) -> str:
     return f"{word} {value} 件" if isinstance(value, int) else f"{word} {value}"
 
 
+# Kinds whose counts alone do not say what broke: the sentence that does.
+# The counts that are not 0 follow it in brackets.
+_WHY_BROKEN = {
+    # lineage/declared.py::handed_another_table: no declaration is involved.
+    "close_reads_the_notebook_tables": "確かめに渡した表が、分析コードの中の同じ名前の表と違う",
+    AGAIN_KIND: "同じ分析コードを同じデータで実行し直すと、結果が変わった",
+}
+_AFTER_WHY = {AGAIN_KIND: _EVERY_RUN_OTHERWISE}
+
+
 def _broken(result: InvariantResult) -> str:
-    if result.kind == "close_reads_the_notebook_tables":
-        # lineage/declared.py::handed_another_table: no declaration is involved.
-        return (
-            f"{_kind(result)}: {_BROKE}。確かめに渡した表が、"
-            "分析コードの中の同じ名前の表と違う。"
-        )
-    if result.kind == AGAIN_KIND:
-        counts = "、".join(_count(n, v) for n, v in result.observed.items())
-        return (
-            f"{_kind(result)}: {_BROKE}。同じ分析コードを同じデータで実行し直すと、"
-            f"結果が変わった（{counts}）。{_EVERY_RUN_OTHERWISE}"
-        )
+    why = _WHY_BROKEN.get(result.kind)
+    if why is not None:
+        counts = "、".join(_count(n, v) for n, v in result.observed.items() if v != 0)
+        said = f"{why}（{counts}）" if counts else why
+        return f"{_kind(result)}: {_BROKE}。{said}。{_AFTER_WHY.get(result.kind, '')}"
     if not result.observed:
         # 41.3: a declaration that had nothing to be checked against breaks.
         return f"{_kind(result)}: {_BROKE}。{_NO_MATERIAL}。"

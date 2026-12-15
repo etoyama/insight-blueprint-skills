@@ -565,7 +565,7 @@ class TestAConclusionRestsOnNumbersThatHeld:
             "layer": "D",
             "kind": "same_verdict_again",
             "outcome": "broken",
-            "observed": {"metrics_moved": 1, "parts_moved": 0},
+            "observed": {"metrics_moved": 1, "parts_moved": 0, "verdict_unread": 0},
         }
         record_run(awaiting, "LIB-H01", results=[_HELD, moved], base_run=2)
 

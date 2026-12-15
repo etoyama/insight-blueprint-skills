@@ -12,14 +12,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The check of the computation first runs a notebook that reads only local sources once more on the
   same input, and holds whether it wrote the same verdict (数の確かめ, layer D).** The new
   `design_io run-again --id <id>` runs the notebook again only when every source of the design is a CSV or
-  DuckDB file of the catalog, and only when the latest run wrote the verdict and points at the files as they
-  are now; it adds a run as `design_io run` does, and runs nothing while that run already holds layer D. A
-  verdict whose metrics or other keys come out otherwise breaks the invariant, which the check then reads
-  as a difference that says 「実行するたびに数が変わる」, and which a delegated conclusion is refused on.
-  A design that reads any other source is never run again: each of its runs records layer D as not checked,
-  and the check names it among what it could not read. The first step of the check runs the command, on its
-  own and from the endings of `/analysis-auto`; the run that waits for the analyst on a delegated judgment
-  is still never made (#473).
+  DuckDB file of the project, as the data probe reads it (no URL, no `md:` database), and only when the
+  latest run wrote a verdict that parses, points at the files as they are now, and is no run again
+  itself. It adds a run as `design_io run` does. When it runs nothing, a refusal of `design_io run`
+  included, it prints why and leaves the record as it is. A verdict whose metrics or other keys come out
+  otherwise, or that is not written again, breaks the invariant, which the check then reads as a
+  difference that says 「実行するたびに数が変わる」, and which a delegated conclusion is refused on.
+  Each `design_io run` records layer D as not checked, and says why: not run again yet for a design of
+  local sources, and never for a design that reads any other source; the check names it among what it
+  could not read. The first step of the check runs the command, on its own and from the endings of
+  `/analysis-auto`, where the rest waits for that one run; the run that waits for the analyst on a
+  delegated judgment is still never made (#473).
 - **The analysis note and the check before a hand-over show what a design declares for the invariants.**
   The method section of the note lists each declared key of `data_scope` on a line, after the population,
   the grain and the denominator (「粒度のキー: hold_id」「分母の期待件数: 12,000件（許容幅 ±5%）」 and so

@@ -484,7 +484,13 @@ def material_results(
 
 # --- layer D: the same input run again ------------------------------------------
 
+# What a run again found: held or broken.
 AGAIN_KIND = "same_verdict_again"
+# A run of a design that reads local sources only, not run again yet: the
+# first step of the check runs it again.
+NOT_YET_KIND = "not_run_again_yet"
+# A run of a design that reads another source: never run again.
+NOT_LOCAL_KIND = "source_not_local"
 
 
 def _moved(
@@ -507,24 +513,26 @@ def _moved(
 
 
 def again_result(
-    before: Mapping[str, object] | None, after: Mapping[str, object] | None
+    before: Mapping[str, object], after: Mapping[str, object] | None
 ) -> InvariantResult:
     """Layer D: whether the run again wrote the verdict the run before it wrote.
 
     Both are what ``notebook_files.parse_verdict`` returns, so a number is
     compared as the text the notebook wrote and the order of keys is no
-    difference. None, a verdict that is not there or does not parse, leaves
-    nothing to compare.
+    difference. *after* is None when the run again wrote no verdict that
+    parses: the same input did not give the same verdict, so it breaks.
     """
-    observed = None
-    if before is not None and after is not None:
-        metrics, parts = _moved(before, after)
-        observed = {"metrics_moved": metrics, "parts_moved": parts}
+    metrics, parts = (0, 0) if after is None else _moved(before, after)
+    observed = {
+        "metrics_moved": metrics,
+        "parts_moved": parts,
+        "verdict_unread": int(after is None),
+    }
+    return counted(InvariantLayer.D, AGAIN_KIND, observed, tuple(observed))
+
+
+def not_run_again(*, local: bool) -> InvariantResult:
+    """Layer D of a run that was not run again: not yet, or never for a source not local."""
     return counted(
-        InvariantLayer.D, AGAIN_KIND, observed, ("metrics_moved", "parts_moved")
+        InvariantLayer.D, NOT_YET_KIND if local else NOT_LOCAL_KIND, None, ()
     )
-
-
-def not_run_again() -> InvariantResult:
-    """Layer D of a design that reads a source that is not local: never run again."""
-    return counted(InvariantLayer.D, AGAIN_KIND, None, ())

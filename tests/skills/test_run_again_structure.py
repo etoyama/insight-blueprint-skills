@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from skills._shared import catalog_io, design_io, design_run
-from tests.skills._auto import handover_part
+from tests.skills._auto import handover_item, handover_part
 from tests.skills._markdown import said_together, unwrap
 from tests.skills._reflection import reflection_section
 from tests.skills._shown import run_shown_design_line
@@ -38,6 +38,11 @@ class TestTheCheckRunsItFirst:
         run = unwrap(_run())
         assert said_together(run, "whatever", "`design_io run-again`", "prints")
 
+    def test_no_step_reads_the_stderr_of_the_run_again(self) -> None:
+        # A refusal is in what the command prints, so no step tells cases apart
+        # by its stderr.
+        assert "stderr" not in _run().split("2. ", 1)[0]
+
     def test_no_step_reads_why_nothing_ran(self) -> None:
         # The command decides whether to run; the record tells what it found.
         for path in _prose_files():
@@ -46,6 +51,13 @@ class TestTheCheckRunsItFirst:
     def test_the_reference_of_the_reflection_lists_the_command(self) -> None:
         skill = _read_skill("analysis-reflection")
         assert re.search(r"^\| `run-again --id ID` \|", skill, re.M)
+
+
+class TestAReturnWaitsForTheRunAgainAlone:
+    def test_the_return_says_the_run_again_is_the_one_wait(self) -> None:
+        # ADR-0104: step 1 runs in this conversation, before the check agent starts.
+        item = unwrap(handover_item("return"))
+        assert said_together(item, "except", "`design_io run-again`", "waits")
 
 
 class TestADelegatedEnding:

@@ -359,6 +359,8 @@ class TestTheWordsCoverWhatTheRunsHold:
             *DECLARED_KINDS,
             "close_reads_the_notebook_tables",
             invariants.AGAIN_KIND,
+            invariants.NOT_LOCAL_KIND,
+            invariants.NOT_YET_KIND,
         }
 
     def test_every_kind_the_code_gives_has_a_word(self) -> None:
@@ -390,22 +392,52 @@ class TestTheRunAgainOfLayerD:
         assert item.note == (
             "同じ入力で実行し直した結果（手元のデータソースだけ）: 合わなかった。"
             "同じ分析コードを同じデータで実行し直すと、結果が変わった"
-            "（実行し直して値が変わった指標 1 件、実行し直して変わったほかの欄 0 件）。"
+            "（実行し直して値が変わった指標 1 件）。"
             "種を渡していない乱数や、行の並び順に頼った計算があると、実行するたびに数が変わる。"
         )
 
-    def test_a_design_that_was_not_run_again_names_it_among_what_was_not_read(
-        self,
+    def test_a_run_again_that_wrote_no_verdict_differs_and_says_so(self) -> None:
+        run = _run(
+            2,
+            results=[
+                _result(
+                    "D",
+                    "same_verdict_again",
+                    "broken",
+                    metrics_moved=0,
+                    parts_moved=0,
+                    verdict_unread=1,
+                )
+            ],
+            base_run=2,
+        )
+        item = _item(_log(_run(1), run))
+        assert item.result is CheckResult.differs
+        assert "（実行し直して書かれなかったか読めなかった verdict 1 件）" in item.note
+
+    @pytest.mark.parametrize(
+        ("kind", "said"),
+        [
+            (
+                "source_not_local",
+                "同じ入力での実行し直し（手元に無いデータソースを読むので、しない）",
+            ),
+            (
+                "not_run_again_yet",
+                "同じ入力での実行し直し（まだしていない。計算の点検の最初の段でする）",
+            ),
+        ],
+    )
+    def test_a_run_not_run_again_says_why_among_what_was_not_read(
+        self, kind: str, said: str
     ) -> None:
         run = _run(
             1,
             results=[
                 _result("A", "finite_values", numbers=3, non_finite=0),
-                _result("D", "same_verdict_again", "not_checkable"),
+                _result("D", kind, "not_checkable"),
             ],
         )
         item = _item(_log(run))
         assert item.result is CheckResult.agrees
-        assert item.note == (
-            "確かめるものが無かった: 同じ入力で実行し直した結果（手元のデータソースだけ）。"
-        )
+        assert item.note == f"確かめるものが無かった: {said}。"

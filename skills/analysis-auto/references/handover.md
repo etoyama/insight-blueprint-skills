@@ -162,7 +162,10 @@ tree_io position --theme LIB
      [Run the check of the computation](../../analysis-reflection/references/computation-check.md)
      says, with one check agent for each design, started in the background when the host
      lets you, and never hold back an execution agent, a confirmation or another check for
-     a check. When its reply arrives, record it. You alone record it with
+     a check, except while `design_io run-again`, the first step of the check, runs here:
+     everything else waits for it, once for each design that comes back
+     ([ADR-0104](../../../docs/adr/0104-the-check-runs-a-notebook-of-local-sources-again-first.md)).
+     When its reply arrives, record it. You alone record it with
      `design_io check`: neither a check agent nor an execution agent does.
    - A design handed over again at **endings** stays `awaiting_reflection` whatever its
      agent did, so go by what the agent returned. When it computed again, start its check as

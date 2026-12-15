@@ -151,6 +151,8 @@ OBSERVED_NAMES = frozenset(
         # Layer D counts the parts of the verdict a run again wrote otherwise (41.10).
         "metrics_moved",  # the metrics of the verdict whose entry is not the same
         "parts_moved",  # the other keys of the verdict whose value is not the same
+        # Layer D: 1 when the run again wrote no verdict that parses.
+        "verdict_unread",
     }
 )
 

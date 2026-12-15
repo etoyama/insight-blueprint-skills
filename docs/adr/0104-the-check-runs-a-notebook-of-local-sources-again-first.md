@@ -66,24 +66,29 @@ US-1 AC 6 は、手元のデータソース（DuckDB、CSV）だけを読む分�
 
 | 案 | 起きうる悪い結果 | 抑え方 |
 |---|---|---|
-| A | 点検を呼ぶたびに notebook を走らせる | 命令は、最新の実行がもう層 D を確かめていて、ファイルが変わっていなければ走らせない（`not_run_because: ran_again`） |
+| A | 点検を呼ぶたびに notebook を走らせる | 命令は、最新の実行が走らせ直した実行で、ファイルが変わっていなければ走らせない（`not_run_because: ran_again`）。今の verdict が読めないときも、比べるものが無いので走らせない（`unreadable_verdict`） |
 | D | 走らせ直した実行が破れると、それが直す前の実行になり、後の直しはそれと比べられる | 1回目と notebook も分析設計も同じなので、差分の種類は1回目と変わらない。破れは点検が食い違いにする |
 
 ## Decision
 
 A と D を採る。決め手は W1、M1、M2 である。
 
-1. 実行の命令に `design_io run-again --id <id>` を足す。分析設計の `source_ids` が全部カタログにあり、全部が手元のデータソース（`source_probe.is_local_source`。CSV と DuckDB）のときだけ、
+1. 実行の命令に `design_io run-again --id <id>` を足す。分析設計の `source_ids` が全部カタログにあり、全部が手元のデータソース（`source_probe.is_local_source`。データの確かめが読むのと同じ関数 `_local_path` で、分析のリポジトリの中のファイルに行き着く CSV と DuckDB。`s3://`・`https://` の CSV、`md:` の DuckDB、リポジトリの外のファイル、無いファイルは手元と読まない）のときだけ、
    notebook を `design_io run` と同じ道でもう1回走らせ、実行を1件足す。`source_ids` が空、カタログに無いデータソースがある、ほかの種類を読む分析は、手元と読まない。
-2. 走らせ直すのは、最新の実行が verdict を書き、今の notebook・verdict・分析設計を指すときだけである。最新の実行がもう層 D を確かめていれば走らせない。
-   走らせないときは実行を足さず、`{"ran_again": false, "not_run_because": ...}` を出す（`not_local`・`not_current`・`ran_again`）。手順はこの値で道を分けない。
+2. 走らせ直すのは、最新の実行が verdict を書き、今の notebook・verdict・分析設計を指し、その verdict が読めて、最新の実行が走らせ直した実行（層 D の種類 `same_verdict_again` を持つ）でないときだけである。
+   走らせないときは実行を足さず、記録を変えず、`{"ran_again": false, "not_run_because": ...}` を出す（`design_run.NotRunBecause`: `not_local`・`not_current`・`unreadable_verdict`・`ran_again`）。
+   `design_io run` なら止まる場合（ほかの実行が走っている、notebook が UTF-8 でない、など）も、終了コード0で `not_run_because: refused` と、理由の文 `refused` を出す。
+   手順はこの値で道を分けず、stderr も読まない。
 3. 層 D の結果（種類 `same_verdict_again`）は、走らせ直した実行の `RunRecord.results` に入れる。今のファイルの verdict と、走らせ直した後の verdict を
    `notebook_files.parse_verdict` で読んで比べる。数は書かれた文字のまま比べ、キーの順は差にしない。違う指標の数（`metrics_moved`）と、`metrics` のほかに違うキーの数（`parts_moved`）を数え、
-   どちらかが 0 でなければ破れ。2回目が verdict を書かなければ `not_checkable`。記録の型は変えない（`OBSERVED_NAMES` に名前を2つ足すだけ）。
+   どちらかが 0 でなければ破れ。2回目が読める verdict を書かなければ、同じ入力で同じ verdict が出なかったので破れ（`verdict_unread` が 1）。記録の型は変えない（`OBSERVED_NAMES` に名前を3つ足すだけ）。
 4. 走らせ直した実行も `RunLog.appended` を通る。直す前の実行の引き継ぎ、差分の種類、`after_answer` は、ほかの実行と同じ規則で決まる。
    直す前の実行が無いときに層 D が破れると、その実行が直す前の実行になる。図と verdict は2回目の実行が書いたものが残り、最新の実行はそれを指す。
-5. 手元でないデータソースを読む分析は、`design_io run` の実行ごとに、層 D を `not_checkable` と記録する。点検は「確かめるものが無かった」に、この種類を並べる。
+5. `design_io run` の実行は、層 D を毎回 `not_checkable` と記録し、種類で場合を分ける。手元のデータソースだけを読む分析は `not_run_again_yet`（まだ走らせ直していない。点検の最初の段でする）、
+   ほかの分析は `source_not_local`（走らせ直さない）。点検は「確かめるものが無かった」に、種類ごとの別の言葉を並べる。
+   文は種類で選び、出力に無い条件で分けない（FLOW-0027）。
 6. 計算の点検の手順（`computation-check.md`）の最初の段で `design_io run-again` を呼び、何が出ても次の段（`design_io checked`）に進む。
+   段1は対話の会話で回すので、まとめて任せた実行（`handover.md` の item 6）でも、戻った分析ごとにこの実行の間だけ、ほかの作業はそれを待つ。
    ADR-0070 の 1 の「データには触らない」は、読み手（点検エージェント）がデータに触らないことに改める。最初の段だけが、実行の命令を通して手元のデータソースを読む。
 7. まとめて任せた実行の「任された判断では notebook を走らせ直さない」（`delegation.md`）は、点検の最初の段の走らせ直しを含まない。
 
@@ -99,15 +104,15 @@ A と D を採る。決め手は W1、M1、M2 である。
 
 - 任せた実行では、対話エージェントが、戻った分析ごとに手元のデータで notebook を1回走らせる間待つ。
 - Epic 41 より前に点検した分析は、次に点検を呼ぶと走らせ直し、点検がもう1回要る。
-- 手元でないデータソースを読む分析と、`source_ids` が空の分析は、点検が合っているときの文に「確かめるものが無かった: 同じ入力で実行し直した結果（手元のデータソースだけ）」が増える。
-- 走らせ直しの後に notebook を直すと、最新の実行は層 D を持たない。次の点検の最初の段がもう1回走らせる。
+- 手元でないデータソースを読む分析と、`source_ids` が空の分析は、点検が合っているときの文に「確かめるものが無かった: 同じ入力での実行し直し（手元に無いデータソースを読むので、しない）」が増える。
+- 走らせ直しの後に notebook を直すと、最新の実行の層 D は `not_run_again_yet` になる。次の点検の最初の段がもう1回走らせる。
 - 1回目の verdict は、2回目の実行が上書きする。比べた後の記録には、2回目の verdict の digest だけが残る（1回目の digest は1回目の実行にある）。
-- CSV の `file_path` と DuckDB のファイルは、notebook が実際に読むファイルと同じかを確かめない。カタログが手元の種類と言えば、手元と読む。
+- CSV の `file_path` と DuckDB のファイルは、notebook が実際に読むファイルと同じかを確かめない。カタログがリポジトリの中のファイルを指せば、手元と読む。
 
 ## Alternatives considered
 
 - **`design_io run` に `--again` の引数を足す** — `design_io` の引数はどの命令にも共通で、ほかの命令が受けない引数が増える。命令の表に1行足すほうが、受けない引数を断る所が要らない。
-- **層 D の結果を、走らせ直していない手元の分析にも `not_checkable` で毎回書く** — 走らせ直した後に notebook を直すと、点検の最初の段がまた走らせるので、手元の分析で `not_checkable` が点検に出ることは無い。書いても読まれない。
+- **手元の分析の普通の実行では層 D を書かない** — 層 D が破れた後の普通の実行が、層 D の破れを「消えた」と読ませる。走らせ直しが止まったときに、点検が層 D に触れないまま合っていると言う。
 
 ## Related
 

@@ -670,9 +670,18 @@ class TestACsvWithoutAHeader:
 class TestALocalSource:
     """Which sources the run again of layer D reads (Epic 41, Story 41.10).
 
-    The kinds are those ``probe_source`` reads as local: the same functions
-    tell them, so a new kind of source cannot be local in one place only.
+    A source is local when ``probe_source`` would read a file of the project
+    for it: the same function tells both, so a URL, a remote database or a file
+    outside the project is never run again (US-1 AC 6).
     """
+
+    @pytest.fixture
+    def root(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        (tmp_path / "data").mkdir()
+        (tmp_path / "data" / "a.csv").write_text("x\n1\n", encoding="utf-8")
+        (tmp_path / "d.duckdb").write_bytes(b"")
+        monkeypatch.setenv("DB", str(tmp_path / "d.duckdb"))
+        return tmp_path
 
     @pytest.mark.parametrize(
         "source",
@@ -682,12 +691,20 @@ class TestALocalSource:
             _source(provider="DuckDB", table="t", database_path_env="DB"),
         ],
     )
-    def test_a_csv_or_duckdb_source_is_local(self, source: dict) -> None:
-        assert source_probe.is_local_source(source)
+    def test_a_csv_or_duckdb_file_of_the_project_is_local(
+        self, root: Path, source: dict
+    ) -> None:
+        assert source_probe.is_local_source(source, root)
 
     @pytest.mark.parametrize(
         "source",
         [
+            {"type": "csv", "connection": {"file_path": "s3://bucket/big.csv"}},
+            {"type": "csv", "connection": {"file_path": "https://example.com/a.csv"}},
+            _source(provider="duckdb", table="t", database_path="md:prod"),
+            _source(provider="duckdb", table="t"),
+            {"type": "csv", "connection": {"file_path": "../elsewhere.csv"}},
+            {"type": "csv", "connection": {"file_path": "data/missing.csv"}},
             _source(provider="bigquery", project="p", dataset="d", table="t"),
             {"type": "csv", "connection": {"url": "https://example.com/a.csv"}},
             _source(provider="duckdb"),
@@ -695,5 +712,5 @@ class TestALocalSource:
             {"type": "api", "connection": {"endpoint": "x"}},
         ],
     )
-    def test_any_other_source_is_not_local(self, source: dict) -> None:
-        assert not source_probe.is_local_source(source)
+    def test_any_other_source_is_not_local(self, root: Path, source: dict) -> None:
+        assert not source_probe.is_local_source(source, root)

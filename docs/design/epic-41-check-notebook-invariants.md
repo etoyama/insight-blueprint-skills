@@ -719,10 +719,10 @@ Story の実装に合わせて埋める。
 | `skills/_shared/check_invariants.py::invariants_item` | 実行の記録と分析設計から、不変条件の項目を State Diagram の下の表の順に読み、結果と、画面がそのまま出す文（破れの名前と数、走らせ直すこと、直すのは分析設計のこと、外の差分の場合、直した中身、確かめるものが無かった種類）を返す | ファイルを読まない → `design_check`。実行の記録を書かない → `design_run`。直す前の実行の読み → `RunLog.standing()` |
 | `skills/_shared/design_check.py::record_check`・`check_reading` | 点検を書くときに `load_runs` と `RunLog.is_current` で不変条件の項目を作る。書くときの最新の実行の番号を記録に書き、読むときは今の最新の実行の番号と比べ、違えば済んでいないと読む | 項目の読み方 → `check_invariants`。画面の言葉 → `design_note_check` |
 | `src/insight_blueprint/models/precheck.py::COUNTING_KEYS` | 直しても範囲を変えた印が付かないキーを並べる | 印を読む規則は変えない → `_scope_changes_of`・`changes_scope`（#443〜#446） |
-| `skills/_shared/design_run.py::run_again` | 手元のデータソースだけを読む分析を、最新の実行が verdict を書いて今のファイルを指し、まだ層 D を確かめていないときだけ、`run_notebook` と同じ道でもう1回走らせ、層 D の結果を足した実行を1件足す。走らせないときは理由（`not_local`・`not_current`・`ran_again`）を出し、記録を変えない | 差分の種類と直す前の実行を決めない → `RunLog.appended`。道を分けない → 手順は出力を読まずに点検へ進む |
-| `skills/_shared/design_run.py::reads_locally`、`skills/_shared/source_probe.py::is_local_source` | 分析設計の `source_ids` が全部カタログにあり、全部が CSV か DuckDB かを答える。種類の判定は `probe_source` と同じ関数（`_is_csv`・`_is_duckdb`） | データソースを開かない。カタログを書かない |
-| `skills/_shared/invariants.py::again_result`、`not_run_again` | 層 D。2つの verdict を `parse_verdict` の形で比べ、違う指標の数（`metrics_moved`）とほかの違うキーの数（`parts_moved`）を数える。手元でない分析の実行には `not_checkable` を返す | ファイルを読まない → `design_run` |
-| `skills/analysis-reflection/references/computation-check.md` の段 1 | 点検の最初に `design_io run-again` を呼び、何が出ても次の段に進む。対話の流れと任せた実行の両方がこの手順を呼ぶ | 走らせるかを決めない → `run_again`。結果を読まない → 点検の数の確かめ |
+| `skills/_shared/design_run.py::run_again` | 手元のデータソースだけを読む分析を、最新の実行が読める verdict を書いて今のファイルを指し、走らせ直した実行でないときだけ、`run_notebook` と同じ道でもう1回走らせ、層 D の結果を足した実行を1件足す。走らせないときは理由（`NotRunBecause`。`design_io run` なら止まる場合も `refused` と理由の文）を終了コード0で出し、記録を変えない | 差分の種類と直す前の実行を決めない → `RunLog.appended`。道を分けない → 手順は出力を読まずに点検へ進む |
+| `skills/_shared/design_run.py::reads_locally`、`skills/_shared/source_probe.py::is_local_source` | 分析設計の `source_ids` が全部カタログにあり、全部が分析のリポジトリの中のファイルを指す CSV か DuckDB かを答える。判定は `probe_source` が読むファイルを決める関数（`_local_path`）と同じ | データソースを開かない（ファイルがあるかだけを見る）。カタログを書かない |
+| `skills/_shared/invariants.py::again_result`、`not_run_again` | 層 D。2つの verdict を `parse_verdict` の形で比べ、違う指標の数（`metrics_moved`）とほかの違うキーの数（`parts_moved`）を数え、走らせ直した側の verdict が読めなければ破れ（`verdict_unread`）にする。走らせ直していない実行には、手元の分析なら `not_run_again_yet`、ほかは `source_not_local` の `not_checkable` を返す | ファイルを読まない → `design_run` |
+| `skills/analysis-reflection/references/computation-check.md` の段 1 | 点検の最初に `design_io run-again` を呼び、何が出ても（断られても）stderr を読まずに次の段に進む。対話の流れと任せた実行の両方がこの手順を呼ぶ | 走らせるかを決めない → `run_again`。結果を読まない → 点検の数の確かめ |
 
 ## Sequence Diagram
 
@@ -995,7 +995,7 @@ Story 41.6 が「この Story で決めること」として決めた、不変�
   任された判断では計算し直さない。分析者が「計算し直させる」と答えた分析は、渡し直す前に `reflect` を書く（41.9。ADR-0089 の 2 を広げる）
 - [ADR-0104: 計算の点検の最初の段で、手元のデータソースだけを読む notebook を同じ入力でもう1回走らせる](../adr/0104-the-check-runs-a-notebook-of-local-sources-again-first.md):
   `design_io run-again` が、CSV と DuckDB だけを読む分析を1回走らせ直し、verdict の比べを層 D の結果として新しい実行の `results` に入れる。
-  記録の型は変えない。手元でない分析は実行ごとに層 D を `not_checkable` と記録する（41.10。ADR-0070 の 1 を改める）
+  記録の型は変えない。`design_io run` は実行ごとに層 D を `not_checkable` と記録し、手元の分析（`not_run_again_yet`）とほかの分析（`source_not_local`）を種類で分ける（41.10。ADR-0070 の 1 を改める）
 
 ## Test Design Matrix
 
@@ -1055,5 +1055,5 @@ Story 41.6 が「この Story で決めること」として決めた、不変�
 - 2026-12-16 — Story 41.9: 計画外の判断3件目（PM が DA で決めた。案Q）。`reflect` を書くのは分析者が「計算し直させる」と答えた分析だけにし、任された計算し直しは journal に何も書かない（印の無い記録を残さない。ADR-0086 の 7、ADR-0103 の 4）。直す前の実行を引き継いだ並びを合成の記録で確かめ、主指標が動けば「まだ使わない」になることを ADR-0103 の Negative に書いた
 - 2026-12-16 — Story 41.9: 計画外の判断4件目（PM が DA で決めた。案a）。最新の実行が直す前の実行を引き継いでいる分析は、任された判断で計算し直さず「まだ使わない」にする。`design_io check` の出力に `has_base_run` を足し、手順の文はこの欄で分ける（ADR-0103 の 6）。破れ → F1 で直して通る → 「まだ使わない」の並びを、実際の notebook を走らせるテストで固定した
 - 2026-12-16 — Story 41.9: 見本は Epic のゲートでまとめて人間に見せる。直す前と後の言葉を共有ノートの `472-41.9-screen-words.md` に並べた
-- 2026-12-16 — Story 41.10 completed: `design_io run-again` を足し、計算の点検の最初の段で、手元のデータソース（CSV、DuckDB）だけを読む分析を同じ入力でもう1回走らせ、verdict が同じかを層 D として記録した。記録の型は変えず、走らせ直しは新しい実行として `RunLog.appended` を通る。手元でない分析は実行ごとに層 D を `not_checkable` と記録する（ADR-0104）
+- 2026-12-16 — Story 41.10 completed: `design_io run-again` を足し、計算の点検の最初の段で、手元のデータソース（CSV、DuckDB）だけを読む分析を同じ入力でもう1回走らせ、verdict が同じかを層 D として記録した。記録の型は変えず、走らせ直しは新しい実行として `RunLog.appended` を通る。`design_io run` は実行ごとに層 D を、手元の分析なら「まだ走らせ直していない」、ほかは「走らせ直さない」と種類を分けて記録する（ADR-0104）
 - 2026-12-16 — Story 41.10: 見本を省いた（画面に出る言葉は、点検の数の確かめの破れの文1つと、確かめるものが無かった種類の名前1つで、共有ノートの `473-41.10-screen-words.md` に並べた。人間が画面を読む段はゲートでまとめて行う）

@@ -141,21 +141,31 @@ def _write(base: Path, noise: str) -> None:
     )
 
 
-def _layer_d(result: dict) -> list[tuple[str, dict]]:
+def _layer_d(result: dict) -> list[tuple[str, str, dict]]:
     return [
-        (r["outcome"], r["observed"]) for r in result["results"] if r["layer"] == "D"
+        (r["kind"], r["outcome"], r["observed"])
+        for r in result["results"]
+        if r["layer"] == "D"
     ]
 
 
 def test_a_notebook_that_computes_the_same_numbers_holds(local: Path) -> None:
     _write(local, SAME)
     first = design_run.run_notebook(DESIGN_ID, local)
-    assert first["exit_code"] == 0 and _layer_d(first) == []
+    assert first["exit_code"] == 0 and _layer_d(first) == [
+        ("not_run_again_yet", "not_checkable", {})
+    ]
 
     again = design_run.run_again(DESIGN_ID, local)
 
     assert again["ran_again"] is True and again["run"] == 2
-    assert _layer_d(again) == [("held", {"metrics_moved": 0, "parts_moved": 0})]
+    assert _layer_d(again) == [
+        (
+            "same_verdict_again",
+            "held",
+            {"metrics_moved": 0, "parts_moved": 0, "verdict_unread": 0},
+        )
+    ]
     assert invariants_of_the_check(local, DESIGN_ID).result is CheckResult.agrees
     # The files stay, so the call of the next check runs nothing.
     assert design_run.run_again(DESIGN_ID, local)["not_run_because"] == "ran_again"
@@ -167,7 +177,13 @@ def test_a_draw_with_no_seed_breaks_and_the_check_says_so(local: Path) -> None:
 
     again = design_run.run_again(DESIGN_ID, local)
 
-    assert _layer_d(again) == [("broken", {"metrics_moved": 1, "parts_moved": 0})]
+    assert _layer_d(again) == [
+        (
+            "same_verdict_again",
+            "broken",
+            {"metrics_moved": 1, "parts_moved": 0, "verdict_unread": 0},
+        )
+    ]
     # Layer B already found the draw with no seed in run 1, which is the base.
     assert again["standing"] == "broken" and again["base_run"] == 1
     assert {b["kind"] for b in again["broken"]} == {
@@ -200,7 +216,7 @@ def test_a_design_that_reads_bigquery_is_never_run_again(tmp_path: Path) -> None
 
     again = design_run.run_again(DESIGN_ID, base)
 
-    assert _layer_d(first) == [("not_checkable", {})]
+    assert _layer_d(first) == [("source_not_local", "not_checkable", {})]
     assert again == {
         "design_id": DESIGN_ID,
         "ran_again": False,
@@ -209,4 +225,7 @@ def test_a_design_that_reads_bigquery_is_never_run_again(tmp_path: Path) -> None
     log = design_run.load_runs(DESIGN_ID, base)
     assert log is not None and len(log.runs) == 1
     item = invariants_of_the_check(base, DESIGN_ID)
-    assert "同じ入力で実行し直した結果（手元のデータソースだけ）" in item.note
+    assert (
+        "同じ入力での実行し直し（手元に無いデータソースを読むので、しない）"
+        in item.note
+    )
