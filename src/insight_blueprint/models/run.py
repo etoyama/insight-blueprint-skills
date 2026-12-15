@@ -9,7 +9,6 @@ notebook imports this module, so it imports nothing of ``skills``.
 
 from __future__ import annotations
 
-import math
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from enum import StrEnum
@@ -19,13 +18,13 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    StrictFloat,
     StrictInt,
     field_validator,
     model_validator,
 )
 
 from insight_blueprint.models.check import design_digest, file_digest
+from insight_blueprint.models.common import Count, FiniteNumber
 
 
 class InvariantLayer(StrEnum):
@@ -87,12 +86,6 @@ def safe_label(text: object) -> str:
     return ""
 
 
-def _finite(number: float) -> float:
-    if not math.isfinite(number):
-        raise ValueError("the record keeps finite numbers only")
-    return number
-
-
 class InvariantResult(BaseModel):
     """What one invariant of a run said. It holds no value of a row."""
 
@@ -102,7 +95,7 @@ class InvariantResult(BaseModel):
     kind: str
     label: str = ""
     outcome: InvariantOutcome
-    observed: dict[str, StrictInt | StrictFloat] = {}
+    observed: dict[str, StrictInt | FiniteNumber] = {}
 
     @field_validator("kind")
     @classmethod
@@ -123,10 +116,9 @@ class InvariantResult(BaseModel):
     def _observed_is_numbers_by_name(
         cls, observed: dict[str, int | float]
     ) -> dict[str, int | float]:
-        for name, number in observed.items():
+        for name in observed:
             if not _NAME_PATTERN.fullmatch(name):
                 raise ValueError(f"observed: '{name}' is not a name like duplicated")
-            _finite(number)
         return observed
 
 
@@ -135,21 +127,16 @@ class PrimarySnapshot(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    value: float | None = None
+    value: FiniteNumber | None = None
     judgment: Judgment | None = None
     sample_size: StrictInt | None = None
-
-    @field_validator("value")
-    @classmethod
-    def _value_is_finite(cls, value: float | None) -> float | None:
-        return value if value is None else _finite(value)
 
 
 class ScanCount(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     kind: ScanKind
-    count: int = Field(ge=0)
+    count: Count
 
 
 class RunRecord(BaseModel):
@@ -319,7 +306,7 @@ class RunCapture(BaseModel):
     steps: list[dict[str, object]] = []  # Story 41.3 gives these their shape
     joins: list[dict[str, object]] = []
     declared: list[InvariantResult] = []  # the results of layer C
-    raw_rows: int | None = None
+    raw_rows: Count | None = None
     hypothesis_direction: Judgment | None = None
 
     @model_validator(mode="after")
