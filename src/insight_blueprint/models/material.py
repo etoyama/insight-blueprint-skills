@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from enum import StrEnum
-from typing import Self
+from typing import Self, assert_never
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
@@ -91,6 +91,8 @@ def recomputed(material: MetricMaterial) -> float | None:
             return m.total
         case Aggregation.count:
             return m.count
+        case _:
+            assert_never(m.aggregation)
 
 
 def denominator_of(material: MetricMaterial) -> float | None:
