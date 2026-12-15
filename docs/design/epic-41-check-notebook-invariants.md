@@ -936,3 +936,4 @@ Apple M4（メモリ 24 GB）、Python 3.14.0、pandas 3.1.2。表を作った�
 - 2026-12-15 — Story 41.8 completed: 実行の命令が実行のたびに走査し、種類と件数を実行の記録に残す。`tree_io render --upload` と `tree_io report` が書いたファイルと群の行を走査し、`/tree-upload` と `/report-export` の承認の画面に候補を並べる。小さい群の線は5（Decisions `the-line-of-a-small-group-is-five`）
 - 2026-12-15 — Story 41.3 completed: `LineageSession` に `merge`・`mark`・`close` を足し、締めの呼び出しが層 C を評価して命令に渡すようにした。`observed` の名前を `OBSERVED_NAMES` に、段の名前を `STEP_MARKS` に限った。千万行の表での計測を Decisions に書いた。Domain Model は `CapturedStep` を足し、`RunCapture.clean_rows` と `JoinRecord.duplicated_left_keys` を足した（人間の承認を待つ）
 - 2026-12-15 — Story 41.3: 見本を省いた（利用者に見せる画面を変えない。実行の記録に入る行は、合成の分析設計3つで `design_io run` を回して確かめた）
+- 2026-12-15 — Story 41.3: 人間が Domain Model の図の変更を承認した（`CapturedStep` の追加、`RunCapture.clean_rows`、`JoinRecord.duplicated_left_keys`。`LineageSession.merge` の `how` と `hypothesis_direction` の名前も図に写した）
