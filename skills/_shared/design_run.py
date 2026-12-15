@@ -368,6 +368,10 @@ def stop_fixing(log: RunLog) -> list[FixStop]:
     if run.base_run is None or run.base_run == run.number or not run.diff_from_base:
         return []
     base = log.run(run.base_run)
+    # A base that stopped before its verdict is nothing to put back: the
+    # analysis would end with no verdict. The check shows the difference.
+    if base.verdict_digest is None:
+        return []
     had = {(r.layer, r.kind, r.label) for r in base.broken()}
     return [
         reason

@@ -370,9 +370,9 @@ flowchart TD
 
 | 種類 | 直す内容 | 条件 |
 |---|---|---|
-| F1 | 結合に `validate="1:1"` か `"m:1"` を足す。件数を記録する結合の呼び出しに置き換える | キーと `how` は変えない。直した実行で、右の表のキーの重複が0件で、結合の前後で行数が同じ。重複があれば、どの行を残すかの判断が要るので F1 にしない |
-| F2 | 乱数を使う呼び出しに定数の種を足す | 値の流れを変えない |
-| F3 | `results` や verdict の欄を正す（区間の端の入れ替え、p の欄の取り違え） | 計算の式を変えない |
+| F1 | 結合に `validate="1:1"` か `"m:1"` を足す。件数を記録する結合の呼び出しに置き換える | 左右の表、キー、`how` は変えない。件数を記録する結合を pandas の結合に戻さない。直した実行に締めの呼び出しがあり、記録された結合のどれも、右の表のキーの重複が0件で、結合の前後で行数が同じ。重複があれば、どの行を残すかの判断が要るので F1 にしない |
+| F2 | 乱数を使う呼び出しに定数の種を足す | 値の流れを変えない。種が無かった所に整数の定数を足すだけで、あった種の値は変えない（通る種を探せるため）。種を置く文は、モジュール直下に、その系統の種を置いていない notebook にだけ足す |
+| F3 | `results` や verdict の欄を正す（区間の端の入れ替え、p の欄の取り違え） | 計算の式を変えない。読むのは、`analysis` と `verdict` の cell で `results`・`verdict` に書き下した辞書の `lower`・`upper`・`p_value`・`level` だけ。値は名前・属性・定数の添字（`float`・`int`・`round` で包んでよい）、`level` は 100 で割った数にするだけ |
 
 - 実行の命令は実行ごとに、主指標の値・`judgment`・`sample_size` と、直す前の実行の番号、直す前の実行との差分の種類を記録に残す。
   直す前の実行は、次の順で決める。
@@ -467,6 +467,7 @@ classDiagram
         +base_run 直す前の実行の番号。無いことがある
         +diff_from_base: list~DiffKind~ 直す前の実行との差分の種類
         +after_answer 分析者が食い違いに答えた後の最初の実行か
+        +created_at 実行の時刻。journal の reflect の時刻と比べて after_answer を決める
         +primary: list~PrimarySnapshot~ 分析設計の primary の指標ごとに1つ。verdict を書かなかった実行は空
         +scan: list~ScanCount~
     }
@@ -691,9 +692,12 @@ Story の実装に合わせて埋める。
 |---|---|---|
 | `skills/_shared/design_run.py::run_notebook` | 実行の命令の本体。分析設計と notebook を読み、notebook をサブプロセスで走らせ、評価と走査を呼び、実行の記録に実行を1件足す。直す前の実行の notebook の写しを書く | 不変条件を評価しない → `invariants.evaluate`。走査しない → `scan.scan_run`。直す前の実行の番号を決めない → `RunLog.appended`。データソースに問い合わせない |
 | `skills/_shared/design_run.py::load_runs` | 実行の記録を読む。無い、読めない、リンク、別の分析設計の記録は「無い」と返す | 点検の項目を作らない → `design_check.code_items`（41.6） |
-| `skills/_shared/design_run.py::classify_diff` | 直す前の実行の notebook と今の notebook の差分の種類を返す。41.1 では、本文が違えば `outside` だけを返す | F1〜F3 を分ける規則 → 41.7 |
+| `skills/_shared/diff_kinds.py::classify_diff` | 直す前の実行の notebook と今の notebook を `ast` で読み、差分の種類（F1・F2・F3・外）を返す。直せる所の値を抜いた残りの木と、文ごとの cell の並びが同じときだけ F1〜F3 と読む。結合と乱数の呼び出しは `invariants_code` の読み取りで見つける（[ADR-0102](../adr/0102-the-run-command-tells-the-kinds-an-agent-may-fix.md)） | notebook を走らせない。F1 の実行の条件（右のキーの重複と行数）を見ない → `design_run._diff_against_base` が `RunCapture.joins` で確かめる |
+| `skills/_shared/design_run.py::stop_fixing`、`FixStop` | 最新の実行が直しをやめる理由（`outside`・`primary_moved`・`newly_broken`・`same_kind_twice`）を決め、命令の JSON の `stop_fixing` に出す。直す前の実行が verdict を書いていなければ空 | 記録に書かない。notebook を戻さない → `/analysis-notebook` の Step 5（実行エージェントが写しを置いて走らせ直す） |
+| `skills/_shared/design_run.py::_answered_since` | journal の `reflect` の出来事の時刻が最新の実行の時刻以上なら、今回の実行を分析者が答えた後の最初の実行と読む。時刻の無い実行と、読めない journal は答えた後と読まない | journal を書かない → `design_io journal-append`（`/analysis-reflection` の Step 3） |
+| `skills/analysis-notebook/SKILL.md` の Step 4・5、`skills/data-lineage/SKILL.md`、`skills/analysis-auto/references/execution-brief.md` | notebook を `design_io run --id <id>` で走らせる。Step 5 は命令の JSON（`stop_fixing`・`exit_code`・`broken`）の順に読み、F1〜F3 だけを直す | 差分の種類と、直しをやめる条件を自分で決めない → `design_run`。直してよい種類の条件の正本 → `notebook-contract.md` の「What an agent may fix on its own」 |
 | `skills/_shared/design_run.py::with_packages` | notebook が import する名前と `package_allowlist.yaml` から、`--with` に渡す pip 名を決める | 許可リストの外の import を止めない → `/premortem` とエージェントの手順（今のまま） |
-| `src/insight_blueprint/models/run.py::RunLog` | 実行の記録の形と規則。`appended` が直す前の実行の番号と差分の種類を決め、`standing` が最新の実行と直す前の実行の2件を読む | ファイルを読み書きしない → `design_run`。主指標を比べる規則 → 41.7（`_primary_moved`） |
+| `src/insight_blueprint/models/run.py::RunLog` | 実行の記録の形と規則。`appended` が直す前の実行の番号と差分の種類を決め、`standing` が最新の実行と直す前の実行の2件を読む | ファイルを読み書きしない → `design_run`。主指標を比べる規則は `primary_moved`（同じファイル）。差分の種類を読まない → `diff_kinds.classify_diff` |
 | `src/insight_blueprint/lineage/channel.py` | 命令と notebook の間で、宣言（`declared.json`）と `RunCapture`（`capture.json`）を渡す。場所は `INSIGHT_RUN_DIR` | 宣言で評価しない → `LineageSession.close`（41.3）。分析設計のファイルを探さない |
 | `src/insight_blueprint/lineage/tracker.py::LineageSession` | 段の記録と結合の記録を持つ。`merge` は結合の件数を数え、例外を出さない。`mark` は直前の段に決めた語の名前を付ける。`close` は受けた3つの表から `RunCapture` を組み、`channel.hand_over` で命令に渡す。notebook が別の表を渡したら破れにする | 宣言を評価しない → `lineage/declared.py::evaluate_declared`。結合の件数を期待と照らさない、段の連続を確かめない → `invariants.evaluate`（41.5）。分析設計のファイルを探さない → `channel.declared_scope` |
 | `src/insight_blueprint/lineage/declared.py::evaluate_declared` | 層 C を評価する。宣言（`DataScope`）、`df_clean`、`raw_df` の行数、段の記録、`results` の値の材料だけを読み、`DECLARED_KINDS` の順に結果を返す。宣言の無い種類は確かめられない、宣言があるのに確かめる材料が無いものは破れにする | データソースを読まない。例外を外へ出さない。層 A・B・E → `invariants.evaluate`（41.4、41.5）。点検の項目を作らない → `design_check.code_items`（41.6） |
@@ -956,6 +960,9 @@ Story 41.6 が「この Story で決めること」として決めた、不変�
 - [ADR-0100: notebook の実行は実行の命令を通り、実行の記録は命令だけが足す](../adr/0100-the-run-command-alone-writes-the-record-of-the-runs.md):
   hook は Write と Edit を止め、Bash は止めない。直す前の実行の notebook は写し（`{id}_runs_base.py`）に持つ。命令と notebook は一時フォルダで値を渡す。
   `RunRecord.primary` をリストにし、`RunLog.standing()` は `RunStanding` を返す（41.1）
+- [ADR-0102: 実行エージェントが直してよい差分の種類は実行の命令が決め、それ以外は食い違いとして分析者に出す](../adr/0102-the-run-command-tells-the-kinds-an-agent-may-fix.md):
+  F1〜F3 の読み方（`ast` で骨組みを比べる）、主指標を比べる規則、`RunRecord.created_at` と journal の `reflect` から `after_answer` を決めること、
+  命令が `stop_fixing` を出すこと、走らせる手順を `design_io run` に揃えること（41.7。ADR-0071 の 5 を改める）
 - [ADR-0101: データの範囲は不変条件の宣言を型つきの任意のキーで持ち、省いたキーは digest に入らない](../adr/0101-the-data-scope-declares-invariants-in-typed-optional-keys-left-out-of-the-digest.md): 宣言のキーの型、知らないキーを残すこと、数え方のキーに2つ足すこと、集約の種類の4つの値、値の材料の形（Story 41.2）
 
 ## Test Design Matrix

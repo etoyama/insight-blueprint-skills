@@ -193,16 +193,17 @@ own"). Read the JSON and take the first case that fits:
 1. `stop_fixing` is not empty (it holds `outside`, `primary_moved`, `newly_broken` or
    `same_kind_twice`): copy `.insight/designs/{design_id}_runs_base.py` over
    `.insight/notebooks/{design_id}.py`, run the command once more, and fix nothing further. The
-   check shows the break as a difference.
-2. `broken` is empty: go on to Step 6.
-3. `broken` holds a break that F1 to F3 can fix: make only that change, and run the command again.
-4. `broken` holds a break that F1 to F3 cannot fix: leave it as it is and go on to Step 6; the check
+   check shows the break as a difference. Go on to Step 6; when `wrote_verdict` is false in the JSON of
+   that run, skip Step 6 and say that the notebook stopped and why.
+2. `exit_code` is not 0 (the notebook stopped on an exception): read the traceback, fix the cell,
+   and run the command again. Never wrap code in `try`, and never drop rows outside `tracked_pipe`
+   to get past an error. When a break showed before the fix (`base_run` is not null), the check
+   shows the fix as a difference, since it is none of F1 to F3: fix the error all the same.
+3. `broken` is empty: go on to Step 6.
+4. `broken` holds a break that F1 to F3 can fix: make only that change, and run the command again.
+5. `broken` holds a break that F1 to F3 cannot fix: leave it as it is and go on to Step 6; the check
    shows it as a difference. Never change a `data_scope` declaration that does not fit the data
    (ADR-0064), nor `judgment`.
-5. `exit_code` is not 0 (the notebook stopped on an exception): while `base_run` is null, read the
-   traceback, fix the cell, and run the command again. Never wrap code in `try`, and never drop rows
-   outside `tracked_pipe` to get past an error. When `base_run` is not null, case 1 applies, because
-   `stop_fixing` holds `primary_moved`.
 
 Never wait for the analyst because of an invariant: the break goes on in the result, and the
 analyst reads it at the check.

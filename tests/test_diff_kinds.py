@@ -374,6 +374,23 @@ def analysis(lower: str = "res.lower", level: str = "0.95", p: str = "res.p") ->
 
 
 class TestF3:
+    def test_a_dict_passed_to_a_call_inside_the_results_is_outside(self) -> None:
+        # What the call does with the dict is a computation of its own.
+        before = notebook(analysis="res = 1\nresults = build({'lower': lo})\n")
+        after = notebook(analysis="res = 1\nresults = build({'lower': hi})\n")
+        assert kinds(before, after) == [OUT]
+
+    def test_a_dict_nested_in_a_list_of_the_results_is_read(self) -> None:
+        before = notebook(analysis="results = {'metrics': [{'lower': lo}]}\n")
+        after = notebook(analysis="results = {'metrics': [{'lower': hi}]}\n")
+        assert kinds(before, after) == [F3]
+
+    def test_an_assignment_to_two_targets_is_outside(self) -> None:
+        # The key of one target would stand for the value of the other.
+        before = notebook(analysis="results['p_value'] = other['value'] = a\n")
+        after = notebook(analysis="results['p_value'] = other['value'] = b\n")
+        assert kinds(before, after) == [OUT]
+
     def test_a_field_given_another_name_is_f3(self) -> None:
         before = notebook(analysis=analysis(lower="res.lo"))
         after = notebook(analysis=analysis(lower="res.lower"))

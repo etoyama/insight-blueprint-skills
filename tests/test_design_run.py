@@ -1051,7 +1051,7 @@ def _logged(*runs: dict[str, Any]) -> RunLog:
         kinds = run.get("diff", [])
         log = log.appended(
             notebook_digest=run["notebook"],
-            verdict_digest="v",
+            verdict_digest=run.get("verdict", "v"),
             design_digest="d",
             closed=True,
             results=_broke(*run.get("broke", ())),
@@ -1081,6 +1081,17 @@ class TestStopFixing:
     ) -> None:
         log = _logged(
             {"notebook": "a", "broke": ["x"]}, {"notebook": "b", "diff": [DiffKind.F1]}
+        )
+        assert design_run.stop_fixing(log) == []
+
+    def test_a_base_that_stopped_before_its_verdict_gives_nothing_to_put_back(
+        self,
+    ) -> None:
+        # Putting back a notebook that stops on an exception ends the analysis
+        # with no verdict; the check shows the difference instead.
+        log = _logged(
+            {"notebook": "a", "broke": ["x"], "verdict": None, "primary": []},
+            {"notebook": "b", "diff": [DiffKind.outside]},
         )
         assert design_run.stop_fixing(log) == []
 

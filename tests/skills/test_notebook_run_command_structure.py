@@ -23,9 +23,7 @@ BRIEF = SKILLS_DIR / "analysis-auto" / "references" / "execution-brief.md"
 BRIEF_HEADING = "#### The brief of an execution agent"
 RUN_OF_A_DESIGN = RUN.replace("{id}", "{design_id}")
 
-# The values of `stop_fixing`. They equal `design_run.FixStop`; the test wires that import
-# when the code branch of Story 41.7 merges.
-STOP_FIXING = ["outside", "primary_moved", "newly_broken", "same_kind_twice"]
+STOP_FIXING = [reason.value for reason in design_run.FixStop]
 
 
 def _contract() -> str:
@@ -160,12 +158,6 @@ class TestStepFiveIsTheFixLoop:
     def test_it_names_every_value_of_stop_fixing(self, value: str) -> None:
         assert f"`{value}`" in _step(5)
 
-    def test_the_values_of_stop_fixing_are_those_of_the_command(self) -> None:
-        fix_stop = getattr(design_run, "FixStop", None)
-        if fix_stop is None:
-            pytest.skip("design_run.FixStop is not merged yet")
-        assert [value.value for value in fix_stop] == STOP_FIXING
-
     def test_a_stop_restores_the_base_notebook_and_fixes_nothing_further(self) -> None:
         base = f"`.insight/designs/{{design_id}}{design_run.BASE_SUFFIX}`"
         assert re.search(
@@ -182,23 +174,27 @@ class TestStepFiveIsTheFixLoop:
             r"[Nn]ever wait for the analyst because of an invariant", _step(5)
         )
 
-    def test_an_exception_is_fixed_only_while_there_is_no_base_run(self) -> None:
+    def test_an_exception_is_fixed_without_hiding_it(self) -> None:
         step = _step(5)
         assert "`exit_code` is not 0" in step
-        assert "`base_run` is null" in step
         assert re.search(r"[Nn]ever wrap code in `try`", step)
         assert "`tracked_pipe`" in step
 
-    def test_the_cases_come_in_the_order_stop_clean_fixable_unfixable_exception(
+    def test_a_restored_run_without_a_verdict_records_nothing(self) -> None:
+        assert re.search(r"`wrote_verdict` is false[^.]*Step 6", _step(5))
+
+    def test_the_cases_come_in_the_order_stop_exception_clean_fixable_unfixable(
         self,
     ) -> None:
+        # A run that stopped on an exception may hold no break: read before
+        # "`broken` is empty", it would go on with no verdict.
         step = _step(5)
         marks = [
             step.index("`stop_fixing` is not empty"),
+            step.index("`exit_code` is not 0"),
             step.index("`broken` is empty"),
             step.index("`broken` holds a break that F1 to F3 can fix"),
             step.index("`broken` holds a break that F1 to F3 cannot fix"),
-            step.index("`exit_code` is not 0"),
         ]
         assert marks == sorted(marks)
 

@@ -178,7 +178,6 @@ class _Reader(ast.NodeTransformer):
         self.names = imported_names(tree)
         self.sessions = lineage_sessions(tree, self.names)
         self.cell = ""
-        self.contract = False
         self.seed_families = frozenset(
             _SEED_STATEMENTS[name]
             for call in ast.walk(tree)
@@ -303,26 +302,31 @@ class _Reader(ast.NodeTransformer):
             call,
         )
 
-    def visit_Dict(self, node: ast.Dict) -> ast.AST:
-        if self.contract and self.cell in _FIELD_CELLS:
+    def visit_Assign(self, node: ast.Assign) -> ast.AST:
+        # One target only: with two, the key of one would stand for the other.
+        if self.cell in _FIELD_CELLS and len(node.targets) == 1:
+            target = node.targets[0]
+            if _base_name(target) in _CONTRACT_NAMES:
+                node.value = self._field(_field_key(target), node.value)
+                self._slot_literal(node.value)
+        return self.generic_visit(node)
+
+    def _slot_literal(self, node: ast.expr) -> None:
+        """Slot the fields of the dicts written out in *node*, a dict or a list of them.
+
+        A dict handed to a call is not followed: what the call makes of it
+        is a computation.
+        """
+        if isinstance(node, ast.Dict):
             node.values = [
                 self._field(key.value if isinstance(key, ast.Constant) else None, value)
                 for key, value in zip(node.keys, node.values, strict=True)
             ]
-        return self.generic_visit(node)
-
-    def visit_Assign(self, node: ast.Assign) -> ast.AST:
-        if self.cell not in _FIELD_CELLS:
-            return self.generic_visit(node)
-        named = any(_base_name(target) in _CONTRACT_NAMES for target in node.targets)
-        keys = [key for key in map(_field_key, node.targets) if key is not None]
-        if named and keys:
-            node.value = self._field(keys[0], node.value)
-        outer, self.contract = self.contract, self.contract or named
-        try:
-            return self.generic_visit(node)
-        finally:
-            self.contract = outer
+            for value in node.values:
+                self._slot_literal(value)
+        elif isinstance(node, ast.List | ast.Tuple):
+            for element in node.elts:
+                self._slot_literal(element)
 
     def _field(self, key: object, value: ast.expr) -> ast.expr:
         """A slot in place of *value* when an agent may fix this field, else *value*."""
