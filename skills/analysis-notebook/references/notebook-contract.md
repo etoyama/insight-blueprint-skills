@@ -438,35 +438,50 @@ package, list only that package in the file.
 
 The plugin env (`${CLAUDE_PLUGIN_ROOT}`) is a **read-only distributed artifact** — do not mutate it, and
 a plugin update would drop any in-place `uv add`. The packages of the default allowlist above already
-ship in the plugin env, so never pass a default-allowlist package such as `insight_blueprint` to `--with`
-(`--with insight-blueprint-lineage` would layer a published copy over the plugin's own source). A
-methodology-specific package of the file that is in neither the `notebook` extra nor the default allowlist
-is supplied **ephemerally at run time** with `--with <pip-name>`, which layers it onto the run without
-touching the cached env:
+ship in the plugin env. `design_io run` reads `.insight/rules/package_allowlist.yaml` and passes
+`--with <pip-name>` itself for each package of the file that the notebook imports, which layers it
+onto the run without touching the cached env. It never passes a default-allowlist package such as
+`insight_blueprint` (`--with insight-blueprint-lineage` would layer a published copy over the plugin's
+own source). Your part is only to have the package in the file; pass no `--with` yourself, and never
+run the notebook another way. Packages used by *every* analysis belong in the `notebook` extra of
+`pyproject.toml` instead (a repo change), not in the file.
 
-```bash
-# e.g. a notebook that imports sklearn (allowlisted as sklearn: scikit-learn)
-uv run --project "${CLAUDE_PLUGIN_ROOT}" --extra notebook --with scikit-learn \
-  python .insight/notebooks/{id}.py
-```
+## What an agent may fix on its own
 
-Pass one `--with` per extra pip name (repeatable). Packages used by *every* analysis belong in the
-`notebook` extra of `pyproject.toml` instead (a repo change), not in per-run `--with`.
+When a run records a break, the agent that wrote the notebook may change the notebook, and only in the
+three kinds below. `design_io run` compares the notebook of the run with the notebook of the base run
+(the run a break first showed in) and prints every kind it finds in `diff_from_base`. The command, not
+the agent, tells the kind: a difference that is none of the three is `outside`. The command reads the
+joins the way the check of the computation does, so the rules below are the ones it applies.
+
+| Kind | What may change | Rule |
+|---|---|---|
+| F1 | The check of a join: add `validate="1:1"` or `validate="m:1"` to `df.merge` or `pd.merge`, or change `expect` of `session.merge` to `"1:1"` or `"m:1"`. Replacing a `merge` of the first two forms with `session.merge(left, right, on=..., expect=..., how=...)` is F1 too | The tables, every key (`on`, `left_on`, `right_on`) and `how` stay as they are. Write `"1:1"` or `"m:1"` as a constant, never `"m:m"` or an expression. The run counts as F1 only when the closing call was reached and no join it records has a `duplicated_right_keys` other than 0 or a row count after the join other than the rows of the left table. A repeated key needs a decision about which row stays, so it is `outside` |
+| F2 | A seed: add a constant integer seed to a call that uses random numbers (`random_state=`, `numpy.random.default_rng(...)`, or a `numpy.random.seed(...)` or `random.seed(...)` statement of its own) | A seed is added where there was none and never changes: a seed that is already there, a seed taken out, and a seed that is no integer constant are `outside` (a seed is not searched for a value that passes) |
+| F3 | A field of `results` or of the verdict that was put in the wrong place, in the `analysis` and `verdict` cells: `lower` and `upper` of an interval swapped, `p_value` taken from the wrong name, `level` | `lower`, `upper` and `p_value` take a name, an attribute chain, an index by constant, or one of these inside `float(...)`, `int(...)` or `round(..., <constant>)`; a value with arithmetic, another call or a number written in it is `outside`. `level` takes a number above 0 and below 1. Every other field keeps its value, and no statement is added |
+
+What is always `outside`: the extraction, a filter, the handling of missing values, removing
+duplicates, join keys, the lines of the verdict (`support_line`, `reject_line`, `threshold`),
+`judgment`, `value`, `sample_size`, a declaration of the design (`data_scope`, ADR-0064), `expands=True`
+on a step, and moving code between cells. A difference of the design itself (its digest differs from
+that of the base run) is `outside` too, even when the notebook is the same.
 
 ## Execution (non-interactive)
 
-The notebook is a plain script, so one command runs it from top to bottom:
+One command runs the notebook from top to bottom:
 
 ```bash
-# Run from the project directory; the plugin env supplies pandas, matplotlib, numpy and insight_blueprint.
-uv run --project "${CLAUDE_PLUGIN_ROOT}" --extra notebook \
-  python .insight/notebooks/{id}.py
+# Run from the project directory; the command runs the cells in the plugin env, which supplies
+# pandas, matplotlib, numpy and insight_blueprint.
+design_io run --id {id}
 ```
 
 The run executes the cells in file order, so the verdict cell writes
 `.insight/notebooks/{id}_verdict.json` and the lineage cell writes `.insight/lineage/{id}.mmd`.
-The skill then reads `{id}_verdict.json` to build journal events. When the run stops, the
-traceback names the line; fix the cell that holds it and run the same command again.
+The command prints one JSON object on stdout and appends one run to `.insight/designs/{id}_runs.yaml`.
+The skill then reads `{id}_verdict.json` to build journal events. When the notebook stops on an
+exception, the traceback is on stderr and names the line; Step 5 of the skill says what to fix and
+when.
 
 ## verdict → journal events
 

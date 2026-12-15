@@ -79,8 +79,8 @@ class TestEveryProcedureRunsTheNotebookWithTheCommand:
         assert found == []
 
     def test_the_three_procedures_name_the_same_command(self) -> None:
-        assert f"`{RUN_OF_A_DESIGN}`" in _step(4)
-        assert f"`{RUN}`" in unwrap(
+        assert RUN_OF_A_DESIGN in _step(4)
+        assert RUN in unwrap(
             section(_read_skill("data-lineage"), "## Running the notebook")
         )
         assert f"`{RUN_OF_A_DESIGN}`" in _brief()
@@ -186,7 +186,7 @@ class TestStepFiveIsTheFixLoop:
         step = _step(5)
         assert "`exit_code` is not 0" in step
         assert "`base_run` is null" in step
-        assert re.search(r"never wrap code in `try`", step)
+        assert re.search(r"[Nn]ever wrap code in `try`", step)
         assert "`tracked_pipe`" in step
 
     def test_the_cases_come_in_the_order_stop_clean_fixable_unfixable_exception(
@@ -294,5 +294,5 @@ class TestDataLineageFixesNothing:
         running = unwrap(
             section(_read_skill("data-lineage"), "## Running the notebook")
         )
-        assert f"`{RUN}`" in running
+        assert RUN in running
         assert "fixes nothing" in running

@@ -48,12 +48,11 @@ uv run --project "${CLAUDE_PLUGIN_ROOT}" --extra notebook \
 ```
 
 Methodology-specific libraries (scikit-learn, statsmodels, …) are declared in
-`.insight/rules/package_allowlist.yaml`; one that is in neither the `notebook` extra nor the default
-allowlist is supplied to a run ephemerally with `--with <pip-name>` (e.g.
-`… --extra notebook --with scikit-learn …`), and never pass a default-allowlist package such as
-`insight_blueprint` to `--with`, since the plugin env already ships it — the allowlist declares
-the boundary, `--with` supplies the package without mutating the read-only plugin env. Format and
-procedure: `references/notebook-contract.md` ("Package allowlist — format & supplying packages").
+`.insight/rules/package_allowlist.yaml`. `design_io run` reads `.insight/rules/package_allowlist.yaml`
+and passes `--with <pip-name>` itself for each package of it that the notebook imports; it never passes
+a default-allowlist package such as `insight_blueprint`, since the plugin env already ships it. Your
+part is only to have the package in the file. Format and procedure: `references/notebook-contract.md`
+("Package allowlist — format & supplying packages").
 The design's data sources (`source_ids`) must be registered in the catalog (else -> /catalog-register).
 
 ## Workflow
@@ -160,7 +159,8 @@ A notebook with any other cell shows no code in the analysis note. Drive the con
   figure section
 - `# %% verdict`: build `verdict` (include `metrics` from `results` and `figures=figure_manifest`)
   and persist `.insight/notebooks/{design_id}_verdict.json`
-- `# %% lineage`: `export_lineage_as_mermaid(session, project_path=".")`
+- `# %% lineage`: `export_lineage_as_mermaid(session, project_path=".")`, then
+  `session.close(raw_df=raw_df, df_clean=df_clean, results=results)` as the last line of that cell
 
 Assign each contract variable (`raw_df`, `session`, `df_clean`, `results`, `figure_manifest`,
 `verdict`) only in its own cell.
@@ -170,20 +170,42 @@ shows none of them.
 
 ### Step 4: Run it
 
-Run from your project directory (relative paths resolve there); the plugin env supplies the packages:
+Run from your project directory (relative paths resolve there):
 
 ```bash
-uv run --project "${CLAUDE_PLUGIN_ROOT}" --extra notebook \
-  python .insight/notebooks/{design_id}.py
+design_io run --id {design_id}
 ```
 
-This runs the cells from top to bottom, writing `{design_id}_verdict.json`, the figure PNGs and
-`.insight/lineage/{design_id}.mmd`.
+The command runs the cells from top to bottom in the plugin env, writing `{design_id}_verdict.json`,
+the figure PNGs and `.insight/lineage/{design_id}.mmd`. The notebook's prints go to stderr, and stdout
+is one JSON object. The command appends one run to the record `.insight/designs/{design_id}_runs.yaml`;
+no one writes that file by hand. Step 5 reads these keys of the JSON: `exit_code`, `broken`,
+`base_run`, `diff_from_base` and `stop_fixing`.
 
-### Step 5: Fix-and-rerun on failure
+### Step 5: Fix and rerun
 
-If execution errors, read the traceback, fix the offending cell in `{design_id}.py`, and
-re-run Step 4. Keep it interactive — resolve with the user rather than looping blindly.
+The command, not you, tells the kind of a difference between the notebook and the one of the base run
+(`base_run`, the run a break first showed in): `diff_from_base` lists `F1`, `F2`, `F3` or `outside`.
+You fix only F1 to F3; the exact conditions of each are in
+[references/notebook-contract.md](references/notebook-contract.md) ("What an agent may fix on its
+own"). Read the JSON and take the first case that fits:
+
+1. `stop_fixing` is not empty (it holds `outside`, `primary_moved`, `newly_broken` or
+   `same_kind_twice`): copy `.insight/designs/{design_id}_runs_base.py` over
+   `.insight/notebooks/{design_id}.py`, run the command once more, and fix nothing further. The
+   check shows the break as a difference.
+2. `broken` is empty: go on to Step 6.
+3. `broken` holds a break that F1 to F3 can fix: make only that change, and run the command again.
+4. `broken` holds a break that F1 to F3 cannot fix: leave it as it is and go on to Step 6; the check
+   shows it as a difference. Never change a `data_scope` declaration that does not fit the data
+   (ADR-0064), nor `judgment`.
+5. `exit_code` is not 0 (the notebook stopped on an exception): while `base_run` is null, read the
+   traceback, fix the cell, and run the command again. Never wrap code in `try`, and never drop rows
+   outside `tracked_pipe` to get past an error. When `base_run` is not null, case 1 applies, because
+   `stop_fixing` holds `primary_moved`.
+
+Never wait for the analyst because of an invariant: the break goes on in the result, and the
+analyst reads it at the check.
 
 ### Step 6: Record to the journal
 

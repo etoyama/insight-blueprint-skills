@@ -57,21 +57,22 @@ Run from the project directory (so `.insight/…` resolves there) with the same 
 `/analysis-notebook`:
 
 ```bash
-uv run --project "${CLAUDE_PLUGIN_ROOT}" --extra notebook \
-  python .insight/notebooks/{id}.py
+design_io run --id {id}
 ```
 
-A package of `.insight/rules/package_allowlist.yaml` that is in neither the `notebook` extra nor
-the default allowlist is supplied with `--with <pip-name>`; never pass a default-allowlist package
-such as `insight_blueprint` to `--with`, since the plugin env already ships it. Procedure:
-`${CLAUDE_PLUGIN_ROOT}/skills/analysis-notebook/references/notebook-contract.md`
-("Package allowlist — format & supplying packages").
+The command runs the cells in the plugin env and appends one run to the record
+`.insight/designs/{id}_runs.yaml`. `design_io run` passes `--with` itself for the packages of
+`.insight/rules/package_allowlist.yaml` that the notebook imports, so this skill passes none.
+Procedure: `${CLAUDE_PLUGIN_ROOT}/skills/analysis-notebook/references/notebook-contract.md`
+("Package allowlist — format & supplying packages"). This skill fixes nothing in the notebook: it
+reads the output of the command only to see whether the run ended.
 
 A run executes every cell. It loads the data again and also rewrites
 `.insight/notebooks/{id}_verdict.json` and the figure PNGs, as `/analysis-notebook` Step 4 does.
 Tell the user this before the run. The journal events already recorded from the old verdict stay
 as they are; to record the new verdict, use `/analysis-notebook {id}`.
-If the run fails, show the traceback and hand off to `/analysis-notebook {id}` to fix the notebook.
+If the run fails, show the traceback (on stderr) and hand off to `/analysis-notebook {id}` to fix
+the notebook.
 
 ## Workflow
 

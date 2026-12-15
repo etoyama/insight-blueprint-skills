@@ -12,6 +12,11 @@ An execution agent knows nothing of this conversation. Write its brief from thes
   written out as its path, and follow it for this design: build the notebook, run it, and
   record its verdict in the journal. The design is already `analyzing` and its premortem
   has cleared.
+- How it runs the notebook: it runs the notebook only through `design_io run --id {design_id}`,
+  never with `python` or `uv run` itself, and follows Step 5 of the skill for what the command
+  prints. It fixes only the kinds F1 to F3 that the command names, and never edits the
+  `data_scope` of the design. It does not stop to ask because an invariant broke: the break
+  returns with the result.
 - What it writes: only the notebook, the verdict and the journal of this design. The
   journal goes in through `design_io journal-append` and `design_io ask-analyst`, never by
   writing the file.
