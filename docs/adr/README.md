@@ -101,6 +101,7 @@ cross-epic な設計判断・長期制約・`docs/ARCHITECTURE.md` への変更�
 | [0100](0100-the-run-command-alone-writes-the-record-of-the-runs.md) | notebook の実行は実行の命令（`design_io run`）を通り、実行の記録（`{id}_runs.yaml`）は命令だけが足す。hook は Write と Edit を止め、Bash は止めない。直す前の実行の notebook は写しに持ち、命令と notebook は一時フォルダで値を渡す | Accepted |
 | [0101](0101-the-data-scope-declares-invariants-in-typed-optional-keys-left-out-of-the-digest.md) | データの範囲は不変条件の宣言を型つきの任意のキーで持ち、省いたキーは digest に入らない。知らないキーは残す。集約の種類の機械で読める値は `ratio`・`mean`・`sum`・`count`（ADR-0095 の 3 の数え方のキーに2つ足す） | Accepted |
 | [0102](0102-the-run-command-tells-the-kinds-an-agent-may-fix.md) | 実行エージェントが分析者に聞かずに直してよいのは、notebook の差分が F1〜F3 だけに当たるとき。種類は実行の命令が `ast` で読んで決め、分析者が答えた後かは journal の `reflect` と実行の時刻から読む。直しをやめる理由は命令が `stop_fixing` に出す。走らせる手順は全部 `design_io run` を呼ぶ（ADR-0071 の 5 を改める） | Accepted |
+| [0103](0103-a-delegated-conclusion-waits-for-numbers-that-held.md) | 任された結論は、点検の数の確かめが食い違いになる分析に書かない。`design_io conclude-delegated` が点検と同じ読みで拒み、対話エージェントは理由「数の確かめ: {note}」で「まだ使わない」にする。「計算し直させる」と答えた分析は、渡し直す前に答えを `reflect` として書く（ADR-0089 の 2 を広げる） | Accepted |
 
 - ADR-0001〜0008 は旧形式のまま残す。ADR-0009 からは新形式（Problem と Decision Analysis の節を持つ）で書く。
 - 開発フローの決定の出典は [flow/](flow/README.md) にある。repo-template の ADR のコピーで、`FLOW-000N` と表記する。

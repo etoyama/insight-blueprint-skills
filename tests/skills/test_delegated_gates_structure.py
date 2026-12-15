@@ -25,7 +25,6 @@ from skills._shared import (
 )
 from skills._shared.delegation_io import delegate
 from tests import _strength_tree as gym
-from tests._runs import ran
 from tests.skills._auto import (
     auto_gates,
     gate_row,
@@ -40,14 +39,6 @@ from tests.skills._shown import (
     run_shown_design_line,
 )
 from tests.skills._skill_text import references
-from tests.tree_io._support import (
-    AIM,
-    ALL_GATES,
-    ROOT_QUESTION,
-    _add,
-    _design,
-    _stamped,
-)
 
 ANSWERING = "### Answering a delegated gate"
 ENDINGS = "#### How an analysis ends"
@@ -79,41 +70,6 @@ def _marked(markdown: str) -> str:
 
 def _first_cells(markdown: str) -> list[str]:
     return [row[0].strip("`") for row in table_rows(markdown)[2:]]
-
-
-@pytest.fixture
-def awaiting(tmp_path: Path) -> Path:
-    """LIB-H01 on LIB-Q02 and LIB-H02 on LIB-Q03, every gate delegated, both awaiting their reflection."""
-    base = tmp_path / ".insight"
-    tree_io.create_tree(theme_id="LIB", question=ROOT_QUESTION, aim=AIM, base_dir=base)
-    for node_id in ("LIB-Q02", "LIB-Q03"):
-        _add(base, question=f"{node_id} の問い")
-        design_id = _design(base)
-        tree_io.link_design("LIB", node_id, design_id, base_dir=base)
-        design_journal.write_journal(
-            design_id,
-            {
-                "events": [
-                    {
-                        "id": f"{design_id}-E01",
-                        "type": "observe",
-                        "content": "期限切れの割合が下がった",
-                    }
-                ]
-            },
-            base_dir=base,
-        )
-        design_io.transition_status(design_id, "analyzing", base)
-        _stamped(base, [design_id])
-        # It ran through design_io run and broke nothing (ADR-0100).
-        ran(base, [design_id])
-    tree_io.decide(
-        "LIB", kind="start", node_id="LIB-Q02", reason="最初に", base_dir=base
-    )
-    delegate(
-        "LIB", gates=ALL_GATES, until={"kind": "rounds", "rounds": 5}, base_dir=base
-    )
-    return base
 
 
 @pytest.fixture
