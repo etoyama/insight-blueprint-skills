@@ -38,9 +38,9 @@ in **[references/notebook-contract.md](references/notebook-contract.md)** — re
 
 The notebook (pandas / matplotlib / numpy + `insight_blueprint.lineage`, run with `python`) uses
 the **plugin's own environment** via the `notebook` extra — the user does not install anything.
-All notebook commands run **from your project directory** (so `.insight/…` and the notebook's
-relative outputs land there) but use the plugin's env with `uv run --project "${CLAUDE_PLUGIN_ROOT}"
---extra notebook …`. Sanity-check once:
+The notebook runs **from your project directory** (so `.insight/…` and the notebook's relative
+outputs land there) in the plugin's env; `design_io run` (Step 4) sets that up. Sanity-check the env
+once:
 
 ```bash
 uv run --project "${CLAUDE_PLUGIN_ROOT}" --extra notebook \
@@ -179,8 +179,9 @@ design_io run --id {design_id}
 The command runs the cells from top to bottom in the plugin env, writing `{design_id}_verdict.json`,
 the figure PNGs and `.insight/lineage/{design_id}.mmd`. The notebook's prints go to stderr, and stdout
 is one JSON object. The command appends one run to the record `.insight/designs/{design_id}_runs.yaml`;
-no one writes that file by hand. Step 5 reads these keys of the JSON: `exit_code`, `broken`,
-`base_run`, `diff_from_base` and `stop_fixing`.
+no one writes that file by hand. Step 5 reads these keys of the JSON: `exit_code`, `wrote_verdict`,
+`broken` (each break with `fixable_by`, the kind that fixes it or null), `base_run`, `diff_from_base`
+and `stop_fixing`.
 
 ### Step 5: Fix and rerun
 
@@ -191,19 +192,22 @@ You fix only F1 to F3; the exact conditions of each are in
 own"). Read the JSON and take the first case that fits:
 
 1. `stop_fixing` is not empty (it holds `outside`, `primary_moved`, `newly_broken` or
-   `same_kind_twice`): copy `.insight/designs/{design_id}_runs_base.py` over
-   `.insight/notebooks/{design_id}.py`, run the command once more, and fix nothing further. The
-   check shows the break as a difference. Go on to Step 6; when `wrote_verdict` is false in the JSON of
-   that run, skip Step 6 and say that the notebook stopped and why.
-2. `exit_code` is not 0 (the notebook stopped on an exception): read the traceback, fix the cell,
+   `same_kind_twice`) and `diff_from_base` is not empty: copy
+   `.insight/designs/{design_id}_runs_base.py` over `.insight/notebooks/{design_id}.py`, run the
+   command once more, and fix nothing further.
+2. `stop_fixing` is not empty and `diff_from_base` is empty (the notebook is the one of the base run
+   again): fix nothing. The check shows the break as a difference. Go on to Step 6; when
+   `wrote_verdict` is false, skip Step 6 and say that the notebook stopped and why.
+3. `exit_code` is not 0 (the notebook stopped on an exception): read the traceback, fix the cell,
    and run the command again. Never wrap code in `try`, and never drop rows outside `tracked_pipe`
    to get past an error. When a break showed before the fix (`base_run` is not null), the check
    shows the fix as a difference, since it is none of F1 to F3: fix the error all the same.
-3. `broken` is empty: go on to Step 6.
-4. `broken` holds a break that F1 to F3 can fix: make only that change, and run the command again.
-5. `broken` holds a break that F1 to F3 cannot fix: leave it as it is and go on to Step 6; the check
-   shows it as a difference. Never change a `data_scope` declaration that does not fit the data
-   (ADR-0064), nor `judgment`.
+4. `broken` is empty: go on to Step 6.
+5. A break of `broken` has a `fixable_by` that is not null: make only the change of that kind for
+   that break, and run the command again.
+6. Every break of `broken` has a `fixable_by` that is null (in short, `fixable_by` is null): leave
+   them as they are and go on to Step 6; the check shows them as differences. Never change a
+   `data_scope` declaration that does not fit the data (ADR-0064), nor `judgment`.
 
 Never wait for the analyst because of an invariant: the break goes on in the result, and the
 analyst reads it at the check.

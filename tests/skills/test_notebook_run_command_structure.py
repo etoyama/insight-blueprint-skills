@@ -12,7 +12,13 @@ import re
 
 import pytest
 
-from insight_blueprint.models.run import DiffKind
+from insight_blueprint.models.run import (
+    DiffKind,
+    InvariantLayer,
+    InvariantOutcome,
+    InvariantResult,
+    RunLog,
+)
 from skills._shared import design_run
 from tests.skills._markdown import section, table_row, unwrap
 from tests.skills._notebook_run import RUN, commands
@@ -24,6 +30,24 @@ BRIEF_HEADING = "#### The brief of an execution agent"
 RUN_OF_A_DESIGN = RUN.replace("{id}", "{design_id}")
 
 STOP_FIXING = [reason.value for reason in design_run.FixStop]
+_A_BROKEN_RUN = RunLog(design_id="D1").appended(
+    notebook_digest="n",
+    verdict_digest="v",
+    design_digest="d",
+    closed=True,
+    results=[
+        InvariantResult(
+            layer=InvariantLayer.B,
+            kind="join_cardinality",
+            outcome=InvariantOutcome.broken,
+            observed={"unvalidated": 1},
+        )
+    ],
+    primary=[],
+    scan=[],
+    after_answer=False,
+    diff=lambda base: [],
+)
 
 
 def _contract() -> str:
@@ -112,11 +136,14 @@ class TestStepFourRunsTheCommand:
             _step(4),
         )
 
-    @pytest.mark.parametrize(
-        "key", ["exit_code", "broken", "base_run", "diff_from_base", "stop_fixing"]
-    )
-    def test_it_names_the_keys_the_next_step_reads(self, key: str) -> None:
-        assert f"`{key}`" in _step(4)
+    def test_it_names_every_key_of_the_output_the_next_step_reads(self) -> None:
+        # The keys come from the command, so a key Step 5 starts to read
+        # without Step 4 naming it fails here.
+        printed = set(design_run.run_json(_A_BROKEN_RUN, 0))
+        printed |= set(design_run.run_json(_A_BROKEN_RUN, 0)["broken"][0])
+        read = {key for key in printed if f"`{key}`" in _step(5)}
+        assert {"stop_fixing", "wrote_verdict", "fixable_by"} <= read
+        assert {key for key in read if f"`{key}`" not in _step(4)} == set()
 
 
 class TestStepFiveIsTheFixLoop:
@@ -136,12 +163,16 @@ class TestStepFiveIsTheFixLoop:
         assert "notebook-contract.md" in step
         assert "What an agent may fix on its own" in step
 
-    def test_a_break_the_three_kinds_cannot_fix_is_left_for_the_check_to_show(
-        self,
-    ) -> None:
+    def test_a_break_no_kind_fixes_is_left_for_the_check_to_show(self) -> None:
         assert re.search(
-            r"F1 to F3 cannot fix[^.]*leave it as it is[^.]*"
-            r"the check shows it as a difference",
+            r"`fixable_by` is null[^.]*leave [^.]* as (it is|they are)[^.]*"
+            r"the check shows (it|them) as (a difference|differences)",
+            _step(5),
+        )
+
+    def test_the_command_names_the_kind_that_fixes_a_break(self) -> None:
+        assert re.search(
+            r"`fixable_by` (that )?is not null[^.]*make only the change of that kind",
             _step(5),
         )
 
@@ -161,9 +192,18 @@ class TestStepFiveIsTheFixLoop:
     def test_a_stop_restores_the_base_notebook_and_fixes_nothing_further(self) -> None:
         base = f"`.insight/designs/{{design_id}}{design_run.BASE_SUFFIX}`"
         assert re.search(
-            rf"`stop_fixing` is not empty[^.]*copy {re.escape(base)} over "
+            rf"`stop_fixing` is not empty[^.]*`diff_from_base` is not empty"
+            rf"[^.]*copy {re.escape(base)} over "
             r"`\.insight/notebooks/\{design_id\}\.py`[^.]*run the command once more"
             r"[^.]*fix nothing further",
+            _step(5),
+        )
+
+    def test_a_base_put_back_is_fixed_no_more(self) -> None:
+        # The run of the base put back has no difference; `stop_fixing`
+        # still holds the reasons, and that pair is what the agent reads.
+        assert re.search(
+            r"`stop_fixing` is not empty[^.]*`diff_from_base` is empty[^.]*fix nothing",
             _step(5),
         )
 
@@ -190,11 +230,12 @@ class TestStepFiveIsTheFixLoop:
         # "`broken` is empty", it would go on with no verdict.
         step = _step(5)
         marks = [
-            step.index("`stop_fixing` is not empty"),
+            step.index("`diff_from_base` is not empty"),
+            step.index("`diff_from_base` is empty"),
             step.index("`exit_code` is not 0"),
             step.index("`broken` is empty"),
-            step.index("`broken` holds a break that F1 to F3 can fix"),
-            step.index("`broken` holds a break that F1 to F3 cannot fix"),
+            step.index("`fixable_by` that is not null"),
+            step.index("`fixable_by` is null"),
         ]
         assert marks == sorted(marks)
 

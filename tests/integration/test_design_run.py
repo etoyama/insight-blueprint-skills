@@ -15,10 +15,14 @@ pytest.importorskip("pandas")
 
 import yaml  # noqa: E402
 
+from insight_blueprint.models.check import CheckResult  # noqa: E402
 from insight_blueprint.models.design import AnalysisDesign  # noqa: E402
 from skills._shared import design_io, design_journal, design_run  # noqa: E402
 from skills._shared._atomic import atomic_write_yaml  # noqa: E402
 from skills._shared.notebook_files import verdict_path  # noqa: E402
+from tests.integration.test_check_invariants_run import (  # noqa: E402
+    _invariants as invariants_of_the_check,
+)
 
 FIXTURE = Path(__file__).parent / "fixtures" / "sample_notebook.py"
 DESIGN_ID = "SAMPLE"
@@ -335,13 +339,17 @@ def _standing(result: dict) -> tuple:
 def test_a_join_made_a_counted_join_after_a_break_reads_as_fixed(insight: Path) -> None:
     _write_notebook(insight, _fix_notebook(_UNCHECKED))
     first = design_run.run_notebook(DESIGN_ID, insight)
-    assert [r["kind"] for r in first["broken"]] == ["join_cardinality"]
+    assert [(r["kind"], r["fixable_by"]) for r in first["broken"]] == [
+        ("join_cardinality", "F1")
+    ]
     assert _standing(first) == (1, [], "broken", [])
 
     _write_notebook(insight, _fix_notebook(_COUNTED))
     second = design_run.run_notebook(DESIGN_ID, insight)
     assert second["broken"] == []
     assert _standing(second) == (1, ["F1"], "fixed", [])
+    # The check reads the run the command recorded: the fix is no difference.
+    assert invariants_of_the_check(insight, DESIGN_ID).result is CheckResult.agrees
 
 
 def test_a_filter_added_with_the_fix_is_outside_and_the_base_is_put_back(
@@ -362,7 +370,9 @@ def test_a_filter_added_with_the_fix_is_outside_and_the_base_is_put_back(
 
     notebook.write_bytes(design_run.base_notebook_path(DESIGN_ID, insight).read_bytes())
     third = design_run.run_notebook(DESIGN_ID, insight)
-    assert _standing(third) == (1, [], "broken", [])
+    # The reasons stay with the base put back, so the agent does not fix again.
+    assert _standing(third) == (1, [], "broken", ["outside", "primary_moved"])
+    assert [r["fixable_by"] for r in third["broken"]] == ["F1"]
 
 
 def test_the_first_run_after_the_analyst_answered_starts_without_a_base(

@@ -295,7 +295,7 @@ class TestTheBase:
         assert result["closed"] is True
         assert result["results"][0]["kind"] == "grain_unique"
         # The command puts the results of layer C first, then evaluates the rest.
-        assert result["broken"] == result["results"][:1]
+        assert result["broken"] == [result["results"][0] | {"fixable_by": None}]
         assert result["base_run"] == 1 and result["standing"] == "broken"
         assert result["base_primary"] is None
         base = insight / "designs" / f"{design_id}_runs_base.py"
@@ -1054,13 +1054,36 @@ def _logged(*runs: dict[str, Any]) -> RunLog:
             verdict_digest=run.get("verdict", "v"),
             design_digest="d",
             closed=True,
-            results=_broke(*run.get("broke", ())),
+            results=run.get("results", _broke(*run.get("broke", ()))),
             primary=run.get("primary", [_snap()]),
             scan=[],
             after_answer=run.get("after", False),
             diff=lambda base, kinds=kinds: kinds,
         )
     return log
+
+
+class TestFixableBy:
+    """The command, not the agent, says which kind fixes a break (FLOW-0027)."""
+
+    def _log(self) -> RunLog:
+        results = [
+            BROKEN.model_copy(
+                update={"layer": InvariantLayer.B, "kind": kind, "label": ""}
+            )
+            for kind in ("join_cardinality", "no_try")
+        ]
+        return _logged({"notebook": "a", "results": results})
+
+    def test_each_broken_result_of_the_json_names_the_kind_that_fixes_it(self) -> None:
+        broken = design_run.run_json(self._log(), 0)["broken"]
+        assert [(b["kind"], b["fixable_by"]) for b in broken] == [
+            ("join_cardinality", "F1"),
+            ("no_try", None),
+        ]
+
+    def test_the_record_does_not_keep_it(self) -> None:
+        assert "fixable_by" not in self._log().runs[-1].results[0].model_dump()
 
 
 class TestStopFixing:
@@ -1074,6 +1097,35 @@ class TestStopFixing:
 
     def test_a_notebook_equal_to_the_base_again_has_nothing_to_stop(self) -> None:
         log = _logged({"notebook": "a", "broke": ["x"]}, {"notebook": "a"})
+        assert design_run.stop_fixing(log) == []
+
+    def test_the_reasons_stay_once_the_base_is_put_back(self) -> None:
+        # The run of the base put back has no difference of its own; without
+        # the reasons of the runs before it, the agent would start fixing again.
+        log = _logged(
+            {"notebook": "a", "broke": ["x"]},
+            {"notebook": "b", "diff": [DiffKind.outside]},
+            {"notebook": "a", "broke": ["x"]},
+        )
+        assert design_run.stop_fixing(log) == [design_run.FixStop.outside]
+
+    def test_the_reasons_of_every_run_on_the_base_are_given_once_in_order(self) -> None:
+        log = _logged(
+            {"notebook": "a", "broke": ["x"]},
+            {"notebook": "b", "diff": [DiffKind.F1], "broke": ["x", "y"]},
+            {"notebook": "c", "diff": [DiffKind.outside], "broke": ["x", "y"]},
+        )
+        assert design_run.stop_fixing(log) == [
+            design_run.FixStop.outside,
+            design_run.FixStop.newly_broken,
+        ]
+
+    def test_the_reasons_end_with_the_base_when_the_analyst_answered(self) -> None:
+        log = _logged(
+            {"notebook": "a", "broke": ["x"]},
+            {"notebook": "b", "diff": [DiffKind.outside]},
+            {"notebook": "b", "after": True},
+        )
         assert design_run.stop_fixing(log) == []
 
     def test_a_fix_inside_the_kinds_that_kept_the_primary_has_nothing_to_stop(

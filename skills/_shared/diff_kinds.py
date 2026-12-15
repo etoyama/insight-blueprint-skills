@@ -18,7 +18,7 @@ import io
 import math
 import re
 import tokenize
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -26,12 +26,14 @@ from insight_blueprint.models.run import DiffKind
 from skills._shared.invariants_code import (
     COUNTED_ONE_SIDE,
     ONE_SIDE,
-    SEED_KEYWORDS,
+    SeedPlace,
     dotted,
     imported_names,
+    is_none,
     join_sides,
     lineage_sessions,
-    seeded,
+    seed_at,
+    seed_places,
 )
 from skills._shared.notebook_files import CONTRACT_CELLS, DATA_LOAD_CELL, notebook_cells
 
@@ -53,7 +55,6 @@ _CONTRACT_NAMES = frozenset({"results", "verdict"})
 _PANDAS_POSITIONAL = ("how", "on")
 
 Verdict = Literal["same", "legal", "illegal"]
-_Place = tuple[Literal["arg", "kw"], int | str]
 
 
 @dataclass(frozen=True)
@@ -82,7 +83,7 @@ def _opaque(node: ast.expr) -> str:
 
 
 def _word(node: ast.expr | None) -> str | None:
-    if node is None or (isinstance(node, ast.Constant) and node.value is None):
+    if node is None or is_none(node):
         return None
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value
@@ -92,7 +93,7 @@ def _word(node: ast.expr | None) -> str | None:
 def _seed(node: ast.expr | None) -> int | str | None:
     if isinstance(node, ast.Constant) and type(node.value) is int:
         return node.value
-    if node is None or (isinstance(node, ast.Constant) and node.value is None):
+    if node is None or is_none(node):
         return None
     return _opaque(node)
 
@@ -143,30 +144,15 @@ def _base_name(target: ast.expr) -> str | None:
     return target.id if isinstance(target, ast.Name) else None
 
 
-def _seed_places(call: ast.Call, name: str | None) -> list[_Place]:
-    """Where a call that draws takes its seed; the branches of ``invariants_code.seeded``."""
-    if name is None:  # DataFrame.sample
-        return [("kw", "random_state")]
-    if name in SEED_KEYWORDS:
-        return [("kw", key) for key in SEED_KEYWORDS[name]]
-    module, _, function = name.rpartition(".")
-    if module == "numpy.random" and (
-        function == "default_rng" or function[:1].isupper()
-    ):
-        return [("arg", 0)] if call.args else [("kw", "seed")]
-    if name == "random.Random":
-        return [("arg", 0)]
-    return []
-
-
-def _take(call: ast.Call, place: _Place) -> ast.expr | None:
-    kind, where = place
-    if kind == "arg":
-        return call.args.pop(0) if call.args else None
-    for index, keyword in enumerate(call.keywords):
-        if keyword.arg == where:
-            return call.keywords.pop(index).value
-    return None
+def _take(call: ast.Call, place: SeedPlace) -> ast.expr | None:
+    """The seed *call* passes at *place*, taken out of the call."""
+    value = seed_at(call, place)
+    if value is not None:
+        if place[0] == "arg":
+            del call.args[0]
+        else:
+            call.keywords = [k for k in call.keywords if k.arg != place[1]]
+    return value
 
 
 class _Reader(ast.NodeTransformer):
@@ -251,9 +237,8 @@ class _Reader(ast.NodeTransformer):
                 node = self._joined(node, join[0], join[1] is COUNTED_ONE_SIDE)
             else:
                 name = dotted(node.func, self.names)
-                if seeded(node, name, self.names, False, False) is not None:
-                    for place in _seed_places(node, name):
-                        self.seeds.append(_seed(_take(node, place)))
+                for place in seed_places(node, name, self.names) or ():
+                    self.seeds.append(_seed(_take(node, place)))
         return self.generic_visit(node)
 
     def _joined(self, call: ast.Call, side: ast.expr | None, counted: bool) -> ast.Call:
@@ -363,12 +348,14 @@ def _read(text: str) -> _Reading | None:
 
 # --- what a value may change to -------------------------------------------------
 
-Judge = Callable[["_Reading", "_Reading"], Verdict]
+Judge = Callable[[_Reading, _Reading], Verdict]
 
 
-def _pairwise(name: str, legal: Callable[[Any, Any], bool]) -> Judge:
+def _pairwise(
+    values: Callable[[_Reading], Sequence[Any]], legal: Callable[[Any, Any], bool]
+) -> Judge:
     def judge(old: _Reading, new: _Reading) -> Verdict:
-        before, after = getattr(old, name), getattr(new, name)
+        before, after = values(old), values(new)
         if before == after:
             return "same"
         if len(before) != len(after):
@@ -421,11 +408,41 @@ def _seed_calls_added(old: _Reading, new: _Reading) -> Verdict:
 
 # Each kind with the rule for a change of the values it reads.
 _UNITS: tuple[tuple[DiffKind, Judge], ...] = (
-    (DiffKind.F1, _pairwise("joins", _join_fixed)),
-    (DiffKind.F2, _pairwise("seeds", _seed_given)),
+    (DiffKind.F1, _pairwise(lambda r: r.joins, _join_fixed)),
+    (DiffKind.F2, _pairwise(lambda r: r.seeds, _seed_given)),
     (DiffKind.F2, _seed_calls_added),
-    (DiffKind.F3, _pairwise("fields", _field_fixed)),
+    (DiffKind.F3, _pairwise(lambda r: r.fields, _field_fixed)),
 )
+
+
+def _sound_intervals_hold(observed: Mapping[str, float]) -> bool:
+    """Whether every break of the intervals is a reversed pair of ends or a level.
+
+    A reversed interval also counts its value as outside, so a value outside
+    an interval that is the right way round shows as the count that is over.
+    That one is a finding of the analysis, and pointing the ends elsewhere
+    would only hide it.
+    """
+    reversed_ = observed.get("reversed", 0)
+    return observed.get("value_outside", 0) <= reversed_ and bool(
+        reversed_ or observed.get("level_out_of_range", 0)
+    )
+
+
+# The kind whose rule above reads the place a broken invariant points at, and
+# what the counts of the break must show for a fix of that kind to be one.
+_FIXES: dict[str, tuple[DiffKind, Callable[[Mapping[str, float]], bool]]] = {
+    "join_cardinality": (DiffKind.F1, lambda observed: True),
+    "seeded_random": (DiffKind.F2, lambda observed: True),
+    "p_value_range": (DiffKind.F3, lambda observed: True),
+    "interval_bounds": (DiffKind.F3, _sound_intervals_hold),
+}
+
+
+def fixable_by(kind: str, observed: Mapping[str, float]) -> DiffKind | None:
+    """The kind of difference that fixes a broken invariant; None for the analyst's."""
+    fix = _FIXES.get(kind)
+    return fix[0] if fix is not None and fix[1](observed) else None
 
 
 def classify_diff(before: str, after: str) -> list[DiffKind]:

@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import pytest
 
-from insight_blueprint.models import run as run_models
 from insight_blueprint.models.check import CheckResult, CheckSubject
 from insight_blueprint.models.design import AnalysisDesign
 from insight_blueprint.models.run import (
@@ -242,12 +241,18 @@ class TestTheReadingOfTheBaseRun:
         assert "分析設計を書き換えて" not in note
         assert "直して通った後" in note and "戻して消した" in note
 
-    def test_a_primary_metric_that_moved_differs(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        # Story 41.7 writes the rule of _primary_moved; the reading is this one.
-        monkeypatch.setattr(run_models, "_primary_moved", lambda base, latest: True)
-        item = _item(self._two(kinds=["F1"]))
+    def test_a_primary_metric_that_moved_differs(self) -> None:
+        def primary(judgment: str) -> list[dict]:
+            return [{"value": 1.0, "judgment": judgment, "sample_size": 10}]
+
+        base = _run(
+            1,
+            base_run=1,
+            results=[_result("B", "seeded_random", "broken")],
+            primary=primary("supported"),
+        )
+        latest = _run(2, base_run=1, diff_from_base=["F1"], primary=primary("rejected"))
+        item = _item(_log(base, latest))
         assert item.result is CheckResult.differs
         assert "主指標の判定か標本サイズが" in item.note
         assert "1 番目の実行" in item.note

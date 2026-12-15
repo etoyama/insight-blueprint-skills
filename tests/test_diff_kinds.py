@@ -9,8 +9,7 @@ from __future__ import annotations
 import pytest
 
 from insight_blueprint.models.run import DiffKind
-from skills._shared import design_run
-from skills._shared.diff_kinds import classify_diff
+from skills._shared.diff_kinds import classify_diff, fixable_by
 
 F1, F2, F3, OUT = DiffKind.F1, DiffKind.F2, DiffKind.F3, DiffKind.outside
 
@@ -39,10 +38,6 @@ def kinds(before: str, after: str) -> list[DiffKind]:
 
 def prep(body: str) -> dict[str, str]:
     return {"data_prep": body}
-
-
-def test_design_run_shows_the_same_function() -> None:
-    assert design_run.classify_diff is classify_diff
 
 
 class TestWhatIsNotRead:
@@ -539,3 +534,52 @@ class TestSeveralKindsAtOnce:
         before = notebook(data_prep=MERGE_VALID.format("m:1"))
         after = notebook(data_prep=MERGE_VALID.format("m:m"))
         assert kinds(before, after) == [OUT]
+
+
+# --- which kind fixes a break ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("kind", "observed", "expected"),
+    [
+        ("join_cardinality", {"joins": 1, "unvalidated": 1}, DiffKind.F1),
+        ("seeded_random", {"random_calls": 1, "unseeded": 1}, DiffKind.F2),
+        ("p_value_range", {"p_values": 1, "p_out_of_range": 1}, DiffKind.F3),
+        ("no_try", {"try_blocks": 1}, None),
+        ("grain_unique", {"duplicated": 2}, None),
+        ("finite_values", {"non_finite": 1}, None),
+    ],
+)
+def test_a_break_names_the_kind_that_fixes_it(
+    kind: str, observed: dict[str, int], expected: DiffKind | None
+) -> None:
+    assert fixable_by(kind, observed) is expected
+
+
+def _interval(reversed_: int, level: int, outside: int) -> dict[str, int]:
+    return {
+        "intervals": 3,
+        "reversed": reversed_,
+        "level_out_of_range": level,
+        "value_outside": outside,
+    }
+
+
+@pytest.mark.parametrize(
+    ("observed", "expected"),
+    [
+        # An interval with its ends reversed also counts its value as outside.
+        (_interval(1, 0, 1), DiffKind.F3),
+        (_interval(0, 1, 0), DiffKind.F3),
+        (_interval(2, 1, 2), DiffKind.F3),
+        # A value outside an interval that is the right way round is a finding
+        # of the analysis: pointing the ends elsewhere would only hide it.
+        (_interval(0, 0, 1), None),
+        (_interval(1, 0, 2), None),
+        (_interval(0, 1, 1), None),
+    ],
+)
+def test_an_interval_is_fixed_by_f3_only_when_no_value_is_outside_a_sound_interval(
+    observed: dict[str, int], expected: DiffKind | None
+) -> None:
+    assert fixable_by("interval_bounds", observed) is expected

@@ -52,6 +52,14 @@ class TestDataLineagePrerequisites:
         assert "fixes nothing" in running
         assert "/analysis-notebook {id}" in running
 
+    def test_data_lineage_reads_the_failure_from_the_exit_code_of_the_output(
+        self,
+    ) -> None:
+        """The skill names the key that tells a failed run, not a judgment of its own."""
+        running = unwrap(section(_skill(), "## Running the notebook"))
+        assert re.search(r"reads only `exit_code` of the output", running)
+        assert re.search(r"`exit_code` is not 0[^.]*/analysis-notebook \{id\}", running)
+
     def test_data_lineage_targets_contract_notebook_and_stops_otherwise(self) -> None:
         """Only the contract notebook is a target; others stop with a pointer (US-1 AC 3)."""
         target = section(_skill(), "## Target")

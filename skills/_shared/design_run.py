@@ -31,6 +31,7 @@ from insight_blueprint.models.common import now_jst
 from insight_blueprint.models.design import AnalysisDesign, MetricTier
 from insight_blueprint.models.run import (
     DiffKind,
+    InvariantResult,
     PrimarySnapshot,
     RunCapture,
     RunLog,
@@ -54,7 +55,7 @@ from skills._shared.design_files import (
     yaml_loader,
 )
 from skills._shared.design_journal import journal_events
-from skills._shared.diff_kinds import classify_diff
+from skills._shared.diff_kinds import classify_diff, fixable_by
 from skills._shared.notebook_files import (
     finite_number,
     is_own_file,
@@ -268,7 +269,7 @@ def _diff_against_base(
                 # A fix to a join is only F1 when this run shows it kept the rows.
                 if DiffKind.F1 in kinds and not _joins_hold(capture):
                     kinds = [DiffKind.outside if k is DiffKind.F1 else k for k in kinds]
-                return sorted(set(kinds), key=list(DiffKind).index)
+                return kinds
         return [DiffKind.outside]
 
     return diff
@@ -348,9 +349,11 @@ class FixStop(StrEnum):
 
 
 def _kinds_tried_twice(log: RunLog, run: RunRecord) -> bool:
-    """Whether a kind of fix was tried in two notebooks on the base of *run*."""
+    """Whether a kind of fix was tried in two notebooks on the base of *run*, up to it."""
     tries = [
-        r for r in log.runs if r.base_run == run.base_run and r.number != r.base_run
+        r
+        for r in log.runs[: run.number]
+        if r.base_run == run.base_run and r.number != r.base_run
     ]
     return any(
         len({r.notebook_digest for r in tries if kind in r.diff_from_base}) >= 2
@@ -358,22 +361,10 @@ def _kinds_tried_twice(log: RunLog, run: RunRecord) -> bool:
     )
 
 
-def stop_fixing(log: RunLog) -> list[FixStop]:
-    """The reasons the latest run of *log* gives to stop fixing; [] to go on.
-
-    The command decides and prints them, so the agent never weighs the
-    conditions in words (FLOW-0027).
-    """
-    run = log.runs[-1]
-    if run.base_run is None or run.base_run == run.number or not run.diff_from_base:
-        return []
-    base = log.run(run.base_run)
-    # A base that stopped before its verdict is nothing to put back: the
-    # analysis would end with no verdict. The check shows the difference.
-    if base.verdict_digest is None:
-        return []
+def _reasons_of(log: RunLog, base: RunRecord, run: RunRecord) -> set[FixStop]:
+    """The reasons one changed notebook on *base* gives to stop fixing."""
     had = {(r.layer, r.kind, r.label) for r in base.broken()}
-    return [
+    return {
         reason
         for reason, holds in (
             (FixStop.outside, DiffKind.outside in run.diff_from_base),
@@ -388,7 +379,35 @@ def stop_fixing(log: RunLog) -> list[FixStop]:
             ),
         )
         if holds
-    ]
+    }
+
+
+def stop_fixing(log: RunLog) -> list[FixStop]:
+    """The reasons the runs on the base of the latest run give to stop fixing; [] to go on.
+
+    The command decides and prints them, so the agent never weighs the
+    conditions in words (FLOW-0027). A reason stays until the base ends:
+    the run of the base put back has no difference of its own, and without
+    the reasons of the runs before it the agent would start fixing again.
+    """
+    latest = log.runs[-1]
+    if latest.base_run is None:
+        return []
+    base = log.run(latest.base_run)
+    # A base that stopped before its verdict is nothing to put back: the
+    # analysis would end with no verdict. The check shows the difference.
+    if base.verdict_digest is None:
+        return []
+    reasons: set[FixStop] = set()
+    for run in log.runs:
+        if run.base_run == base.number and run.diff_from_base:
+            reasons |= _reasons_of(log, base, run)
+    return [reason for reason in FixStop if reason in reasons]
+
+
+def _broken_json(result: InvariantResult) -> dict[str, Any]:
+    kind = fixable_by(result.kind, result.observed)
+    return result.model_dump(mode="json") | {"fixable_by": kind and kind.value}
 
 
 def run_json(log: RunLog, exit_code: int) -> dict[str, Any]:
@@ -406,7 +425,8 @@ def run_json(log: RunLog, exit_code: int) -> dict[str, Any]:
         "wrote_verdict": run.verdict_digest is not None,
         "closed": run.closed,
         "results": [r.model_dump(mode="json") for r in run.results],
-        "broken": [r.model_dump(mode="json") for r in run.broken()],
+        # Told with each break, not kept: the agent does not match a break to a kind.
+        "broken": [_broken_json(r) for r in run.broken()],
         "base_run": run.base_run,
         "diff_from_base": [k.value for k in run.diff_from_base],
         "primary": [p.model_dump(mode="json") for p in run.primary],

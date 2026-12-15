@@ -18,6 +18,7 @@ from __future__ import annotations
 import ast
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
+from typing import Literal
 
 from insight_blueprint.models.run import InvariantLayer, InvariantResult
 from skills._shared.invariant_counts import Observed, counted
@@ -418,6 +419,41 @@ def _draws(code: _Code) -> Observed:
     return {"random_calls": draws, "unseeded": unseeded}
 
 
+# Where a call takes a seed: the first argument, or a keyword by its name.
+SeedPlace = tuple[Literal["arg"], Literal[0]] | tuple[Literal["kw"], str]
+
+
+def seed_places(
+    call: ast.Call, name: str | None, names: Mapping[str, str]
+) -> list[SeedPlace] | None:
+    """Where *call* takes a seed of its own; None for a call that takes none.
+
+    A draw that leans on a module-level seed (``numpy.random.normal``) takes none.
+    """
+    if name is None:
+        if method_of(call, names) == "sample":  # DataFrame.sample
+            return [("kw", "random_state")]
+        return None
+    if name in SEED_KEYWORDS:
+        return [("kw", key) for key in SEED_KEYWORDS[name]]
+    module, _, function = name.rpartition(".")
+    if module == "numpy.random" and (
+        function == "default_rng" or function[:1].isupper()
+    ):
+        # A generator, a bit generator, a RandomState: seeded by their argument.
+        return [("arg", 0)] if call.args else [("kw", "seed")]
+    if name == "random.Random":
+        return [("arg", 0)]
+    return None
+
+
+def seed_at(call: ast.Call, place: SeedPlace) -> ast.expr | None:
+    """The expression *call* passes at *place*; None when it passes none."""
+    if place[0] == "arg":
+        return call.args[0] if call.args else None
+    return keyword_of(call, place[1])
+
+
 def seeded(
     call: ast.Call,
     name: str | None,
@@ -430,21 +466,14 @@ def seeded(
     A draw from a generator the code made (``rng.normal``) is no call here:
     the call that made the generator is, and passes the seed or not.
     """
+    places = seed_places(call, name, names)
+    if places is not None:
+        return any(not is_none(seed_at(call, place)) for place in places)
     if name is None:
-        if method_of(call, names) == "sample":  # DataFrame.sample
-            return not is_none(keyword_of(call, "random_state"))
         return None
     module, _, function = name.rpartition(".")
-    if name in SEED_KEYWORDS:
-        return any(not is_none(keyword_of(call, k)) for k in SEED_KEYWORDS[name])
     if module == "numpy.random" and function != "seed":
-        if function == "default_rng" or function[:1].isupper():
-            # A generator, a bit generator, a RandomState: seeded by their argument.
-            first = call.args[0] if call.args else keyword_of(call, "seed")
-            return not is_none(first)
         return numpy_seeded
-    if name == "random.Random":
-        return bool(call.args) and not is_none(call.args[0])
     if module == "random" and function in _STDLIB_DRAWS:
         return stdlib_seeded
     return None
