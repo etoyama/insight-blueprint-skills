@@ -51,6 +51,7 @@ from skills._shared.design_files import (
 from skills._shared.notebook_files import (
     finite_number,
     is_own_file,
+    judgment_word,
     notebook_path,
     parse_verdict,
     read_own_bytes,
@@ -59,7 +60,6 @@ from skills._shared.notebook_files import (
     verdict_path,
     whole_count,
 )
-from skills._shared.verdict_table import MetricJudgment
 
 RUNS_SUFFIX = "_runs.yaml"
 BASE_SUFFIX = "_runs_base.py"
@@ -73,9 +73,6 @@ DEFAULT_ALLOWLIST = {
     "matplotlib": "matplotlib",
     "numpy": "numpy",
 }
-# models cannot import skills, so models/run.py spells the words again; a test
-# holds the two equal.
-_JUDGMENTS = frozenset(word.value for word in MetricJudgment)
 # The value goes to ``uv run --with``, which also takes a URL or a path, and an
 # option when it starts with ``-``.
 _PIP_NAME = re.compile(r"[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?")
@@ -208,10 +205,7 @@ def _snapshot(entry: dict) -> PrimarySnapshot:
     )
     return PrimarySnapshot(
         value=finite_number(value),
-        # A verdict is JSON the notebook wrote: a judgment may be a list.
-        judgment=judgment
-        if isinstance(judgment, str) and judgment in _JUDGMENTS
-        else None,
+        judgment=judgment_word(judgment),
         sample_size=whole_count(size),
     )
 

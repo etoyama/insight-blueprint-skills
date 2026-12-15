@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that fill it come with the rest of Epic 41 (#464, ADR-0100).
 - **Each run of `design_io run` checks the verdict and the code of the notebook.** The record of the run now
   holds, for each metric of the design, whether its numbers are finite, its interval is in order, its p-value is
-  from 0 to 1, a value between the two lines is judged `inconclusive`, and its sample size is a whole number.
+  from 0 to 1, a value between the two lines is judged `inconclusive`, the `hypothesis_direction` the closing call
+  hands over agrees with the judgment, and its sample size is a whole number.
   For the notebook it holds whether each merge validates one side (many to many only in a step declared with
   `expands=True`, which must join, explode or concat), the cells from `data_prep` to `verdict` hold no `try`,
   `data_prep` drops no row outside `tracked_pipe`, and each random draw passes a seed. The code is read, never

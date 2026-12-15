@@ -377,3 +377,13 @@ def test_a_metric_whose_name_is_no_label_gets_an_empty_label() -> None:
     design = _design({"target": "wait days"})
     results = _layer_a(_verdict({"wait days": PRIMARY}), design)
     assert {r.label for r in results} == {""}
+
+
+@pytest.mark.parametrize("judgment", [["supported"], {"a": 1}])
+def test_a_judgment_that_is_no_word_does_not_stop_the_run(judgment: object) -> None:
+    capture = RunCapture(hypothesis_direction="supported")
+    results = _layer_a(
+        _verdict({"gap": {**PRIMARY, "judgment": judgment}}), capture=capture
+    )
+    assert _one(results, "judgment_between_lines").outcome is not_checkable
+    assert _one(results, "hypothesis_direction").outcome is not_checkable

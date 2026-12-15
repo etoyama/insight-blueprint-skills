@@ -792,12 +792,12 @@ Story の実装に合わせて書く。
 ### Decision: layer-b-reads-the-code-of-the-notebook-without-running-it
 
 - What: 層 B のうちコードを読む5つ（`join_cardinality`・`expanding_steps`・`no_try`・`tracked_row_drops`・`seeded_random`）は、notebook を `ast` で読み、実行しない。ラベルは空にする。読み方は次のとおり。
-  - 結合と乱数はファイル全体を読む（`data_load` の結合も `raw_df` を作る）。try と行を減らす呼び出しは `data_prep` から `verdict` の cell だけを読む。cell が契約の7つでない notebook では、この2つを `not_checkable` にする。読めない（構文が通らない）notebook では5つとも `not_checkable`。
+  - 結合・行が増える段・乱数はファイル全体を読む（`data_load` の結合も `raw_df` を作る）。try は `data_prep` から `verdict` の cell、行を減らす呼び出しは `data_prep` の cell だけを読む。cell が契約の7つでない notebook では、この2つを `not_checkable` にする。読めない（構文が通らない）notebook では5つとも `not_checkable`。
   - 結合は `df.merge(...)` と `pandas.merge(...)` を数え、`validate` が文字の `1:1`・`m:1`（`one_to_one`・`many_to_one`）でなければ破れにする。変数で渡した `validate` も破れ（実行しないと読めない）。`DataFrame.join` は数えない（`str.join` と見分けられない）。
     件数を記録する結合（`LineageSession(...)` を代入した名前の `merge`。41.3）は、`expect` が `1:1`・`m:1` なら成り立つ。
     多対多の結合（`validate="m:m"`、`expect="m:m"`）は、`tracked_pipe(..., expands=True)` で行が増えると宣言した段の関数の中でだけ認める。
   - 行が増えると宣言した段（`expands=True`）は、その段の関数（定義した関数か lambda）に結合・`explode`・`pandas.concat` が無ければ破れ（`expanding_steps`）。notebook が定義していない関数も破れ。宣言の無い段で行が増えることは、段の記録を読む 41.5 が確かめる。
-  - 行を減らす呼び出しは `drop_duplicates`・`dropna`・`head`・`tail`・`nlargest`・`nsmallest`・`query` の7つで、`data_prep` の cell だけで数える。`tracked_pipe` に渡した関数（`def` と、名前に代入した lambda）の中、`print`・`display` の引数の中、式だけの文（表示のための `raw_df.head()`）は数えない。式だけの文でも `inplace=True` を渡したものは数える。
+  - 行を減らす呼び出しは `drop_duplicates`・`dropna`・`head`・`tail`・`nlargest`・`nsmallest`・`query` の7つで、`data_prep` の cell だけで数える。`tracked_pipe` に渡した関数（`def`、名前に代入した lambda、`partial` に包んだ関数）と、その関数が名前で呼ぶ notebook の関数の中、`print`・`display` の引数の中、式だけの文（表示のための `raw_df.head()`）は数えない。式だけの文でも `inplace=True` を渡したものは数える。
   - 乱数は、名前を import からたどって読む。`numpy.random.default_rng` と大文字で始まる生成器は引数の種、`numpy.random` の関数は `numpy.random.seed` の呼び出し、標準の `random` の関数は `random.seed` の呼び出し、`DataFrame.sample` は `random_state`、`train_test_split` は `random_state`、`scipy.stats.bootstrap`・`permutation_test`・`monte_carlo_test` は `random_state` か `rng` で種を読む。None の種は種が無いと読む。種を渡して作った生成器のメソッド（`rng.normal`）は数えない。
   - コードを読む部分は `skills/_shared/invariants_code.py` に分け、`invariants.evaluate` が層 A の後に呼ぶ。41.5 は層 E と段の記録を読む層 B を `invariants.py` に足す。
 - Why: 評価にデータソースも LLM も使わない（US-1 AC 3・4）。実行すると notebook の副作用が2回起きる。
@@ -806,7 +806,9 @@ Story の実装に合わせて書く。
 - Alternatives considered: 行を減らす呼び出しを `sample` まで広げる（ブートストラップの `sample(frac=1, replace=True)` は行を減らさない）。`print` の中も数える（中身を見せるだけの `head()` で破れになる）。行の削減を `data_prep` から `verdict` まで数え、契約に `analysis` でも `tracked_pipe` を通すと書く（`query` での部分集合や t 検定の前の `dropna` を破れにし、41.7 の直しと分析者の手間が増える）。代入した結果が `results` に渡るものだけを数える（データの流れを追う分コードが大きくなる）。
 - Consequences: 名前で読むので、別名の関数や `getattr` を通した呼び出しは見えない。
   `analysis` と `viz` の cell の行の削減は数えない（PM が案A に決めた。決め手は正しい notebook を破れにしないこと）。`analysis` の `.dropna()` で分母が変わることは、層 E の「全体の分母が名前を付けた段の行数と合う」が捕まえる。ただしそれは verdict に値の材料があり、名前を付けた段があるときだけで、材料の無い指標ではこの削減を誰も捕まえない。
-  契約（`notebook-contract.md`）に「欠損と重複の除外は `data_prep` で `tracked_pipe` を通す」を書くかは 41.3 が決める。`random.Random(1).sample(...)` は `DataFrame.sample` と読み違えて種が無いと数える。
+  契約（`notebook-contract.md`）に「欠損と重複の除外は `data_prep` で `tracked_pipe` を通す」を書くかは 41.3 が決める。
+  `data_prep` で件数を数えるだけの式（`raw_df["id"].dropna().nunique()`）も削減と数えて破れにする（代入した結果の行き先は追わない）。
+  表示のための `df_clean.sample(5)` も種の無い乱数と数える。直してよい種類の F2（定数の種を足す）で害なく直せるため。`random.Random(1).sample(...)` は `DataFrame.sample` と読み違えて種が無いと数える。
 
 ### Cross-epic decisions (links to ADR)
 
@@ -845,4 +847,4 @@ Story の実装に合わせて書く。
 - 2026-12-15 — Story 41.1: レビュー（バグ・セキュリティとコード品質）の指摘を直した。同じ分析設計の同時の実行を断る、走らせる間に書き換わった notebook の実行を記録しない、アーカイブの名前の pip 名を断る、ほか。`observed` の名前とラベルを分析設計の名前に限ることは Story 41.3〜41.5 に渡した（ADR-0100 の Negative）
 - 2026-12-15 — Eiji が PM セッションで、Story 41.2 の Domain Model の図の変更（`ExpectedCount`・`ValueRange`・`Aggregation` の追加と、`MetricMaterial` の `total`）を承認した
 - 2026-12-15 — Story 41.1: 2026-12-15 Eiji が PM セッションで承認した（承認済みの Domain Model から変えた2点。`RunRecord.primary` をリストにすることと、`RunLog.standing()` が `RunStanding` を返すこと）
-- 2026-12-15 — Story 41.4 completed: 層 A（verdict の6つ）と、層 B のうち notebook のコードを読む5つを評価した。合成の notebook 6つ（NaN の値、端の入れ替わった区間、`validate` の無い結合、種の無い乱数、try と `tracked_pipe` の外の `head`、どれも無いもの）を `design_io run` で走らせ、`results` の層 A・B の行が期待どおりに出ることを確かめた。`observed` の一覧に層 A・B の数の名前18個を足した
+- 2026-12-15 — Story 41.4 completed: 層 A（verdict の6つ）と、層 B のうち notebook のコードを読む5つを評価した。合成の notebook 6つ（NaN の値、端の入れ替わった区間、`validate` の無い結合、種の無い乱数、try と `tracked_pipe` の外の `head`、どれも無いもの）を `design_io run` で走らせ、`results` の層 A・B の行が期待どおりに出ることを確かめた。`observed` の一覧に層 A・B の数の名前19個を足した

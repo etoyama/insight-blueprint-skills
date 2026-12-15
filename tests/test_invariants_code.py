@@ -422,3 +422,26 @@ def test_a_step_assigned_as_a_lambda_is_tracked() -> None:
 def test_a_step_that_adds_rows_assigned_as_a_lambda_is_read() -> None:
     code = "grow = lambda df: df.explode('items')\n" + EXPAND.format(f="grow")
     assert _one(_notebook(prep=code), "expanding_steps").outcome is held
+
+
+def test_a_helper_a_step_calls_is_part_of_the_step() -> None:
+    code = (
+        "def _clean(df):\n    return df.drop_duplicates()\n"
+        "def drop_nulls(df):\n    return _clean(df).dropna()\n"
+        "df_clean = raw_df.pipe(tracked_pipe(drop_nulls, reason='r', session=session))"
+    )
+    assert _one(_notebook(prep=code), "tracked_row_drops").outcome is held
+
+
+def test_a_step_passed_through_partial_is_tracked() -> None:
+    code = (
+        "from functools import partial\n"
+        "def keep(df, c):\n    return df.dropna(subset=c)\n"
+        "df_clean = raw_df.pipe(tracked_pipe(partial(keep, c=['x']), reason='r', session=session))"
+    )
+    assert _one(_notebook(prep=code), "tracked_row_drops").outcome is held
+
+
+def test_a_helper_no_step_calls_is_still_read() -> None:
+    code = "def _clean(df):\n    return df.drop_duplicates()\ndf_clean = _clean(raw_df)"
+    assert _one(_notebook(prep=code), "tracked_row_drops").outcome is broken

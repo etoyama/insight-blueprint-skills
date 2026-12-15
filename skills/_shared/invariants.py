@@ -32,12 +32,11 @@ from skills._shared.invariant_counts import Observed, counted
 from skills._shared.notebook_files import (
     Number,
     finite_number,
+    judgment_word,
     verdict_metrics,
     whole_count,
 )
-from skills._shared.verdict_table import MetricJudgment
 
-_JUDGMENTS = frozenset(word.value for word in MetricJudgment)
 # The numbers of a metric or a group that are never missing (Architecture, layer A).
 _FINITE_KEYS = ("value", "support_line", "reject_line", "threshold")
 # An interval of these kinds always holds the value it is the interval of; an
@@ -158,8 +157,8 @@ def _p_value_range(entry: Entry) -> Observed | None:
 def _judgment_between_lines(entry: Entry) -> Observed | None:
     value = finite_number(entry.get("value"))
     lines = [finite_number(entry.get(key)) for key in ("support_line", "reject_line")]
-    judgment = entry.get("judgment")
-    if value is None or None in lines or judgment not in _JUDGMENTS:
+    judgment = judgment_word(entry.get("judgment"))
+    if value is None or None in lines or judgment is None:
         return None
     low, high = sorted(line for line in lines if line is not None)
     # On a line or beyond it, the comparison tells which way it falls.
@@ -168,8 +167,8 @@ def _judgment_between_lines(entry: Entry) -> Observed | None:
 
 def _direction(entry: Entry, direction: Judgment | None) -> Observed | None:
     # The verdict holds no hypothesis_direction: the closing call hands it over.
-    judgment = entry.get("judgment")
-    if direction is None or judgment not in _JUDGMENTS:
+    judgment = judgment_word(entry.get("judgment"))
+    if direction is None or judgment is None:
         return None
     return {"misjudged": int(direction != judgment)}
 

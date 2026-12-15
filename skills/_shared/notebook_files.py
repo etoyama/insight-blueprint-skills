@@ -20,7 +20,9 @@ import tokenize
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
-from typing import cast
+from typing import cast, get_args
+
+from insight_blueprint.models.run import Judgment
 
 # A figure is a bare file name: it becomes a path under notebooks/.
 _FIGURE_FILE = re.compile(r"[A-Za-z0-9_.-]+")
@@ -30,6 +32,7 @@ _LINE_BREAK = re.compile(r"\r\n|\r|\n")
 # A comment at column 0 that starts with this opens a cell; the rest is its name.
 _SEPARATOR = "# %%"
 # The encoding declaration of PEP 263, read on the first two lines.
+_JUDGMENTS = frozenset(get_args(Judgment))
 _CODING = re.compile(r"[ \t\f]*#.*?coding[:=][ \t]*([-\w.]+)")
 DATA_LOAD_CELL = "data_load"
 # The cells of the notebook contract, in order (notebook-contract.md, ADR-0045).
@@ -99,6 +102,18 @@ def finite_number(value: object) -> float | None:
         return None
     number = float(value)
     return number if math.isfinite(number) else None
+
+
+def judgment_word(value: object) -> Judgment | None:
+    """The judgment the notebook wrote, when it is one of the three words.
+
+    A verdict is JSON the notebook wrote: a judgment may be a list or a dict.
+    """
+    return (
+        cast(Judgment, value)
+        if isinstance(value, str) and value in _JUDGMENTS
+        else None
+    )
 
 
 def whole_count(value: object) -> int | None:

@@ -86,7 +86,7 @@ def _read(notebook: str) -> _Code:
 
 
 def code_results(notebook: str) -> list[InvariantResult]:
-    """Layer B as the code tells it: one result per kind, in ``KINDS``.
+    """Layer B as the code tells it: one result per kind of ``_READERS``, in its order.
 
     The labels are empty: the code names no metric or group of the design.
     Code that does not parse, or that nests deeper than Python reads, gives
@@ -296,15 +296,7 @@ def _is_tracked_pipe(call: ast.Call, names: Mapping[str, str]) -> bool:
 def _drops(code: _Code) -> Observed | None:
     if code.cells is None:
         return None
-    # The name of each function a tracked_pipe step takes, a def or a lambda;
-    # the cells are parsed apart from the whole file, so a step is known by name.
-    tracked = {
-        call.args[0].id
-        for call in _calls(code.tree)
-        if _is_tracked_pipe(call, code.names)
-        and call.args
-        and isinstance(call.args[0], ast.Name)
-    }
+    tracked = _step_functions(code)
     # Only data_prep: a subset in analysis or viz is how a metric or a figure
     # is made, and layer E holds the denominator to the named step.
     drops = sum(
@@ -312,6 +304,46 @@ def _drops(code: _Code) -> Observed | None:
         for call in _untracked_calls(code.cells[_PREP_CELL], tracked, code.names)
     )
     return {"untracked_drops": drops}
+
+
+def _step_function_name(call: ast.Call) -> str | None:
+    """The name of the function a tracked_pipe *call* takes, through ``partial`` too."""
+    if not call.args:
+        return None
+    function = call.args[0]
+    if isinstance(function, ast.Call) and function.args:  # partial(keep, c=...)
+        function = function.args[0]
+    return function.id if isinstance(function, ast.Name) else None
+
+
+def _step_functions(code: _Code) -> set[str]:
+    """The names of the functions a step runs, a def or a lambda, and the helpers they call.
+
+    The cells are parsed apart from the whole file, so a step is known by name.
+    """
+    tracked = {
+        name
+        for call in _calls(code.tree)
+        if _is_tracked_pipe(call, code.names)
+        and (name := _step_function_name(call)) is not None
+    }
+    defined = {
+        node.name: node
+        for node in ast.walk(code.tree)
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+    }
+    # A helper a step calls runs inside the step.
+    unread = list(tracked)
+    while unread:
+        function = defined.get(unread.pop())
+        if function is None:
+            continue
+        for call in _calls(function):
+            if isinstance(call.func, ast.Name) and call.func.id in defined:
+                if call.func.id not in tracked:
+                    tracked.add(call.func.id)
+                    unread.append(call.func.id)
+    return tracked
 
 
 def _defines_a_step(node: ast.AST, tracked: set[str]) -> bool:
@@ -408,4 +440,3 @@ _READERS: tuple[tuple[str, tuple[str, ...], Reader], ...] = (
     ("tracked_row_drops", ("untracked_drops",), _drops),
     ("seeded_random", ("unseeded",), _draws),
 )
-KINDS = tuple(kind for kind, _, _ in _READERS)
