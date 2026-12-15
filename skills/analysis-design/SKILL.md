@@ -160,7 +160,8 @@ The three sentences of `data_scope` are read by people. When the analyst can sta
 can hold the data to, write it as one of the keys below, beside the sentences. Every key is optional:
 a design that writes none of them is saved and read as before, and `period` stays a sentence, still
 accepted as it was. A key written wrongly is refused by `design_io create` and `design_io update`,
-and a key this table does not list is kept as written.
+and a key this table does not list is kept as written and not read: a misspelled key (`grain_key`)
+declares nothing, so check the spelling against the table.
 
 | Key | Shape | Meaning |
 |---|---|---|

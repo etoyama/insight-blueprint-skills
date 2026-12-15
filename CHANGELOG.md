@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A design may declare, in `data_scope`, what a machine can hold the data to.** Seven optional keys sit
+  beside the three sentences: `grain_keys`, `denominator_count` (`expected` and `tolerance`), `period_column`,
+  `period_start`, `period_end`, `ranges` and `max_dropped_share`. A value of the wrong type is refused before
+  it is saved; a key the plugin does not know is kept as before, and `period` stays a sentence. A design that
+  writes none of the keys keeps its digest, so a saved computation check and precheck still read as done. A
+  fix of `grain_keys` or `denominator_count` under a lens other than `data_fit` leaves no `scope_changed`
+  mark. Nothing evaluates the declarations yet (ADR-0101).
+- **A metric of a verdict may hold the `material` of its value.** `material` names the `aggregation`
+  (`ratio`, `mean`, `sum` or `count`) and the figures that kind needs. A metric of a design names the same
+  word in `aggregation` when its value can be computed again. Nothing computes it again yet (ADR-0101).
+
 ### Changed
 
 - **`tree_io` is split into `tree_round` and `tree_write`, with no change in behaviour.** The commands of

@@ -556,12 +556,30 @@ classDiagram
         +ranges 列ごとの値域（足す）
         +max_dropped_share 落としてよい行の割合の上限（足す）
     }
+    class ExpectedCount {
+        <<Value Object>>
+        +expected 期待件数
+        +tolerance 許容幅。期待件数に対する割合
+    }
+    class ValueRange {
+        <<Value Object>>
+        +min 無いことがある
+        +max 無いことがある
+    }
     class MetricMaterial {
         <<Value Object>>
-        +aggregation 集約の種類。分析設計の指標の aggregation と照らす
-        +numerator
-        +denominator
-        +count
+        +aggregation: Aggregation 分析設計の指標の aggregation と照らす
+        +numerator ratio の分子
+        +denominator ratio の分母
+        +total mean と sum の合計
+        +count mean と count の件数
+    }
+    class Aggregation {
+        <<enumeration>>
+        ratio 分子 ÷ 分母
+        mean 合計 ÷ 件数
+        sum 合計
+        count 件数
     }
     class DesignCheck {
         <<Aggregate Root>>
@@ -588,6 +606,9 @@ classDiagram
     RunCapture ..> RunRecord : 実行の命令が results に写す
     LineageSession ..> DataScope : close が、実行の命令から渡された宣言で評価する
     MetricMaterial ..> InvariantResult : 層 E が読む
+    MetricMaterial --> Aggregation
+    DataScope "1" *-- "0..1" ExpectedCount : denominator_count
+    DataScope "1" *-- "0..*" ValueRange : ranges
     DesignCheck ..> RunLog : 不変条件の項目は実行の記録から作る
     DesignCheck --> CheckSubject
 ```
@@ -599,6 +620,8 @@ classDiagram
 | `InvariantResult` | 値オブジェクト | `observed` は数だけを持つ。`label` は決めた文字の型に合うものだけを持つ。`not_checkable` は破れに数えない |
 | `DiffKind` | 列挙 | 実行の命令が、直す前の実行の notebook の本文と今の本文を比べて決める。エージェントは申告しない。1つの差分に複数の種類が含まれることがある |
 | `PrimarySnapshot` | 値オブジェクト | 実行ごとに持つ。`RunLog.standing()` が、直す前の実行と最新の実行のこの値を比べる。verdict を書かなかった実行は持たない |
+| `DataScope` | 値オブジェクト | 不変条件の宣言のキーはどれも任意で、型の合わない値は保存の前に拒む。省いたキーは dump に出ず、分析設計の digest に入らない。期間は、列と、始めか終わりの少なくとも片方を組で持つ。知らないキーは残す（ADR-0101） |
+| `MetricMaterial` | 値オブジェクト | 集約の種類（`Aggregation`）に要る数を必ず持つ。`ratio` は分子と分母、`mean` は合計と件数、`sum` は合計、`count` は件数。数は有限で、件数は0以上の整数（ADR-0101） |
 | `RunLog.standing()` | 集約ルートの問い合わせ | 最新の実行と、その `base_run` の実行の2件だけを読む。読む順は「直してよい種類」の節の1〜6である。間の実行は読まない |
 
 ### State Diagram
@@ -636,6 +659,12 @@ verdict を書かずに止まった実行は、この表に入らない。verdic
 ## Module Responsibilities
 
 Story の実装に合わせて埋める。
+
+| モジュール / 関数 | 責務（する） | 境界（しない → 委譲先） |
+|---|---|---|
+| `src/insight_blueprint/models/design.py::DataScope` | 不変条件の宣言のキーを型で検証する。省いたキーを dump から落とす（`DECLARED_KEYS`） | 宣言を評価しない → `LineageSession.close`（41.3）。宣言を画面に出さない → `design_note.py::_data_scope` と `handover.py::_values`（41.11） |
+| `src/insight_blueprint/models/material.py::MetricMaterial` | verdict の `material` の形と、集約の種類ごとに要る数を検証する | 値を計算し直さない。分析設計の `aggregation` と照らさない → 評価のモジュール（41.5） |
+| `src/insight_blueprint/models/precheck.py::COUNTING_KEYS` | 直しても範囲を変えた印が付かないキーを並べる | 印を読む規則は変えない → `_scope_changes_of`・`changes_scope`（#443〜#446） |
 
 ## Sequence Diagram
 
@@ -702,12 +731,14 @@ Story の実装に合わせて書く。
 
 ### Cross-epic decisions (links to ADR)
 
+- [ADR-0101: データの範囲は不変条件の宣言を型つきの任意のキーで持ち、省いたキーは digest に入らない](../adr/0101-the-data-scope-declares-invariants-in-typed-optional-keys-left-out-of-the-digest.md): 宣言のキーの型、知らないキーを残すこと、数え方のキーに2つ足すこと、集約の種類の4つの値、値の材料の形（Story 41.2）
+
 ## Test Design Matrix
 
 | Story \ Layer | Unit | Integration | E2E |
 |---|---|---|---|
 | Story 41.1 | ☐ | ☐ | ☐ |
-| Story 41.2 | ☐ | ☐ | ☐ |
+| Story 41.2 | ✓ | ✓ | —（利用者が触る流れを足さない。宣言を評価する 41.3 と、検算の 41.5 の後に、Story をまたぐ流れで通す） |
 | Story 41.3 | ☐ | ☐ | ☐ |
 | Story 41.4 | ☐ | ☐ | ☐ |
 | Story 41.5 | ☐ | ☐ | ☐ |
@@ -726,3 +757,4 @@ Story の実装に合わせて書く。
 - 2026-12-15 — 初版のレビュー: 承認の前に `pstack:interrogate`（opus、fable、sonnet、haiku）に読ませた。実際のコードに当てて示せた指摘は25件。人間が判断A〜E を決め、本書を直した（Story を 41.11 まで11本、波を5つにした。直してよい種類は F1〜F3 の3つにした）
 - 2026-12-15 — 初版のレビュー: 直した後に、書いた本人ではないレビュアーにもう4巡読ませた（指摘は16件、9件、8件、8件）。後の3巡の指摘は、エージェントの直しを実行の記録からどう読むかに集まった。実行を1件ずつたどる読み方は、巡ごとに別の実行の並びで破れた。そこで、破れが最初に出た実行（直す前の実行）と最新の実行の2件だけを比べる形にした。読み方は試作のコードにして、レビュアーが破った並びを含む27通りで確かめた（コミットしていない）
 - 2026-12-15 — 人間が DesignDoc 初版と Domain Model の図を承認した（レビューの後の版。型は `RunLog`・`RunRecord`・`DiffKind`・`PrimarySnapshot`・`ScanCount`）
+- 2026-12-15 — Story 41.2 completed: `DataScope` に不変条件の宣言のキー7つを型つきで足し、省いたキーを digest に入れない形にした。`COUNTING_KEYS` に `grain_keys` と `denominator_count` を足した。値の材料（`MetricMaterial`）と集約の種類（`Aggregation`）を足した（ADR-0101）。この端末にある実際の分析設計30件と点検の記録18件を、変更前と変更後のモデルで読み比べ、digest が同じことを確かめた。Domain Model の図に `ExpectedCount`・`ValueRange`・`Aggregation` と、`MetricMaterial` の `total` を足した

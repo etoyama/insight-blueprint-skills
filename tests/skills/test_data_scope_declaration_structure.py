@@ -53,6 +53,10 @@ class TestTheDesignSkillSaysHowToDeclare:
         assert said_together(text, "every key", "optional")
         assert said_together(text, "`period`", "sentence", "still")
 
+    def test_a_misspelled_key_is_kept_and_not_read(self) -> None:
+        text = unwrap(_declaration())
+        assert said_together(text, "does not list", "kept", "not read", "spelling")
+
     def test_a_changed_declaration_reads_as_not_done(self) -> None:
         assert said_together(
             _declaration(), "declaration", "computation check", "precheck", "not done"
