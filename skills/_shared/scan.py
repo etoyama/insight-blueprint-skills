@@ -158,8 +158,8 @@ def _metric_place(position: int, name: str) -> str:
     text would mask is never shown in full here.
     """
     if any(_found(name)):
-        return f" {position} 番目の指標"
-    return f"指標 {name}"
+        return f"の {position} 番目の指標"
+    return f"の指標 {name}"
 
 
 def _small(
@@ -174,7 +174,7 @@ def _small(
     return [
         ScanCandidate(
             ScanKind.small_group,
-            f"{where} の{_metric_place(position, name)} の {row} 番目の群"
+            f"{where} {_metric_place(position, name)} の {row} 番目の群"
             f"（標本サイズ {size}）",
             1,
             None,
@@ -258,7 +258,7 @@ def _texts(value: object) -> Iterator[str]:
             yield from _texts(item)
 
 
-def _names(value: object, count: int | None = None) -> bool:
+def _fits_names(value: object, count: int | None = None) -> bool:
     """Whether *value* is a list of *count* JSON scalars, as the note reads names."""
     if not isinstance(value, list) or not value:
         return False
@@ -278,10 +278,11 @@ def _verdict_groups(verdict: Mapping[str, object]) -> list[tuple[str, list[objec
     for name, entry in verdict_metrics(dict(verdict)):
         by, groups = entry.get("by"), entry.get("groups")
         sizes: list[object] = []
-        if _names(by) and isinstance(groups, list) and groups:
+        if _fits_names(by) and isinstance(groups, list) and groups:
             width = len(cast(list, by))
             if all(
-                isinstance(g, dict) and _names(g.get("group"), width) for g in groups
+                isinstance(g, dict) and _fits_names(g.get("group"), width)
+                for g in groups
             ):
                 sizes = [g.get("sample_size") for g in groups]
         # A metric without groups keeps its place, so the numbers match the note.
