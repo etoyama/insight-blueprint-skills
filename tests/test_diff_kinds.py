@@ -388,9 +388,8 @@ class TestF2:
 
 
 FIELDS = (
-    "results = {{'lower': {lower}, 'upper': res.upper, 'level': {level}}}\n"
-    "results['metrics'] = {{}}\n"
-    "results['metrics']['m']['p_value'] = {p}\n"
+    "results = {{'lower': {lower}, 'upper': res.upper, 'level': {level},"
+    " 'metrics': {{'m': {{'p_value': {p}}}}}}}\n"
 )
 
 
@@ -472,8 +471,9 @@ class TestAFieldSomethingReadsIsNoF3:
         assert kinds(before, after) == [F3]
 
     def test_the_same_key_of_a_field_that_holds_a_computation_is_no_read(self) -> None:
-        other = "results['a'] = {'lower': m - h, 'upper': m + h}\n"
-        before, after = (notebook(analysis=body + other) for body in SWAP)
+        body = "results = {{'lower': {}, 'a': {{'lower': m - h, 'upper': m + h}}}}\n"
+        before = notebook(analysis=body.format("lo"))
+        after = notebook(analysis=body.format("hi"))
         assert kinds(before, after) == [F3]
 
     def test_a_dict_named_results_inside_a_function_is_not_read_as_fields(self) -> None:
@@ -497,8 +497,8 @@ class TestF3:
 
     def test_an_assignment_to_two_targets_is_outside(self) -> None:
         # The key of one target would stand for the value of the other.
-        before = notebook(analysis="results['p_value'] = other['value'] = a\n")
-        after = notebook(analysis="results['p_value'] = other['value'] = b\n")
+        before = notebook(analysis="results = other = {'p_value': a}\n")
+        after = notebook(analysis="results = other = {'p_value': b}\n")
         assert kinds(before, after) == [OUT]
 
     def test_a_field_given_another_name_is_f3(self) -> None:
@@ -602,6 +602,28 @@ class TestF3:
         assert kinds(before, after) == [OUT]
 
 
+class TestADictWithAnotherNameHoldsNoField:
+    """A dict made before ``results`` can be read by its own name (US-2 AC 2)."""
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "d = {{}}\nresults = d\nresults['lower'] = {}\n"
+            "results['value'] = list(d.values())[0]\n",
+            "ci = {{}}\nresults = {{'ci': ci}}\nresults['ci']['lower'] = {}\n"
+            "results['value'] = sum(ci.values())\n",
+        ],
+    )
+    def test_a_field_put_into_a_dict_made_earlier_is_outside(self, body: str) -> None:
+        before = notebook(analysis=body.format("lo"))
+        assert kinds(before, notebook(analysis=body.format("hi2"))) == [OUT]
+
+    def test_an_item_written_later_does_not_read_the_dict_written_out(self) -> None:
+        later = "results['n'] = len(df)\n"
+        before, after = (notebook(analysis=body + later) for body in SWAP)
+        assert kinds(before, after) == [F3]
+
+
 class TestFieldsOfTheContractObjectsOnly:
     @pytest.mark.parametrize(
         "make",
@@ -610,6 +632,10 @@ class TestFieldsOfTheContractObjectsOnly:
             "show({{'p_value': {}}})\n",
             "other['p_value'] = {}\n",
             "other['a']['p_value'] = {}\n",
+            # Written after the dict was made: the dict may have another name by then.
+            "results['p_value'] = {}\n",
+            "results['metrics'][0]['p_value'] = {}\n",
+            "results['metrics'][0] = {{'p_value': {}}}\n",
         ],
     )
     def test_a_field_outside_results_and_verdict_is_outside(self, make: str) -> None:
@@ -620,8 +646,6 @@ class TestFieldsOfTheContractObjectsOnly:
         "make",
         [
             "results = {{'metrics': [{{'p_value': {}}}]}}\n",
-            "results['metrics'][0]['p_value'] = {}\n",
-            "results['metrics'][0] = {{'p_value': {}}}\n",
             "verdict = {{'a': {{'p_value': {}}}}}\n",
         ],
     )

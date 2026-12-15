@@ -142,7 +142,12 @@ class TestStepFourRunsTheCommand:
         printed = set(design_run.run_json(_A_BROKEN_RUN, 0))
         printed |= set(design_run.run_json(_A_BROKEN_RUN, 0)["broken"][0])
         read = {key for key in printed if f"`{key}`" in _step(5)}
-        assert {"stop_fixing", "wrote_verdict", "fixable_by"} <= read
+        assert {
+            "stop_fixing",
+            "wrote_verdict",
+            "fixable_by",
+            "notebook_is_base",
+        } <= read
         assert {key for key in read if f"`{key}`" not in _step(4)} == set()
 
 
@@ -192,7 +197,7 @@ class TestStepFiveIsTheFixLoop:
     def test_a_stop_restores_the_base_notebook_and_fixes_nothing_further(self) -> None:
         base = f"`.insight/designs/{{design_id}}{design_run.BASE_SUFFIX}`"
         assert re.search(
-            rf"`stop_fixing` is not empty[^.]*`diff_from_base` is not empty"
+            rf"`stop_fixing` is not empty[^.]*`notebook_is_base` is false"
             rf"[^.]*copy {re.escape(base)} over "
             r"`\.insight/notebooks/\{design_id\}\.py`[^.]*run the command once more"
             r"[^.]*fix nothing further",
@@ -200,10 +205,10 @@ class TestStepFiveIsTheFixLoop:
         )
 
     def test_a_base_put_back_is_fixed_no_more(self) -> None:
-        # The run of the base put back has no difference; `stop_fixing`
-        # still holds the reasons, and that pair is what the agent reads.
+        # A design changed since the base run is a difference with the base
+        # notebook in place: the agent reads the notebook, not the difference.
         assert re.search(
-            r"`stop_fixing` is not empty[^.]*`diff_from_base` is empty[^.]*fix nothing",
+            r"`stop_fixing` is not empty[^.]*`notebook_is_base` is true[^.]*fix nothing",
             _step(5),
         )
 
@@ -239,8 +244,8 @@ class TestStepFiveIsTheFixLoop:
         # "`broken` is empty", it would go on with no verdict.
         step = _step(5)
         marks = [
-            step.index("`diff_from_base` is not empty"),
-            step.index("`diff_from_base` is empty"),
+            step.index("`notebook_is_base` is false"),
+            step.index("`notebook_is_base` is true"),
             step.index("`exit_code` is not 0"),
             step.index("`broken` is empty"),
             step.index("`fixable_by` that is not null"),

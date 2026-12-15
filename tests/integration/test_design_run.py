@@ -373,6 +373,26 @@ def test_a_filter_added_with_the_fix_is_outside_and_the_base_is_put_back(
     assert [r["fixable_by"] for r in third["broken"]] == ["F1"]
 
 
+def test_a_design_changed_after_a_break_does_not_keep_the_base_being_put_back(
+    insight: Path,
+) -> None:
+    notebook = _write_notebook(insight, _fix_notebook(_UNCHECKED))
+    design_run.run_notebook(DESIGN_ID, insight)
+
+    _declare(insight, grain="one row per sale")
+    second = design_run.run_notebook(DESIGN_ID, insight)
+    # The design is not the one of the base run: a difference with the notebook untouched.
+    assert "outside" in second["diff_from_base"]
+    assert "outside" in second["stop_fixing"]
+    assert second["notebook_is_base"] is True
+
+    notebook.write_bytes(design_run.base_notebook_path(DESIGN_ID, insight).read_bytes())
+    third = design_run.run_notebook(DESIGN_ID, insight)
+    # Putting the base back changes nothing; what the agent reads says so.
+    assert third["diff_from_base"] == second["diff_from_base"]
+    assert third["notebook_is_base"] is True
+
+
 def test_the_first_run_after_the_analyst_answered_starts_without_a_base(
     insight: Path,
 ) -> None:

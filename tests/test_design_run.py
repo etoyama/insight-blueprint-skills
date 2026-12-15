@@ -1273,6 +1273,29 @@ class TestStopFixing:
     def test_the_json_prints_none_for_a_first_run(self) -> None:
         assert design_run.run_json(_logged({"notebook": "a"}), 0)["stop_fixing"] == []
 
+    def test_the_json_says_whether_the_notebook_is_the_one_of_the_base(self) -> None:
+        changed = _logged(
+            {"notebook": "a", "broke": ["x"]},
+            {"notebook": "b", "diff": [DiffKind.outside]},
+        )
+        assert design_run.run_json(changed, 0)["notebook_is_base"] is False
+        put_back = _logged(
+            {"notebook": "a", "broke": ["x"]},
+            # The design changed: a difference though the notebook is the same.
+            {"notebook": "a", "diff": [DiffKind.outside], "broke": ["x"]},
+        )
+        assert design_run.run_json(put_back, 0)["notebook_is_base"] is True
+
+    def test_the_json_says_nothing_of_the_base_notebook_without_a_base(self) -> None:
+        assert (
+            design_run.run_json(_logged({"notebook": "a"}), 0)["notebook_is_base"]
+            is None
+        )
+
+    def test_the_record_does_not_hold_whether_the_notebook_is_the_base(self) -> None:
+        log = _logged({"notebook": "a", "broke": ["x"]})
+        assert "notebook_is_base" not in json.dumps(log.model_dump(mode="json"))
+
     def test_the_record_does_not_hold_the_reasons(self) -> None:
         log = _logged(
             {"notebook": "a", "broke": ["x"]},
