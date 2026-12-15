@@ -100,6 +100,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A delegated conclusion is not written for an analysis whose numbers did not hold.** `design_io
+  conclude-delegated` reads the item of the invariants (数の確かめ) of the check as it would be written now, and
+  refuses the conclusion when it differs: no run of the files as they are, a break left, a declaration with no
+  result, or a base run the latest run reads otherwise. Its refusal ends with the reason to set the analysis
+  aside with, `数の確かめ: ` followed by the line of the check as it is. Under a delegated `endings`, such an
+  analysis is set aside with `design_io not-used-yet`, never concluded and never computed again. An analysis
+  answered 「分析設計どおりに計算し直させる」, by the analyst or on a delegated judgment, has the answer written as a
+  `reflect` event before it is handed over again, so its next run starts without the base run
+  ([ADR-0103](docs/adr/0103-a-delegated-conclusion-waits-for-numbers-that-held.md), #472).
+
 - **Every procedure that runs the analysis notebook runs it through `design_io run --id <id>`.**
   `/analysis-notebook` (Step 4 and 5), `/data-lineage` and the brief of an execution agent no longer call
   `uv run ... python .insight/notebooks/{id}.py`, and the agent no longer passes `--with`: the command adds
