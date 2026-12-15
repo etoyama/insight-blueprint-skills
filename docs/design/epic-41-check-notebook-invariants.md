@@ -729,6 +729,15 @@ sequenceDiagram
 
 Story の実装に合わせて書く。
 
+### Decision: a-fix-of-the-data-scope-passes-the-whole-scope
+
+- What: `data_scope` を直すときは、宣言のキーも入れて丸ごと渡す、と skill の文書（`skills/analysis-auto/references/handover.md`、`skills/analysis-design/SKILL.md`）に書く。`design_io update` と `design_io self-check` が欄を丸ごと置き換える決まりは変えない。
+- Why: Story 41.2 のレビューが、3つの文だけで `data_scope` を直すと宣言のキーが消えることを、実際に流して見つけた。`grain_keys` と `denominator_count` だけを宣言した分析設計では、範囲を変えた印も付かない。
+- Criteria: この Epic で触るファイルの重なり（`skills/_shared/design_io.py` は波1で 41.1 が触る）と、更新の決まりを変える影響の広さ（`data_scope` 以外の欄も同じ決まりで動く）。決め手は前者。
+- Affected modules: `skills/analysis-auto/references/handover.md`、`skills/analysis-design/SKILL.md`、`tests/skills/test_data_scope_declaration_structure.py`
+- Alternatives considered: `design_io update` が `data_scope` をキーごとに合わせる（更新の決まりを変えるので ADR が要る。`design_io.py` を 41.1 と同じ波で触ることになる）。消えた宣言のキーに範囲を変えた印を付ける（判断D と US-3 AC 5 に反する）。
+- Consequences: 文を読まずに3つの文だけを渡したエージェントは、今も宣言を消せる。消えたことは直しの記録に残る。宣言を画面に出す 41.11 の後に、分析ノートで宣言が消えたことが見えるかを確かめ、足りなければ命令を変える。
+
 ### Cross-epic decisions (links to ADR)
 
 - [ADR-0101: データの範囲は不変条件の宣言を型つきの任意のキーで持ち、省いたキーは digest に入らない](../adr/0101-the-data-scope-declares-invariants-in-typed-optional-keys-left-out-of-the-digest.md): 宣言のキーの型、知らないキーを残すこと、数え方のキーに2つ足すこと、集約の種類の4つの値、値の材料の形（Story 41.2）

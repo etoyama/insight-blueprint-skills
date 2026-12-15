@@ -145,7 +145,7 @@ Story 41.2（[#465](https://github.com/etoyama/insight-blueprint-skills/issues/4
    - `grain_keys`: 粒度のキーの列の名前。空でない文字の並びで、同じ名前を2度書かない。
    - `denominator_count`: 分母の期待件数（`expected`、0以上の整数）と許容幅（`tolerance`、期待件数に対する割合で0以上1以下）。両方とも書く。
    - `period_column`・`period_start`・`period_end`: 日付の列と、期間の始めと終わりの日付。始めか終わりを書くなら列も書き、列を書くなら始めか終わりの少なくとも片方を書く。始めは終わりより後にならない。始めの日と終わりの日は期間に入る。
-   - `ranges`: 列の名前から値域（`min`・`max`。少なくとも片方）への対応。
+   - `ranges`: 列の名前から値域（`min`・`max`。少なくとも片方）への対応。書かなかった端は dump に出さない。
    - `max_dropped_share`: 落としてよい行の割合の上限。0以上1以下。
 2. 省いたキーは dump に出ず、digest に入らない。`fields_digest` は変えない。明示の `null` も、省いたのと同じに読む。
    宣言のキーの名前は `DECLARED_KEYS`（`src/insight_blueprint/models/design.py`）に1つだけ置く。
@@ -170,6 +170,9 @@ Story 41.2（[#465](https://github.com/etoyama/insight-blueprint-skills/issues/4
 - 保存済みの分析設計が、足したキーと同じ名前のキーを別の形で持っていると、読めなくなる。
 - `Metric.aggregation` の綴りの揺れ（大文字、空白、`average`）は照らされない。
 - 中央値、分位点、回帰の係数のように材料で書けない指標は、層 E の外に残る。
+- 保存済みの分析設計が、足したキーに明示の `null` を書いていると（`period_start: null` など）、digest が変わる。足す前は知らないキーの `null` が hash に入っていて、今は落ちるためである。変更前と変更後のコードで比べて確かめた。キーを書いていない分析設計（US-3 AC 4）には当たらない。
+- `design_io update` と `design_io self-check` は `data_scope` を丸ごと置き換える。3つの文だけを渡すと、宣言のキーは分析設計から消える。直しの記録には残るが、`grain_keys` と `denominator_count` だけを宣言した分析設計では、範囲を変えた印が付かない。Story 41.2 のレビューが、実際に流して見つけた。この決定では、`skills/analysis-auto/references/handover.md` と `skills/analysis-design/SKILL.md` に「丸ごと渡す」と書いて抑えるだけで、命令は変えない。キーごとに合わせて置き換える形にするかは、宣言を画面に出す Story 41.11 の後に決める。
+- 日付の欄は、整数の unix 時刻（`1743465600`）も日付として受ける。pydantic の日付の読み方による。YAML で書く形では起きにくいので、拒まない。
 - 分析者に見せる言葉で、宣言のキーの直しを呼ぶ語（`precheck_words.py` の `_CHANGE_LABELS`）は、この決定では足さない。Story 41.11 が足すまで、キーの名前がそのまま出る。
 
 ## Alternatives considered
