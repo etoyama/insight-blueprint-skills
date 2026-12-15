@@ -769,7 +769,25 @@ Story の実装に合わせて書く。
 - Criteria: US-1 AC 5（ラベルは分析設計にある名前だけ）、US-1 AC 3（同じ入力で同じ結果）、DesignDoc の層 A の行の文。決め手は US-1 AC 5。
 - Affected modules: `skills/_shared/invariants.py`、`src/insight_blueprint/models/run.py::OBSERVED_NAMES`
 - Alternatives considered: 不変条件ごとに1行にまとめる（どの指標が破れたかが分からない）。HDI と ETI の区間にも値が入ることを求める（歪んだ事後分布の HDI は平均を外しうるので、正しい notebook を破れにする）。
-- Consequences: 指標が多い分析設計では行が増える（指標あたり3行、主指標は6行）。ADR-0052 より前の `confidence_interval` は読まない（新しい実行は `interval` を書く）。
+- Consequences: 指標が多い分析設計では行が増える（指標あたり3行、主指標は6行）。ADR-0052 より前の `confidence_interval` は読まない（新しい実行は `interval` を書く）。分析設計の指標の名前がラベルの型に合わない（空白を含む、65文字以上）と、ラベルは空になり、そうした指標が2つあると行を見分けられない。
+
+### Decision: nothing-to-read-is-not-checkable-and-nothing-found-holds
+
+- What: 層 A・B の各不変条件は、読んだものを数（`observed`）にし、結果は `skills/_shared/invariant_counts.py::counted` が1か所で決める。読むものが無いとき（verdict が無い、指標が p 値を書いていない、コードが構文を通らない、cell が契約の7つでない）は `not_checkable`。読んで該当が無いとき（merge が1つも無い、try が無い）は `held` で、数は0。判定の書き間違い（線の間の判定、`hypothesis_direction`）も数（`misjudged`）にする。
+- Why: レビューが、層 A は「数える物が0個なら `not_checkable`」、層 B は「0個なら `held`」と、同じ「確かめる物が無い」を2通りに出していると見つけた。41.6 が点検の項目に出す前に、コードで1つの決まりにしておかないと、画面の言葉を組む側が「joins が0なら」と自分で分けることになる（FLOW-0027）。verdict の任意の項目は書かなくてよいので、無いことは確かめられなかったことである。コードは全部読めているので、呼び出しが無いことは確かめた結果である。
+- Criteria: US-3 AC 1（宣言なしで効く）、FLOW-0027、DesignDoc の層 A の「`sample_size` が無ければ確かめられないと記録する」。決め手は FLOW-0027。
+- Affected modules: `skills/_shared/invariant_counts.py`、`skills/_shared/invariants.py`、`skills/_shared/invariants_code.py`、`src/insight_blueprint/models/run.py::OBSERVED_NAMES`（`misjudged`）
+- Alternatives considered: どちらも `not_checkable` にする（try の無い notebook が「確かめられない」になり、点検が見比べるものが無かったと読む）。どちらも `held` にする（p 値を書かない指標が「成り立った」と読める）。
+- Consequences: 41.5 は層 E と段を読む層 B も、`counted` に数と破れを決める名前を渡す形で書く。
+
+### Decision: the-verdict-numbers-are-read-one-way
+
+- What: verdict の数を読む関数 `finite_number` と `whole_count` を `skills/_shared/notebook_files.py` に置き、層 A と `design_run._snapshot`（`RunRecord.primary`）の両方が使う。負の `sample_size` は、どちらも整数と読まない。
+- Why: レビューが、`sample_size: -3` の実行で、層 A は破れにするのに `PrimarySnapshot.sample_size` は -3 を記録すると見つけた。同じ文字を2つの関数が別に読んでいた。
+- Criteria: 同じ値を出す所を揃えること（ブリーフ）。決め手はそれ。
+- Affected modules: `skills/_shared/notebook_files.py`、`skills/_shared/design_run.py`、`skills/_shared/invariants.py`
+- Alternatives considered: 層 A だけ負の数を断る（同じ実行で2つの読みが残る）。
+- Consequences: Story 41.1 の出力が変わる。負の `sample_size` を書いた verdict の実行は、`primary` の `sample_size` が null になる。
 
 ### Decision: layer-b-reads-the-code-of-the-notebook-without-running-it
 

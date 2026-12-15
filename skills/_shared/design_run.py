@@ -12,7 +12,6 @@ the run held.
 from __future__ import annotations
 
 import ast
-import math
 import os
 import re
 import subprocess
@@ -50,7 +49,7 @@ from skills._shared.design_files import (
     yaml_loader,
 )
 from skills._shared.notebook_files import (
-    Number,
+    finite_number,
     is_own_file,
     notebook_path,
     parse_verdict,
@@ -58,6 +57,7 @@ from skills._shared.notebook_files import (
     text_of,
     verdict_metrics,
     verdict_path,
+    whole_count,
 )
 from skills._shared.verdict_table import MetricJudgment
 
@@ -200,21 +200,6 @@ def _launch(argv: Sequence[str], cwd: Path, env: dict[str, str]) -> int:
     return subprocess.run(argv, cwd=cwd, env=env, stdout=2, check=False).returncode
 
 
-def _parsed_finite(text: str) -> float | None:
-    try:
-        number = float(text)
-    except ValueError:
-        return None
-    return number if math.isfinite(number) else None
-
-
-def _sample_size(text: str) -> int | None:
-    try:
-        return int(text) if str(int(text)) == text else None
-    except ValueError:
-        return None
-
-
 def _snapshot(entry: dict) -> PrimarySnapshot:
     value, judgment, size = (
         entry.get("value"),
@@ -222,12 +207,12 @@ def _snapshot(entry: dict) -> PrimarySnapshot:
         entry.get("sample_size"),
     )
     return PrimarySnapshot(
-        value=_parsed_finite(value) if isinstance(value, Number) else None,
+        value=finite_number(value),
         # A verdict is JSON the notebook wrote: a judgment may be a list.
         judgment=judgment
         if isinstance(judgment, str) and judgment in _JUDGMENTS
         else None,
-        sample_size=_sample_size(size) if isinstance(size, Number) else None,
+        sample_size=whole_count(size),
     )
 
 

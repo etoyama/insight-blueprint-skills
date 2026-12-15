@@ -378,3 +378,26 @@ def test_a_step_whose_function_the_notebook_does_not_define_breaks() -> None:
 def test_a_notebook_with_no_step_that_adds_rows_holds_with_none() -> None:
     result = _one(_notebook(), "expanding_steps")
     assert result.observed == {"expanding_steps": 0, "without_expansion": 0}
+
+
+# --- what the review found ---------------------------------------------------
+
+
+@pytest.mark.parametrize("base", ["np", "df"])
+def test_a_chain_of_a_thousand_attributes_does_not_stop_the_run(base: str) -> None:
+    notebook = _notebook(analysis=f"x = {base}" + ".a" * 1000 + "()\nresults = {}")
+    results = code_results(notebook)
+    assert len(results) == 5
+
+
+def test_a_step_assigned_as_a_lambda_is_tracked() -> None:
+    code = (
+        "step = lambda df: df.dropna()\n"
+        "df_clean = raw_df.pipe(tracked_pipe(step, reason='r', session=session))"
+    )
+    assert _one(_notebook(prep=code), "tracked_row_drops").outcome is held
+
+
+def test_a_step_that_adds_rows_assigned_as_a_lambda_is_read() -> None:
+    code = "grow = lambda df: df.explode('items')\n" + EXPAND.format(f="grow")
+    assert _one(_notebook(prep=code), "expanding_steps").outcome is held

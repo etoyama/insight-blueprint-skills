@@ -638,8 +638,10 @@ class TestPrimary:
         got = design_run._primary(self._design({"target": "a"}), verdict)
         assert got == [PrimarySnapshot()]
 
-    def test_a_sample_size_that_is_not_an_integer_literal_is_none(self) -> None:
-        verdict = self._verdict({"a": {"value": 1, "sample_size": 12.0}})
+    @pytest.mark.parametrize("size", [12.0, -3])
+    def test_a_sample_size_that_is_no_count_is_none(self, size: float) -> None:
+        # Layer A reads the same text the same way (sample_size_integer).
+        verdict = self._verdict({"a": {"value": 1, "sample_size": size}})
         got = design_run._primary(self._design({"target": "a"}), verdict)
         assert got[0].sample_size is None
 

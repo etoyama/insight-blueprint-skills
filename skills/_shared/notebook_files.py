@@ -14,6 +14,7 @@ import ast
 import codecs
 import io
 import json
+import math
 import re
 import tokenize
 from dataclasses import dataclass
@@ -90,6 +91,29 @@ def text_of(raw: bytes) -> str | None:
 
 class Number(str):
     """A JSON number or constant of the verdict, kept as the text the notebook wrote."""
+
+
+def finite_number(value: object) -> float | None:
+    """The finite number the notebook wrote; None for NaN, infinity or no number."""
+    if not isinstance(value, Number):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
+
+
+def whole_count(value: object) -> int | None:
+    """The whole number of 0 or more the notebook wrote, as written; else None.
+
+    ``1200.0`` is none: a count is written as a count.
+    """
+    if not isinstance(value, Number):
+        return None
+    try:
+        whole = int(value)
+    # More digits than int() reads, or a number with a point or an exponent.
+    except ValueError:
+        return None
+    return whole if whole >= 0 and str(whole) == value else None
 
 
 def parse_verdict(raw: bytes, name: str) -> dict:

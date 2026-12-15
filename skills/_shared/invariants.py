@@ -16,21 +16,28 @@ the dependency runs one way.
 
 from __future__ import annotations
 
-import math
 from collections.abc import Callable, Iterator, Mapping
+from functools import partial
 
-from insight_blueprint.models.design import AnalysisDesign, Metric, MetricTier
+from insight_blueprint.models.design import AnalysisDesign, MetricTier
 from insight_blueprint.models.run import (
     InvariantLayer,
-    InvariantOutcome,
     InvariantResult,
+    Judgment,
     RunCapture,
     safe_label,
 )
 from skills._shared import invariants_code
-from skills._shared.notebook_files import Number
+from skills._shared.invariant_counts import Observed, counted
+from skills._shared.notebook_files import (
+    Number,
+    finite_number,
+    verdict_metrics,
+    whole_count,
+)
+from skills._shared.verdict_table import MetricJudgment
 
-_JUDGMENTS = ("supported", "rejected", "inconclusive")
+_JUDGMENTS = frozenset(word.value for word in MetricJudgment)
 # The numbers of a metric or a group that are never missing (Architecture, layer A).
 _FINITE_KEYS = ("value", "support_line", "reject_line", "threshold")
 # An interval of these kinds always holds the value it is the interval of; an
@@ -64,43 +71,20 @@ def evaluate(
 
 def _number(value: object) -> float | None:
     """The number *value* is, NaN and infinity included; None for any other."""
-    if not isinstance(value, Number):
-        return None
-    try:
-        return float(value)
-    except ValueError:
-        return None
+    return float(value) if isinstance(value, Number) else None
 
 
-def _finite(value: object) -> float | None:
-    number = _number(value)
-    return number if number is not None and math.isfinite(number) else None
-
-
-def _count(value: object) -> int | None:
-    """The whole number of 0 or more the notebook wrote; None for any other."""
-    if not isinstance(value, Number):
-        return None
-    try:
-        whole = int(value)
-    except ValueError:
-        return None
-    return whole if whole >= 0 and str(whole) == value else None
-
-
-def _empty_group(row: Entry) -> bool:
-    # The mean of no rows is NaN: a group with no rows may miss its numbers.
-    return _count(row.get("sample_size")) == 0
-
-
-def _rows(entry: Entry) -> Iterator[Entry]:
-    """The metric itself and each of its groups that has rows."""
+def _all_rows(entry: Entry) -> Iterator[Entry]:
+    """The metric itself and each of its groups."""
     yield entry
     groups = entry.get("groups")
     if isinstance(groups, list):
-        for row in groups:
-            if isinstance(row, Mapping) and not _empty_group(row):
-                yield row
+        yield from (row for row in groups if isinstance(row, Mapping))
+
+
+def _rows(entry: Entry) -> Iterator[Entry]:
+    """The metric and each group that has rows: the mean of no rows is NaN."""
+    return (row for row in _all_rows(entry) if whole_count(row.get("sample_size")) != 0)
 
 
 def _interval(row: Entry) -> Entry | None:
@@ -114,142 +98,115 @@ def _interval(row: Entry) -> Entry | None:
 
 
 # --- the invariants of layer A -------------------------------------------------
+# Each reads one metric of the verdict into counts; None when the metric writes
+# nothing the invariant reads.
 
-Observation = tuple[InvariantOutcome, dict[str, int]]
-Check = Callable[[Entry, RunCapture | None], Observation]
-
-
-def _outcome(checked: int, *failed: int) -> InvariantOutcome:
-    if not checked:
-        return InvariantOutcome.not_checkable
-    return InvariantOutcome.broken if any(failed) else InvariantOutcome.held
+Check = Callable[[Entry], Observed | None]
 
 
-def _finite_values(entry: Entry, capture: RunCapture | None) -> Observation:
-    written = [
-        row[key] for row in _rows(entry) for key in _FINITE_KEYS if key in row
-    ] + [
+def _finite_values(entry: Entry) -> Observed | None:
+    written = [row[key] for row in _rows(entry) for key in _FINITE_KEYS if key in row]
+    written += [
         interval[end]
         for row in _rows(entry)
         if (interval := _interval(row)) is not None
         for end in ("lower", "upper")
     ]
-    non_finite = sum(_finite(value) is None for value in written)
-    return _outcome(len(written), non_finite), {
-        "numbers": len(written),
-        "non_finite": non_finite,
-    }
+    if not written:
+        return None
+    non_finite = sum(finite_number(value) is None for value in written)
+    return {"numbers": len(written), "non_finite": non_finite}
 
 
-def _interval_bounds(entry: Entry, capture: RunCapture | None) -> Observation:
-    intervals = reversed_ = level_out = value_outside = 0
-    for row in _rows(entry):
-        interval = _interval(row)
-        if interval is None:
-            continue
-        intervals += 1
-        lower, upper = _finite(interval["lower"]), _finite(interval["upper"])
+def _interval_bounds(entry: Entry) -> Observed | None:
+    intervals = [(row, i) for row in _rows(entry) if (i := _interval(row)) is not None]
+    if not intervals:
+        return None
+    reversed_ = level_out = value_outside = 0
+    for row, interval in intervals:
         level = _number(interval["level"])
-        if level is None or not 0 < level < 1:
-            level_out += 1
+        level_out += level is None or not 0 < level < 1
+        lower, upper = (
+            finite_number(interval["lower"]),
+            finite_number(interval["upper"]),
+        )
         if lower is None or upper is None:
             continue  # finite_values counts an end that is not a number
-        if lower > upper:
-            reversed_ += 1
-        value = _finite(row.get("value"))
-        if (
+        reversed_ += lower > upper
+        value = finite_number(row.get("value"))
+        value_outside += (
             interval["kind"] in _HOLDS_ITS_VALUE
             and value is not None
             and not lower <= value <= upper
-        ):
-            value_outside += 1
-    return _outcome(intervals, reversed_, level_out, value_outside), {
-        "intervals": intervals,
+        )
+    return {
+        "intervals": len(intervals),
         "reversed": reversed_,
         "level_out_of_range": level_out,
         "value_outside": value_outside,
     }
 
 
-def _p_value_range(entry: Entry, capture: RunCapture | None) -> Observation:
-    written = [row["p_value"] for row in _rows(entry) if "p_value" in row]
-    out = sum(not (p is not None and 0 <= p <= 1) for p in map(_number, written))
-    return _outcome(len(written), out), {
-        "p_values": len(written),
-        "p_out_of_range": out,
-    }
+def _p_value_range(entry: Entry) -> Observed | None:
+    written = [_number(row["p_value"]) for row in _rows(entry) if "p_value" in row]
+    if not written:
+        return None
+    out = sum(not (p is not None and 0 <= p <= 1) for p in written)
+    return {"p_values": len(written), "p_out_of_range": out}
 
 
-def _judgment_between_lines(entry: Entry, capture: RunCapture | None) -> Observation:
-    value = _finite(entry.get("value"))
-    lines = [_finite(entry.get(key)) for key in ("support_line", "reject_line")]
+def _judgment_between_lines(entry: Entry) -> Observed | None:
+    value = finite_number(entry.get("value"))
+    lines = [finite_number(entry.get(key)) for key in ("support_line", "reject_line")]
     judgment = entry.get("judgment")
     if value is None or None in lines or judgment not in _JUDGMENTS:
-        return InvariantOutcome.not_checkable, {}
+        return None
     low, high = sorted(line for line in lines if line is not None)
     # On a line or beyond it, the comparison tells which way it falls.
-    between = low < value < high
-    return _outcome(1, between and judgment != "inconclusive"), {}
+    return {"misjudged": int(low < value < high and judgment != "inconclusive")}
 
 
-def _sample_size_integer(entry: Entry, capture: RunCapture | None) -> Observation:
-    written = [row["sample_size"] for row in _all_rows(entry) if "sample_size" in row]
-    not_count = sum(_count(size) is None for size in written)
-    return _outcome(len(written), not_count), {
-        "sample_sizes": len(written),
-        "not_count": not_count,
-    }
-
-
-def _all_rows(entry: Entry) -> Iterator[Entry]:
-    """The metric and every group, an empty group included: its size is read."""
-    yield entry
-    groups = entry.get("groups")
-    if isinstance(groups, list):
-        yield from (row for row in groups if isinstance(row, Mapping))
-
-
-def _direction(entry: Entry, capture: RunCapture | None) -> Observation:
+def _direction(entry: Entry, direction: Judgment | None) -> Observed | None:
     # The verdict holds no hypothesis_direction: the closing call hands it over.
-    direction = capture.hypothesis_direction if capture else None
     judgment = entry.get("judgment")
     if direction is None or judgment not in _JUDGMENTS:
-        return InvariantOutcome.not_checkable, {}
-    return _outcome(1, direction != judgment), {}
+        return None
+    return {"misjudged": int(direction != judgment)}
 
 
-_EVERY_METRIC: tuple[tuple[str, Check], ...] = (
-    ("finite_values", _finite_values),
-    ("interval_bounds", _interval_bounds),
-    ("p_value_range", _p_value_range),
+def _sample_size_integer(entry: Entry) -> Observed | None:
+    # A group of no rows still writes how many it has.
+    written = [row["sample_size"] for row in _all_rows(entry) if "sample_size" in row]
+    if not written:
+        return None
+    not_count = sum(whole_count(size) is None for size in written)
+    return {"sample_sizes": len(written), "not_count": not_count}
+
+
+# Each invariant: its kind, the count that breaks it, and its check.
+_EVERY_METRIC: tuple[tuple[str, tuple[str, ...], Check], ...] = (
+    ("finite_values", ("non_finite",), _finite_values),
+    (
+        "interval_bounds",
+        ("reversed", "level_out_of_range", "value_outside"),
+        _interval_bounds,
+    ),
+    ("p_value_range", ("p_out_of_range",), _p_value_range),
 )
-_PRIMARY_METRIC: tuple[tuple[str, Check], ...] = (
-    ("judgment_between_lines", _judgment_between_lines),
-    ("hypothesis_direction", _direction),
-    ("sample_size_integer", _sample_size_integer),
-)
 
 
-def _metric_results(
-    metric: Metric, entry: Entry | None, capture: RunCapture | None
-) -> Iterator[InvariantResult]:
-    checks = _EVERY_METRIC
-    if metric.tier is MetricTier.primary:
-        checks += _PRIMARY_METRIC
-    label = safe_label(metric.target)
-    for kind, check in checks:
-        outcome, observed = (
-            (InvariantOutcome.not_checkable, {})
-            if entry is None
-            else check(entry, capture)
-        )
-        yield InvariantResult(
-            layer=InvariantLayer.A,
-            kind=kind,
-            label=label,
-            outcome=outcome,
-            observed=observed if outcome is not InvariantOutcome.not_checkable else {},
-        )
+def _primary_metric(
+    direction: Judgment | None,
+) -> tuple[tuple[str, tuple[str, ...], Check], ...]:
+    return (
+        ("judgment_between_lines", ("misjudged",), _judgment_between_lines),
+        (
+            "hypothesis_direction",
+            ("misjudged",),
+            partial(_direction, direction=direction),
+        ),
+        ("sample_size_integer", ("not_count",), _sample_size_integer),
+    )
 
 
 def verdict_results(
@@ -261,14 +218,23 @@ def verdict_results(
 
     The rows are the same with or without a verdict, so a run without one says
     not_checkable where a run with one says held or broken. A metric the
-    verdict does not name is not_checkable: ``design_io check`` reports it.
+    verdict does not name is not_checkable: ``design_io check`` reports it. A
+    name the verdict holds is never a label: it may come from the data.
     """
-    metrics = verdict.get("metrics") if verdict is not None else None
-    written = metrics if isinstance(metrics, Mapping) else {}
+    written = dict(verdict_metrics(dict(verdict))) if verdict is not None else {}
+    primary = _primary_metric(capture.hypothesis_direction if capture else None)
     results: list[InvariantResult] = []
     for metric in design.metrics:
         entry = written.get(metric.target)
-        results += _metric_results(
-            metric, entry if isinstance(entry, Mapping) else None, capture
-        )
+        checks = _EVERY_METRIC + (primary if metric.tier is MetricTier.primary else ())
+        results += [
+            counted(
+                InvariantLayer.A,
+                kind,
+                None if entry is None else check(entry),
+                breaking,
+                label=safe_label(metric.target),
+            )
+            for kind, breaking, check in checks
+        ]
     return results

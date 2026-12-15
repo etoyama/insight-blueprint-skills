@@ -15,24 +15,13 @@ Story 41.5 reads the steps of the lineage in ``invariants``, not here.
 from __future__ import annotations
 
 import ast
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass
 
-from insight_blueprint.models.run import (
-    InvariantLayer,
-    InvariantOutcome,
-    InvariantResult,
-)
+from insight_blueprint.models.run import InvariantLayer, InvariantResult
+from skills._shared.invariant_counts import Observed, counted
 from skills._shared.notebook_files import notebook_cells
 
-# Each kind, with the count that breaks it when it is not 0.
-_BREAKING = {
-    "join_cardinality": "unvalidated",
-    "expanding_steps": "without_expansion",
-    "no_try": "try_blocks",
-    "tracked_row_drops": "untracked_drops",
-    "seeded_random": "unseeded",
-}
-KINDS = tuple(_BREAKING)
 # The cells from data_prep to verdict.
 _CELLS_READ = ("data_prep", "analysis", "viz", "verdict")
 # A merge that tells pandas at most one row of the right matches each row.
@@ -74,42 +63,43 @@ _SEED_KEYWORDS = {
     "scipy.stats.monte_carlo_test": ("random_state", "rng"),
 }
 
-Observed = dict[str, int]
+
+@dataclass(frozen=True)
+class _Code:
+    """The notebook as parsed once, with what every reader looks up in it."""
+
+    tree: ast.Module
+    names: Mapping[str, str]  # each imported name, with the dotted name it binds
+    cells: list[ast.Module] | None  # data_prep to verdict; None off the contract
+    # The function of each tracked_pipe step, and whether it says it adds rows;
+    # None for a function the notebook does not define.
+    steps: list[tuple[ast.AST | None, bool]]
+
+
+def _read(notebook: str) -> _Code:
+    tree = ast.parse(notebook)
+    names = _imported_names(tree)
+    return _Code(tree, names, _cells_read(notebook), _steps(tree, names))
 
 
 def code_results(notebook: str) -> list[InvariantResult]:
     """Layer B as the code tells it: one result per kind, in ``KINDS``.
 
     The labels are empty: the code names no metric or group of the design.
+    Code that does not parse, or that nests deeper than Python reads, gives
+    not_checkable: no invariant stops the run (Architecture, 失敗の扱い).
     """
     try:
-        tree = ast.parse(notebook)
+        code = _read(notebook)
+        observed = [read(code) for _, _, read in _READERS]
     # A deeply nested expression ends the parse with RecursionError, or with
     # MemoryError (CPython 3.14), as notebook_files.notebook_cells says.
     except (SyntaxError, ValueError, RecursionError, MemoryError):
-        return [_result(kind, None) for kind in KINDS]
-    names = _imported_names(tree)
-    cells = _cells_read(notebook)
-    expanding = _expanding_steps(tree, names)
-    observed = {
-        "join_cardinality": _joins(tree, names, expanding),
-        "expanding_steps": _expansions(expanding, names),
-        "no_try": None if cells is None else _tries(cells),
-        "tracked_row_drops": None if cells is None else _drops(cells, names),
-        "seeded_random": _draws(tree, names),
-    }
-    return [_result(kind, observed[kind]) for kind in KINDS]
-
-
-def _result(kind: str, observed: Observed | None) -> InvariantResult:
-    if observed is None:
-        outcome = InvariantOutcome.not_checkable
-    else:
-        failed = observed[_BREAKING[kind]]
-        outcome = InvariantOutcome.broken if failed else InvariantOutcome.held
-    return InvariantResult(
-        layer=InvariantLayer.B, kind=kind, outcome=outcome, observed=observed or {}
-    )
+        observed = [None] * len(_READERS)
+    return [
+        counted(InvariantLayer.B, kind, counts, breaking)
+        for (kind, breaking, _), counts in zip(_READERS, observed, strict=True)
+    ]
 
 
 def _cells_read(notebook: str) -> list[ast.Module] | None:
@@ -142,12 +132,14 @@ def _imported_names(tree: ast.Module) -> dict[str, str]:
 
 def _dotted(node: ast.expr, names: Mapping[str, str]) -> str | None:
     """The module name of *node*; None for a name no import binds."""
-    if isinstance(node, ast.Name):
-        return names.get(node.id)
-    if isinstance(node, ast.Attribute):
-        base = _dotted(node.value, names)
-        return None if base is None else f"{base}.{node.attr}"
-    return None
+    # A loop, not a recursion: a chain of a thousand attributes parses.
+    attributes: list[str] = []
+    while isinstance(node, ast.Attribute):
+        attributes.append(node.attr)
+        node = node.value
+    if not isinstance(node, ast.Name) or node.id not in names:
+        return None
+    return ".".join([names[node.id], *reversed(attributes)])
 
 
 def _method(call: ast.Call, names: Mapping[str, str]) -> str | None:
@@ -199,15 +191,18 @@ def _join_sides(
     return None
 
 
-def _joins(
-    tree: ast.Module, names: Mapping[str, str], expanding: list[ast.AST | None]
-) -> Observed:
-    sessions = _sessions(tree, names)
+def _joins(code: _Code) -> Observed:
+    sessions = _sessions(code.tree, code.names)
     # A join of many to many adds rows: only a step that says so may hold one.
-    in_expanding = {id(n) for step in expanding if step for n in ast.walk(step)}
+    in_expanding = {
+        id(node)
+        for step, expands in code.steps
+        if step is not None and expands
+        for node in ast.walk(step)
+    }
     joins = unvalidated = 0
-    for call in _calls(tree):
-        sides = _join_sides(call, names, sessions)
+    for call in _calls(code.tree):
+        sides = _join_sides(call, code.names, sessions)
         if sides is None:
             continue
         side, one, many = sides
@@ -222,35 +217,31 @@ def _joins(
 # --- expanding_steps -----------------------------------------------------------
 
 
-def _expanding_steps(
+def _steps(
     tree: ast.Module, names: Mapping[str, str]
-) -> list[ast.AST | None]:
-    """The function of each step that says it adds rows (``expands=True``).
-
-    None for a step whose function the notebook does not define.
-    """
-    defined = {
-        node.name: node
-        for node in ast.walk(tree)
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
-    }
-    steps: list[ast.AST | None] = []
+) -> list[tuple[ast.AST | None, bool]]:
+    """The function of each tracked_pipe step, and whether it says it adds rows."""
+    defined: dict[str, ast.AST] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            defined[node.name] = node
+        elif isinstance(node, ast.Assign) and isinstance(node.value, ast.Lambda):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    defined[target.id] = node.value
+    steps: list[tuple[ast.AST | None, bool]] = []
     for call in _calls(tree):
-        expands = _keyword(call, "expands")
-        if not (
-            _is_tracked_pipe(call, names)
-            and isinstance(expands, ast.Constant)
-            and expands.value is True
-            and call.args
-        ):
+        if not (_is_tracked_pipe(call, names) and call.args):
             continue
         function = call.args[0]
-        if isinstance(function, ast.Lambda):
-            steps.append(function)
+        if isinstance(function, ast.Name):
+            step = defined.get(function.id)
         else:
-            steps.append(
-                defined.get(function.id) if isinstance(function, ast.Name) else None
-            )
+            step = function if isinstance(function, ast.Lambda) else None
+        expands = _keyword(call, "expands")
+        steps.append(
+            (step, isinstance(expands, ast.Constant) and expands.value is True)
+        )
     return steps
 
 
@@ -262,11 +253,12 @@ def _adds_rows(call: ast.Call, names: Mapping[str, str]) -> bool:
     )
 
 
-def _expansions(expanding: list[ast.AST | None], names: Mapping[str, str]) -> Observed:
+def _expansions(code: _Code) -> Observed:
     # The other half, rows that grow in a step that does not say so, is in the
     # steps of the lineage (Story 41.5).
+    expanding = [step for step, expands in code.steps if expands]
     without = sum(
-        step is None or not any(_adds_rows(call, names) for call in _calls(step))
+        step is None or not any(_adds_rows(call, code.names) for call in _calls(step))
         for step in expanding
     )
     return {"expanding_steps": len(expanding), "without_expansion": without}
@@ -279,10 +271,12 @@ def _calls(node: ast.AST) -> Iterator[ast.Call]:
 # --- no_try --------------------------------------------------------------------
 
 
-def _tries(cells: list[ast.Module]) -> Observed:
+def _tries(code: _Code) -> Observed | None:
+    if code.cells is None:
+        return None
     tries = sum(
         isinstance(node, ast.Try | ast.TryStar)
-        for cell in cells
+        for cell in code.cells
         for node in ast.walk(cell)
     )
     return {"try_blocks": tries}
@@ -296,47 +290,60 @@ def _is_tracked_pipe(call: ast.Call, names: Mapping[str, str]) -> bool:
     return name is not None and name.split(".")[-1] == "tracked_pipe"
 
 
-def _drops(cells: list[ast.Module], names: Mapping[str, str]) -> Observed:
+def _drops(code: _Code) -> Observed | None:
+    if code.cells is None:
+        return None
+    # The name of each function a tracked_pipe step takes, a def or a lambda;
+    # the cells are parsed apart from the whole file, so a step is known by name.
     tracked = {
         call.args[0].id
-        for cell in cells
-        for call in _calls(cell)
-        if _is_tracked_pipe(call, names)
+        for call in _calls(code.tree)
+        if _is_tracked_pipe(call, code.names)
         and call.args
         and isinstance(call.args[0], ast.Name)
     }
     drops = sum(
-        _method(call, names) in _DROPS
-        for cell in cells
-        for call in _untracked_calls(cell, tracked, names)
+        _method(call, code.names) in _DROPS
+        for cell in code.cells
+        for call in _untracked_calls(cell, tracked, code.names)
     )
     return {"untracked_drops": drops}
 
 
+def _defines_a_step(node: ast.AST, tracked: set[str]) -> bool:
+    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+        return node.name in tracked
+    return (
+        isinstance(node, ast.Assign)
+        and isinstance(node.value, ast.Lambda)
+        and any(isinstance(t, ast.Name) and t.id in tracked for t in node.targets)
+    )
+
+
 def _untracked_calls(
-    node: ast.AST, tracked: set[str], names: Mapping[str, str]
+    cell: ast.Module, tracked: set[str], names: Mapping[str, str]
 ) -> Iterator[ast.Call]:
-    """The calls under *node*, but those a step of tracked_pipe makes or shows."""
-    if (
-        isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
-        and node.name in tracked
-    ):
-        return
-    if isinstance(node, ast.Call):
-        if _is_tracked_pipe(node, names):
-            return
-        if isinstance(node.func, ast.Name) and node.func.id in _SHOWN_BY:
-            return
-        yield node
-    for child in ast.iter_child_nodes(node):
-        yield from _untracked_calls(child, tracked, names)
+    """The calls of *cell*, but those a step of tracked_pipe makes or that are shown."""
+    stack: list[ast.AST] = [cell]
+    while stack:
+        node = stack.pop()
+        if _defines_a_step(node, tracked):
+            continue
+        if isinstance(node, ast.Call):
+            if _is_tracked_pipe(node, names):
+                continue
+            if isinstance(node.func, ast.Name) and node.func.id in _SHOWN_BY:
+                continue
+            yield node
+        stack.extend(ast.iter_child_nodes(node))
 
 
 # --- seeded_random -------------------------------------------------------------
 
 
-def _draws(tree: ast.Module, names: Mapping[str, str]) -> Observed:
-    called = [(call, _dotted(call.func, names)) for call in _calls(tree)]
+def _draws(code: _Code) -> Observed:
+    names = code.names
+    called = [(call, _dotted(call.func, names)) for call in _calls(code.tree)]
     numpy_seeded = any(name == "numpy.random.seed" for _, name in called)
     stdlib_seeded = any(name == "random.seed" for _, name in called)
     draws = unseeded = 0
@@ -378,3 +385,15 @@ def _seeded(
     if module == "random" and function in _STDLIB_DRAWS:
         return stdlib_seeded
     return None
+
+
+Reader = Callable[[_Code], Observed | None]
+# Each kind, the counts that break it when not 0, and its reader.
+_READERS: tuple[tuple[str, tuple[str, ...], Reader], ...] = (
+    ("join_cardinality", ("unvalidated",), _joins),
+    ("expanding_steps", ("without_expansion",), _expansions),
+    ("no_try", ("try_blocks",), _tries),
+    ("tracked_row_drops", ("untracked_drops",), _drops),
+    ("seeded_random", ("unseeded",), _draws),
+)
+KINDS = tuple(kind for kind, _, _ in _READERS)

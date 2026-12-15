@@ -101,6 +101,7 @@ OBSERVED_NAMES = frozenset(
         "p_out_of_range",  # those that are not from 0 to 1
         "sample_sizes",  # the sample sizes a primary metric and its groups write
         "not_count",  # those that are no whole number of 0 or more
+        "misjudged",  # the judgments that disagree with the lines or the direction
         # Layer B counts calls in the code of the notebook (41.4).
         "joins",  # the merge calls
         "unvalidated",  # the merges that pass no validate of one side
