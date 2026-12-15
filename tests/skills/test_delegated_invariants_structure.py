@@ -10,6 +10,7 @@ so its next run does not take over the run before the fix (ADR-0102 7).
 
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 from pathlib import Path
 
@@ -31,6 +32,14 @@ _BROKE = {
     "observed": {"p_values": 1, "p_out_of_range": 1},
 }
 ASKING = "### Asking what is delegated"
+
+
+def _endings_answers() -> list[str]:
+    """The items of the answers of How an analysis ends, each as one text."""
+    ending = handover_part(ENDINGS)
+    start = ending.index("\n- ", ending.index("Its answer is one of three"))
+    answers = ending[start + 1 : ending.index("\n\n", start)]
+    return [unwrap(item) for item in re.split(r"\n(?=- )", answers)]
 
 
 def _delegation() -> str:
@@ -65,21 +74,22 @@ class TestABreakIsSetAside:
 
         assert said_together(ending, "compute it again", "other than", "`invariants`")
 
-    def test_a_run_before_a_fix_kept_sets_it_aside_instead(self) -> None:
-        """ADR-0103 6: the case is the field of the check, never a judgment of words."""
-        ending = handover_part(ENDINGS)
-
-        assert said_together(
-            ending, "`has_base_run`", "true", "`design_io not-used-yet`"
-        )
-        assert said_together(ending, "`has_base_run`", "false", "compute it again")
-
-    def test_the_reason_of_a_kept_base_run_is_the_line_of_each_difference(
+    def test_a_run_before_a_fix_kept_sets_it_aside_instead_of_computing_again(
         self,
     ) -> None:
-        ending = handover_part(ENDINGS)
+        """ADR-0103 6: the case is the field of the check, inside the compute again."""
+        (compute_again,) = [
+            item for item in _endings_answers() if item.startswith("- Compute it again")
+        ]
 
-        assert said_together(ending, "`has_base_run`", "`line`", "reason")
+        assert said_together(compute_again, "`has_base_run`", "false")
+        assert said_together(
+            compute_again, "`has_base_run`", "true", "`design_io not-used-yet`"
+        )
+        assert said_together(compute_again, "`line`", "reason")
+
+    def test_the_answers_are_three_items(self) -> None:
+        assert len(_endings_answers()) == 3
 
     def test_the_refusal_of_the_command_gives_the_same_reason(self) -> None:
         ending = handover_part(ENDINGS)

@@ -50,7 +50,7 @@ def _run(base: Path, join: str) -> dict:
     return design_run.run_notebook(DESIGN_ID, base)
 
 
-def _checked_with_a_grain_difference(base: Path) -> dict:
+def _checked(base: Path, **differs: dict) -> dict:
     reading = design_check.check_reading(DESIGN_ID, base)
     judges = design_io.load_design(DESIGN_ID, base)["analysis_intent"] != (
         "exploratory"
@@ -61,12 +61,7 @@ def _checked_with_a_grain_difference(base: Path) -> dict:
         if s not in CODE_SUBJECTS
     ]
     for item in items:
-        if item["subject"] == "grain":
-            item |= {
-                "result": "differs",
-                "note": "1行が1会員でない",
-                "cell": "data_prep",
-            }
+        item |= differs.get(item["subject"], {})
     payload = {
         "checked_by": "check_agent",
         "verdict_digest": reading.verdict_digest,
@@ -86,7 +81,8 @@ def test_a_fixed_run_kept_as_a_base_is_set_aside_and_the_notebook_stays_fixed(
     fixed = _run(awaiting, _COUNTED)
     assert (fixed["standing"], fixed["diff_from_base"]) == ("fixed", ["F1"])
 
-    checked = _checked_with_a_grain_difference(awaiting)
+    grain = {"result": "differs", "note": "1行が1会員でない", "cell": "data_prep"}
+    checked = _checked(awaiting, grain=grain)
     # The case is a field of the output: no judgment of the words of a note.
     assert checked["has_base_run"] is True
     assert [d["subject"] for d in checked["differences"]] == ["grain"]
@@ -106,3 +102,21 @@ def test_a_fixed_run_kept_as_a_base_is_set_aside_and_the_notebook_stays_fixed(
     log = design_run.load_runs(DESIGN_ID, awaiting)
     assert log is not None
     assert design_run.base_run_now(log) is not None
+
+
+def test_a_fixed_run_kept_as_a_base_with_no_difference_concludes(
+    awaiting: Path,
+) -> None:
+    """A run before a fix kept stops only a compute again, never a conclusion."""
+    _run(awaiting, _UNCHECKED)
+    _run(awaiting, _COUNTED)
+
+    checked = _checked(awaiting)
+    assert (checked["has_base_run"], checked["differences"]) == (True, [])
+
+    judgment_id = _judged(awaiting, "endings", [DESIGN_ID])
+    event = design_io.conclude_delegated(
+        DESIGN_ID, "Y は上がった", delegated=judgment_id, base_dir=awaiting
+    )
+
+    assert event["metadata"]["delegated"] == judgment_id
