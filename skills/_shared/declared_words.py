@@ -23,10 +23,13 @@ DECLARED_WORDS = {
     "max_dropped_share": "落としてよい行の割合の上限",
 }
 DECLARED_LABEL = "数の確かめに使う値"
-NOT_DECLARED = f"{DECLARED_LABEL}: 書かれていない。"
+# Every row of the check before a hand-over says a missing value so; the
+# declaration says it in the same words (handover_words reads it from here).
+NOT_WRITTEN = "書かれていない。"
+NOT_DECLARED = f"{DECLARED_LABEL}: {NOT_WRITTEN}"
 # A key the scope keeps but the machine does not read (ADR-0101 2): spelt
 # wrongly, a sentence such as ``period``, or one a newer plugin knows.
-UNREAD_LABEL = "数の確かめに使わないキー"
+_UNREAD_LABEL = "数の確かめに使わないキー"
 
 
 def _number(value: int | float) -> str:
@@ -107,5 +110,17 @@ def declaration_lines(scope: DataScope) -> tuple[str, ...]:
     ]
     unread = list(scope.model_extra or {})
     if unread:
-        lines.append(f"{UNREAD_LABEL}: {'、'.join(unread)}")
+        lines.append(f"{_UNREAD_LABEL}: {'、'.join(unread)}")
     return tuple(lines)
+
+
+def declaration(scope: DataScope) -> tuple[str, ...]:
+    """What the note and the check before a hand-over show of *scope*: the one rule.
+
+    The declared keys; with none, that none is declared, then the keys kept
+    unread, so a key spelt wrongly is seen. Empty when the scope declares
+    nothing and keeps no other key: each place says that in its own way (the
+    note by ``NOT_DECLARED``, the check by the word of an empty row).
+    """
+    lines = declaration_lines(scope)
+    return lines if declares(scope) or not lines else (NOT_DECLARED, *lines)

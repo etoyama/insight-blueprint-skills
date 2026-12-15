@@ -200,22 +200,26 @@ def change_label(field: str) -> str:
     return _CHANGE_LABELS.get(field, field)
 
 
-def _scope_value(key: str, value: object) -> str:
-    # A sentence of the scope as written; a declared key as the note says it.
-    return declared_value(key, value) if key in DECLARED_WORDS else str(value)
+def _declared_key(field: str) -> str | None:
+    """The declared key a fix of *field* moved, or None for any other field."""
+    key = field.removeprefix("data_scope.")
+    return key if key != field and key in DECLARED_WORDS else None
+
+
+def _scope_part(key: str, value: object) -> str:
+    # A declared key as the note says it; a sentence as written; a key the
+    # scope keeps unread by its own name, as the note lists it.
+    if key in DECLARED_WORDS:
+        return f"{DECLARED_WORDS[key]}: {declared_value(key, value)}"
+    return f"{_CHANGE_LABELS.get(f'data_scope.{key}', key)}: {value}"
 
 
 def _item_text(field: str, item: object) -> str:
     if field == "methodology.steps":
         return step_text(item)
     if field == "data_scope" and isinstance(item, dict):
-        return "、".join(
-            f"{change_label(f'data_scope.{key}')}: {_scope_value(key, value)}"
-            for key, value in item.items()
-        )
-    key = field.removeprefix("data_scope.")
-    if key in DECLARED_WORDS and field != key:
-        return declared_value(key, item)
+        # A value may hold 「、」 itself (two grain keys), so keys part by 「。」.
+        return "。".join(_scope_part(key, value) for key, value in item.items())
     if isinstance(item, dict | list):
         return json.dumps(item, ensure_ascii=False)
     return str(item)
@@ -228,6 +232,13 @@ def change_texts(change: FieldChange) -> tuple[tuple[str, ...], tuple[str, ...]]
     that came in, so a metric whose filter narrowed is not lost among the others.
     """
     was, now = change.before, change.after
+    key = _declared_key(change.field)
+    if key is not None:
+        # Said whole, as the note says it: the grain keys are one value.
+        def whole(value: object) -> tuple[str, ...]:
+            return (NOT_WRITTEN,) if value is None else (declared_value(key, value),)
+
+        return whole(was), whole(now)
     cut = False
     if isinstance(was, list) and isinstance(now, list):
         gone = [i for i in was if i not in now]

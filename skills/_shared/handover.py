@@ -3,7 +3,9 @@
 The one place of the rule: the tree page marks the rows it names, and
 ``tree_io handover`` gives the same rows to the driver, which sums them up in
 the chat (ADR-0063 5). Holds no markup and no word: a value is what the design
-holds, and ``tree_words`` says it to the analyst.
+holds, and ``tree_words`` says it to the analyst. One row is the exception:
+the declaration (``HandoverRow.declared``) holds the lines ``declared_words``
+says, as the analysis note shows them, since the row is shown and never compared.
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ from insight_blueprint.models.precheck import (
     reading_of,
 )
 from insight_blueprint.models.tree import QuestionTree, TreeDecisionKind
-from skills._shared.declared_words import NOT_DECLARED, declaration_lines, declares
+from skills._shared.declared_words import declaration
 from skills._shared.design_note_words import intent_word, statement_of, step_text
 
 
@@ -113,11 +115,8 @@ def _criterion(design: AnalysisDesign, primary: list[Metric]) -> str | Absent:
 
 
 def _declared(scope: DataScope | None) -> tuple[str, ...] | Absent:
-    # The lines of the analysis note: a key kept unread is named even when
-    # nothing is declared, so a key spelt wrongly is seen before the hand-over.
-    if scope is None or not (lines := declaration_lines(scope)):
-        return Absent.not_written
-    return lines if declares(scope) else (NOT_DECLARED, *lines)
+    # The lines of the analysis note (declared_words.declaration).
+    return (declaration(scope) if scope else ()) or Absent.not_written
 
 
 def _values(design: AnalysisDesign) -> dict[HandoverRow, Value]:

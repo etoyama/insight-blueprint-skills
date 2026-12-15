@@ -143,17 +143,36 @@ class TestAFix:
             ("9,000件（許容幅 ±5%）",),
         )
 
-    def test_a_fix_of_the_whole_scope_names_each_declared_key(self) -> None:
+    def test_a_fix_of_the_whole_scope_names_each_key_a_sentence_apart(
+        self,
+    ) -> None:
+        # A value holds 「、」 itself (two grain keys), so the keys part by 「。」.
         change = FieldChange(
             field="data_scope",
-            before={"population": "p", "grain_keys": ["hold_id"]},
+            before={"population": "p", "grain_keys": ["a", "b"], "period": "2024"},
             after={"population": "p", "ranges": {"days": {"min": 0}}},
         )
 
         assert change_texts(change) == (
-            ("対象: p、粒度のキー: hold_id",),
-            ("対象: p、値域: days は 0 以上",),
+            ("対象: p。粒度のキー: a、b。period: 2024",),
+            ("対象: p。値域: days は 0 以上",),
         )
+
+    def test_a_fix_of_the_grain_keys_says_them_whole_as_the_note_does(
+        self,
+    ) -> None:
+        change = FieldChange(
+            field="data_scope.grain_keys", before=["a"], after=["a", "b"]
+        )
+
+        assert change_texts(change) == (("a",), ("a、b",))
+
+    def test_grain_keys_written_first_say_none_were_before(self) -> None:
+        change = FieldChange(
+            field="data_scope.grain_keys", before=None, after=["a", "b"]
+        )
+
+        assert change_texts(change) == ((NOT_WRITTEN,), ("a、b",))
 
     def test_a_field_without_a_word_is_named_as_written(self) -> None:
         assert change_label("methodology.window") == "methodology.window"

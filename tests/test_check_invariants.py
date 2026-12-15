@@ -127,16 +127,38 @@ class TestABreakLeftDiffers:
         item = _item(_log(run), design=_design(ranges={"rate": {"min": 0, "max": 1}}))
         assert "直すのは分析設計" in item.note
 
-    def test_a_break_of_a_declaration_says_where_to_fix_it_and_what_to_answer(
+    def test_a_break_of_a_declaration_says_where_to_fix_it_and_what_follows(
         self,
     ) -> None:
-        # The question keeps its two answers (design-ask.md): the note says
-        # the declaration is fixed with /analysis-design, and to read as it is
-        # until then (Story 41.11).
+        # The question keeps its two answers (design-ask.md): the note says the
+        # declaration is fixed with /analysis-design and that running again
+        # after the fix checks the fixed values (Story 41.11).
         run = _run(1, results=[_result("C", "value_range", "broken", rows=5)])
         item = _item(_log(run), design=_design(ranges={"rate": {"min": 0, "max": 1}}))
         assert "/analysis-design" in item.note
-        assert "「このまま読む」" in item.note
+        assert "直した後に計算し直させると、直した値で確かめ直す" in item.note
+        assert "粒度のキー・分母の期待件数・値域" in item.note
+
+    def test_a_break_of_a_declaration_alone_may_be_read_as_it_is(self) -> None:
+        run = _run(1, results=[_result("C", "value_range", "broken", rows=5)])
+        item = _item(_log(run), design=_design(ranges={"rate": {"min": 0, "max": 1}}))
+        assert "「このまま読む」と答えてよい" in item.note
+
+    def test_a_break_of_the_code_beside_it_says_nothing_of_reading_as_it_is(
+        self,
+    ) -> None:
+        # FLOW-0027: the code says when reading as it is is fine; a break the
+        # notebook is to fix stands beside the declaration's here.
+        run = _run(
+            1,
+            results=[
+                _result("C", "value_range", "broken", rows=5),
+                _result("A", "p_value_range", "broken", p_out_of_range=1),
+            ],
+        )
+        item = _item(_log(run), design=_design(ranges={"rate": {"min": 0, "max": 1}}))
+        assert "/analysis-design" in item.note
+        assert "このまま読む" not in item.note
 
     def test_a_break_of_the_code_says_nothing_of_the_design(self) -> None:
         run = _run(1, results=[_result("B", "seeded_random", "broken", unseeded=1)])

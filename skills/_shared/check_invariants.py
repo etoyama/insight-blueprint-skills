@@ -32,6 +32,7 @@ from insight_blueprint.models.run import (
     RunRecord,
     RunStanding,
 )
+from skills._shared.declared_words import DECLARED_WORDS
 
 # What each kind of invariant is called on the screens. A kind not here is
 # named as it is written, so a run of a newer plugin still reads.
@@ -132,12 +133,19 @@ _NOT_THESE = (
 )
 _NOT_TO_THE_END = "分析コードが最後まで走っていない。"
 # The question keeps its two answers (design-ask.md), neither of which fixes
-# the design: the note says how, and which answer to give meanwhile (41.11).
+# the design: the note says how, and what running again does after (41.11).
 _FIX_THE_DESIGN = (
-    "分析設計に書いた粒度のキー・分母の期待件数・値域などが実際のデータと合わないときは、"
-    "直すのは分析設計のほうで、計算し直しても同じく合わない。"
-    "分析設計の値は /analysis-design で直す。直すまでは「このまま読む」と答える。"
+    "分析設計に書いた"
+    + "・".join(
+        DECLARED_WORDS[k] for k in ("grain_keys", "denominator_count", "ranges")
+    )
+    + "などが実際のデータと合わないときは、直すのは分析設計のほうで、"
+    "直すまでは計算し直しても同じく合わない。分析設計の値は /analysis-design で直す。"
+    "直した後に計算し直させると、直した値で確かめ直す。"
 )
+# Said only when the code knows the declaration is all that broke (FLOW-0027):
+# a break the notebook is to fix asks for running again, not for reading.
+_READ_AS_IT_IS = "数の確かめで合わなかったのはこの値だけなので、直すまでは「このまま読む」と答えてよい。"
 # The same words as design_note_check.INVARIANT_RESULT_WORDS[not_checkable]:
 # this one opens the list in the note, that one is the result of the row.
 _NOT_READ = "確かめるものが無かった"
@@ -254,16 +262,20 @@ def invariants_item(
     if not current:
         return _differs(_NOT_THESE)
     standing = log.standing()
-    said = [_broken(r) for r in latest.broken()]
-    if any(r.layer is InvariantLayer.C and r.observed for r in latest.broken()):
-        said.append(_FIX_THE_DESIGN)
+    broken = latest.broken()
+    said = [_broken(r) for r in broken]
+    of_the_data = [r.layer is InvariantLayer.C and bool(r.observed) for r in broken]
     unanswered = _unanswered(design, latest)
+    against_the_base = _of_the_base(log, latest, standing)
+    if any(of_the_data):
+        said.append(_FIX_THE_DESIGN)
+        if all(of_the_data) and not unanswered and against_the_base is None:
+            said.append(_READ_AS_IT_IS)
     if unanswered:
         words = "、".join(KIND_WORDS.get(k, k) for k in unanswered)
         said.append(f"分析設計に書いた{words}を確かめた結果が無い。")
         if not latest.closed:
             said.append(_NOT_TO_THE_END)
-    against_the_base = _of_the_base(log, latest, standing)
     if against_the_base is not None:
         said.append(against_the_base)
     if said:

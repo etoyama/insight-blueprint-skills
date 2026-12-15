@@ -18,6 +18,8 @@ import pytest
 from insight_blueprint.models.design import DECLARED_KEYS, DataScope
 from skills._shared.declared_words import (
     DECLARED_WORDS,
+    NOT_DECLARED,
+    declaration,
     declaration_lines,
     declared_value,
     declares,
@@ -151,3 +153,24 @@ class TestAValueOfAFix:
         written = value if isinstance(value, str) else json.dumps(value)
 
         assert declared_value(key, value) == written
+
+
+class TestWhatAPlaceShows:
+    """The one rule of the note and the check before a hand-over."""
+
+    def test_a_declaration_is_its_lines(self) -> None:
+        scope = _scope(grain_keys=["a"])
+
+        assert declaration(scope) == declaration_lines(scope)
+
+    def test_keys_kept_unread_alone_say_nothing_is_declared_first(self) -> None:
+        scope = _scope(grain_key=["a"])
+
+        assert declaration(scope) == (
+            NOT_DECLARED,
+            "数の確かめに使わないキー: grain_key",
+        )
+
+    def test_a_scope_with_no_key_at_all_gives_nothing(self) -> None:
+        # Each place says it is not written in its own way.
+        assert declaration(_scope()) == ()
