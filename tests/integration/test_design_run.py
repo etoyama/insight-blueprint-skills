@@ -136,7 +136,7 @@ def test_a_notebook_that_raises_is_still_recorded(insight: Path) -> None:
     assert log.run(1).verdict_digest is None
 
 
-def test_the_run_of_the_sample_notebook_holds_the_invariants_of_layers_a_and_b(
+def test_the_run_of_the_sample_notebook_holds_the_invariants_it_can_check(
     insight: Path,
 ) -> None:
     _write_notebook(insight, _repoint(FIXTURE.read_text(encoding="utf-8")))
@@ -155,6 +155,13 @@ def test_the_run_of_the_sample_notebook_holds_the_invariants_of_layers_a_and_b(
         ("B", "no_try"): "held",
         ("B", "tracked_row_drops"): "held",
         ("B", "seeded_random"): "held",
+        # The sample has no closing call to hand the steps over, and no material.
+        ("B", "step_chain"): "not_checkable",
+        ("B", "rows_grow_when_declared"): "not_checkable",
+        ("B", "join_expectation"): "not_checkable",
+        ("E", "material_value"): "not_checkable",
+        ("E", "groups_add_up"): "not_checkable",
+        ("E", "denominator_rows"): "not_checkable",
     }
 
 

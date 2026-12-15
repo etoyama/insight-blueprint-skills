@@ -131,6 +131,21 @@ OBSERVED_NAMES = frozenset(
         "random_calls",  # the calls that draw random numbers
         "unseeded",  # those that pass no seed
         "dropped",  # the rows the steps dropped
+        # Layer B counts the step records and joins the closing call hands over (41.5).
+        "steps",  # the steps chained from raw_df to df_clean, and of the other tables
+        "gaps",  # the places where a step does not start at the rows before it
+        "grown",  # the steps that added rows
+        "undeclared",  # those that did not say they would
+        "unexpected_duplicates",  # the joins whose keys repeat where expect forbids
+        # Layer E counts the rows of a primary metric that hold a material (41.5).
+        "materials",  # the metric and its groups that write a material
+        "unreadable",  # those whose material is no material of the contract
+        "mismatched",  # those whose value is not the one the material gives
+        "aggregation_differs",  # those of another kind than the design names
+        "aggregation_unchecked",  # those the design names no kind of the four for
+        "groups",  # the groups whose figures add up to the whole
+        "sums_off",  # the figures whose sum over the groups is not the whole's
+        "denominator_off",  # 1 when the denominator is not the rows of the marked step
     }
 )
 

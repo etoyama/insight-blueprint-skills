@@ -22,7 +22,7 @@ import pandas as pd
 from pydantic import ValidationError
 
 from insight_blueprint.models.design import DataScope, ExpectedCount
-from insight_blueprint.models.material import Aggregation, MetricMaterial
+from insight_blueprint.models.material import MetricMaterial, denominator_of
 from insight_blueprint.models.run import (
     DECLARED_KINDS,
     CapturedStep,
@@ -262,7 +262,7 @@ def _dropped_share(
         raise ValueError("the rows of the raw table are not known")
     dropped = sum(
         max(0, step.rows_before - step.rows_after)
-        for step in _steps_from_raw_to_clean(steps, raw_rows)
+        for step in steps_from_raw_to_clean(steps, raw_rows)
     )
     # Exact, so that a share equal to the limit holds.
     share = Fraction(dropped, raw_rows) if raw_rows else Fraction(0)
@@ -270,7 +270,7 @@ def _dropped_share(
     return held, {"rows_before": raw_rows, "dropped": dropped, "share": float(share)}
 
 
-def _steps_from_raw_to_clean(
+def steps_from_raw_to_clean(
     steps: Sequence[CapturedStep], raw_rows: int
 ) -> list[CapturedStep]:
     """The steps of the main table that ran on raw_df and made df_clean.
@@ -323,12 +323,7 @@ def _counted_denominator(
             parsed = MetricMaterial.model_validate(material)
         except ValidationError:
             continue
-        if parsed.aggregation is Aggregation.ratio:
-            number = parsed.denominator
-        elif parsed.aggregation in (Aggregation.mean, Aggregation.count):
-            number = parsed.count
-        else:
-            number = None
+        number = denominator_of(parsed)
         if number is not None:
             found.add(number)
     return found.pop() if len(found) == 1 else None

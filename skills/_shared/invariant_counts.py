@@ -14,7 +14,8 @@ from insight_blueprint.models.run import (
     InvariantResult,
 )
 
-Observed = dict[str, int]
+# A count, or a figure of the material a count is compared with (layer E).
+Observed = dict[str, int | float]
 
 
 def counted(

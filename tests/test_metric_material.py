@@ -5,7 +5,13 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from insight_blueprint.models.material import Aggregation, MetricMaterial
+from insight_blueprint.models.material import (
+    Aggregation,
+    MetricMaterial,
+    denominator_of,
+    figures_of,
+    recomputed,
+)
 
 
 def test_the_four_spellings_of_a_kind_of_aggregation_are_the_contract() -> None:
@@ -69,3 +75,41 @@ class TestWhatIsRefused:
     def test_a_value_that_is_not_material_is_refused(self, material: dict) -> None:
         with pytest.raises(ValidationError):
             MetricMaterial.model_validate(material)
+
+
+class TestTheFormulaOfEachKind:
+    """Story 41.5: each kind computes its value and names its denominator in one table."""
+
+    @pytest.mark.parametrize(
+        ("material", "value"),
+        [
+            ({"aggregation": "ratio", "numerator": 3, "denominator": 4}, 0.75),
+            ({"aggregation": "mean", "total": 30.0, "count": 12}, 2.5),
+            ({"aggregation": "sum", "total": 30.0, "count": 12}, 30.0),
+            ({"aggregation": "count", "count": 12, "total": 30.0}, 12),
+            ({"aggregation": "ratio", "numerator": 0, "denominator": 0}, None),
+            ({"aggregation": "mean", "total": 0, "count": 0}, None),
+        ],
+    )
+    def test_the_value_is_computed_again(
+        self, material: dict, value: float | None
+    ) -> None:
+        assert recomputed(MetricMaterial.model_validate(material)) == value
+
+    @pytest.mark.parametrize(
+        ("material", "denominator"),
+        [
+            ({"aggregation": "ratio", "numerator": 3, "denominator": 4, "count": 9}, 4),
+            ({"aggregation": "mean", "total": 30.0, "count": 12}, 12),
+            ({"aggregation": "count", "count": 12}, 12),
+            ({"aggregation": "sum", "total": 30.0, "count": 12}, None),
+        ],
+    )
+    def test_the_denominator_is_named_by_the_kind(
+        self, material: dict, denominator: float | None
+    ) -> None:
+        assert denominator_of(MetricMaterial.model_validate(material)) == denominator
+
+    def test_the_figures_a_kind_sums_are_the_ones_it_needs(self) -> None:
+        assert figures_of(Aggregation.ratio) == ("numerator", "denominator")
+        assert figures_of(Aggregation.mean) == ("total", "count")

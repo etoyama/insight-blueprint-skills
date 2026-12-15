@@ -313,6 +313,16 @@ compute a missing one ([ADR-0013](../../../docs/adr/0013-verdict-metric-optional
   same data as `value`, in the same cell. A metric no figure of this shape makes (a regression
   coefficient, a test statistic) has no `material`: never write one, and never fill it with
   made-up figures.
+- A metric that holds `material` writes its `value` as computed; never round it. `design_io run`
+  computes the value again from the `material` and compares the two up to the error of a float, so
+  a rounded `value` counts as another number.
+- Groups that split the whole (each row of the whole falls in exactly one group) each write a
+  `material` of the whole's kind, and their figures add up to the whole's; so do their
+  `sample_size`. Groups that overlap, or that leave rows of the whole out, write no `material`:
+  their figures do not add up to the whole's.
+- The denominator of the primary metric's `material` (`denominator` of a `ratio`, `count` of a
+  `mean` or a `count`) is the rows of the last step marked `"denominator"`: narrow the rows in
+  that step, not after it.
 - **Each item is independent and optional.** Some methods define no effect size or no interval —
   then leave that key out. Never write `null`, `0`, or a placeholder for an item you cannot compute.
 - **An item is all-or-nothing.** `effect_size` without `kind`, or `interval` without `kind` or

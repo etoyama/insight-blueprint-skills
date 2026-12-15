@@ -6,7 +6,7 @@ from insight_blueprint.models.design import AnalysisDesign
 from skills._shared.invariants import evaluate
 
 
-def test_evaluate_reads_the_verdict_and_then_the_code() -> None:
+def test_evaluate_reads_the_verdict_the_code_the_steps_and_the_material() -> None:
     design = AnalysisDesign.model_validate(
         {
             "id": "LIB-H01",
@@ -21,8 +21,10 @@ def test_evaluate_reads_the_verdict_and_then_the_code() -> None:
         }
     )
     results = evaluate(design, None, "", None)
-    assert [r.layer.value for r in results] == ["A"] * 6 + ["B"] * 5
-    # Without a verdict, no invariant of the verdict can be checked.
-    assert {r.outcome.value for r in results if r.layer.value == "A"} == {
+    assert [r.layer.value for r in results] == ["A"] * 6 + ["B"] * 8 + ["E"] * 3
+    # Without a verdict, no invariant of the verdict can be checked; without a
+    # closing call, none of the step records.
+    assert {r.outcome.value for r in results if r.layer.value in "AE"} == {
         "not_checkable"
     }
+    assert {r.outcome.value for r in results[-6:-3]} == {"not_checkable"}

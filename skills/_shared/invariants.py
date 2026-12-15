@@ -2,8 +2,9 @@
 
 ``evaluate`` asks each layer in turn; a layer is one function of its own, so a
 Story adds its layer without touching another's. Layer A reads the verdict
-(here), the code part of layer B reads the notebook (``invariants_code``).
-Story 41.5 adds layer E and the part of layer B that reads the steps.
+(here), the code part of layer B reads the notebook (``invariants_code``), the
+part of layer B that reads the steps and joins the closing call hands over, and
+layer E, which computes the value of a primary metric again from its material.
 
 No invariant uses an LLM or opens a data source: the same verdict, notebook and
 capture give the same results every time (US-1 AC 3). A result is named by the
@@ -16,10 +17,23 @@ the dependency runs one way.
 
 from __future__ import annotations
 
+import json
+import math
 from collections.abc import Callable, Iterator, Mapping
 from functools import partial
+from itertools import groupby, pairwise
 
-from insight_blueprint.models.design import AnalysisDesign, MetricTier
+from pydantic import ValidationError
+
+from insight_blueprint.lineage.declared import steps_from_raw_to_clean
+from insight_blueprint.models.design import AnalysisDesign, Metric, MetricTier
+from insight_blueprint.models.material import (
+    Aggregation,
+    MetricMaterial,
+    denominator_of,
+    figures_of,
+    recomputed,
+)
 from insight_blueprint.models.run import (
     InvariantLayer,
     InvariantResult,
@@ -62,6 +76,8 @@ def evaluate(
     return [
         *verdict_results(design, verdict, capture),
         *invariants_code.code_results(notebook),
+        *step_results(capture),
+        *material_results(design, verdict, capture),
     ]
 
 
@@ -229,6 +245,212 @@ def verdict_results(
         results += [
             counted(
                 InvariantLayer.A,
+                kind,
+                None if entry is None else check(entry),
+                breaking,
+                label=safe_label(metric.target),
+            )
+            for kind, breaking, check in checks
+        ]
+    return results
+
+
+# --- layer B: the steps and joins the closing call hands over -------------------
+
+StepCheck = Callable[[RunCapture], Observed | None]
+
+
+def _step_chain(capture: RunCapture) -> Observed | None:
+    raw, clean = capture.raw_rows, capture.clean_rows
+    if raw is None or clean is None:
+        return None
+    # The main table runs from raw_df to df_clean. A step after df_clean may
+    # start a subset of it anew, and one that made raw_df is no step on it, so
+    # the chain is the one layer C counts the dropped rows on.
+    main = steps_from_raw_to_clean(capture.steps, raw)
+    rows = [
+        raw,
+        *(n for step in main for n in (step.rows_before, step.rows_after)),
+        clean,
+    ]
+    gaps = sum(
+        after != before for after, before in zip(rows[::2], rows[1::2], strict=True)
+    )
+    others = sorted((s for s in capture.steps if s.table), key=lambda s: s.table)
+    chained = len(main)
+    for _, steps in groupby(others, key=lambda s: s.table):
+        table = list(steps)
+        chained += len(table)
+        gaps += sum(a.rows_after != b.rows_before for a, b in pairwise(table))
+    return {"steps": chained, "gaps": gaps}
+
+
+def _rows_grow_when_declared(capture: RunCapture) -> Observed:
+    grown = [s for s in capture.steps if s.rows_after > s.rows_before]
+    return {"grown": len(grown), "undeclared": sum(not s.expands for s in grown)}
+
+
+# The sides whose keys a join of each expectation forbids to repeat.
+_UNIQUE_SIDES = {
+    "1:1": ("duplicated_left_keys", "duplicated_right_keys"),
+    "m:1": ("duplicated_right_keys",),
+    "m:m": (),
+}
+
+
+def _join_expectation(capture: RunCapture) -> Observed:
+    missed = sum(
+        any(getattr(join, side) for side in _UNIQUE_SIDES[join.expect])
+        for join in capture.joins
+    )
+    return {"joins": len(capture.joins), "unexpected_duplicates": missed}
+
+
+_STEP_CHECKS: tuple[tuple[str, tuple[str, ...], StepCheck], ...] = (
+    ("step_chain", ("gaps",), _step_chain),
+    ("rows_grow_when_declared", ("undeclared",), _rows_grow_when_declared),
+    ("join_expectation", ("unexpected_duplicates",), _join_expectation),
+)
+
+
+def step_results(capture: RunCapture | None) -> list[InvariantResult]:
+    """Layer B from the records: not_checkable for a run with no closing call."""
+    return [
+        counted(
+            InvariantLayer.B,
+            kind,
+            None if capture is None else check(capture),
+            breaking,
+        )
+        for kind, breaking, check in _STEP_CHECKS
+    ]
+
+
+# --- layer E: the value computed again from its material -----------------------
+
+
+def _material(row: Entry) -> MetricMaterial | None:
+    """The material *row* writes, read as the contract types it; None if it is none.
+
+    The verdict keeps a number as the text written, so each is read as JSON
+    first: ``12.0`` is no count here, as it is none in the notebook.
+    """
+    raw = row.get("material")
+    if not isinstance(raw, Mapping):
+        return None
+    plain = {k: json.loads(v) if isinstance(v, Number) else v for k, v in raw.items()}
+    try:
+        return MetricMaterial.model_validate(plain)
+    except ValidationError:
+        return None
+
+
+def _agree(stated: float | None, computed: float | None) -> bool:
+    """Whether two figures are one, up to the rounding of a float sum.
+
+    A count is whole on both sides and must be equal. No value is one only
+    with no value: a share of nothing states none.
+    """
+    if stated is None or computed is None:
+        return stated is None and computed is None
+    if isinstance(computed, int) and float(stated).is_integer():
+        return stated == computed
+    return math.isclose(stated, computed, rel_tol=1e-9, abs_tol=1e-12)
+
+
+def _material_value(entry: Entry, metric: Metric) -> Observed | None:
+    try:
+        designed: Aggregation | None = Aggregation(metric.aggregation)
+    except ValueError:  # free text: the material's own kind is computed
+        designed = None
+    rows = [row for row in _all_rows(entry) if "material" in row]
+    if not rows:
+        return None
+    unreadable = mismatched = differs = unchecked = 0
+    for row in rows:
+        material = _material(row)
+        if material is None:
+            unreadable += 1
+            continue
+        unchecked += designed is None
+        differs += designed is not None and designed is not material.aggregation
+        mismatched += not _agree(finite_number(row.get("value")), recomputed(material))
+    return {
+        "materials": len(rows),
+        "unreadable": unreadable,
+        "mismatched": mismatched,
+        "aggregation_differs": differs,
+        "aggregation_unchecked": unchecked,
+    }
+
+
+def _groups_add_up(entry: Entry) -> Observed | None:
+    # Groups split the whole when each holds a material of the whole's kind;
+    # the contract asks groups that overlap to write none (notebook-contract).
+    groups = [row for row in _all_rows(entry) if row is not entry]
+    whole = _material(entry)
+    parts = [_material(group) for group in groups]
+    if not groups or whole is None:
+        return None
+    if any(part is None or part.aggregation is not whole.aggregation for part in parts):
+        return None
+    off = sum(
+        not _agree(sum(getattr(part, name) for part in parts), getattr(whole, name))
+        for name in figures_of(whole.aggregation)
+    )
+    sizes = [whole_count(row.get("sample_size")) for row in (entry, *groups)]
+    counts = [size for size in sizes if size is not None]
+    if len(counts) == len(sizes):  # every row writes how many rows it has
+        off += sum(counts[1:]) != counts[0]
+    return {"groups": len(groups), "sums_off": off}
+
+
+def _denominator_rows(entry: Entry, capture: RunCapture | None) -> Observed | None:
+    marked = [s for s in capture.steps if s.mark == "denominator"] if capture else []
+    material = _material(entry)
+    denominator = None if material is None else denominator_of(material)
+    if not marked or denominator is None:
+        return None
+    rows = marked[-1].rows_after
+    return {
+        "rows_after": rows,
+        "count": denominator,
+        "denominator_off": int(not _agree(denominator, rows)),
+    }
+
+
+def material_results(
+    design: AnalysisDesign,
+    verdict: Mapping[str, object] | None,
+    capture: RunCapture | None,
+) -> list[InvariantResult]:
+    """Layer E: three results per primary metric of the design, in its order.
+
+    A metric with no material is not_checkable (US-5 AC 1). The label is the
+    target of the design, never a name of a group the verdict holds.
+    """
+    written = dict(verdict_metrics(dict(verdict))) if verdict is not None else {}
+    results: list[InvariantResult] = []
+    for metric in design.metrics:
+        if metric.tier is not MetricTier.primary:
+            continue
+        entry = written.get(metric.target)
+        checks: tuple[tuple[str, tuple[str, ...], Check], ...] = (
+            (
+                "material_value",
+                ("unreadable", "mismatched", "aggregation_differs"),
+                partial(_material_value, metric=metric),
+            ),
+            ("groups_add_up", ("sums_off",), _groups_add_up),
+            (
+                "denominator_rows",
+                ("denominator_off",),
+                partial(_denominator_rows, capture=capture),
+            ),
+        )
+        results += [
+            counted(
+                InvariantLayer.E,
                 kind,
                 None if entry is None else check(entry),
                 breaking,

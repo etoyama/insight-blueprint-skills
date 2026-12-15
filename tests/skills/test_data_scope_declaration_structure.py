@@ -126,6 +126,20 @@ class TestTheContractAsksForTheMaterial:
     def test_a_metric_that_cannot_be_computed_again_writes_none(self) -> None:
         assert said_together(self._items(), "`material`", "coefficient", "never")
 
+    def test_a_value_with_a_material_is_written_unrounded(self) -> None:
+        # Story 41.5: layer E compares the value with the material up to float error.
+        assert said_together(self._items(), "`material`", "round", "as computed")
+
+    def test_groups_that_split_the_whole_add_up_and_overlapping_ones_write_none(
+        self,
+    ) -> None:
+        text = self._items()
+        assert said_together(text, "groups", "split", "add up")
+        assert said_together(text, "overlap", "no `material`")
+
+    def test_the_denominator_is_the_rows_of_the_marked_step(self) -> None:
+        assert said_together(self._items(), "denominator", '`"denominator"`', "rows")
+
     def test_an_example_of_results_holds_a_material_that_validates(self) -> None:
         materials = [
             metric["material"]

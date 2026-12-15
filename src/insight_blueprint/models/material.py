@@ -9,6 +9,7 @@ design and carries no material.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from enum import StrEnum
 from typing import Self
 
@@ -30,16 +31,6 @@ class Aggregation(StrEnum):
     count = "count"  # value = count
 
 
-# The fields each kind needs. A field a kind does not need may be held all the
-# same: a ratio may hold the count of the rows it was computed over.
-_NEEDED_FIELDS: dict[Aggregation, tuple[str, ...]] = {
-    Aggregation.ratio: ("numerator", "denominator"),
-    Aggregation.mean: ("total", "count"),
-    Aggregation.sum: ("total",),
-    Aggregation.count: ("count",),
-}
-
-
 class MetricMaterial(BaseModel):
     """The figures a metric's value was computed from."""
 
@@ -54,12 +45,54 @@ class MetricMaterial(BaseModel):
     @model_validator(mode="after")
     def _holds_what_its_kind_needs(self) -> Self:
         missing = [
-            name
-            for name in _NEEDED_FIELDS[self.aggregation]
-            if getattr(self, name) is None
+            name for name in figures_of(self.aggregation) if getattr(self, name) is None
         ]
         if missing:
             raise ValueError(
                 f"a {self.aggregation.value} needs {', '.join(missing)} in its material"
             )
         return self
+
+
+def _over(dividend: float, divisor: float) -> float | None:
+    # A share of nothing has no value: a group of no rows states none.
+    return dividend / divisor if divisor else None
+
+
+# Each kind: the fields it needs (a group's figures add up to the whole's in
+# each), how its value is computed again, and the field that counts the rows
+# of its denominator (None when none does). MetricMaterial asserts the fields
+# held before a formula reads them.
+_Formula = tuple[
+    tuple[str, ...], Callable[["MetricMaterial"], float | None], str | None
+]
+_FORMULAS: dict[Aggregation, _Formula] = {
+    Aggregation.ratio: (
+        ("numerator", "denominator"),
+        lambda m: _over(m.numerator or 0.0, m.denominator or 0.0),
+        "denominator",
+    ),
+    Aggregation.mean: (
+        ("total", "count"),
+        lambda m: _over(m.total or 0.0, m.count or 0),
+        "count",
+    ),
+    Aggregation.sum: (("total",), lambda m: m.total, None),
+    Aggregation.count: (("count",), lambda m: m.count, "count"),
+}
+
+
+def figures_of(kind: Aggregation) -> tuple[str, ...]:
+    """The fields a material of *kind* must hold."""
+    return _FORMULAS[kind][0]
+
+
+def recomputed(material: MetricMaterial) -> float | None:
+    """The value *material* gives; None when it divides by 0."""
+    return _FORMULAS[material.aggregation][1](material)
+
+
+def denominator_of(material: MetricMaterial) -> float | None:
+    """The figure that counts the rows of the denominator; None for a sum."""
+    name = _FORMULAS[material.aggregation][2]
+    return None if name is None else getattr(material, name)
