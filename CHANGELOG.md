@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   code of the notebook. Only this command writes the record; the pre-write hook refuses a Write or an Edit to
   it. The skills still run the notebook as before, and nothing reads the record yet: the checks of the numbers
   that fill it come with the rest of Epic 41 (#464, ADR-0100).
+- **Each run of `design_io run` checks the verdict and the code of the notebook.** The record of the run now
+  holds, for each metric of the design, whether its numbers are finite, its interval is in order, its p-value is
+  from 0 to 1, a value between the two lines is judged `inconclusive`, and its sample size is a whole number;
+  and, for the notebook, whether each merge validates one side, `data_prep` to `verdict` hold no `try`, no row
+  is dropped outside `tracked_pipe`, and each random draw passes a seed. The code is read, never run. An
+  invariant with nothing to read says `not_checkable`; a broken one does not stop the run (#467).
 - **A design may declare, in `data_scope`, what a machine can hold the data to.** Seven optional keys sit
   beside the three sentences: `grain_keys`, `denominator_count` (`expected` and `tolerance`), `period_column`,
   `period_start`, `period_end`, `ranges` and `max_dropped_share`. A value of the wrong type is refused before

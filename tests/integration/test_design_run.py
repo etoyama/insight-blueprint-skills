@@ -134,3 +134,24 @@ def test_a_notebook_that_raises_is_still_recorded(insight: Path) -> None:
     log = design_run.load_runs(DESIGN_ID, insight)
     assert log is not None
     assert log.run(1).verdict_digest is None
+
+
+def test_the_run_of_the_sample_notebook_holds_the_invariants_of_layers_a_and_b(
+    insight: Path,
+) -> None:
+    _write_notebook(insight, _repoint(FIXTURE.read_text(encoding="utf-8")))
+    result = design_run.run_notebook(DESIGN_ID, insight)
+    rows = {(r["layer"], r["kind"]): r["outcome"] for r in result["results"]}
+    assert rows == {
+        ("A", "finite_values"): "held",
+        ("A", "interval_bounds"): "held",
+        # The sample writes no p-value, and no closing call hands a direction over.
+        ("A", "p_value_range"): "not_checkable",
+        ("A", "judgment_between_lines"): "held",
+        ("A", "hypothesis_direction"): "not_checkable",
+        ("A", "sample_size_integer"): "held",
+        ("B", "join_cardinality"): "held",
+        ("B", "no_try"): "held",
+        ("B", "tracked_row_drops"): "held",
+        ("B", "seeded_random"): "held",
+    }

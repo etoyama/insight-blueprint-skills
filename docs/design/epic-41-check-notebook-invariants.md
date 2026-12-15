@@ -758,6 +758,33 @@ Story の実装に合わせて書く。
 - Alternatives considered: `design_io update` が `data_scope` をキーごとに合わせる（更新の決まりを変えるので ADR が要る。`design_io.py` を 41.1 と同じ波で触ることになる）。消えた宣言のキーに範囲を変えた印を付ける（判断D と US-3 AC 5 に反する）。
 - Consequences: 文を読まずに3つの文だけを渡したエージェントは、今も宣言を消せる。消えたことは直しの記録に残る。宣言を画面に出す 41.11 の後に、分析ノートで宣言が消えたことが見えるかを確かめ、足りなければ命令を変える。
 
+### Decision: layer-a-gives-one-result-per-metric-of-the-design
+
+- What: 層 A は、分析設計の指標ごと、不変条件ごとに1行を出す（`finite_values`・`interval_bounds`・`p_value_range` は全部の指標、`judgment_between_lines`・`hypothesis_direction`・`sample_size_integer` は主指標だけ）。行の並びは分析設計だけで決まり、verdict が無い実行も同じ行を `not_checkable` で出す。verdict に無い指標と、確かめる数が1つも無い指標（区間も p 値も書いていない、など）も `not_checkable` にする。分析設計に無い verdict の指標は読まない。判定の細部は次のとおり。
+  - 有限であることを読むのは `value`・`support_line`・`reject_line`・`threshold` と、区間の両端である。null、NaN、無限、文字は有限でない。`sample_size` が 0 の群の行は読まない。
+  - 区間は、`kind`・`level`・`lower`・`upper` が揃ったものだけを読む（契約が欠けた項目を無いものとして読むのと同じ）。値が区間の中にあることは、`kind` が `confidence` の区間だけで確かめる。
+  - 値が2本の線の間（両端を含まない）のときだけ、`judgment` が `inconclusive` であることを確かめる。線の上や外側は、どちら向きの線かが `comparison` の文にしか無いので確かめない。
+  - `sample_size` は、notebook が書いた文字が0以上の整数のときだけ成り立つ（`1200.0` は破れ）。主指標の群の行の `sample_size` も読む。
+- Why: 41.6 が点検の項目にまとめるとき、どの指標の何が破れたかをラベル（指標の名前）で示せる。行の並びが verdict の中身で変わらないので、同じ分析設計の実行どうしを行ごとに比べられる。群の名前は分析者のデータから来るので、ラベルにしない（US-1 AC 5）。
+- Criteria: US-1 AC 5（ラベルは分析設計にある名前だけ）、US-1 AC 3（同じ入力で同じ結果）、DesignDoc の層 A の行の文。決め手は US-1 AC 5。
+- Affected modules: `skills/_shared/invariants.py`、`src/insight_blueprint/models/run.py::OBSERVED_NAMES`
+- Alternatives considered: 不変条件ごとに1行にまとめる（どの指標が破れたかが分からない）。HDI と ETI の区間にも値が入ることを求める（歪んだ事後分布の HDI は平均を外しうるので、正しい notebook を破れにする）。
+- Consequences: 指標が多い分析設計では行が増える（指標あたり3行、主指標は6行）。ADR-0052 より前の `confidence_interval` は読まない（新しい実行は `interval` を書く）。
+
+### Decision: layer-b-reads-the-code-of-the-notebook-without-running-it
+
+- What: 層 B のうちコードを読む4つ（`join_cardinality`・`no_try`・`tracked_row_drops`・`seeded_random`）は、notebook を `ast` で読み、実行しない。ラベルは空にする。読み方は次のとおり。
+  - 結合と乱数はファイル全体を読む（`data_load` の結合も `raw_df` を作る）。try と行を減らす呼び出しは `data_prep` から `verdict` の cell だけを読む。cell が契約の7つでない notebook では、この2つを `not_checkable` にする。読めない（構文が通らない）notebook では4つとも `not_checkable`。
+  - 結合は `df.merge(...)` と `pandas.merge(...)` を数え、`validate` が文字の `1:1`・`m:1`（`one_to_one`・`many_to_one`）でなければ破れにする。変数で渡した `validate` も破れ（実行しないと読めない）。`DataFrame.join` は数えない（`str.join` と見分けられない）。
+  - 行を減らす呼び出しは `drop_duplicates`・`dropna`・`head`・`tail`・`nlargest`・`nsmallest`・`query` の7つ。`tracked_pipe` に渡した関数と lambda の中、`print`・`display` の引数の中は数えない。
+  - 乱数は、名前を import からたどって読む。`numpy.random.default_rng` と大文字で始まる生成器は引数の種、`numpy.random` の関数は `numpy.random.seed` の呼び出し、標準の `random` の関数は `random.seed` の呼び出し、`DataFrame.sample` は `random_state`、`train_test_split` は `random_state`、`scipy.stats.bootstrap`・`permutation_test`・`monte_carlo_test` は `random_state` か `rng` で種を読む。None の種は種が無いと読む。種を渡して作った生成器のメソッド（`rng.normal`）は数えない。
+  - コードを読む部分は `skills/_shared/invariants_code.py` に分け、`invariants.evaluate` が層 A の後に呼ぶ。41.5 は層 E と段の記録を読む層 B を `invariants.py` に足す。
+- Why: 評価にデータソースも LLM も使わない（US-1 AC 3・4）。実行すると notebook の副作用が2回起きる。
+- Criteria: US-1 AC 3、US-1 AC 4、DesignDoc の層 B の行。決め手は US-1 AC 3。
+- Affected modules: `skills/_shared/invariants_code.py`、`skills/_shared/invariants.py`
+- Alternatives considered: 行を減らす呼び出しを `sample` まで広げる（ブートストラップの `sample(frac=1, replace=True)` は行を減らさない）。`print` の中も数える（中身を見せるだけの `head()` で破れになる）。
+- Consequences: 名前で読むので、別名の関数や `getattr` を通した呼び出しは見えない。`random.Random(1).sample(...)` は `DataFrame.sample` と読み違えて種が無いと数える。
+
 ### Cross-epic decisions (links to ADR)
 
 - [ADR-0100: notebook の実行は実行の命令を通り、実行の記録は命令だけが足す](../adr/0100-the-run-command-alone-writes-the-record-of-the-runs.md):
@@ -772,7 +799,7 @@ Story の実装に合わせて書く。
 | Story 41.1 | ✓ | ✓ | —（命令を呼ぶ skill がまだ無い。走らせる手順を命令に切り替えるのは Story 41.7） |
 | Story 41.2 | ✓ | ✓ | —（利用者が触る流れを足さない。宣言を評価する 41.3 と、検算の 41.5 の後に、Story をまたぐ流れで通す） |
 | Story 41.3 | ☐ | ☐ | ☐ |
-| Story 41.4 | ☐ | ☐ | ☐ |
+| Story 41.4 | ✓ | ✓ | —（利用者が触る流れを足さない。結果を点検に出すのは 41.6） |
 | Story 41.5 | ☐ | ☐ | ☐ |
 | Story 41.6 | ☐ | ☐ | ☐ |
 | Story 41.7 | ☐ | ☐ | ☐ |
@@ -795,3 +822,4 @@ Story の実装に合わせて書く。
 - 2026-12-15 — Story 41.1: レビュー（バグ・セキュリティとコード品質）の指摘を直した。同じ分析設計の同時の実行を断る、走らせる間に書き換わった notebook の実行を記録しない、アーカイブの名前の pip 名を断る、ほか。`observed` の名前とラベルを分析設計の名前に限ることは Story 41.3〜41.5 に渡した（ADR-0100 の Negative）
 - 2026-12-15 — Eiji が PM セッションで、Story 41.2 の Domain Model の図の変更（`ExpectedCount`・`ValueRange`・`Aggregation` の追加と、`MetricMaterial` の `total`）を承認した
 - 2026-12-15 — Story 41.1: 2026-12-15 Eiji が PM セッションで承認した（承認済みの Domain Model から変えた2点。`RunRecord.primary` をリストにすることと、`RunLog.standing()` が `RunStanding` を返すこと）
+- 2026-12-15 — Story 41.4 completed: 層 A（verdict の6つ）と、層 B のうち notebook のコードを読む4つを評価した。合成の notebook 6つ（NaN の値、端の入れ替わった区間、`validate` の無い結合、種の無い乱数、try と `tracked_pipe` の外の `head`、どれも無いもの）を `design_io run` で走らせ、`results` の層 A・B の行が期待どおりに出ることを確かめた。`observed` の一覧に層 A・B の数の名前16個を足した
