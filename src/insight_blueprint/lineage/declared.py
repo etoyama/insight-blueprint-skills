@@ -13,6 +13,7 @@ declare is ``not_checkable``.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from datetime import date
 from decimal import Decimal
 from fractions import Fraction
 
@@ -151,7 +152,7 @@ def _grain_no_missing(df: object, key: str) -> tuple[bool, _Observed]:
 
 
 def _period_within(
-    df: object, name: str, start: object, end: object
+    df: object, name: str, start: date | None, end: date | None
 ) -> tuple[bool, _Observed]:
     column = _column(df, name)
     parsed = (

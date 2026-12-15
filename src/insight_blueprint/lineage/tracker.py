@@ -5,10 +5,10 @@ from __future__ import annotations
 import linecache
 import re
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Sized
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, get_args
+from typing import TYPE_CHECKING, Literal, get_args
 from uuid import uuid4
 
 from insight_blueprint.lineage import channel
@@ -87,8 +87,10 @@ def _captured(step: StepRecord) -> CapturedStep:
 
 
 def _row_count(table: object) -> int | None:
+    if not isinstance(table, Sized):
+        return None
     try:
-        return len(table)  # type: ignore[arg-type]
+        return len(table)
     except Exception:
         return None
 
@@ -180,7 +182,7 @@ class LineageSession:
         *,
         on: str | list[str],
         expect: JoinExpect,
-        how: str = "inner",
+        how: Literal["inner", "left", "right", "outer"] = "inner",
     ) -> pd.DataFrame:
         """Join like ``DataFrame.merge`` and count what the join did.
 
@@ -190,7 +192,7 @@ class LineageSession:
         if expect not in EXPECTS:
             raise ValueError(f"expect: '{expect}' is not one of {EXPECTS}")
         keys = [on] if isinstance(on, str) else list(on)
-        merged = left.merge(right, on=on, how=how)  # type: ignore[arg-type]
+        merged = left.merge(right, on=on, how=how)
         self._joins.append(
             JoinRecord(
                 expect=expect,
