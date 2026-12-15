@@ -498,7 +498,7 @@ class TestRefusals:
             verdict=VERDICT,
             inside=lambda: notebook.write_text(NOTEBOOK + "# later\n"),
         )
-        with pytest.raises(ValueError, match="changed while it ran"):
+        with pytest.raises(ValueError, match="while it ran"):
             design_run.run_notebook(design_id, insight)
         assert not _record(insight, design_id).exists()
 
@@ -621,6 +621,14 @@ class TestPrimary:
             PrimarySnapshot(value=2.0, judgment="rejected", sample_size=12),
             PrimarySnapshot(),
         ]
+
+    @pytest.mark.parametrize("judgment", [["supported"], {"a": 1}, 3, "maybe"])
+    def test_a_judgment_that_is_not_one_of_the_words_is_none(
+        self, judgment: object
+    ) -> None:
+        verdict = self._verdict({"a": {"value": 1, "judgment": judgment}})
+        got = design_run._primary(self._design({"target": "a"}), verdict)
+        assert got == [PrimarySnapshot(value=1.0)]
 
     def test_a_value_that_is_not_finite_is_none(self) -> None:
         verdict = self._verdict({"a": {"value": float("nan")}})

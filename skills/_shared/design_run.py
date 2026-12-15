@@ -223,7 +223,10 @@ def _snapshot(entry: dict) -> PrimarySnapshot:
     )
     return PrimarySnapshot(
         value=_parsed_finite(value) if isinstance(value, Number) else None,
-        judgment=judgment if judgment in _JUDGMENTS else None,
+        # A verdict is JSON the notebook wrote: a judgment may be a list.
+        judgment=judgment
+        if isinstance(judgment, str) and judgment in _JUDGMENTS
+        else None,
         sample_size=_sample_size(size) if isinstance(size, Number) else None,
     )
 
@@ -374,7 +377,7 @@ def run_notebook(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str,
         # The record names the notebook that ran; uv may take a while to start it.
         if read_own_bytes(where) != notebook_bytes:
             raise ValueError(
-                f"{design_id}: the notebook changed while it ran, so the run is "
+                f"{design_id}: the notebook changed or went while it ran, so the run is "
                 "not recorded: run it again"
             )
         verdict_bytes, verdict = _written_verdict(verdict_file, verdict_before)

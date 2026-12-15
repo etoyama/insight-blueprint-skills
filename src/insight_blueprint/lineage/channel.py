@@ -55,7 +55,8 @@ def hand_over(capture: RunCapture) -> bool:
 
 
 def write_declared(run_dir: Path, data_scope: DataScope | None) -> None:
-    declared = {"data_scope": data_scope and data_scope.model_dump(mode="json")}
+    scope = None if data_scope is None else data_scope.model_dump(mode="json")
+    declared = {"data_scope": scope}
     (run_dir / DECLARED_FILE).write_text(
         json.dumps(declared, ensure_ascii=False), encoding="utf-8"
     )

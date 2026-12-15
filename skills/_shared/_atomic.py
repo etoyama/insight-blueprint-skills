@@ -81,7 +81,8 @@ def atomic_write_bytes(path: Path, content: bytes) -> None:
             with os.fdopen(fd, "wb") as f:
                 f.write(content)
             os.replace(tmp_path, path)
-        except Exception:
+        # BaseException: an interrupt leaves no temp file beside a notebook copy.
+        except BaseException:
             try:
                 os.unlink(tmp_path)
             except OSError:
