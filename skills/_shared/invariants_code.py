@@ -27,10 +27,10 @@ from skills._shared.notebook_files import notebook_cells
 _CELLS_READ = ("data_prep", "analysis", "viz", "verdict")
 _PREP_CELL = "data_prep"
 # A merge that tells pandas at most one row of the right matches each row.
-_ONE_SIDE = frozenset({"1:1", "one_to_one", "m:1", "many_to_one"})
+ONE_SIDE = frozenset({"1:1", "one_to_one", "m:1", "many_to_one"})
 _MANY_SIDES = frozenset({"m:m", "many_to_many"})
 # The counted join of Story 41.3: ``session.merge(left, right, on=..., expect=...)``.
-_COUNTED_ONE_SIDE = frozenset({"1:1", "m:1"})
+COUNTED_ONE_SIDE = frozenset({"1:1", "m:1"})
 _COUNTED_MANY_SIDES = frozenset({"m:m"})
 _DROPS = frozenset(
     {"drop_duplicates", "dropna", "head", "tail", "nlargest", "nsmallest", "query"}
@@ -58,7 +58,7 @@ _STDLIB_DRAWS = frozenset(
     }
 )
 # Functions that draw through a keyword of their own.
-_SEED_KEYWORDS = {
+SEED_KEYWORDS = {
     "sklearn.model_selection.train_test_split": ("random_state",),
     "scipy.stats.bootstrap": ("random_state", "rng"),
     "scipy.stats.permutation_test": ("random_state", "rng"),
@@ -95,7 +95,7 @@ class _Code:
 
 def _read(notebook: str) -> _Code:
     tree = ast.parse(notebook)
-    names = _imported_names(tree)
+    names = imported_names(tree)
     defined = _defined_functions(tree)
     steps = _steps(tree, names, defined)
     ran = {id(function) for step in steps for function in step.functions}
@@ -134,7 +134,7 @@ def _cells_read(notebook: str) -> dict[str, ast.Module] | None:
 # --- names ---------------------------------------------------------------------
 
 
-def _imported_names(tree: ast.Module) -> dict[str, str]:
+def imported_names(tree: ast.Module) -> dict[str, str]:
     """Each name the imports bind, with the dotted name of what it binds."""
     names: dict[str, str] = {}
     for node in ast.walk(tree):
@@ -151,7 +151,7 @@ def _imported_names(tree: ast.Module) -> dict[str, str]:
     return names
 
 
-def _dotted(node: ast.expr, names: Mapping[str, str]) -> str | None:
+def dotted(node: ast.expr, names: Mapping[str, str]) -> str | None:
     """The module name of *node*; None for a name no import binds."""
     # A loop, not a recursion: a chain of a thousand attributes parses.
     attributes: list[str] = []
@@ -163,39 +163,39 @@ def _dotted(node: ast.expr, names: Mapping[str, str]) -> str | None:
     return ".".join([names[node.id], *reversed(attributes)])
 
 
-def _method(call: ast.Call, names: Mapping[str, str]) -> str | None:
+def method_of(call: ast.Call, names: Mapping[str, str]) -> str | None:
     """The name of the method *call* calls on a value, not on a module."""
     func = call.func
-    if isinstance(func, ast.Attribute) and _dotted(func, names) is None:
+    if isinstance(func, ast.Attribute) and dotted(func, names) is None:
         return func.attr
     return None
 
 
-def _keyword(call: ast.Call, name: str) -> ast.expr | None:
+def keyword_of(call: ast.Call, name: str) -> ast.expr | None:
     return next((k.value for k in call.keywords if k.arg == name), None)
 
 
-def _is_none(node: ast.expr | None) -> bool:
+def is_none(node: ast.expr | None) -> bool:
     return node is None or (isinstance(node, ast.Constant) and node.value is None)
 
 
 # --- join_cardinality ----------------------------------------------------------
 
 
-def _sessions(tree: ast.Module, names: Mapping[str, str]) -> set[str]:
+def lineage_sessions(tree: ast.Module, names: Mapping[str, str]) -> set[str]:
     """The names the notebook binds to a ``LineageSession(...)``."""
     return {
         target.id
         for node in ast.walk(tree)
         if isinstance(node, ast.Assign)
         and isinstance(node.value, ast.Call)
-        and (_dotted(node.value.func, names) or "").split(".")[-1] == "LineageSession"
+        and (dotted(node.value.func, names) or "").split(".")[-1] == "LineageSession"
         for target in node.targets
         if isinstance(target, ast.Name)
     }
 
 
-def _join_sides(
+def join_sides(
     call: ast.Call, names: Mapping[str, str], sessions: set[str]
 ) -> tuple[ast.expr | None, frozenset[str], frozenset[str]] | None:
     """The side a join says, and the words of one side and of many; None for no join."""
@@ -206,14 +206,14 @@ def _join_sides(
         and isinstance(func.value, ast.Name)
         and func.value.id in sessions
     ):
-        return _keyword(call, "expect"), _COUNTED_ONE_SIDE, _COUNTED_MANY_SIDES
-    if _method(call, names) == "merge" or _dotted(func, names) == "pandas.merge":
-        return _keyword(call, "validate"), _ONE_SIDE, _MANY_SIDES
+        return keyword_of(call, "expect"), COUNTED_ONE_SIDE, _COUNTED_MANY_SIDES
+    if method_of(call, names) == "merge" or dotted(func, names) == "pandas.merge":
+        return keyword_of(call, "validate"), ONE_SIDE, _MANY_SIDES
     return None
 
 
 def _joins(code: _Code) -> Observed:
-    sessions = _sessions(code.tree, code.names)
+    sessions = lineage_sessions(code.tree, code.names)
     # A join of many to many adds rows: only a step that says so may hold one.
     in_expanding = {
         id(node)
@@ -224,7 +224,7 @@ def _joins(code: _Code) -> Observed:
     }
     joins = unvalidated = 0
     for call in _calls(code.tree):
-        sides = _join_sides(call, code.names, sessions)
+        sides = join_sides(call, code.names, sessions)
         if sides is None:
             continue
         side, one, many = sides
@@ -259,7 +259,7 @@ def _step_function(
     function = call.args[0]
     if (
         isinstance(function, ast.Call)
-        and _dotted(function.func, names) == "functools.partial"
+        and dotted(function.func, names) == "functools.partial"
         and function.args
     ):
         function = function.args[0]
@@ -293,7 +293,7 @@ def _steps(
         if not (_is_tracked_pipe(call, names) and call.args):
             continue
         function = _step_function(call, names, defined)
-        expands = _keyword(call, "expands")
+        expands = keyword_of(call, "expands")
         steps.append(
             _Step(
                 functions=() if function is None else _with_helpers(function, defined),
@@ -304,8 +304,8 @@ def _steps(
 
 
 def _adds_rows(call: ast.Call, names: Mapping[str, str]) -> bool:
-    method = _method(call, names)
-    return method in ("merge", "explode") or _dotted(call.func, names) in (
+    method = method_of(call, names)
+    return method in ("merge", "explode") or dotted(call.func, names) in (
         "pandas.merge",
         "pandas.concat",
     )
@@ -348,7 +348,7 @@ def _tries(code: _Code) -> Observed | None:
 
 
 def _is_tracked_pipe(call: ast.Call, names: Mapping[str, str]) -> bool:
-    name = _dotted(call.func, names)
+    name = dotted(call.func, names)
     return name is not None and name.split(".")[-1] == "tracked_pipe"
 
 
@@ -359,7 +359,7 @@ def _drops(code: _Code) -> Observed | None:
     # Only data_prep: a subset in analysis or viz is how a metric or a figure
     # is made, and layer E holds the denominator to the named step.
     drops = sum(
-        _method(call, code.names) in _DROPS
+        method_of(call, code.names) in _DROPS
         for call in _untracked_calls(code.cells[_PREP_CELL], tracked, code.names)
     )
     return {"untracked_drops": drops}
@@ -379,7 +379,7 @@ def _shows(node: ast.AST) -> bool:
     """Whether *node* is a call written alone, to show rows; never one in place."""
     if not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)):
         return False
-    inplace = _keyword(node.value, "inplace")
+    inplace = keyword_of(node.value, "inplace")
     return not (isinstance(inplace, ast.Constant) and inplace.value is True)
 
 
@@ -406,19 +406,19 @@ def _untracked_calls(
 
 def _draws(code: _Code) -> Observed:
     names = code.names
-    called = [(call, _dotted(call.func, names)) for call in _calls(code.tree)]
+    called = [(call, dotted(call.func, names)) for call in _calls(code.tree)]
     numpy_seeded = any(name == "numpy.random.seed" for _, name in called)
     stdlib_seeded = any(name == "random.seed" for _, name in called)
     draws = unseeded = 0
     for call, name in called:
-        seeded = _seeded(call, name, names, numpy_seeded, stdlib_seeded)
-        if seeded is not None:
+        is_seeded = seeded(call, name, names, numpy_seeded, stdlib_seeded)
+        if is_seeded is not None:
             draws += 1
-            unseeded += not seeded
+            unseeded += not is_seeded
     return {"random_calls": draws, "unseeded": unseeded}
 
 
-def _seeded(
+def seeded(
     call: ast.Call,
     name: str | None,
     names: Mapping[str, str],
@@ -431,20 +431,20 @@ def _seeded(
     the call that made the generator is, and passes the seed or not.
     """
     if name is None:
-        if _method(call, names) == "sample":  # DataFrame.sample
-            return not _is_none(_keyword(call, "random_state"))
+        if method_of(call, names) == "sample":  # DataFrame.sample
+            return not is_none(keyword_of(call, "random_state"))
         return None
     module, _, function = name.rpartition(".")
-    if name in _SEED_KEYWORDS:
-        return any(not _is_none(_keyword(call, k)) for k in _SEED_KEYWORDS[name])
+    if name in SEED_KEYWORDS:
+        return any(not is_none(keyword_of(call, k)) for k in SEED_KEYWORDS[name])
     if module == "numpy.random" and function != "seed":
         if function == "default_rng" or function[:1].isupper():
             # A generator, a bit generator, a RandomState: seeded by their argument.
-            first = call.args[0] if call.args else _keyword(call, "seed")
-            return not _is_none(first)
+            first = call.args[0] if call.args else keyword_of(call, "seed")
+            return not is_none(first)
         return numpy_seeded
     if name == "random.Random":
-        return bool(call.args) and not _is_none(call.args[0])
+        return bool(call.args) and not is_none(call.args[0])
     if module == "random" and function in _STDLIB_DRAWS:
         return stdlib_seeded
     return None
