@@ -1232,6 +1232,16 @@ class TestStopFixing:
         )
         assert design_run.stop_fixing(log) == []
 
+    def test_a_kind_kept_in_a_second_fix_counts_as_tried_twice(self) -> None:
+        # The difference is told from the base, so the first fix is in the
+        # second notebook too: with a break left, two notebooks are the end.
+        log = _logged(
+            {"notebook": "a", "broke": ["x", "y"]},
+            {"notebook": "b", "diff": [DiffKind.F1], "broke": ["y"]},
+            {"notebook": "c", "diff": [DiffKind.F1, DiffKind.F2], "broke": ["y"]},
+        )
+        assert design_run.stop_fixing(log) == [design_run.FixStop.same_kind_twice]
+
     def test_tries_on_an_earlier_base_are_not_counted(self) -> None:
         # Run 3 broke after the analyst answered, so it is a base of its own.
         log = _logged(

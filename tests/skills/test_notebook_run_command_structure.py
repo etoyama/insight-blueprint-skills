@@ -177,7 +177,16 @@ class TestStepFiveIsTheFixLoop:
 
     def test_the_command_names_the_kind_that_fixes_a_break(self) -> None:
         assert re.search(
-            r"`fixable_by` (that )?is not null[^.]*make only the change of that kind",
+            r"`fixable_by` (that )?is not null[^.]*in one change[^.]*every such break"
+            r"[^.]*only the change of its kind",
+            _step(5),
+        )
+
+    def test_a_break_left_after_the_one_change_is_read_from_the_output(self) -> None:
+        # The difference is told from the base: a second notebook holds the
+        # kinds of the first, so the command ends the fixing there.
+        assert re.search(
+            r"second change that leaves a break[^.]*`same_kind_twice`[^.]*case 1",
             _step(5),
         )
 

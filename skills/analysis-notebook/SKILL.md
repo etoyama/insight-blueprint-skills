@@ -206,8 +206,11 @@ own"). Read the JSON and take the first case that fits:
    an error. Once `base_run` is not null, the command reads the fix of an error as `outside`: leave
    the error, take the cases below, and say that the notebook stopped and why.
 4. `broken` is empty: go on to Step 6.
-5. A break of `broken` has a `fixable_by` that is not null: make only the change of that kind for
-   that break, and run the command again.
+5. A break of `broken` has a `fixable_by` that is not null: in one change, fix every such break
+   with only the change of its kind, and run the command again. The command tells a difference
+   from the base run, so the next notebook still holds these kinds: when a break is left, this
+   case fits once more, and a second change that leaves a break shows as `same_kind_twice`, which
+   case 1 reads.
 6. Every break of `broken` has a `fixable_by` that is null (in short, `fixable_by` is null): leave
    them as they are and go on to Step 6; the check shows them as differences. Never change a
    `data_scope` declaration that does not fit the data (ADR-0064), nor `judgment`.
