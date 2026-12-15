@@ -155,6 +155,31 @@ def _record_path(insight: Path, design_id: str) -> Path:
     return insight / "designs" / f"{design_id}_check.yaml"
 
 
+class TestTheMaterialOfAValueIsNotRead:
+    """A metric may hold the material of its value (Epic 41); this check reads names."""
+
+    def test_a_verdict_with_material_gives_the_items_of_one_without(
+        self, tmp_path: Path
+    ) -> None:
+        material = {"aggregation": "mean", "total": 4.2, "count": 2}
+        metrics = {
+            name: {**metric, "material": material}
+            for name, metric in VERDICT["metrics"].items()
+        }
+        bases = []
+        for name in ("a", "b"):
+            base = tmp_path / name / ".insight"
+            (base / "designs").mkdir(parents=True)
+            (base / "notebooks").mkdir()
+            bases.append(base)
+        with_material = _code_items(bases[0], VERDICT | {"metrics": metrics})
+        without = _code_items(bases[1], VERDICT)
+        assert {k: v.model_dump() for k, v in with_material.items()} == {
+            k: v.model_dump() for k, v in without.items()
+        }
+        assert with_material[CheckSubject.metrics].result is CheckResult.agrees
+
+
 class TestTheCodeLooksAtTheMetrics:
     """US-4 AC 2: the metrics of the design and of the verdict, by name."""
 

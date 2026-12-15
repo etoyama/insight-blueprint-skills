@@ -48,7 +48,12 @@ from skills._shared.verdict_table import (
     ValueInterval,
     VerdictMetric,
 )
-from tests._saved_verdicts import SAVED_VERDICTS, save_design_with_verdict
+from tests._saved_verdicts import (
+    SAVED_VERDICTS,
+    WITH_MATERIAL,
+    save_design_with_verdict,
+    without_material,
+)
 from tests._stages import stage_of_status
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -1509,6 +1514,25 @@ def test_the_report_tabulates_a_saved_verdict_as_before(
     tables = _tables(_results(_answered(design)))
 
     assert tables == ([] if REPORT_TABLES[name] is None else [REPORT_TABLES[name]])
+
+
+def test_the_report_tabulates_a_verdict_with_material_as_one_without(
+    tmp_path: Path,
+) -> None:
+    tables = []
+    for name, verdict in (
+        ("a", WITH_MATERIAL),
+        ("b", without_material(WITH_MATERIAL)),
+    ):
+        insight = tmp_path / name / ".insight"
+        design_id = save_design_with_verdict(insight, "confirmatory", verdict)
+        design = replace(
+            ReportDesign.of(load_design_note(design_id, base_dir=insight)),
+            id="LIB-H01",
+        )
+        tables.append(_tables(_results(_answered(design))))
+    assert tables[0] == tables[1]
+    assert tables[0]
 
 
 # Story 33.3 (Epic 33 US-1 AC 4, US-2 AC 2 and AC 5): how the report draws the
