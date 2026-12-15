@@ -793,3 +793,4 @@ Story の実装に合わせて書く。
 - 2026-12-15 — Story 41.1 completed: 実行の命令 `design_io run` と、命令だけが足す実行の記録（`{id}_runs.yaml`、`RunLog`）を足した。評価と走査は空の入口。申し送りの5項目は ADR-0100 に書いた。見本の notebook（`tests/integration/fixtures/sample_notebook.py`）を命令で実際に走らせ、実行の記録に主指標の値（9.0、supported、標本サイズ 3）が残ることを確かめた
 - 2026-12-15 — Story 41.1: 承認済みの Domain Model から2点を変えた（`RunRecord.primary` をリストに、`RunLog.standing()` の返す値を `RunStanding` に。ADR-0100 の 9）
 - 2026-12-15 — Story 41.1: レビュー（バグ・セキュリティとコード品質）の指摘を直した。同じ分析設計の同時の実行を断る、走らせる間に書き換わった notebook の実行を記録しない、アーカイブの名前の pip 名を断る、ほか。`observed` の名前とラベルを分析設計の名前に限ることは Story 41.3〜41.5 に渡した（ADR-0100 の Negative）
+- 2026-12-15 — Eiji が PM セッションで、Story 41.2 の Domain Model の図の変更（`ExpectedCount`・`ValueRange`・`Aggregation` の追加と、`MetricMaterial` の `total`）を承認した
