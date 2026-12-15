@@ -1,0 +1,729 @@
+"""``design_io run``: the body of the command and the record it writes (Epic 41, Story 41.1).
+
+The launch of the notebook is replaced by a fake that may write the verdict and
+the capture, as the real notebook does. The real subprocess is run by
+``tests/integration/test_design_run.py``.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import tomllib
+from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from filelock import FileLock, Timeout
+
+from insight_blueprint.lineage.channel import (
+    CAPTURE_FILE,
+    DECLARED_FILE,
+    RUN_DIR_ENV,
+)
+from insight_blueprint.models.design import AnalysisDesign
+from insight_blueprint.models.run import (
+    DiffKind,
+    InvariantLayer,
+    InvariantOutcome,
+    InvariantResult,
+    PrimarySnapshot,
+    RunCapture,
+    RunLog,
+    RunRecord,
+)
+from skills._shared import design_io, design_run
+from skills._shared._atomic import WRITE_LOCK_NAME
+from skills._shared.notebook_files import parse_verdict
+from tests.skills._markdown import section
+from tests.skills._notebook_run import RUN
+
+SCOPE = {"population": "members", "grain": "member", "denominator": "none"}
+NOTEBOOK = "# %% imports\nprint('run')\n"
+VERDICT = json.dumps(
+    {
+        "conclusion": "c",
+        "metrics": {"wait_days_gap": {"value": 2.5, "judgment": "supported"}},
+    }
+)
+BROKEN = InvariantResult(
+    layer=InvariantLayer.C,
+    kind="grain_unique",
+    label="user_id",
+    outcome=InvariantOutcome.broken,
+    observed={"duplicated": 2},
+)
+
+
+@pytest.fixture
+def insight(tmp_path: Path) -> Path:
+    base = tmp_path / ".insight"
+    (base / "designs").mkdir(parents=True)
+    (base / "notebooks").mkdir()
+    return base
+
+
+def _design(insight: Path, scope: dict[str, str] | None = SCOPE) -> str:
+    design_id = design_io.create_design(
+        theme_id="LIB",
+        title="Holding books longer",
+        hypothesis_statement="A longer hold shortens the wait",
+        hypothesis_background="Seven days leave many unclaimed",
+        methodology={"method": "difference of means"},
+        metrics=[
+            {
+                "target": "wait_days_gap",
+                "tier": "primary",
+                "comparison": "supported at 2.0 days or more, rejected under 1.0 day",
+            }
+        ],
+        data_scope=scope,
+        base_dir=insight,
+    )["id"]
+    design_io.transition_status(design_id, "analyzing", insight)
+    return design_id
+
+
+def _notebook(insight: Path, design_id: str, text: str = NOTEBOOK) -> Path:
+    path = insight / "notebooks" / f"{design_id}.py"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _verdict_path(insight: Path, design_id: str) -> Path:
+    return insight / "notebooks" / f"{design_id}_verdict.json"
+
+
+class Launch:
+    """The fake of ``_launch``: what a notebook would leave behind."""
+
+    def __init__(
+        self,
+        insight: Path,
+        design_id: str,
+        *,
+        verdict: str | None = None,
+        capture: RunCapture | str | None = None,
+        code: int = 0,
+        inside: Callable[[], None] | None = None,
+    ) -> None:
+        self.insight, self.design_id = insight, design_id
+        self.verdict, self.capture, self.code, self.inside = (
+            verdict,
+            capture,
+            code,
+            inside,
+        )
+        self.calls: list[tuple[list[str], Path]] = []
+        self.declared: dict[str, Any] = {}
+
+    def __call__(self, argv: Sequence[str], cwd: Path, env: Mapping[str, str]) -> int:
+        self.calls.append((list(argv), cwd))
+        run_dir = Path(env[RUN_DIR_ENV])
+        self.declared = json.loads((run_dir / DECLARED_FILE).read_text("utf-8"))
+        if self.inside:
+            self.inside()
+        if self.verdict is not None:
+            path = _verdict_path(self.insight, self.design_id)
+            before = path.stat().st_mtime_ns if path.exists() else 0
+            path.write_text(self.verdict, encoding="utf-8")
+            # A coarse clock could leave the time as it was.
+            os.utime(path, ns=(before + 10**9, before + 10**9))
+        if isinstance(self.capture, RunCapture):
+            (run_dir / CAPTURE_FILE).write_text(self.capture.model_dump_json())
+        elif self.capture is not None:
+            (run_dir / CAPTURE_FILE).write_text(self.capture)
+        return self.code
+
+
+@pytest.fixture
+def launched(monkeypatch: pytest.MonkeyPatch) -> Callable[..., Launch]:
+    def install(insight: Path, design_id: str, **more: Any) -> Launch:
+        fake = Launch(insight, design_id, **more)
+        monkeypatch.setattr(design_run, "_launch", fake)
+        return fake
+
+    return install
+
+
+def _record(insight: Path, design_id: str) -> Path:
+    return insight / "designs" / f"{design_id}_runs.yaml"
+
+
+def _log(insight: Path, design_id: str) -> RunLog:
+    log = design_run.load_runs(design_id, insight)
+    assert log is not None
+    return log
+
+
+class TestTheRecord:
+    def test_a_first_run_adds_run_one_with_the_three_digests(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight)
+        notebook = _notebook(insight, design_id)
+        launched(insight, design_id, verdict=VERDICT)
+        result = design_run.run_notebook(design_id, insight)
+        run = _log(insight, design_id).run(1)
+        assert result["run"] == 1 and result["design_id"] == design_id
+        assert run.notebook_digest.startswith("sha256:")
+        assert run.verdict_digest and run.verdict_digest.startswith("sha256:")
+        assert run.design_digest.startswith("sha256:")
+        assert notebook.read_text(encoding="utf-8") == NOTEBOOK
+
+    def test_a_second_run_adds_run_two_and_leaves_run_one_as_it_was(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight)
+        _notebook(insight, design_id)
+        launched(insight, design_id, capture=RunCapture(declared=[BROKEN]))
+        design_run.run_notebook(design_id, insight)
+        first = yaml.safe_load(_record(insight, design_id).read_text("utf-8"))
+        design_run.run_notebook(design_id, insight)
+        both = yaml.safe_load(_record(insight, design_id).read_text("utf-8"))
+        assert [r["number"] for r in both["runs"]] == [1, 2]
+        assert both["runs"][0] == first["runs"][0]
+
+    def test_the_record_holds_only_the_fields_of_the_models(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight)
+        _notebook(insight, design_id, NOTEBOOK + "# secret notebook line\n")
+        capture = RunCapture(
+            steps=[{"reason": "secret reason", "rows_before": 3}],
+            declared=[BROKEN],
+        )
+        launched(insight, design_id, capture=capture, verdict=VERDICT)
+        design_run.run_notebook(design_id, insight)
+        text = _record(insight, design_id).read_text("utf-8")
+        run = yaml.safe_load(text)["runs"][0]
+        assert set(run) == set(RunRecord.model_fields)
+        assert "secret reason" not in text and "secret notebook line" not in text
+
+    def test_a_float_the_record_holds_reads_back(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight)
+        _notebook(insight, design_id)
+        shares = InvariantResult(
+            layer=InvariantLayer.C,
+            kind="share",
+            outcome=InvariantOutcome.held,
+            observed={"share": 0.25, "rows": 4},
+        )
+        launched(insight, design_id, capture=RunCapture(declared=[shares]))
+        design_run.run_notebook(design_id, insight)
+        assert _log(insight, design_id).run(1).results == [shares]
+
+    def test_without_a_verdict_written_the_run_names_none_even_if_an_old_one_lies_there(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight)
+        _notebook(insight, design_id)
+        old = _verdict_path(insight, design_id)
+        old.write_text(VERDICT, encoding="utf-8")
+        os.utime(old, ns=(10**9, 10**9))
+        launched(insight, design_id)
+        result = design_run.run_notebook(design_id, insight)
+        assert result["wrote_verdict"] is False
+        assert _log(insight, design_id).run(1).verdict_digest is None
+
+    def test_a_verdict_rewritten_by_the_run_is_the_one_it_wrote(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight)
+        _notebook(insight, design_id)
+        old = _verdict_path(insight, design_id)
+        old.write_text("{}", encoding="utf-8")
+        os.utime(old, ns=(10**9, 10**9))
+        launched(insight, design_id, verdict=VERDICT)
+        result = design_run.run_notebook(design_id, insight)
+        assert result["wrote_verdict"] is True
+        assert result["primary"] == [
+            {"value": 2.5, "judgment": "supported", "sample_size": None}
+        ]
+
+    def test_a_verdict_that_does_not_parse_still_counts_as_written(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight)
+        _notebook(insight, design_id)
+        launched(insight, design_id, verdict="{not json")
+        result = design_run.run_notebook(design_id, insight)
+        assert result["wrote_verdict"] is True
+        assert result["primary"] == []
+        assert _log(insight, design_id).run(1).verdict_digest
+
+    def test_a_run_that_fails_is_still_recorded(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight)
+        _notebook(insight, design_id)
+        launched(insight, design_id, code=1)
+        result = design_run.run_notebook(design_id, insight)
+        assert result["exit_code"] == 1
+        assert len(_log(insight, design_id).runs) == 1
+
+
+class TestTheBase:
+    def _broken_run(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> tuple[str, dict[str, Any]]:
+        design_id = _design(insight)
+        _notebook(insight, design_id)
+        launched(insight, design_id, capture=RunCapture(declared=[BROKEN]))
+        return design_id, design_run.run_notebook(design_id, insight)
+
+    def test_a_broken_result_makes_the_run_its_own_base(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id, result = self._broken_run(insight, launched)
+        assert result["closed"] is True
+        assert result["results"][0]["kind"] == "grain_unique"
+        assert result["broken"] == result["results"]
+        assert result["base_run"] == 1 and result["standing"] == "broken"
+        assert result["base_primary"] is None
+        base = insight / "designs" / f"{design_id}_runs_base.py"
+        assert base.read_bytes() == NOTEBOOK.encode()
+
+    def test_a_changed_notebook_that_no_longer_breaks_is_outside_for_now(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id, _ = self._broken_run(insight, launched)
+        _notebook(insight, design_id, NOTEBOOK + "# fixed\n")
+        launched(insight, design_id, verdict=VERDICT)
+        result = design_run.run_notebook(design_id, insight)
+        # classify_diff is the slot of Story 41.7.
+        assert result["diff_from_base"] == ["outside"]
+        assert result["standing"] == "outside"
+        # The base run wrote no verdict, so it kept no snapshot.
+        assert result["base_primary"] == []
+
+    def test_the_same_notebook_whose_break_is_gone_is_unexplained(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id, _ = self._broken_run(insight, launched)
+        launched(insight, design_id)
+        result = design_run.run_notebook(design_id, insight)
+        assert result["diff_from_base"] == []
+        assert result["standing"] == "unexplained"
+
+    def test_a_base_body_that_was_edited_by_hand_is_not_trusted(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id, _ = self._broken_run(insight, launched)
+        edited = NOTEBOOK + "# edited\n"
+        _notebook(insight, design_id, edited)
+        (insight / "designs" / f"{design_id}_runs_base.py").write_text(edited)
+        launched(insight, design_id)
+        result = design_run.run_notebook(design_id, insight)
+        assert result["diff_from_base"] == ["outside"]
+
+    def test_a_change_of_the_design_between_the_runs_is_outside(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id, _ = self._broken_run(insight, launched)
+        design_io.update_design(
+            design_id,
+            {"data_scope": SCOPE | {"grain_keys": ["user_id"]}},
+            insight,
+        )
+        launched(insight, design_id)
+        result = design_run.run_notebook(design_id, insight)
+        assert result["diff_from_base"] == ["outside"]
+
+    def test_the_latest_run_is_not_current_once_the_data_scope_changed(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight)
+        notebook = _notebook(insight, design_id)
+        launched(insight, design_id, verdict=VERDICT)
+        design_run.run_notebook(design_id, insight)
+        verdict = _verdict_path(insight, design_id).read_bytes()
+        log = _log(insight, design_id)
+        now = design_io.load_design(design_id, insight)
+        assert log.is_current(verdict, notebook.read_bytes(), now)
+        design_io.update_design(
+            design_id, {"data_scope": SCOPE | {"grain_keys": ["user_id"]}}, insight
+        )
+        changed = design_io.load_design(design_id, insight)
+        assert not log.is_current(verdict, notebook.read_bytes(), changed)
+
+
+class TestTheChannel:
+    def test_no_capture_leaves_the_run_not_closed(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight)
+        _notebook(insight, design_id)
+        launched(insight, design_id)
+        assert design_run.run_notebook(design_id, insight)["closed"] is False
+
+    def test_a_capture_with_a_refused_label_is_not_taken(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight)
+        _notebook(insight, design_id)
+        bad = {
+            "declared": [
+                {"layer": "C", "kind": "k", "label": "a b", "outcome": "broken"}
+            ]
+        }
+        launched(insight, design_id, capture=json.dumps(bad))
+        result = design_run.run_notebook(design_id, insight)
+        assert result["closed"] is False and result["results"] == []
+
+    def test_the_notebook_is_told_the_data_scope_of_the_design(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight)
+        _notebook(insight, design_id)
+        fake = launched(insight, design_id)
+        design_run.run_notebook(design_id, insight)
+        assert fake.declared == {"design_id": design_id, "data_scope": SCOPE}
+
+    def test_a_design_without_a_scope_declares_none(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight, scope=None)
+        _notebook(insight, design_id)
+        fake = launched(insight, design_id)
+        design_run.run_notebook(design_id, insight)
+        assert fake.declared["data_scope"] is None
+
+    def test_the_notebook_runs_from_the_folder_that_holds_insight(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight)
+        notebook = _notebook(insight, design_id)
+        fake = launched(insight, design_id)
+        design_run.run_notebook(design_id, insight)
+        argv, cwd = fake.calls[0]
+        assert cwd == insight.resolve().parent
+        assert argv[-2:] == ["python", str(notebook.resolve())]
+
+    def test_the_write_lock_is_not_held_while_the_notebook_runs(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight)
+        _notebook(insight, design_id)
+        seen: list[bool] = []
+
+        def watching() -> None:
+            try:
+                with FileLock(str(insight.resolve() / WRITE_LOCK_NAME), timeout=0):
+                    seen.append(True)
+            except Timeout:
+                seen.append(False)
+
+        launched(insight, design_id, inside=watching)
+        design_run.run_notebook(design_id, insight)
+        assert seen == [True]
+
+
+class TestRefusals:
+    def test_a_design_that_is_not_there(self, insight: Path) -> None:
+        with pytest.raises(ValueError, match="not found"):
+            design_run.run_notebook("LIB-H99", insight)
+
+    def test_an_id_that_is_not_an_id(self, insight: Path) -> None:
+        with pytest.raises(ValueError, match="Invalid design_id"):
+            design_run.run_notebook("../x", insight)
+
+    def test_a_design_without_a_notebook(self, insight: Path) -> None:
+        design_id = _design(insight)
+        with pytest.raises(ValueError, match="has no notebook to run"):
+            design_run.run_notebook(design_id, insight)
+
+    def test_a_notebook_that_is_a_link(self, insight: Path, tmp_path: Path) -> None:
+        design_id = _design(insight)
+        elsewhere = tmp_path / "elsewhere.py"
+        elsewhere.write_text(NOTEBOOK)
+        (insight / "notebooks" / f"{design_id}.py").symlink_to(elsewhere)
+        with pytest.raises(ValueError, match="has no notebook to run"):
+            design_run.run_notebook(design_id, insight)
+
+    def test_a_notebook_that_is_not_utf8(self, insight: Path) -> None:
+        design_id = _design(insight)
+        (insight / "notebooks" / f"{design_id}.py").write_bytes(b"\xff\xfe")
+        with pytest.raises(ValueError, match="UTF-8"):
+            design_run.run_notebook(design_id, insight)
+
+    def test_a_record_that_does_not_read_is_left_as_it_was(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight)
+        _notebook(insight, design_id)
+        launched(insight, design_id)
+        _record(insight, design_id).write_text("design_id: x\nruns: 5\n")
+        before = _record(insight, design_id).read_bytes()
+        with pytest.raises(ValueError, match="move"):
+            design_run.run_notebook(design_id, insight)
+        assert _record(insight, design_id).read_bytes() == before
+
+    def test_a_record_that_is_a_link(
+        self, insight: Path, tmp_path: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight)
+        _notebook(insight, design_id)
+        launched(insight, design_id)
+        target = tmp_path / "elsewhere.yaml"
+        target.write_text(f"design_id: {design_id}\nruns: []\n")
+        _record(insight, design_id).symlink_to(target)
+        with pytest.raises(ValueError, match="move"):
+            design_run.run_notebook(design_id, insight)
+        assert _record(insight, design_id).is_symlink()
+        assert target.read_text() == f"design_id: {design_id}\nruns: []\n"
+
+
+class TestLoadRuns:
+    def test_none_without_a_record(self, insight: Path) -> None:
+        assert design_run.load_runs("LIB-H01", insight) is None
+
+    def test_none_for_a_record_that_does_not_read(self, insight: Path) -> None:
+        _record(insight, "LIB-H01").write_text("runs: 5\n")
+        assert design_run.load_runs("LIB-H01", insight) is None
+
+    def test_none_for_a_link(self, insight: Path, tmp_path: Path) -> None:
+        target = tmp_path / "t.yaml"
+        target.write_text("design_id: LIB-H01\nruns: []\n")
+        _record(insight, "LIB-H01").symlink_to(target)
+        assert design_run.load_runs("LIB-H01", insight) is None
+
+    def test_none_for_the_record_of_another_design(self, insight: Path) -> None:
+        _record(insight, "LIB-H01").write_text("design_id: LIB-H02\nruns: []\n")
+        assert design_run.load_runs("LIB-H01", insight) is None
+
+    def test_the_log_of_a_record_that_reads(self, insight: Path) -> None:
+        _record(insight, "LIB-H01").write_text("design_id: LIB-H01\nruns: []\n")
+        assert design_run.load_runs("LIB-H01", insight) == RunLog(design_id="LIB-H01")
+
+    def test_an_id_that_is_not_an_id(self, insight: Path) -> None:
+        with pytest.raises(ValueError, match="Invalid design_id"):
+            design_run.load_runs("../x", insight)
+
+
+class TestPrimary:
+    def _design(self, *metrics: dict[str, str]) -> AnalysisDesign:
+        return AnalysisDesign.model_validate(
+            {
+                "id": "LIB-H01",
+                "title": "t",
+                "status": "analyzing",
+                "hypothesis_statement": "s",
+                "hypothesis_background": "b",
+                "metrics": list(metrics),
+                "updated_at": "2026-11-28T10:00:00+09:00",
+                "analysis_started_at": "2026-11-28T10:00:00+09:00",
+            }
+        )
+
+    def _verdict(self, metrics: dict[str, Any]) -> dict[str, object]:
+        return parse_verdict(json.dumps({"metrics": metrics}).encode(), "v.json")
+
+    def test_none_without_a_verdict(self) -> None:
+        assert design_run._primary(self._design({"target": "a"}), None) == []
+
+    def test_one_snapshot_per_primary_metric_in_the_order_of_the_design(self) -> None:
+        design = self._design(
+            {"target": "a"},
+            {"target": "g", "tier": "guardrail"},
+            {"target": "b", "tier": "primary"},
+            {"target": "c"},
+        )
+        verdict = self._verdict(
+            {
+                "b": {"value": 2, "judgment": "rejected", "sample_size": 12},
+                "a": {"value": 1.5, "judgment": "supported", "sample_size": 30},
+                "g": {"value": 0.1},
+            }
+        )
+        assert design_run._primary(design, verdict) == [
+            PrimarySnapshot(value=1.5, judgment="supported", sample_size=30),
+            PrimarySnapshot(value=2.0, judgment="rejected", sample_size=12),
+            PrimarySnapshot(),
+        ]
+
+    def test_a_value_that_is_not_finite_is_none(self) -> None:
+        verdict = self._verdict({"a": {"value": float("nan")}})
+        got = design_run._primary(self._design({"target": "a"}), verdict)
+        assert got == [PrimarySnapshot()]
+
+    def test_a_sample_size_that_is_not_an_integer_literal_is_none(self) -> None:
+        verdict = self._verdict({"a": {"value": 1, "sample_size": 12.0}})
+        got = design_run._primary(self._design({"target": "a"}), verdict)
+        assert got[0].sample_size is None
+
+    def test_a_judgment_that_is_not_one_of_the_three_words_is_none(self) -> None:
+        verdict = self._verdict({"a": {"value": 1, "judgment": "maybe"}})
+        got = design_run._primary(self._design({"target": "a"}), verdict)
+        assert got[0].judgment is None
+
+    def test_a_value_that_is_text_is_none(self) -> None:
+        verdict = self._verdict({"a": {"value": "high"}})
+        got = design_run._primary(self._design({"target": "a"}), verdict)
+        assert got[0].value is None
+
+
+def _allowlist(insight: Path, text: str | None) -> None:
+    if text is not None:
+        rules = insight / "rules"
+        rules.mkdir(exist_ok=True)
+        (rules / "package_allowlist.yaml").write_text(text, encoding="utf-8")
+
+
+def _listed(**names: str) -> str:
+    body = "".join(f"  {key}: {value}\n" for key, value in names.items())
+    return f"allowed_packages:\n{body}"
+
+
+class TestWithPackages:
+    def test_no_file_adds_nothing(self, insight: Path) -> None:
+        assert design_run.with_packages("import foo\n", insight) == []
+
+    @pytest.mark.parametrize(
+        "text", ["a: [", "- x\n", "other: 1\n", "allowed_packages: 5\n", ""]
+    )
+    def test_a_file_that_cannot_be_read_is_an_error(
+        self, insight: Path, text: str
+    ) -> None:
+        _allowlist(insight, text)
+        with pytest.raises(ValueError, match="allowed_packages|allowlist"):
+            design_run.with_packages("import foo\n", insight)
+
+    def test_an_empty_mapping_adds_nothing(self, insight: Path) -> None:
+        _allowlist(insight, "allowed_packages: {}\n")
+        assert design_run.with_packages("import foo\n", insight) == []
+
+    def test_a_package_the_notebook_imports_and_the_file_lists_is_passed(
+        self, insight: Path
+    ) -> None:
+        _allowlist(insight, _listed(sklearn="scikit-learn", zeta="zeta-pkg"))
+        text = "import sklearn.linear_model\nfrom zeta.sub import a\n"
+        assert design_run.with_packages(text, insight) == ["scikit-learn", "zeta-pkg"]
+
+    def test_a_package_listed_but_not_imported_is_not_passed(
+        self, insight: Path
+    ) -> None:
+        _allowlist(insight, _listed(sklearn="scikit-learn"))
+        assert design_run.with_packages("import os\n", insight) == []
+
+    def test_a_relative_import_is_not_a_package(self, insight: Path) -> None:
+        _allowlist(insight, _listed(local="local-pkg"))
+        assert design_run.with_packages("from . import local\n", insight) == []
+
+    def test_a_package_of_the_default_allowlist_is_never_passed(
+        self, insight: Path
+    ) -> None:
+        _allowlist(
+            insight, _listed(insight_blueprint="insight-blueprint-lineage", np="numpy")
+        )
+        text = "import insight_blueprint\nimport np\nimport pandas\n"
+        assert design_run.with_packages(text, insight) == []
+
+    def test_a_name_listed_twice_is_passed_once_and_sorted(self, insight: Path) -> None:
+        _allowlist(insight, _listed(a="same", b="same", c="alpha"))
+        assert design_run.with_packages("import a, b, c\n", insight) == [
+            "alpha",
+            "same",
+        ]
+
+    def test_a_notebook_that_does_not_parse_adds_nothing(self, insight: Path) -> None:
+        _allowlist(insight, _listed(foo="foo"))
+        assert design_run.with_packages("def (:\n", insight) == []
+
+    @pytest.mark.parametrize(
+        "pip", ["-e", "git+https://x", "'a b'", "../x", "'-r'", "'x '"]
+    )
+    def test_a_pip_name_that_is_not_a_name_is_refused(
+        self, insight: Path, pip: str
+    ) -> None:
+        _allowlist(insight, _listed(foo=pip))
+        with pytest.raises(ValueError, match="foo"):
+            design_run.with_packages("import foo\n", insight)
+
+    def test_a_pip_name_that_is_not_a_string_is_refused(self, insight: Path) -> None:
+        _allowlist(insight, _listed(foo="[1]"))
+        with pytest.raises(ValueError, match="foo"):
+            design_run.with_packages("import foo\n", insight)
+
+    def test_the_default_allowlist_is_the_one_the_contract_names(self) -> None:
+        contract = (
+            Path(design_run.__file__).resolve().parents[1]
+            / "analysis-notebook"
+            / "references"
+            / "notebook-contract.md"
+        ).read_text(encoding="utf-8")
+        block = section(contract, "### Default allowlist")
+        fenced = re.search(r"```yaml\n(.*?)```", block, re.DOTALL)
+        assert fenced
+        assert (
+            yaml.safe_load(fenced.group(1))["allowed_packages"]
+            == design_run.DEFAULT_ALLOWLIST
+        )
+
+    def test_the_default_allowlist_ships_in_the_plugin_env(self) -> None:
+        pyproject = tomllib.loads(
+            (design_run.PLUGIN_ROOT / "pyproject.toml").read_text("utf-8")
+        )
+        shipped = " ".join(pyproject["project"]["optional-dependencies"]["notebook"])
+        for pip in ("pandas", "matplotlib", "numpy"):
+            assert pip in shipped
+
+
+class TestRunCommand:
+    def test_it_has_the_shape_of_the_command_the_skills_tell(
+        self, insight: Path
+    ) -> None:
+        notebook = insight / "notebooks" / "LIB-H01.py"
+        argv = design_run.run_command(notebook, [])
+        expected = RUN.replace(
+            '"${CLAUDE_PLUGIN_ROOT}"', str(design_run.PLUGIN_ROOT)
+        ).replace(".insight/notebooks/{id}.py", str(notebook))
+        assert " ".join(argv) == expected
+
+    def test_each_package_adds_a_with_before_python(self, insight: Path) -> None:
+        notebook = insight / "notebooks" / "LIB-H01.py"
+        argv = design_run.run_command(notebook, ["a", "b"])
+        assert argv[-6:] == ["--with", "a", "--with", "b", "python", str(notebook)]
+
+
+class TestClassifyDiff:
+    def test_equal_texts_differ_in_no_kind(self) -> None:
+        assert design_run.classify_diff("a", "a") == []
+
+    def test_any_difference_is_outside_until_story_41_7(self) -> None:
+        assert design_run.classify_diff("a", "b") == [DiffKind.outside]
+
+
+class TestTheCommand:
+    def test_it_prints_one_json_object(
+        self,
+        insight: Path,
+        launched: Callable[..., Launch],
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        design_id = _design(insight)
+        _notebook(insight, design_id)
+        launched(insight, design_id, verdict=VERDICT)
+        code = design_io._main(["run", "--base-dir", str(insight), "--id", design_id])
+        assert code == 0
+        printed = json.loads(capsys.readouterr().out)
+        assert printed["run"] == 1 and printed["standing"] == "untouched"
+
+    def test_it_asks_for_an_id(
+        self, insight: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert design_io._main(["run", "--base-dir", str(insight)]) == 1
+        assert "design_io: run requires --id" in capsys.readouterr().err
+
+    @pytest.mark.parametrize("flag", ["--target", "--status"])
+    def test_it_takes_the_id_only(
+        self, insight: Path, capsys: pytest.CaptureFixture[str], flag: str
+    ) -> None:
+        argv = ["run", "--base-dir", str(insight), "--id", "LIB-H01", flag, "x"]
+        assert design_io._main(argv) == 1
+        assert "run takes --id only" in capsys.readouterr().err

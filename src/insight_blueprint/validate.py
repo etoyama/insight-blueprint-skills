@@ -583,6 +583,19 @@ def validate_precheck_write() -> list[str]:
     ]
 
 
+def validate_runs_write() -> list[str]:
+    """The error for a hand write of the record of the runs (ADR-0100).
+
+    There is always one: the record holds the digests of the files a run read
+    and what the invariants said of it, so no hand write can be right.
+    ``design_io run`` writes from Python, which the hook does not see.
+    """
+    return [
+        "the record of the runs is written only by design_io run, never by "
+        "hand: run design_io run --id <design id> to add a run"
+    ]
+
+
 def validate_delegation_write() -> list[str]:
     """The error for a hand write of the delegation record of a theme (ADR-0086 5).
 

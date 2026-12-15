@@ -2186,3 +2186,74 @@ class TestReviewFixesAreReviewedAgain:
     def test_code_review_points_at_the_rule_for_fixes_and_single_prs(self) -> None:
         review = section(_read("CLAUDE.md"), "## 9.")
         assert "](docs/adr/0091-review-again-after-fixing-findings.md)" in review
+
+
+class TestRunRecordDocs:
+    """Epic 41, Story 41.1 (ADR-0100): the run command and the record only it writes."""
+
+    def test_architecture_names_the_record_of_the_runs_and_who_writes_it(self) -> None:
+        architecture = _read("docs/ARCHITECTURE.md")
+        layout = next(
+            line for line in architecture.splitlines() if "{id}_runs.yaml" in line
+        )
+        assert "design_io run" in layout
+        hook = next(
+            line
+            for line in architecture.splitlines()
+            if "`.insight/designs/*_runs.yaml`" in line
+        )
+        assert "design_io run" in hook
+        assert "ADR-0100" in hook
+
+    def test_architecture_says_the_hook_does_not_see_a_write_from_bash(self) -> None:
+        """ADR-0100 2: the hole is stated where the guard is, not only in the ADR."""
+        architecture = _read("docs/ARCHITECTURE.md")
+        hook = next(
+            line
+            for line in architecture.splitlines()
+            if "`.insight/designs/*_runs.yaml`" in line
+        )
+        assert "Bash" in hook
+
+    def test_architecture_names_where_the_notebook_of_the_base_run_is_kept(
+        self,
+    ) -> None:
+        architecture = _read("docs/ARCHITECTURE.md")
+        layout = next(
+            line for line in architecture.splitlines() if "{id}_runs_base.py" in line
+        )
+        assert "design_io run" in layout
+
+    @pytest.mark.parametrize(
+        ("term", "code_name"),
+        [
+            ("実行の命令", "design_io run"),
+            ("実行の記録", "RunLog"),
+            ("実行の記録", "RunRecord"),
+            ("実行の記録", "{id}_runs.yaml"),
+            ("不変条件", "InvariantResult"),
+            ("不変条件の層", "InvariantLayer"),
+            ("破れ", "broken"),
+            ("直してよい種類", "DiffKind"),
+            ("直す前の実行", "base_run"),
+        ],
+    )
+    def test_a_term_of_story_41_1_names_what_holds_it(
+        self, term: str, code_name: str
+    ) -> None:
+        rows = {
+            r[words.TERM]: r
+            for r in words.terms_rows(_read("docs/UBIQUITOUS_LANGUAGE.md"))
+        }
+        assert f"`{code_name}`" in rows[term][words.CODE_NAME]
+
+    def test_the_design_doc_links_the_adr_of_the_run_record(self) -> None:
+        doc = _read("docs/design/epic-41-check-notebook-invariants.md")
+        links = doc.split("### Cross-epic decisions (links to ADR)", 1)[1]
+        assert "ADR-0100" in links.split("\n## ", 1)[0]
+
+    def test_the_changelog_names_the_run_command(self) -> None:
+        entry = changelog_entry(
+            _read("CHANGELOG.md"), "`design_io run` runs the notebook"
+        )
+        assert "{id}_runs.yaml" in entry

@@ -1,0 +1,631 @@
+"""The record of the runs of a notebook (Epic 41, Story 41.1).
+
+US-1 AC 5: the record cannot hold a row value. US-3 AC 3: a change of the
+data_scope of the design makes the last run not current.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable
+from typing import Any
+
+import pytest
+from pydantic import ValidationError
+
+import insight_blueprint.models.run as run_module
+from insight_blueprint.models.check import design_digest, file_digest
+from insight_blueprint.models.run import (
+    DiffKind,
+    InvariantLayer,
+    InvariantOutcome,
+    InvariantResult,
+    PrimarySnapshot,
+    RunCapture,
+    RunLog,
+    RunRecord,
+    RunStanding,
+    ScanCount,
+    ScanKind,
+    safe_label,
+)
+
+DESIGN: dict[str, Any] = {
+    "id": "LIB-H01",
+    "title": "Holding books longer",
+    "status": "analyzing",
+    "metrics": [{"target": "wait_days_gap"}],
+    "updated_at": "2026-11-28T10:00:00+09:00",
+    "analysis_started_at": "2026-11-28T10:00:00+09:00",
+}
+
+
+def _result(
+    outcome: InvariantOutcome = InvariantOutcome.broken, **more: Any
+) -> InvariantResult:
+    fields: dict[str, Any] = {
+        "layer": InvariantLayer.C,
+        "kind": "grain_unique",
+        "outcome": outcome,
+    }
+    return InvariantResult(**(fields | more))
+
+
+def _record(number: int = 1, **more: Any) -> RunRecord:
+    fields: dict[str, Any] = {
+        "number": number,
+        "notebook_digest": "n",
+        "verdict_digest": None,
+        "design_digest": "d",
+        "closed": True,
+    }
+    return RunRecord(**(fields | more))
+
+
+class TestEnums:
+    def test_each_enum_holds_exactly_its_members(self) -> None:
+        assert [m.value for m in InvariantLayer] == ["A", "B", "C", "D", "E"]
+        assert [m.value for m in InvariantOutcome] == [
+            "held",
+            "broken",
+            "not_checkable",
+        ]
+        assert [m.value for m in DiffKind] == ["F1", "F2", "F3", "outside"]
+        assert [m.value for m in ScanKind] == [
+            "secret",
+            "personal",
+            "connection",
+            "small_group",
+        ]
+        assert [m.value for m in RunStanding] == [
+            "broken",
+            "untouched",
+            "outside",
+            "unexplained",
+            "primary_moved",
+            "fixed",
+        ]
+
+
+class TestSafeLabel:
+    @pytest.mark.parametrize("text", ["継続率", "user_id", "a.b:c-d", "x" * 64])
+    def test_a_label_that_fits_is_kept(self, text: str) -> None:
+        assert safe_label(text) == text
+
+    @pytest.mark.parametrize(
+        "text", ["", "a b", "a@b", "x" * 65, "a\n", None, 3, ["a"]]
+    )
+    def test_anything_else_becomes_empty(self, text: object) -> None:
+        assert safe_label(text) == ""
+
+
+class TestInvariantResult:
+    @pytest.mark.parametrize("label", ["継続率", "user_id", "a.b:c-d", ""])
+    def test_it_takes_a_label_that_fits(self, label: str) -> None:
+        assert _result(label=label).label == label
+
+    @pytest.mark.parametrize("label", ["a b", "a@b", "x" * 65, "a\n"])
+    def test_it_refuses_a_label_that_does_not_fit(self, label: str) -> None:
+        with pytest.raises(ValidationError):
+            _result(label=label)
+
+    @pytest.mark.parametrize("kind", ["", "Grain", "1a", "a-b", "a" * 65, "a\n"])
+    def test_it_refuses_a_kind_that_is_not_a_name(self, kind: str) -> None:
+        with pytest.raises(ValidationError):
+            _result(kind=kind)
+
+    def test_it_takes_numbers_by_name(self) -> None:
+        got = _result(observed={"duplicated": 2, "share": 0.5})
+        assert got.observed == {"duplicated": 2, "share": 0.5}
+
+    @pytest.mark.parametrize(
+        "observed",
+        [
+            {"a": "x"},
+            {"a": True},
+            {"a": float("nan")},
+            {"a": float("inf")},
+            {"a": float("-inf")},
+            {"a": [1]},
+            {"A": 1},
+            {"a b": 1},
+        ],
+    )
+    def test_it_refuses_an_observed_value_that_is_not_a_finite_number(
+        self, observed: dict[str, Any]
+    ) -> None:
+        with pytest.raises(ValidationError):
+            _result(observed=observed)
+
+    @pytest.mark.parametrize("field", ["values", "reason"])
+    def test_it_cannot_hold_a_row_value(self, field: str) -> None:
+        with pytest.raises(ValidationError):
+            _result(**{field: "secret reason"})
+
+    def test_it_is_frozen(self) -> None:
+        with pytest.raises(ValidationError):
+            _result().label = "x"  # type: ignore[misc]
+
+
+class TestSmallModels:
+    def test_a_snapshot_refuses_a_value_that_is_not_finite(self) -> None:
+        with pytest.raises(ValidationError):
+            PrimarySnapshot(value=float("nan"))
+
+    def test_a_snapshot_refuses_an_unknown_judgment(self) -> None:
+        with pytest.raises(ValidationError):
+            PrimarySnapshot(judgment="maybe")  # type: ignore[arg-type]
+
+    def test_a_snapshot_refuses_a_float_sample_size(self) -> None:
+        with pytest.raises(ValidationError):
+            PrimarySnapshot(sample_size=12.0)  # type: ignore[arg-type]
+
+    def test_a_scan_count_is_not_negative(self) -> None:
+        with pytest.raises(ValidationError):
+            ScanCount(kind=ScanKind.secret, count=-1)
+
+    def test_a_capture_holds_its_defaults(self) -> None:
+        capture = RunCapture()
+        assert capture.steps == [] and capture.raw_rows is None
+
+
+class TestRunRecord:
+    def test_the_number_starts_at_one(self) -> None:
+        with pytest.raises(ValidationError):
+            _record(0)
+
+    def test_the_base_run_is_none_or_a_run_up_to_this_one(self) -> None:
+        assert _record(2, base_run=2).base_run == 2
+        for bad in (0, 3):
+            with pytest.raises(ValidationError):
+                _record(2, base_run=bad)
+
+    def test_a_kind_is_held_once_in_enum_order(self) -> None:
+        ok = _record(2, base_run=1, diff_from_base=[DiffKind.F1, DiffKind.outside])
+        assert ok.diff_from_base == [DiffKind.F1, DiffKind.outside]
+        for bad in (
+            [DiffKind.F1, DiffKind.F1],
+            [DiffKind.outside, DiffKind.F1],
+        ):
+            with pytest.raises(ValidationError):
+                _record(2, base_run=1, diff_from_base=bad)
+
+    def test_a_diff_needs_a_base_that_is_another_run(self) -> None:
+        with pytest.raises(ValidationError):
+            _record(2, diff_from_base=[DiffKind.F1])
+        with pytest.raises(ValidationError):
+            _record(2, base_run=2, diff_from_base=[DiffKind.F1])
+
+    def test_broken_lists_the_broken_results(self) -> None:
+        held, broke = _result(InvariantOutcome.held), _result()
+        assert _record(results=[held, broke]).broken() == [broke]
+
+
+class TestRunLog:
+    def test_the_runs_are_numbered_in_order(self) -> None:
+        RunLog(design_id="D", runs=[_record(1), _record(2)])
+        with pytest.raises(ValidationError):
+            RunLog(design_id="D", runs=[_record(2)])
+        with pytest.raises(ValidationError):
+            RunLog(design_id="D", runs=[_record(1), _record(1)])
+
+    def test_run_gives_a_run_by_number_and_refuses_an_absent_one(self) -> None:
+        log = RunLog(design_id="D", runs=[_record(1)])
+        assert log.run(1).number == 1
+        with pytest.raises(ValueError, match="no run 2"):
+            log.run(2)
+
+    def test_an_empty_log_has_no_latest_no_standing_and_nothing_broken(self) -> None:
+        log = RunLog(design_id="D")
+        assert log.latest() is None
+        assert log.standing() is None
+        assert log.broken() == []
+
+
+class TestIsCurrent:
+    VERDICT = b'{"metrics": {}}'
+    NOTEBOOK = b"# %% imports\n"
+
+    def _log(self) -> RunLog:
+        return RunLog(
+            design_id="D",
+            runs=[
+                _record(
+                    notebook_digest=file_digest(self.NOTEBOOK),
+                    verdict_digest=file_digest(self.VERDICT),
+                    design_digest=design_digest(DESIGN),
+                )
+            ],
+        )
+
+    def test_it_is_current_for_the_files_it_ran(self) -> None:
+        assert self._log().is_current(self.VERDICT, self.NOTEBOOK, DESIGN)
+
+    def test_it_is_not_current_once_a_file_changed(self) -> None:
+        log = self._log()
+        assert not log.is_current(b"{}", self.NOTEBOOK, DESIGN)
+        assert not log.is_current(None, self.NOTEBOOK, DESIGN)
+        assert not log.is_current(self.VERDICT, b"# changed", DESIGN)
+
+    def test_a_missing_notebook_is_never_current(self) -> None:
+        assert not self._log().is_current(self.VERDICT, None, DESIGN)
+
+    def test_a_run_without_a_verdict_is_current_while_there_is_none(self) -> None:
+        log = RunLog(
+            design_id="D",
+            runs=[
+                _record(
+                    notebook_digest=file_digest(self.NOTEBOOK),
+                    design_digest=design_digest(DESIGN),
+                )
+            ],
+        )
+        assert log.is_current(None, self.NOTEBOOK, DESIGN)
+        assert not log.is_current(self.VERDICT, self.NOTEBOOK, DESIGN)
+
+    def test_a_change_of_the_data_scope_alone_is_not_current(self) -> None:
+        scoped = DESIGN | {"data_scope": {"grain_keys": ["user_id"]}}
+        assert not self._log().is_current(self.VERDICT, self.NOTEBOOK, scoped)
+
+    def test_a_change_of_the_status_alone_stays_current(self) -> None:
+        moved = DESIGN | {"status": "in_review"}
+        assert self._log().is_current(self.VERDICT, self.NOTEBOOK, moved)
+
+    def test_without_a_run_it_is_not_current(self) -> None:
+        assert not RunLog(design_id="D").is_current(None, self.NOTEBOOK, DESIGN)
+
+
+Step = tuple[bool, str, str, bool]
+
+
+def _step(broken: bool, notebook: str, design: str = "d", after: bool = False) -> Step:
+    return (broken, notebook, design, after)
+
+
+def _differ(table: dict[tuple[str, str], list[DiffKind]]) -> Callable[..., Any]:
+    def diff_for(base_notebook: str, notebook: str) -> list[DiffKind]:
+        return table.get((base_notebook, notebook), [DiffKind.outside])
+
+    return diff_for
+
+
+def _build(steps: list[Step], table: dict[tuple[str, str], list[DiffKind]]) -> RunLog:
+    log = RunLog(design_id="D")
+    diff_for = _differ(table)
+    for broken, notebook, design, after in steps:
+        log = log.appended(
+            notebook_digest=notebook,
+            verdict_digest=None,
+            design_digest=design,
+            closed=True,
+            results=[_result()] if broken else [_result(InvariantOutcome.held)],
+            primary=[],
+            scan=[],
+            after_answer=after,
+            diff=lambda base, nb=notebook: diff_for(base.notebook_digest, nb),
+        )
+    return log
+
+
+B, OK = True, False
+F1, F2, F3, OUT = DiffKind.F1, DiffKind.F2, DiffKind.F3, DiffKind.outside
+S = RunStanding
+
+SCENARIOS = [
+    pytest.param([_step(OK, "a")], {}, None, [], S.untouched, id="first run holds"),
+    pytest.param([_step(B, "a")], {}, 1, [], S.broken, id="first run breaks"),
+    pytest.param(
+        [_step(B, "a"), _step(OK, "b")],
+        {("a", "b"): [F1]},
+        1,
+        [F1],
+        S.fixed,
+        id="fixed by F1",
+    ),
+    pytest.param(
+        [_step(B, "a"), _step(OK, "b")],
+        {("a", "b"): [F1, F3]},
+        1,
+        [F1, F3],
+        S.fixed,
+        id="fixed by two kinds",
+    ),
+    pytest.param(
+        [_step(B, "a"), _step(OK, "b")],
+        {("a", "b"): [OUT]},
+        1,
+        [OUT],
+        S.outside,
+        id="gone by an outside diff",
+    ),
+    pytest.param(
+        [_step(B, "a"), _step(OK, "a")],
+        {},
+        1,
+        [],
+        S.unexplained,
+        id="gone with no diff",
+    ),
+    pytest.param(
+        [_step(B, "a"), _step(B, "b")],
+        {("a", "b"): [F1]},
+        1,
+        [F1],
+        S.broken,
+        id="still broken after F1",
+    ),
+    pytest.param(
+        [_step(B, "a"), _step(B, "b"), _step(OK, "c")],
+        {("a", "b"): [F1], ("a", "c"): [F1, F2]},
+        1,
+        [F1, F2],
+        S.fixed,
+        id="second fix on top",
+    ),
+    pytest.param(
+        [_step(B, "a"), _step(OK, "b"), _step(OK, "b")],
+        {("a", "b"): [F1]},
+        1,
+        [F1],
+        S.fixed,
+        id="rerun of the fixed notebook",
+    ),
+    pytest.param(
+        [_step(B, "a"), _step(OK, "b"), _step(OK, "c")],
+        {("a", "b"): [F1], ("a", "c"): [OUT]},
+        1,
+        [OUT],
+        S.outside,
+        id="rewritten outside after passing",
+    ),
+    pytest.param(
+        [_step(B, "a"), _step(OK, "b"), _step(OK, "b")],
+        {("a", "b"): [OUT]},
+        1,
+        [OUT],
+        S.outside,
+        id="rerun does not clear outside",
+    ),
+    pytest.param(
+        [_step(B, "a"), _step(OK, "b"), _step(OK, "c")],
+        {("a", "b"): [OUT], ("a", "c"): [F1, OUT]},
+        1,
+        [F1, OUT],
+        S.outside,
+        id="a later F1 does not clear outside",
+    ),
+    pytest.param(
+        [_step(B, "a"), _step(OK, "b"), _step(B, "a")],
+        {("a", "b"): [F1]},
+        1,
+        [],
+        S.broken,
+        id="reverted to the base",
+    ),
+    pytest.param(
+        [_step(B, "a"), _step(OK, "b"), _step(B, "a"), _step(OK, "b")],
+        {("a", "b"): [F1]},
+        1,
+        [F1],
+        S.fixed,
+        id="reverted then fixed again",
+    ),
+    pytest.param(
+        [_step(B, "a", "d1"), _step(OK, "a", "d2")],
+        {},
+        1,
+        [OUT],
+        S.outside,
+        id="declaration changed, same notebook",
+    ),
+    pytest.param(
+        [_step(B, "a", "d1"), _step(OK, "b", "d2")],
+        {("a", "b"): [F1]},
+        1,
+        [F1, OUT],
+        S.outside,
+        id="declaration changed with F1",
+    ),
+    pytest.param(
+        [_step(B, "a"), _step(OK, "b"), _step(OK, "c", after=True)],
+        {("a", "b"): [OUT]},
+        None,
+        [],
+        S.untouched,
+        id="after the answer, holds",
+    ),
+    pytest.param(
+        [_step(B, "a"), _step(OK, "b"), _step(B, "c", after=True)],
+        {("a", "b"): [OUT]},
+        3,
+        [],
+        S.broken,
+        id="after the answer, breaks",
+    ),
+    pytest.param(
+        [
+            _step(B, "a"),
+            _step(OK, "b"),
+            _step(B, "c", after=True),
+            _step(OK, "d"),
+        ],
+        {("a", "b"): [OUT], ("c", "d"): [F2]},
+        3,
+        [F2],
+        S.fixed,
+        id="after the answer, breaks, fixed",
+    ),
+    pytest.param(
+        [_step(B, "a"), _step(OK, "b"), _step(OK, "c", after=True)],
+        {("a", "b"): [F1]},
+        None,
+        [],
+        S.untouched,
+        id="after the answer on a fixed run",
+    ),
+    pytest.param(
+        [_step(OK, "a"), _step(B, "b")],
+        {},
+        2,
+        [],
+        S.broken,
+        id="break shows on a later run",
+    ),
+    pytest.param(
+        [_step(OK, "a"), _step(B, "b"), _step(OK, "a")],
+        {("b", "a"): [OUT]},
+        2,
+        [OUT],
+        S.outside,
+        id="break undone by going back",
+    ),
+    pytest.param(
+        [_step(B, "a"), _step(OK, "b"), _step(OK, "b"), _step(B, "c")],
+        {("a", "b"): [F1], ("a", "c"): [F2]},
+        1,
+        [F2],
+        S.broken,
+        id="base is inherited over a clean run",
+    ),
+    pytest.param(
+        [_step(B, "a", after=True)],
+        {},
+        1,
+        [],
+        S.broken,
+        id="after_answer on the first run",
+    ),
+    pytest.param(
+        [_step(B, "a"), _step(B, "a")],
+        {},
+        1,
+        [],
+        S.broken,
+        id="same notebook breaks twice",
+    ),
+    pytest.param(
+        [_step(OK, "a"), _step(OK, "b")],
+        {},
+        None,
+        [],
+        S.untouched,
+        id="no base, later runs stay untouched",
+    ),
+    pytest.param(
+        [
+            _step(B, "a"),
+            _step(OK, "b"),
+            _step(OK, "c", after=True),
+            _step(B, "d"),
+        ],
+        {("a", "b"): [OUT]},
+        4,
+        [],
+        S.broken,
+        id="new break after the answer keeps its own base",
+    ),
+    pytest.param(
+        [
+            _step(B, "a"),
+            _step(OK, "b"),
+            _step(B, "c", after=True),
+            _step(B, "d"),
+            _step(OK, "e"),
+        ],
+        {("c", "d"): [F1], ("c", "e"): [F1]},
+        3,
+        [F1],
+        S.fixed,
+        id="after the answer inherits again afterwards",
+    ),
+]
+
+
+class TestStanding:
+    @pytest.mark.parametrize(
+        ("steps", "table", "base_run", "diff", "standing"), SCENARIOS
+    )
+    def test_the_last_run_reads_as_the_scenario_says(
+        self,
+        steps: list[Step],
+        table: dict[tuple[str, str], list[DiffKind]],
+        base_run: int | None,
+        diff: list[DiffKind],
+        standing: RunStanding,
+    ) -> None:
+        last = _build(steps, table).latest()
+        assert last is not None
+        assert (last.base_run, last.diff_from_base) == (base_run, diff)
+        assert _build(steps, table).standing() == standing
+
+    def test_diff_is_not_called_when_the_notebook_is_the_base_notebook(self) -> None:
+        calls: list[RunRecord] = []
+
+        def diff(base: RunRecord) -> Iterable[DiffKind]:
+            calls.append(base)
+            return [DiffKind.F1]
+
+        log = _build([_step(B, "a")], {})
+        log.appended(
+            notebook_digest="a",
+            verdict_digest=None,
+            design_digest="d",
+            closed=True,
+            results=[],
+            primary=[],
+            scan=[],
+            after_answer=False,
+            diff=diff,
+        )
+        assert calls == []
+
+    def test_diff_is_not_called_for_a_run_that_is_its_own_base(self) -> None:
+        def diff(base: RunRecord) -> Iterable[DiffKind]:
+            raise AssertionError("called")
+
+        RunLog(design_id="D").appended(
+            notebook_digest="a",
+            verdict_digest=None,
+            design_digest="d",
+            closed=True,
+            results=[_result()],
+            primary=[],
+            scan=[],
+            after_answer=False,
+            diff=diff,
+        )
+
+    def test_appended_keeps_the_earlier_runs_as_they_were(self) -> None:
+        steps = [_step(B, "a"), _step(OK, "b"), _step(B, "a")]
+        table = {("a", "b"): [F1]}
+        for cut in (1, 2):
+            before = _build(steps[:cut], table)
+            after = _build(steps[: cut + 1], table)
+            assert [r.model_dump() for r in after.runs[:cut]] == [
+                r.model_dump() for r in before.runs
+            ]
+            assert len(after.runs) == cut + 1
+
+    def test_the_slot_of_the_primary_metric_is_wired(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        steps = [_step(B, "a"), _step(OK, "b")]
+        log = _build(steps, {("a", "b"): [F1]})
+        assert log.standing() == RunStanding.fixed
+        monkeypatch.setattr(run_module, "_primary_moved", lambda base, latest: True)
+        assert log.standing() == RunStanding.primary_moved
+
+
+class TestACaptureSpeaksForLayerCOnly:
+    """ADR-0100 5: the command evaluates the other layers from files the notebook cannot speak for."""
+
+    def _result(self, layer: str) -> dict[str, Any]:
+        return {"layer": layer, "kind": "grain_unique", "outcome": "held"}
+
+    def test_a_result_of_layer_c_is_taken(self) -> None:
+        capture = RunCapture.model_validate({"declared": [self._result("C")]})
+        assert [r.kind for r in capture.declared] == ["grain_unique"]
+
+    @pytest.mark.parametrize("layer", ["A", "B", "D", "E"])
+    def test_a_result_of_another_layer_is_refused(self, layer: str) -> None:
+        with pytest.raises(ValidationError, match="layer C only"):
+            RunCapture.model_validate({"declared": [self._result(layer)]})

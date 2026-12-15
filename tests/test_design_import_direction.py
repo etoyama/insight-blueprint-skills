@@ -121,3 +121,10 @@ def test_the_handover_and_its_words_load_no_reader_of_data() -> None:
         loaded = _loaded_after_import(module)
         readers = {"skills._shared.design_precheck", "skills._shared.source_probe"}
         assert not (readers | {"duckdb"}) & loaded, module
+
+
+def test_the_entry_points_of_a_run_import_neither_the_command_nor_its_body() -> None:
+    # design_run calls them: a way back would close a cycle.
+    for module in ("invariants", "scan"):
+        imports = _top_level_imports(module)
+        assert not [n for n in imports if "design_io" in n or "design_run" in n]

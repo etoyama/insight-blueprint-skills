@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`design_io run` runs the notebook of a design and keeps a record of each run.** Given only the id of a
+  design, the command runs `.insight/notebooks/{id}.py` in the plugin env from the project directory, adds
+  `--with` for each package the notebook imports that `.insight/rules/package_allowlist.yaml` lists, and
+  appends one run to `.insight/designs/{id}_runs.yaml`: the digests of the notebook it ran, of the verdict that
+  run wrote and of the design, and the values of the primary metrics. It prints the run as JSON, with the exit
+  code of the notebook. Only this command writes the record; the pre-write hook refuses a Write or an Edit to
+  it. The skills still run the notebook as before, and nothing reads the record yet: the checks of the numbers
+  that fill it come with the rest of Epic 41 (#464, ADR-0100).
 - **A design may declare, in `data_scope`, what a machine can hold the data to.** Seven optional keys sit
   beside the three sentences: `grain_keys`, `denominator_count` (`expected` and `tolerance`), `period_column`,
   `period_start`, `period_end`, `ranges` and `max_dropped_share`. A value of the wrong type is refused before

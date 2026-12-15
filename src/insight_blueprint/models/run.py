@@ -1,0 +1,324 @@
+"""The record of the runs of a notebook (Epic 41, ADR-0100).
+
+A run is one execution of the notebook of a design by ``design_io run``. The
+record keeps, for each run, what ran (digests), whether the invariants held and
+how the notebook differs from the run the first break showed in. It holds names
+and numbers only: no row, no column value, no text the notebook wrote. A
+notebook imports this module, so it imports nothing of ``skills``.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from enum import StrEnum
+from typing import Literal, Self
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictFloat,
+    StrictInt,
+    field_validator,
+    model_validator,
+)
+
+from insight_blueprint.models.check import design_digest, file_digest
+
+
+class InvariantLayer(StrEnum):
+    A = "A"
+    B = "B"
+    C = "C"
+    D = "D"
+    E = "E"
+
+
+class InvariantOutcome(StrEnum):
+    held = "held"
+    broken = "broken"
+    not_checkable = "not_checkable"
+
+
+class DiffKind(StrEnum):
+    """How the notebook differs from the one of the base run."""
+
+    F1 = "F1"
+    F2 = "F2"
+    F3 = "F3"
+    # A difference an agent may not make: the analyst is asked.
+    outside = "outside"
+
+
+class ScanKind(StrEnum):
+    secret = "secret"
+    personal = "personal"
+    connection = "connection"
+    small_group = "small_group"
+
+
+class RunStanding(StrEnum):
+    broken = "broken"
+    untouched = "untouched"
+    outside = "outside"
+    unexplained = "unexplained"
+    primary_moved = "primary_moved"
+    fixed = "fixed"
+
+
+# Unicode \w: a metric or a column may be named in Japanese.
+LABEL_PATTERN = re.compile(r"[\w.:-]{1,64}")
+_NAME_PATTERN = re.compile(r"[a-z][a-z0-9_]{0,63}")
+
+
+def safe_label(text: object) -> str:
+    """*text* when it fits ``LABEL_PATTERN``, else "".
+
+    A label is a name from the design or the data, never a value of a row.
+    """
+    if isinstance(text, str) and LABEL_PATTERN.fullmatch(text):
+        return text
+    return ""
+
+
+def _finite(number: float) -> float:
+    if not math.isfinite(number):
+        raise ValueError("the record keeps finite numbers only")
+    return number
+
+
+class InvariantResult(BaseModel):
+    """What one invariant of a run said. It holds no value of a row."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    layer: InvariantLayer
+    kind: str
+    label: str = ""
+    outcome: InvariantOutcome
+    observed: dict[str, StrictInt | StrictFloat] = {}
+
+    @field_validator("kind")
+    @classmethod
+    def _kind_is_a_name(cls, kind: str) -> str:
+        if not _NAME_PATTERN.fullmatch(kind):
+            raise ValueError(f"kind: '{kind}' is not a name like grain_unique")
+        return kind
+
+    @field_validator("label")
+    @classmethod
+    def _label_fits(cls, label: str) -> str:
+        if label and not LABEL_PATTERN.fullmatch(label):
+            raise ValueError("label: a name of 1 to 64 characters, no spaces")
+        return label
+
+    @field_validator("observed")
+    @classmethod
+    def _observed_is_numbers_by_name(
+        cls, observed: dict[str, int | float]
+    ) -> dict[str, int | float]:
+        for name, number in observed.items():
+            if not _NAME_PATTERN.fullmatch(name):
+                raise ValueError(f"observed: '{name}' is not a name like duplicated")
+            _finite(number)
+        return observed
+
+
+class PrimarySnapshot(BaseModel):
+    """What the verdict said of one primary metric."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    value: float | None = None
+    judgment: Literal["supported", "rejected", "inconclusive"] | None = None
+    sample_size: StrictInt | None = None
+
+    @field_validator("value")
+    @classmethod
+    def _value_is_finite(cls, value: float | None) -> float | None:
+        return value if value is None else _finite(value)
+
+
+class ScanCount(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kind: ScanKind
+    count: int = Field(ge=0)
+
+
+class RunRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    number: int = Field(ge=1)
+    notebook_digest: str
+    # None: the run wrote no verdict.
+    verdict_digest: str | None
+    design_digest: str
+    # Whether the notebook handed a capture over.
+    closed: bool
+    results: list[InvariantResult] = []
+    # The run the break first showed in.
+    base_run: int | None = None
+    diff_from_base: list[DiffKind] = []
+    after_answer: bool = False
+    # One per primary metric of the design, in its order; empty without a verdict.
+    primary: list[PrimarySnapshot] = []
+    scan: list[ScanCount] = []
+
+    @model_validator(mode="after")
+    def _the_base_is_a_run_up_to_this_one(self) -> Self:
+        if self.base_run is not None and not 1 <= self.base_run <= self.number:
+            raise ValueError(f"base_run: run {self.base_run} is not a run up to this")
+        order = list(DiffKind)
+        places = [order.index(kind) for kind in self.diff_from_base]
+        if places != sorted(set(places)):
+            raise ValueError("diff_from_base: each kind once, in the order of DiffKind")
+        if self.diff_from_base and self.base_run in (None, self.number):
+            raise ValueError("diff_from_base: a diff needs a base that is another run")
+        return self
+
+    def broken(self) -> list[InvariantResult]:
+        return [r for r in self.results if r.outcome is InvariantOutcome.broken]
+
+
+def _primary_moved(base: RunRecord, latest: RunRecord) -> bool:
+    # Story 41.7 writes the rule (US-2 AC 4).
+    return False
+
+
+class RunLog(BaseModel):
+    """The runs of one design, oldest first. A run is only ever added."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    design_id: str
+    runs: list[RunRecord] = []
+
+    @model_validator(mode="after")
+    def _the_runs_are_numbered_in_order(self) -> Self:
+        for index, run in enumerate(self.runs):
+            if run.number != index + 1:
+                raise ValueError(
+                    f"runs: the run at place {index + 1} is numbered {run.number}"
+                )
+        return self
+
+    def latest(self) -> RunRecord | None:
+        return self.runs[-1] if self.runs else None
+
+    def run(self, number: int) -> RunRecord:
+        if not 1 <= number <= len(self.runs):
+            raise ValueError(f"no run {number}")
+        return self.runs[number - 1]
+
+    def is_current(
+        self,
+        verdict: bytes | None,
+        notebook: bytes | None,
+        design: Mapping[str, object],
+    ) -> bool:
+        """Whether the files as they are now are the ones the latest run ran.
+
+        A notebook that is not there is never current: there is nothing it ran.
+        """
+        latest = self.latest()
+        if latest is None or notebook is None:
+            return False
+        return (
+            latest.verdict_digest == (None if verdict is None else file_digest(verdict))
+            and latest.notebook_digest == file_digest(notebook)
+            and latest.design_digest == design_digest(design)
+        )
+
+    def broken(self) -> list[InvariantResult]:
+        latest = self.latest()
+        return latest.broken() if latest else []
+
+    def standing(self) -> RunStanding | None:
+        """How the latest run stands against the run the first break showed in."""
+        latest = self.latest()
+        if latest is None:
+            return None
+        if latest.broken():
+            return RunStanding.broken
+        if latest.base_run is None:
+            return RunStanding.untouched
+        if DiffKind.outside in latest.diff_from_base:
+            return RunStanding.outside
+        if not latest.diff_from_base:
+            # The same notebook and design, yet the break is gone.
+            return RunStanding.unexplained
+        if _primary_moved(self.run(latest.base_run), latest):
+            return RunStanding.primary_moved
+        return RunStanding.fixed
+
+    def appended(
+        self,
+        *,
+        notebook_digest: str,
+        verdict_digest: str | None,
+        design_digest: str,
+        closed: bool,
+        results: Sequence[InvariantResult],
+        primary: Sequence[PrimarySnapshot],
+        scan: Sequence[ScanCount],
+        after_answer: bool,
+        diff: Callable[[RunRecord], Iterable[DiffKind]],
+    ) -> RunLog:
+        """A log with one more run; the earlier runs are never changed.
+
+        The base run is the one the first break showed in. A later run keeps it
+        until the analyst answers (*after_answer*); a break after an answer is
+        a new base. *diff* tells the kinds of difference of the notebook from
+        the base notebook, and is asked only when the notebooks differ.
+        """
+        number = len(self.runs) + 1
+        latest = self.latest()
+        broke = any(r.outcome is InvariantOutcome.broken for r in results)
+        if latest is not None and latest.base_run is not None and not after_answer:
+            base_run: int | None = latest.base_run
+        else:
+            base_run = number if broke else None
+        kinds: set[DiffKind] = set()
+        if base_run is not None and base_run != number:
+            base = self.run(base_run)
+            if notebook_digest != base.notebook_digest:
+                kinds.update(diff(base))
+            if design_digest != base.design_digest:
+                kinds.add(DiffKind.outside)
+        run = RunRecord(
+            number=number,
+            notebook_digest=notebook_digest,
+            verdict_digest=verdict_digest,
+            design_digest=design_digest,
+            closed=closed,
+            results=list(results),
+            base_run=base_run,
+            diff_from_base=sorted(kinds, key=list(DiffKind).index),
+            after_answer=after_answer,
+            primary=list(primary),
+            scan=list(scan),
+        )
+        return RunLog(design_id=self.design_id, runs=[*self.runs, run])
+
+
+class RunCapture(BaseModel):
+    """What the closing call of a notebook hands to the command."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    steps: list[dict[str, object]] = []  # Story 41.3 gives these their shape
+    joins: list[dict[str, object]] = []
+    declared: list[InvariantResult] = []  # the results of layer C
+    raw_rows: int | None = None
+    direction: str | None = None
+
+    @model_validator(mode="after")
+    def _the_notebook_answers_for_layer_c_only(self) -> Self:
+        # The command evaluates the other layers itself, from files the
+        # notebook cannot speak for.
+        if any(r.layer is not InvariantLayer.C for r in self.declared):
+            raise ValueError("declared: a notebook hands over results of layer C only")
+        return self

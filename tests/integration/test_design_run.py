@@ -1,0 +1,134 @@
+"""``design_io run`` with the real ``uv run`` and a real notebook subprocess (Epic 41, Story 41.1).
+
+Skipped when the optional ``notebook`` extra (pandas) is not installed, as the
+contract test is.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("pandas")
+
+import yaml  # noqa: E402
+
+from insight_blueprint.models.design import AnalysisDesign  # noqa: E402
+from skills._shared import design_io, design_run  # noqa: E402
+from skills._shared._atomic import atomic_write_yaml  # noqa: E402
+from skills._shared.notebook_files import verdict_path  # noqa: E402
+
+FIXTURE = Path(__file__).parent / "fixtures" / "sample_notebook.py"
+DESIGN_ID = "SAMPLE"
+
+
+@pytest.fixture
+def insight(tmp_path: Path) -> Path:
+    base = tmp_path / ".insight"
+    for folder in ("designs", "notebooks", "lineage"):
+        (base / folder).mkdir(parents=True)
+    made = design_io.create_design(
+        theme_id="LIB",
+        title="Group B has a higher mean",
+        hypothesis_statement="Group B has a higher mean value than group A",
+        hypothesis_background="The sample notebook",
+        methodology={"method": "difference of means"},
+        metrics=[
+            {
+                "target": "mean_diff",
+                "tier": "primary",
+                "comparison": "supported at 5.0 or more, rejected under 1.0",
+            }
+        ],
+        data_scope={"population": "rows", "grain": "row", "denominator": "none"},
+        base_dir=base,
+    )
+    (base / "designs" / f"{made['id']}_hypothesis.yaml").unlink()
+    design = {**made, "id": DESIGN_ID}
+    atomic_write_yaml(base / "designs" / f"{DESIGN_ID}_hypothesis.yaml", design)
+    design_io.transition_status(DESIGN_ID, "analyzing", base)
+    return base
+
+
+def _repoint(text: str) -> str:
+    """Send the three outputs of the fixture under .insight/, where the note reads them."""
+    for old, new in (
+        ('Path("verdict.json")', 'Path(".insight/notebooks/SAMPLE_verdict.json")'),
+        (
+            'fig.savefig("SAMPLE_fig01.png"',
+            'fig.savefig(".insight/notebooks/SAMPLE_fig01.png"',
+        ),
+        ('output_path="lineage.mmd"', 'output_path=".insight/lineage/lineage.mmd"'),
+    ):
+        assert old in text, old
+        text = text.replace(old, new)
+    return text
+
+
+def _write_notebook(insight: Path, text: str) -> Path:
+    path = insight / "notebooks" / f"{DESIGN_ID}.py"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_the_sample_notebook_runs_and_the_run_is_recorded(insight: Path) -> None:
+    notebook = _write_notebook(insight, _repoint(FIXTURE.read_text(encoding="utf-8")))
+    result = design_run.run_notebook(DESIGN_ID, insight)
+    assert result["exit_code"] == 0
+    assert result["wrote_verdict"] is True
+    # The fixture has no closing call yet (Story 41.3).
+    assert result["closed"] is False
+    assert result["primary"] == [
+        {"value": 9.0, "judgment": "supported", "sample_size": 3}
+    ]
+    record = yaml.safe_load(
+        (insight / "designs" / f"{DESIGN_ID}_runs.yaml").read_text("utf-8")
+    )
+    assert [run["number"] for run in record["runs"]] == [1]
+    log = design_run.load_runs(DESIGN_ID, insight)
+    assert log is not None
+    design = design_io.load_design(DESIGN_ID, insight)
+    verdict = verdict_path(DESIGN_ID, insight).read_bytes()
+    assert log.is_current(verdict, notebook.read_bytes(), design)
+
+
+def test_the_notebook_reads_the_scope_and_hands_a_capture_over(insight: Path) -> None:
+    _write_notebook(
+        insight,
+        "\n".join(
+            [
+                "import json",
+                "from pathlib import Path",
+                "from insight_blueprint.lineage import channel",
+                "from insight_blueprint.models.run import InvariantResult, RunCapture",
+                "scope = channel.declared_scope()",
+                "broken = InvariantResult(layer='C', kind='grain_unique',",
+                "    label='user_id', outcome='broken', observed={'duplicated': 2})",
+                "assert channel.hand_over(RunCapture(declared=[broken]))",
+                "Path('.insight/notebooks/SAMPLE_verdict.json').write_text(",
+                "    json.dumps({'conclusion': json.dumps(scope), 'metrics': {}}))",
+                "",
+            ]
+        ),
+    )
+    result = design_run.run_notebook(DESIGN_ID, insight)
+    assert result["exit_code"] == 0 and result["closed"] is True
+    assert [r["kind"] for r in result["broken"]] == ["grain_unique"]
+    assert result["standing"] == "broken"
+    verdict = json.loads(verdict_path(DESIGN_ID, insight).read_text("utf-8"))
+    design = AnalysisDesign.model_validate(design_io.load_design(DESIGN_ID, insight))
+    assert design.data_scope is not None
+    assert json.loads(verdict["conclusion"]) == design.data_scope.model_dump(
+        mode="json"
+    )
+
+
+def test_a_notebook_that_raises_is_still_recorded(insight: Path) -> None:
+    _write_notebook(insight, "raise RuntimeError('boom')\n")
+    result = design_run.run_notebook(DESIGN_ID, insight)
+    assert result["exit_code"] != 0
+    log = design_run.load_runs(DESIGN_ID, insight)
+    assert log is not None
+    assert log.run(1).verdict_digest is None

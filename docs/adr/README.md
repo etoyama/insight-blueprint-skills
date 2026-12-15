@@ -98,6 +98,7 @@ cross-epic な設計判断・長期制約・`docs/ARCHITECTURE.md` への変更�
 | [0096](0096-the-data-probe-reads-local-sources-with-duckdb-as-a-dependency-of-the-plugin.md) | データの確かめは手元のデータソースを duckdb で読み、duckdb を plugin の依存に入れる | Accepted |
 | [0098](0098-the-data-probe-reads-bigquery-through-the-analysts-bq-below-a-limit-of-bytes.md) | データの確かめは BigQuery を分析者の環境の `bq` で読み、読む量の見積もりがバイトの上限より下のときだけ流す | Accepted |
 | [0099](0099-each-module-of-the-plugin-stays-at-or-under-1000-lines.md) | plugin の各モジュール（`skills`・`src`・`hooks` の Python）を1000行以下に保ち、構造テストで確かめる。`tests/` は対象にしない | Accepted |
+| [0100](0100-the-run-command-alone-writes-the-record-of-the-runs.md) | notebook の実行は実行の命令（`design_io run`）を通り、実行の記録（`{id}_runs.yaml`）は命令だけが足す。hook は Write と Edit を止め、Bash は止めない。直す前の実行の notebook は写しに持ち、命令と notebook は一時フォルダで値を渡す | Accepted |
 | [0101](0101-the-data-scope-declares-invariants-in-typed-optional-keys-left-out-of-the-digest.md) | データの範囲は不変条件の宣言を型つきの任意のキーで持ち、省いたキーは digest に入らない。知らないキーは残す。集約の種類の機械で読める値は `ratio`・`mean`・`sum`・`count`（ADR-0095 の 3 の数え方のキーに2つ足す） | Accepted |
 
 - ADR-0001〜0008 は旧形式のまま残す。ADR-0009 からは新形式（Problem と Decision Analysis の節を持つ）で書く。

@@ -443,7 +443,17 @@ classDiagram
         +latest() 最新の実行
         +is_current(verdict, notebook, design) 最新の実行が今の組を指すか。書かない
         +broken() 最新の実行に残る破れ
-        +standing() 最新の実行と、その直す前の実行の読み
+        +standing() 最新の実行と、その直す前の実行の読み。RunStanding を返す
+        +appended(...) 実行を1件足した記録。直す前の実行の番号と差分の種類を決める
+    }
+    class RunStanding {
+        <<enumeration>>
+        broken 最新の実行に破れが残る
+        untouched 直す前の実行が無い
+        outside 差分に直してよい種類の外がある
+        unexplained 差分が無いのに破れが消えた
+        primary_moved 主指標が直す前の実行と違う
+        fixed 直して通った
     }
     class RunRecord {
         <<Entity>>
@@ -456,7 +466,7 @@ classDiagram
         +base_run 直す前の実行の番号。無いことがある
         +diff_from_base: list~DiffKind~ 直す前の実行との差分の種類
         +after_answer 分析者が食い違いに答えた後の最初の実行か
-        +primary: PrimarySnapshot 無いことがある
+        +primary: list~PrimarySnapshot~ 分析設計の primary の指標ごとに1つ。verdict を書かなかった実行は空
         +scan: list~ScanCount~
     }
     class InvariantResult {
@@ -592,7 +602,8 @@ classDiagram
     }
     RunLog "1" *-- "0..*" RunRecord
     RunRecord "1" *-- "0..*" InvariantResult
-    RunRecord "1" *-- "0..1" PrimarySnapshot
+    RunRecord "1" *-- "0..*" PrimarySnapshot
+    RunLog ..> RunStanding : standing() が導く（保存しない）
     RunRecord --> DiffKind
     RunRecord "1" *-- "0..*" ScanCount
     ScanCandidate ..> ScanCount : 実行の記録には種類と件数だけを残す
@@ -619,10 +630,10 @@ classDiagram
 | `RunRecord` | エンティティ | 実行の通し番号で区別する。`verdict_digest` が無い実行（途中で止まった実行）と、`closed` が偽の実行（締めの呼び出しが無い実行）は、破れが無くても「成り立った」とは読まない。`design_digest` は点検の記録と同じ関数（`models/check.py::design_digest`。`COMPARED_FIELDS` だけを hash する）で作る。結果のレビューで状態が変わっても、今の組を指さなくはならない。`base_run` は破れが最初に出た実行の番号で、分析者が食い違いに答えるまで後の実行が引き継ぐ。`design_digest` が直す前の実行と違う実行は、notebook が同じでも `diff_from_base` に `outside` を持つ |
 | `InvariantResult` | 値オブジェクト | `observed` は数だけを持つ。`label` は決めた文字の型に合うものだけを持つ。`not_checkable` は破れに数えない |
 | `DiffKind` | 列挙 | 実行の命令が、直す前の実行の notebook の本文と今の本文を比べて決める。エージェントは申告しない。1つの差分に複数の種類が含まれることがある |
-| `PrimarySnapshot` | 値オブジェクト | 実行ごとに持つ。`RunLog.standing()` が、直す前の実行と最新の実行のこの値を比べる。verdict を書かなかった実行は持たない |
+| `PrimarySnapshot` | 値オブジェクト | 実行ごとに、分析設計の primary の指標ごとに1つ、分析設計の順に持つ（41.1 で、1つからリストに変えた。ADR-0100 の 9）。`RunLog.standing()` が、直す前の実行と最新の実行のこの値を比べる。verdict を書かなかった実行は持たない |
 | `DataScope` | 値オブジェクト | 不変条件の宣言のキーはどれも任意で、型の合わない値は保存の前に拒む。省いたキーは dump に出ず、分析設計の digest に入らない。期間は、列と、始めか終わりの少なくとも片方を組で持つ。知らないキーは残す（ADR-0101） |
 | `MetricMaterial` | 値オブジェクト | 集約の種類（`Aggregation`）に要る数を必ず持つ。`ratio` は分子と分母、`mean` は合計と件数、`sum` は合計、`count` は件数。数は有限で、件数は0以上の整数（ADR-0101） |
-| `RunLog.standing()` | 集約ルートの問い合わせ | 最新の実行と、その `base_run` の実行の2件だけを読む。読む順は「直してよい種類」の節の1〜6である。間の実行は読まない |
+| `RunLog.standing()` | 集約ルートの問い合わせ | 最新の実行と、その `base_run` の実行の2件だけを読む。読む順は「直してよい種類」の節の1〜6である。間の実行は読まない。返す値は `RunStanding` で、読みの順1〜6に1つずつ当たる（41.1 で足した。ADR-0100 の 9） |
 
 ### State Diagram
 
@@ -662,6 +673,15 @@ Story の実装に合わせて埋める。
 
 | モジュール / 関数 | 責務（する） | 境界（しない → 委譲先） |
 |---|---|---|
+| `skills/_shared/design_run.py::run_notebook` | 実行の命令の本体。分析設計と notebook を読み、notebook をサブプロセスで走らせ、評価と走査を呼び、実行の記録に実行を1件足す。直す前の実行の notebook の写しを書く | 不変条件を評価しない → `invariants.evaluate`。走査しない → `scan.scan_run`。直す前の実行の番号を決めない → `RunLog.appended`。データソースに問い合わせない |
+| `skills/_shared/design_run.py::load_runs` | 実行の記録を読む。無い、読めない、リンク、別の分析設計の記録は「無い」と返す | 点検の項目を作らない → `design_check.code_items`（41.6） |
+| `skills/_shared/design_run.py::classify_diff` | 直す前の実行の notebook と今の notebook の差分の種類を返す。41.1 では、本文が違えば `outside` だけを返す | F1〜F3 を分ける規則 → 41.7 |
+| `skills/_shared/design_run.py::with_packages` | notebook が import する名前と `package_allowlist.yaml` から、`--with` に渡す pip 名を決める | 許可リストの外の import を止めない → `/premortem` とエージェントの手順（今のまま） |
+| `src/insight_blueprint/models/run.py::RunLog` | 実行の記録の形と規則。`appended` が直す前の実行の番号と差分の種類を決め、`standing` が最新の実行と直す前の実行の2件を読む | ファイルを読み書きしない → `design_run`。主指標を比べる規則 → 41.7（`_primary_moved`） |
+| `src/insight_blueprint/lineage/channel.py` | 命令と notebook の間で、宣言（`declared.json`）と `RunCapture`（`capture.json`）を渡す。場所は `INSIGHT_RUN_DIR` | 宣言で評価しない → `LineageSession.close`（41.3）。分析設計のファイルを探さない |
+| `skills/_shared/invariants.py::evaluate` | 実行の後に、層 A・B・E を評価する入口。41.1 では空を返す | 中身 → 41.4、41.5。層 C は notebook の中で評価する → `LineageSession.close`（41.3） |
+| `skills/_shared/scan.py::scan_run` | 実行の後に、走査して種類と件数を返す入口。41.1 では空を返す | 中身と、外へ送る前の走査 → 41.8 |
+| `hooks/validate-design.py`、`validate.py::validate_runs_write` | `.insight/designs/*_runs.yaml` への Write・Edit・MultiEdit を、中身を読まずに止める | Bash からの書き込みは見ない（ADR-0100 の 2） |
 | `src/insight_blueprint/models/design.py::DataScope` | 不変条件の宣言のキーを型で検証する。省いたキーを dump から落とす（`DECLARED_KEYS`） | 宣言を評価しない → `LineageSession.close`（41.3）。宣言を画面に出さない → `design_note.py::_data_scope` と `handover.py::_values`（41.11） |
 | `src/insight_blueprint/models/material.py::MetricMaterial` | verdict の `material` の形と、集約の種類ごとに要る数を定める。notebook の契約の例は、構造テストがこの型で確かめる | verdict を読んで検証しない。値を計算し直さない。分析設計の `aggregation` と照らさない → 評価のモジュール（41.5） |
 | `src/insight_blueprint/models/precheck.py::COUNTING_KEYS` | 直しても範囲を変えた印が付かないキーを並べる | 印を読む規則は変えない → `_scope_changes_of`・`changes_scope`（#443〜#446） |
@@ -740,6 +760,9 @@ Story の実装に合わせて書く。
 
 ### Cross-epic decisions (links to ADR)
 
+- [ADR-0100: notebook の実行は実行の命令を通り、実行の記録は命令だけが足す](../adr/0100-the-run-command-alone-writes-the-record-of-the-runs.md):
+  hook は Write と Edit を止め、Bash は止めない。直す前の実行の notebook は写し（`{id}_runs_base.py`）に持つ。命令と notebook は一時フォルダで値を渡す。
+  `RunRecord.primary` をリストにし、`RunLog.standing()` は `RunStanding` を返す（41.1）
 - [ADR-0101: データの範囲は不変条件の宣言を型つきの任意のキーで持ち、省いたキーは digest に入らない](../adr/0101-the-data-scope-declares-invariants-in-typed-optional-keys-left-out-of-the-digest.md): 宣言のキーの型、知らないキーを残すこと、数え方のキーに2つ足すこと、集約の種類の4つの値、値の材料の形（Story 41.2）
 
 ## Test Design Matrix
