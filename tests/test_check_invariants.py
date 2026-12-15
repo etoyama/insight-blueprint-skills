@@ -370,3 +370,42 @@ class TestTheWordsCoverWhatTheRunsHold:
     @pytest.mark.parametrize("kind", list(DiffKind))
     def test_every_kind_of_difference_has_a_word(self, kind: DiffKind) -> None:
         assert DIFF_WORDS[kind]
+
+
+class TestTheRunAgainOfLayerD:
+    """Story 41.10: the item reads layer D from the latest run as any other layer."""
+
+    def test_a_verdict_that_moved_when_run_again_differs_and_says_so(self) -> None:
+        run = _run(
+            2,
+            results=[
+                _result(
+                    "D", "same_verdict_again", "broken", metrics_moved=1, parts_moved=0
+                )
+            ],
+            base_run=2,
+        )
+        item = _item(_log(_run(1), run))
+        assert item.result is CheckResult.differs
+        assert item.note == (
+            "同じ入力で実行し直した結果（手元のデータソースだけ）: 合わなかった。"
+            "同じ分析コードを同じデータで実行し直すと、結果が変わった"
+            "（実行し直して値が変わった指標 1 件、実行し直して変わったほかの欄 0 件）。"
+            "種を渡していない乱数や、行の並び順に頼った計算があると、実行するたびに数が変わる。"
+        )
+
+    def test_a_design_that_was_not_run_again_names_it_among_what_was_not_read(
+        self,
+    ) -> None:
+        run = _run(
+            1,
+            results=[
+                _result("A", "finite_values", numbers=3, non_finite=0),
+                _result("D", "same_verdict_again", "not_checkable"),
+            ],
+        )
+        item = _item(_log(run))
+        assert item.result is CheckResult.agrees
+        assert item.note == (
+            "確かめるものが無かった: 同じ入力で実行し直した結果（手元のデータソースだけ）。"
+        )

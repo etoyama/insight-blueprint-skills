@@ -266,7 +266,9 @@ computation and the review. Its answer is one of three, and only these:
   may fix, a declaration that does not fit the data is fixed in the design, which is the
   analyst's (ADR-0064), and any other change of the notebook waits for the analyst's answer.
   Never run the notebook again on a delegated judgment: that run is the analyst's to ask
-  for once back, whatever the `line` says.
+  for once back, whatever the `line` says. The one run of `design_io run-again`, the
+  first step of the check of the computation, is not the run the analyst asks for: it was
+  done before the check, and what it found is in the `line` already.
 
 When `design_io conclude-delegated` refuses a design because a review of its result holds
 it, the review the analyst asked for has not passed: write a new judgment and set the design

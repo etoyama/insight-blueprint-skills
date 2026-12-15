@@ -12,7 +12,19 @@ subject, `agrees`, `differs` or `not_checkable`
 It asks the analyst nothing, touches no data and changes neither the design nor its status.
 What a difference leads to is asked later, where the design's ending is asked.
 
-1. Read the files the check is for, and keep their `verdict_digest`, `design_digest` and
+1. Run the notebook once more on the same input, so that the check reads whether it
+   writes the same verdict again (数の確かめ, layer D):
+
+```bash
+design_io run-again --id {design_id}
+```
+
+   The command runs it only for a design that reads local sources alone (DuckDB, CSV), and
+   only once while the notebook, the verdict and the design stay as they are: a design that
+   reads any other source is recorded as not checked on every run. Go on to step 2
+   whatever `design_io run-again` prints: the check reads what it found from the record of
+   the runs. When it stops with an error, show the stderr and go on all the same.
+2. Read the files the check is for, and keep their `verdict_digest`, `design_digest` and
    `notebook_digest`:
 
 ```bash
@@ -23,14 +35,14 @@ design_io checked --id {design_id}
    the design and the notebook it checked, so when any of them changed since, `checked` is
    false, and a notebook computed again is checked again even when its verdict stayed as it
    was.
-2. Have the subjects of the brief below read. Start a check agent: a subagent of this
+3. Have the subjects of the brief below read. Start a check agent: a subagent of this
    conversation that did not write the notebook. Give it the brief below, and start it in
    the background when the host lets you. Then `checked_by` is `check_agent`.
    When the host cannot start a subagent, read the three files yourself as the brief says
    and answer in the same form: then `checked_by` is `same_session`, whoever wrote the
    notebook, and the record says that no other agent read it. (`/analysis-notebook` Step 7
    does not read in the agent's place: it leaves the check to Step 2 of this skill.)
-3. Record the reply as *Record the check* says.
+4. Record the reply as *Record the check* says.
 
 #### The brief of a check agent
 

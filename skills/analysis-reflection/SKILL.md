@@ -57,6 +57,7 @@ The `design_io` and `tree_io` references below hold for both reflections.
 | Command | Used for |
 |---------|----------|
 | `get --id ID` | Load design details |
+| `run-again --id ID` | Run the notebook once more on the same input, before the check, for a design that reads local sources only (数の確かめ, layer D); the check reads what it found |
 | `checked --id ID` | Whether the check of the computation is done for the verdict as it is now, and what differs (read-only) |
 | `check --id ID` (stdin JSON) | Record the check of the computation: the reader's items, and the subjects the code decides |
 | `transition --id ID --target S` | Terminal status transition (validated against the form) |

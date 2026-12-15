@@ -33,6 +33,7 @@ from insight_blueprint.models.run import (
     RunStanding,
 )
 from skills._shared.declared_words import DECLARED_WORDS
+from skills._shared.invariants import AGAIN_KIND
 
 # What each kind of invariant is called on the screens. A kind not here is
 # named as it is written, so a run of a newer plugin still reads.
@@ -153,6 +154,10 @@ _READ_AS_IT_IS = (
     "数の確かめで合わなかったのは、分析設計に書いた値だけである。"
     "分析設計の値のほうが違うなら、直すまでは「このまま読む」と答えてよい。"
 )
+# What a break of layer D comes of (the table of the layers of the DesignDoc).
+_EVERY_RUN_OTHERWISE = (
+    "種を渡していない乱数や、行の並び順に頼った計算があると、実行するたびに数が変わる。"
+)
 # The same words as design_note_check.INVARIANT_RESULT_WORDS[not_checkable]:
 # this one opens the list in the note, that one is the result of the row.
 _NOT_READ = "確かめるものが無かった"
@@ -175,6 +180,12 @@ def _broken(result: InvariantResult) -> str:
         return (
             f"{_kind(result)}: {_BROKE}。確かめに渡した表が、"
             "分析コードの中の同じ名前の表と違う。"
+        )
+    if result.kind == AGAIN_KIND:
+        counts = "、".join(_count(n, v) for n, v in result.observed.items())
+        return (
+            f"{_kind(result)}: {_BROKE}。同じ分析コードを同じデータで実行し直すと、"
+            f"結果が変わった（{counts}）。{_EVERY_RUN_OTHERWISE}"
         )
     if not result.observed:
         # 41.3: a declaration that had nothing to be checked against breaks.
