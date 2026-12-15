@@ -197,26 +197,27 @@ own"). Read the JSON and take the first case that fits:
    `notebook_is_base` is false: copy
    `.insight/designs/{design_id}_runs_base.py` over `.insight/notebooks/{design_id}.py`, run the
    command once more, and fix nothing further. When `notebook_is_base` is still false after
-   that run, stop and say that the base notebook could not be put back.
+   that run, stop without Step 6 and say that the base notebook could not be put back.
 2. `stop_fixing` is not empty and `notebook_is_base` is true: fix nothing. The check shows the
    break as a difference. Go on to Step 6.
 3. `base_run` is null, and `exit_code` is not 0 or `wrote_verdict` is false (the notebook stopped
    on an exception, or ended without its verdict): read the traceback, or find why the `verdict`
    cell wrote nothing, fix the cell, and run the command again. Never wrap code in `try`, and never drop rows outside `tracked_pipe` to get past
    an error. Once `base_run` is not null, the command reads the fix of an error as `outside`: leave
-   the error, take the cases below, and say that the notebook stopped and why.
+   the error and take the cases below.
 4. `broken` is empty: go on to Step 6.
 5. A break of `broken` has a `fixable_by` that is not null: in one change, fix every such break
-   with only the change of its kind, and run the command again. The command tells a difference
-   from the base run, so the next notebook still holds these kinds: when a break is left, this
-   case fits once more, and a second change that leaves a break shows as `same_kind_twice`, which
-   case 1 reads.
+   with only the change of its kind, run the command again, and read the new output from case 1
+   down: the command tells a difference from the base run, so a second notebook that leaves a
+   break shows as `same_kind_twice`. When the notebook already holds every change of its kind you
+   can make for a break, leave the break as it is, as in case 6.
 6. Every break of `broken` has a `fixable_by` that is null (in short, `fixable_by` is null): leave
    them as they are and go on to Step 6; the check shows them as differences. Never change a
    `data_scope` declaration that does not fit the data (ADR-0064), nor `judgment`.
 
-Whichever case goes on to Step 6, when `wrote_verdict` is false, skip Step 6 and say that the
-notebook stopped and why: the verdict file is then the one an earlier run wrote.
+Whichever case goes on to Step 6, when `wrote_verdict` is false, skip Step 6: the verdict file is
+then the one an earlier run wrote. When the last run has an `exit_code` that is not 0 or wrote no
+verdict, say that the notebook stopped and why.
 
 Never wait for the analyst because of an invariant: the break goes on in the result, and the
 analyst reads it at the check.

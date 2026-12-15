@@ -186,7 +186,16 @@ class TestStepFiveIsTheFixLoop:
         # The difference is told from the base: a second notebook holds the
         # kinds of the first, so the command ends the fixing there.
         assert re.search(
-            r"second change that leaves a break[^.]*`same_kind_twice`[^.]*case 1",
+            r"read the new output from case 1[^.]*second notebook that leaves a break"
+            r"[^.]*`same_kind_twice`",
+            _step(5),
+        )
+
+    def test_a_break_no_further_change_of_its_kind_fixes_is_left(self) -> None:
+        # The same notebook run again prints the same output: without this
+        # rule the case of a fixable break would fit without end.
+        assert re.search(
+            r"already holds every change of (that|its) kind[^.]*leave the break",
             _step(5),
         )
 
@@ -250,11 +259,13 @@ class TestStepFiveIsTheFixLoop:
         rule = re.search(
             r"[Ww]hichever case[^.]*`wrote_verdict` is false[^.]*skip Step 6", step
         )
-        assert rule and rule.start() > step.index("`fixable_by` is null")
+        last_case = re.search(r"\b6\. ", step)
+        assert rule and last_case and rule.start() > last_case.start()
 
     def test_a_base_that_cannot_be_put_back_ends_the_fixing(self) -> None:
         assert re.search(
-            r"`notebook_is_base` is still false[^.]*stop[^.]*say", _step(5)
+            r"`notebook_is_base` is still false[^.]*stop without Step 6[^.]*say",
+            _step(5),
         )
 
     def test_the_cases_come_in_the_order_stop_exception_clean_fixable_unfixable(
