@@ -344,6 +344,36 @@ class TestWhatMoved:
         }
 
 
+class TestARunAgainIsNoMaterialToStopFixing:
+    """ADR-0104 4: no agent fixes layer D, so a run again gives no reason to stop fixing."""
+
+    def test_a_break_of_layer_d_after_a_fix_that_held_keeps_the_fix(
+        self,
+        insight: Path,
+        launched: Callable[..., Launch],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(
+            design_run, "classify_diff", lambda before, after: [DiffKind.F1]
+        )
+        design_id = _design(insight, LOCAL)
+        fake = launched(
+            insight, design_id, verdict=VERDICT, capture=RunCapture(declared=[BROKEN])
+        )
+        design_run.run_notebook(design_id, insight)
+        _notebook(insight, design_id, "# %% imports\nprint('fixed')\n")
+        fake.capture = RunCapture()
+        fixed = design_run.run_notebook(design_id, insight)
+        assert (fixed["standing"], fixed["stop_fixing"]) == ("fixed", [])
+        fake.verdict = OTHER_VERDICT
+        again = design_run.run_again(design_id, insight)
+        assert again["stop_fixing"] == []
+        # The analyst has the design computed again: no reflect, the base stays.
+        fake.verdict = VERDICT
+        later = design_run.run_notebook(design_id, insight)
+        assert later["stop_fixing"] == []
+
+
 class TestWhenThereIsNothingToRunAgain:
     def test_a_design_with_no_run_is_not_run_again(
         self, insight: Path, launched: Callable[..., Launch]

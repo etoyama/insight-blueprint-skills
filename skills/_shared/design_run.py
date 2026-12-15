@@ -388,6 +388,11 @@ def _reasons_of(log: RunLog, base: RunRecord, run: RunRecord) -> set[FixStop]:
     }
 
 
+def _is_run_again(run: RunRecord) -> bool:
+    """Whether *run* is a run of ``design_io run-again``: it holds what layer D found."""
+    return any(r.kind == invariants.AgainKind.same_verdict_again for r in run.results)
+
+
 def stop_fixing(log: RunLog) -> list[FixStop]:
     """The reasons the runs on the base of the latest run give to stop fixing; [] to go on.
 
@@ -402,7 +407,13 @@ def stop_fixing(log: RunLog) -> list[FixStop]:
     base = log.run(latest.base_run)
     reasons: set[FixStop] = set()
     for run in log.runs:
-        if run.base_run == base.number and run.diff_from_base:
+        # A run again ran the notebook of the run before it: no fix to judge
+        # (ADR-0104 4).
+        if (
+            run.base_run == base.number
+            and run.diff_from_base
+            and not _is_run_again(run)
+        ):
             reasons |= _reasons_of(log, base, run)
     return [reason for reason in FixStop if reason in reasons]
 
@@ -651,7 +662,7 @@ def _verdict_to_compare(run: _Prepared) -> dict[str, object] | NotRunBecause:
         or not log.is_current(verdict=raw, notebook=run.notebook, design=run.data)
     ):
         return NotRunBecause.not_current
-    if any(r.kind == invariants.AgainKind.same_verdict_again for r in latest.results):
+    if _is_run_again(latest):
         return NotRunBecause.ran_again
     try:
         return parse_verdict(raw, path.name)
