@@ -409,10 +409,12 @@ def _broken_json(result: InvariantResult) -> dict[str, Any]:
 def run_json(log: RunLog, exit_code: int) -> dict[str, Any]:
     """What ``design_io run`` prints of the latest run of *log*."""
     run = log.runs[-1]
-    base_primary = None
-    if run.base_run is not None and run.base_run != run.number:
+    base_primary = notebook_is_base = None
+    if run.base_run is not None:
         base = log.run(run.base_run)
-        base_primary = [p.model_dump(mode="json") for p in base.primary]
+        notebook_is_base = run.notebook_digest == base.notebook_digest
+        if run.base_run != run.number:
+            base_primary = [p.model_dump(mode="json") for p in base.primary]
     standing = log.standing()
     return {
         "design_id": log.design_id,
@@ -424,6 +426,9 @@ def run_json(log: RunLog, exit_code: int) -> dict[str, Any]:
         # Told with each break, not kept: the agent does not match a break to a kind.
         "broken": [_broken_json(r) for r in run.broken()],
         "base_run": run.base_run,
+        # A difference may come of the design alone: whether there is a
+        # notebook to put back is told apart from it.
+        "notebook_is_base": notebook_is_base,
         "diff_from_base": [k.value for k in run.diff_from_base],
         "primary": [p.model_dump(mode="json") for p in run.primary],
         "base_primary": base_primary,

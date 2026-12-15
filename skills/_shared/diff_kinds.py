@@ -142,17 +142,6 @@ def _is_plain(node: ast.expr) -> bool:
     return False
 
 
-def _field_key(target: ast.expr) -> str | None:
-    """The key of ``x[...]["key"] = ...``."""
-    if (
-        isinstance(target, ast.Subscript)
-        and isinstance(target.slice, ast.Constant)
-        and isinstance(target.slice.value, str)
-    ):
-        return target.slice.value
-    return None
-
-
 def _base(target: ast.expr) -> ast.Name | None:
     """The name a target is part of: ``results`` for ``results["a"][0]``."""
     while isinstance(target, ast.Subscript | ast.Attribute):
@@ -364,10 +353,13 @@ class _Reader(ast.NodeTransformer):
             base = _base(target)
             if base is not None and base.id in _CONTRACT_NAMES:
                 self.written.add(id(base))
-                if isinstance(target, ast.Subscript):
+                if target is base:
+                    # Only a dict written out here has no other name to be
+                    # read by. An item written later may go into a dict made
+                    # before, so it is no field.
+                    self._slot_literal(node.value)
+                elif isinstance(target, ast.Subscript):
                     self.written.add(id(target.slice))
-                node.value = self._field(_field_key(target), node.value)
-                self._slot_literal(node.value)
         return self.generic_visit(node)
 
     def _slot_literal(self, node: ast.expr) -> None:

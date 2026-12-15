@@ -180,8 +180,9 @@ The command runs the cells from top to bottom in the plugin env, writing `{desig
 the figure PNGs and `.insight/lineage/{design_id}.mmd`. The notebook's prints go to stderr, and stdout
 is one JSON object. The command appends one run to the record `.insight/designs/{design_id}_runs.yaml`;
 no one writes that file by hand. Step 5 reads these keys of the JSON: `exit_code`, `wrote_verdict`,
-`broken` (each break with `fixable_by`, the kind that fixes it or null), `base_run`, `diff_from_base`
-and `stop_fixing`.
+`broken` (each break with `fixable_by`, the kind that fixes it or null), `base_run`,
+`notebook_is_base` (whether the notebook is the one of the base run), `diff_from_base` and
+`stop_fixing`.
 
 ### Step 5: Fix and rerun
 
@@ -192,11 +193,12 @@ You fix only F1 to F3; the exact conditions of each are in
 own"). Read the JSON and take the first case that fits:
 
 1. `stop_fixing` is not empty (it holds `outside`, `primary_moved`, `newly_broken` or
-   `same_kind_twice`) and `diff_from_base` is not empty: copy
+   `same_kind_twice`; a fix that ended without its verdict shows as `primary_moved`) and
+   `notebook_is_base` is false: copy
    `.insight/designs/{design_id}_runs_base.py` over `.insight/notebooks/{design_id}.py`, run the
    command once more, and fix nothing further.
-2. `stop_fixing` is not empty and `diff_from_base` is empty (the notebook is the one of the base run
-   again): fix nothing. The check shows the break as a difference. Go on to Step 6; when
+2. `stop_fixing` is not empty and `notebook_is_base` is true: fix nothing. The check shows the
+   break as a difference. Go on to Step 6; when
    `wrote_verdict` is false, skip Step 6 and say that the notebook stopped and why.
 3. `base_run` is null, and `exit_code` is not 0 or `wrote_verdict` is false (the notebook stopped
    on an exception, or ended without its verdict): read the traceback, fix the cell, and run the
