@@ -389,8 +389,13 @@ def _reasons_of(log: RunLog, base: RunRecord, run: RunRecord) -> set[FixStop]:
 
 
 def _is_run_again(run: RunRecord) -> bool:
-    """Whether *run* is a run of ``design_io run-again``: it holds what layer D found."""
-    return any(r.kind == invariants.AgainKind.same_verdict_again for r in run.results)
+    """Whether *run* is a run of ``design_io run-again``: it holds what layer D found.
+
+    Only a run again holds a result of layer D other than not checkable, so
+    ``RunLog.appended`` and ``check_invariants._not_these`` read the layer
+    where this reads the kind.
+    """
+    return any(r.kind == AgainKind.same_verdict_again for r in run.results)
 
 
 def stop_fixing(log: RunLog) -> list[FixStop]:
@@ -523,26 +528,26 @@ def _running(design_id: str, base: Path) -> Generator[None]:
 _LayerD = Callable[[dict[str, object] | None], InvariantResult]
 
 
-def _record(run: _Prepared, layer_d: _LayerD) -> tuple[RunLog, int]:
+def _record(prepared: _Prepared, layer_d: _LayerD) -> tuple[RunLog, int]:
     """Run the notebook and append the run; the caller holds ``_running``.
 
     *layer_d* gives the result of layer D from the verdict this run wrote.
     """
-    design_id, base = run.design_id, run.base
+    design_id, base = prepared.design_id, prepared.base
     verdict_file = verdict_path(design_id, base)
     verdict_before = _mtime(verdict_file)
     # No write lock while the notebook runs: it may run for minutes.
     with tempfile.TemporaryDirectory() as made:
         run_dir = Path(made)
-        channel.write_declared(run_dir, run.design.data_scope)
+        channel.write_declared(run_dir, prepared.design.data_scope)
         exit_code = _launch(
-            run_command(run.where.resolve(), run.packages),
+            run_command(prepared.where.resolve(), prepared.packages),
             cwd=base.resolve().parent,
             env=os.environ | {channel.RUN_DIR_ENV: made},
         )
         capture = channel.read_capture(run_dir)
     # The record names the notebook that ran; uv may take a while to start it.
-    if read_own_bytes(run.where) != run.notebook:
+    if read_own_bytes(prepared.where) != prepared.notebook:
         raise ValueError(
             f"{design_id}: the notebook changed or went while it ran, so the run is "
             "not recorded: run it again"
@@ -550,31 +555,31 @@ def _record(run: _Prepared, layer_d: _LayerD) -> tuple[RunLog, int]:
     verdict_bytes, verdict = _written_verdict(verdict_file, verdict_before)
     results = [
         *(capture.declared if capture else []),
-        *invariants.evaluate(run.design, verdict, run.text, capture),
+        *invariants.evaluate(prepared.design, verdict, prepared.text, capture),
         layer_d(verdict),
     ]
     with write_lock(base):
         on_file = _log_on_file(design_id, base)
         log = on_file.appended(
-            notebook_digest=file_digest(run.notebook),
+            notebook_digest=file_digest(prepared.notebook),
             verdict_digest=None
             if verdict_bytes is None
             else file_digest(verdict_bytes),
-            design_digest=design_digest(run.data),
+            design_digest=design_digest(prepared.data),
             closed=capture is not None,
             results=results,
-            primary=_primary(run.design, verdict),
-            scan=scan.scan_run(verdict, run.text, capture),
+            primary=_primary(prepared.design, verdict),
+            scan=scan.scan_run(verdict, prepared.text, capture),
             after_answer=_answered_since(design_id, base, on_file.latest()),
-            diff=_diff_against_base(design_id, base, run.text, capture),
+            diff=_diff_against_base(design_id, base, prepared.text, capture),
             created_at=now_jst(),
         )
         latest = log.runs[-1]
         contents = log.model_dump(mode="json")
-        # A record that does not read back would block every later run.
+        # A record that does not read back would block every later prepared.
         RunLog.model_validate(as_written(contents))
         if latest.base_run == latest.number:
-            atomic_write_bytes(base_notebook_path(design_id, base), run.notebook)
+            atomic_write_bytes(base_notebook_path(design_id, base), prepared.notebook)
         atomic_write_yaml(record_path(design_id, base), contents)
     return log, exit_code
 
@@ -589,14 +594,14 @@ def run_notebook(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str,
     not yet for a design of local sources, never for one of another source.
     """
     base = Path(base_dir)
-    run = _prepared(design_id, base)
+    prepared = _prepared(design_id, base)
     not_run = (
         AgainKind.not_run_again_yet
-        if reads_locally(run.design, base)
+        if reads_locally(prepared.design, base)
         else AgainKind.source_not_local
     )
     with _running(design_id, base):
-        log, exit_code = _record(run, lambda _: invariants.not_run_again(not_run))
+        log, exit_code = _record(prepared, lambda _: invariants.not_run_again(not_run))
     return run_json(log, exit_code)
 
 
@@ -612,14 +617,14 @@ def run_again(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, An
     """
     base = Path(base_dir)
     try:
-        run = _prepared(design_id, base)
-        if not reads_locally(run.design, base):
+        prepared = _prepared(design_id, base)
+        if not reads_locally(prepared.design, base):
             return _not_run(design_id, NotRunBecause.not_local)
         with _running(design_id, base):
-            before = _verdict_to_compare(run)
+            before = _verdict_to_compare(prepared)
             if isinstance(before, NotRunBecause):
                 return _not_run(design_id, before)
-            log, exit_code = _record(run, partial(invariants.again_result, before))
+            log, exit_code = _record(prepared, partial(invariants.again_result, before))
     except (ValueError, OSError) as refused:
         return _not_run(design_id, NotRunBecause.refused) | {"refused": str(refused)}
     return run_json(log, exit_code) | {"ran_again": True}
@@ -649,17 +654,19 @@ def _not_run(design_id: str, because: NotRunBecause) -> dict[str, Any]:
     }
 
 
-def _verdict_to_compare(run: _Prepared) -> dict[str, object] | NotRunBecause:
+def _verdict_to_compare(prepared: _Prepared) -> dict[str, object] | NotRunBecause:
     """The verdict a run again is compared with, or why there is none to run again."""
-    log = load_runs(run.design_id, run.base)
-    path = verdict_path(run.design_id, run.base)
+    log = load_runs(prepared.design_id, prepared.base)
+    path = verdict_path(prepared.design_id, prepared.base)
     raw = read_own_bytes(path)
     latest = None if log is None else log.latest()
     if (
         log is None
         or latest is None
         or raw is None
-        or not log.is_current(verdict=raw, notebook=run.notebook, design=run.data)
+        or not log.is_current(
+            verdict=raw, notebook=prepared.notebook, design=prepared.data
+        )
     ):
         return NotRunBecause.not_current
     if _is_run_again(latest):

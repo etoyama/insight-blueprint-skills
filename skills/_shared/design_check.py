@@ -170,19 +170,13 @@ def _runs_now(
     )
 
 
-def invariants_now(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> CheckItem:
-    """The item of the invariants of *design_id*, for its files as they are now.
-
-    What ``record_check`` would write for it at this moment, read the same way
-    (``check_invariants.invariants_item``). Writes nothing.
-    """
-    return _invariants_reading(design_id, base_dir)[0]
-
-
 def invariants_before_a_conclusion(
     design_id: str, base_dir: Path = DEFAULT_BASE_DIR
 ) -> CheckItem:
-    """``invariants_now``, or the run again a conclusion still waits on (ADR-0104).
+    """The item of the invariants for the files as they are now, or the run again a conclusion waits on.
+
+    The item is what ``record_check`` would write for it at this moment, read
+    the same way (``check_invariants.invariants_item``); it writes nothing.
 
     A delegated conclusion is refused on it (``tree_delegation``, US-2 AC 6),
     so the refusal and the check never read a run apart: the check runs the

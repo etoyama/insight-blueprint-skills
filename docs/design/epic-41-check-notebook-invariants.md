@@ -992,7 +992,7 @@ Story 41.6 が「この Story で決めること」として決めた、不変�
   命令が `stop_fixing` を出すこと、走らせる手順を `design_io run` に揃えること（41.7。ADR-0071 の 5 を改める）
 - [ADR-0101: データの範囲は不変条件の宣言を型つきの任意のキーで持ち、省いたキーは digest に入らない](../adr/0101-the-data-scope-declares-invariants-in-typed-optional-keys-left-out-of-the-digest.md): 宣言のキーの型、知らないキーを残すこと、数え方のキーに2つ足すこと、集約の種類の4つの値、値の材料の形（Story 41.2）
 - [ADR-0103: 任された結論は、数の確かめに食い違いが残る分析には書かず、「まだ使わない」にする](../adr/0103-a-delegated-conclusion-waits-for-numbers-that-held.md):
-  `design_io conclude-delegated` が `design_check.invariants_now`（点検と同じ `invariants_item`）で読んで拒み、理由「数の確かめ: {note}」を返す。
+  `design_io conclude-delegated` が `design_check.invariants_now`（点検と同じ `invariants_item`。41.10 で、層 D の走らせ直しも待つ `invariants_before_a_conclusion` に置き換えた）で読んで拒み、理由「数の確かめ: {note}」を返す。
   任された判断では計算し直さない。分析者が「計算し直させる」と答えた分析は、渡し直す前に `reflect` を書く（41.9。ADR-0089 の 2 を広げる）
 - [ADR-0104: 計算の点検の最初の段で、手元のデータソースだけを読む notebook を同じ入力でもう1回走らせる](../adr/0104-the-check-runs-a-notebook-of-local-sources-again-first.md):
   `design_io run-again` が、CSV と DuckDB だけを読む分析を1回走らせ直し、verdict の比べを層 D の結果として新しい実行の `results` に入れる。

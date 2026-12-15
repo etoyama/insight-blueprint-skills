@@ -29,7 +29,7 @@ from insight_blueprint.models.run import (
 )
 from skills._shared import catalog_io, design_io, design_run, invariants
 from skills._shared.check_invariants import invariants_item
-from skills._shared.design_check import invariants_now
+from skills._shared.design_check import invariants_before_a_conclusion
 from skills._shared.design_io import validate_schema
 from tests import test_design_run as _run_tests
 from tests.test_design_run import BROKEN, VERDICT, Launch, _notebook
@@ -317,7 +317,7 @@ class TestTheCheckReadsARunAgainThatWroteNoVerdict:
         self, insight: Path, launched: Callable[..., Launch]
     ) -> None:
         design_id = self._broke_with_no_verdict(insight, launched)
-        item = invariants_now(design_id, insight)
+        item = invariants_before_a_conclusion(design_id, insight)
         assert item.result is CheckResult.differs
         assert item.note.startswith(
             "同じ入力で実行し直した結果（手元のデータソースだけ）: 合わなかった。"
@@ -329,7 +329,7 @@ class TestTheCheckReadsARunAgainThatWroteNoVerdict:
     ) -> None:
         design_id = self._broke_with_no_verdict(insight, launched)
         _notebook(insight, design_id, "# %% imports\nprint('changed')\n")
-        item = invariants_now(design_id, insight)
+        item = invariants_before_a_conclusion(design_id, insight)
         assert item.result is CheckResult.differs
         assert "実行し直した結果" in item.note and "書き換わった" in item.note
 
