@@ -1,0 +1,246 @@
+"""The item of the invariants in a check of the computation (Epic 41, Story 41.6).
+
+``design_io check`` decides it from the record of the runs (ADR-0100): a reader
+never answers it. The item is read in the order of the table under the State
+Diagram of the DesignDoc of Epic 41, top row first:
+
+1. no run on record points at the files as they are now: differs;
+2. a break is left, a declaration has no result of layer C, or the base run
+   reads as a difference (``RunLog.standing``): differs;
+3. the notebook did not reach its closing call, and nothing is declared:
+   not_checkable;
+4. else agrees, naming what could not be checked and what an agent fixed.
+
+The sentence of the item is the one the screens show as it is: what to do
+about it is said in it, so no screen tells one case from another by itself
+(FLOW-0027). Pure: no I/O.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+
+from insight_blueprint.models.check import CheckItem, CheckResult, CheckSubject
+from insight_blueprint.models.design import AnalysisDesign
+from insight_blueprint.models.run import (
+    DECLARED_KINDS,
+    DiffKind,
+    InvariantLayer,
+    InvariantOutcome,
+    InvariantResult,
+    RunLog,
+    RunRecord,
+    RunStanding,
+)
+
+# What each kind of invariant is called on the screens. A kind not here is
+# named as it is written, so a run of a newer plugin still reads.
+KIND_WORDS: Mapping[str, str] = {
+    # Layer A: the numbers of the verdict.
+    "finite_values": "値が数として書かれているか",
+    "interval_bounds": "区間の端",
+    "p_value_range": "p 値の範囲",
+    "judgment_between_lines": "判定と2本の線",
+    "hypothesis_direction": "仮説の向きと主指標の判定",
+    "sample_size_integer": "標本サイズが整数か",
+    # Layer B: the code of the notebook.
+    "join_cardinality": "結合で行が増えないかの指定",
+    "expanding_steps": "行が増えると書いた段",
+    "no_try": "エラーを握りつぶす try",
+    "tracked_row_drops": "記録しないで行を落とす呼び出し",
+    "seeded_random": "乱数の種",
+    # Layer C: the declarations of the design.
+    "grain_unique": "キーの重複",
+    "grain_no_missing": "キーの欠損",
+    "period_within": "期間の外の行",
+    "value_range": "値域の外の行",
+    "dropped_share": "落とした行の割合",
+    "denominator_count": "分母の件数",
+    "close_reads_the_notebook_tables": "最後に渡した表",
+}
+
+# What each count of ``OBSERVED_NAMES`` is called on the screens.
+OBSERVED_WORDS: Mapping[str, str] = {
+    "rows": "行数",
+    "duplicated": "重複",
+    "missing": "欠損",
+    "out_of_range": "範囲外",
+    "rows_before": "落とす前の行数",
+    "rows_after": "落とした後の行数",
+    "share": "割合",
+    "count": "分母の件数",
+    "numbers": "数",
+    "non_finite": "数でない値",
+    "intervals": "区間",
+    "reversed": "端が逆の区間",
+    "level_out_of_range": "水準が 0 と 1 の間に無い区間",
+    "value_outside": "値が外にある区間",
+    "p_values": "p 値",
+    "p_out_of_range": "0 から 1 の外の p 値",
+    "sample_sizes": "標本サイズ",
+    "not_count": "整数でない標本サイズ",
+    "misjudged": "合わない判定",
+    "joins": "結合",
+    "unvalidated": "対応を指定していない結合",
+    "expanding_steps": "行が増えると書いた段",
+    "without_expansion": "結合も展開も無い段",
+    "try_blocks": "try",
+    "untracked_drops": "記録の外で行を落とす呼び出し",
+    "random_calls": "乱数の呼び出し",
+    "unseeded": "種の無い呼び出し",
+    "dropped": "落とした行",
+}
+
+# What an agent changed, by the kind of difference the command told.
+DIFF_WORDS: Mapping[DiffKind, str] = {
+    DiffKind.F1: "結合で行が増えないかの指定",
+    DiffKind.F2: "乱数の種",
+    DiffKind.F3: "結果の欄の取り違え",
+    DiffKind.outside: "直してよい種類の外の書き換え",
+}
+
+_BROKE = "合わなかった"
+_NO_MATERIAL = "確かめる材料が、分析コードの結果に無かった（宣言した列が無い、など）"
+_RUN_AGAIN = "分析コードを実行し直すと確かめられる。"
+_NO_RUN = (
+    f"今の分析コード・結果・分析設計で、分析コードを実行した記録が無い。{_RUN_AGAIN}"
+)
+_NOT_THESE = (
+    "分析コードを実行した記録はあるが、最後に実行した後に、"
+    f"分析コードか結果か分析設計が書き換わった。{_RUN_AGAIN}"
+)
+_NOT_TO_THE_END = "分析コードが最後まで走っていない。"
+_FIX_THE_DESIGN = (
+    "分析設計に書いたキーや値域などが実際のデータと合わないときは、"
+    "直すのは分析設計のほうで、計算し直しても同じく合わない。"
+)
+_NOT_READ = "確かめるものが無かった"
+
+
+def _kind(result: InvariantResult) -> str:
+    word = KIND_WORDS.get(result.kind, result.kind)
+    return f"{word}（{result.label}）" if result.label else word
+
+
+def _count(name: str, value: float) -> str:
+    word = OBSERVED_WORDS.get(name, name)
+    return f"{word} {value} 件" if isinstance(value, int) else f"{word} {value}"
+
+
+def _broken(result: InvariantResult) -> str:
+    if not result.observed:
+        # 41.3: a declaration that had nothing to be checked against breaks.
+        return f"{_kind(result)}: {_BROKE}。{_NO_MATERIAL}。"
+    counts = "、".join(_count(n, v) for n, v in result.observed.items())
+    return f"{_kind(result)}: {_BROKE}。{counts}。"
+
+
+def _declared_kinds(design: AnalysisDesign) -> list[str]:
+    scope = design.data_scope
+    if scope is None:
+        return []
+    return [
+        kind
+        for kind, keys in DECLARED_KINDS.items()
+        if any(getattr(scope, key, None) is not None for key in keys)
+    ]
+
+
+def _unanswered(design: AnalysisDesign, latest: RunRecord) -> list[str]:
+    """The declared kinds of layer C the latest run gives no held or broken for."""
+    answered = {
+        r.kind
+        for r in latest.results
+        if r.layer is InvariantLayer.C
+        and r.outcome is not InvariantOutcome.not_checkable
+    }
+    return [kind for kind in _declared_kinds(design) if kind not in answered]
+
+
+def _of_the_base(log: RunLog, latest: RunRecord, standing: RunStanding) -> str:
+    base = latest.base_run
+    since = f"直す前の分析コード（{base} 番目の実行）"
+    if standing is RunStanding.unexplained:
+        return (
+            f"{since}と分析コードも分析設計も同じなのに、合わなかった所が消えた。"
+            "実行するたびに結果が変わっている。"
+        )
+    if standing is RunStanding.primary_moved:
+        return (
+            f"主指標の判定か標本サイズが、{since}と違う。直したことで結論が変わった。"
+        )
+    said = f"{since}から、エージェントが直してよい種類の外の書き換えがある。"
+    if base is not None and log.run(base).design_digest != latest.design_digest:
+        said += "分析設計を書き換えて実行し直した。"
+    if base is not None and log.run(base).notebook_digest != latest.notebook_digest:
+        said += (
+            "分析コードを書き換えた（直して通った後の書き換えか、"
+            "エージェントの書き換えで出た合わない所を、書き換える前の分析コードに戻して消した）。"
+        )
+    return said + "書き換えたことに問題が無ければ、このまま読んでよい。"
+
+
+def _differs(note: str) -> CheckItem:
+    return CheckItem(
+        subject=CheckSubject.invariants, result=CheckResult.differs, note=note
+    )
+
+
+def invariants_item(
+    design: AnalysisDesign, log: RunLog | None, *, current: bool
+) -> CheckItem:
+    """The item of the invariants, from the record of the runs as it is now.
+
+    *log* is ``design_run.load_runs``; *current* is whether its latest run
+    points at the verdict, the notebook and the design as they are now
+    (``RunLog.is_current``). It is asked before ``standing``: a run that wrote
+    no verdict and broke nothing would read as fixed or untouched.
+    """
+    latest = None if log is None else log.latest()
+    if log is None or latest is None:
+        return _differs(_NO_RUN)
+    if not current:
+        return _differs(_NOT_THESE)
+    standing = log.standing()
+    said = [_broken(r) for r in latest.broken()]
+    if any(r.layer is InvariantLayer.C and r.observed for r in latest.broken()):
+        said.append(_FIX_THE_DESIGN)
+    unanswered = _unanswered(design, latest)
+    if unanswered:
+        words = "、".join(KIND_WORDS.get(k, k) for k in unanswered)
+        said.append(f"分析設計に書いた{words}を確かめた結果が無い。")
+        if not latest.closed:
+            said.append(_NOT_TO_THE_END)
+    if standing in (
+        RunStanding.outside,
+        RunStanding.unexplained,
+        RunStanding.primary_moved,
+    ):
+        said.append(_of_the_base(log, latest, standing))
+    if said:
+        return _differs("".join(said))
+    if not latest.closed:
+        return CheckItem(
+            subject=CheckSubject.invariants,
+            result=CheckResult.not_checkable,
+            note=f"{_NOT_TO_THE_END}段ごとの行数を読む確かめをしていない。",
+        )
+    note = ""
+    if standing is RunStanding.fixed:
+        fixed = "、".join(DIFF_WORDS[k] for k in latest.diff_from_base)
+        note += (
+            "エージェントが直して通った。"
+            f"直す前の分析コードは {latest.base_run} 番目の実行で、直したのは{fixed}。"
+        )
+    unread = list(
+        dict.fromkeys(
+            _kind(r)
+            for r in latest.results
+            if r.outcome is InvariantOutcome.not_checkable
+        )
+    )
+    if unread:
+        note += f"{_NOT_READ}: {'、'.join(unread)}。"
+    return CheckItem(
+        subject=CheckSubject.invariants, result=CheckResult.agrees, note=note
+    )

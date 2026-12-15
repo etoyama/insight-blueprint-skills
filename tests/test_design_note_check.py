@@ -28,8 +28,10 @@ from skills._shared.design_check import CheckReading
 from skills._shared.design_note import CodeCell, DesignNote, NoteVerdict, render_note
 from skills._shared.design_note_check import (
     CHECK_HEADING,
+    CHECK_LEAVES,
     CHECK_RESULT_WORDS,
     CHECK_SUBJECT_WORDS,
+    INVARIANT_RESULT_WORDS,
     NoteCheck,
     check_summary,
 )
@@ -209,6 +211,45 @@ class TestTheSectionOfTheCheck:
         assert "分析設計と違う所は無い" in lead
 
 
+_HELD = "数の確かめ: 合っている。"
+
+
+class TestTheRowOfTheInvariants:
+    """Epic 41 US-2 AC 1: the row says what broke and what an agent fixed."""
+
+    def test_it_is_named_in_the_word_of_the_glossary(self) -> None:
+        assert CHECK_SUBJECT_WORDS[CheckSubject.invariants] == "数の確かめ"
+
+    @pytest.mark.parametrize(
+        ("result", "word"),
+        [
+            ("agrees", "合っている"),
+            ("differs", "合わなかった所がある"),
+            ("not_checkable", "確かめるものが無かった"),
+        ],
+    )
+    def test_its_result_is_said_in_its_own_words(self, result: str, word: str) -> None:
+        note = "" if result == "agrees" else "理由"
+        check = _check(*_all_agree(invariants=_item("invariants", result, note=note)))
+        [row] = [r for r in _rows(_section(_note(check))) if r[0] == "数の確かめ"]
+        assert row[1] == word == INVARIANT_RESULT_WORDS[CheckResult(result)]
+
+    def test_a_fix_that_held_shows_its_sentence(self) -> None:
+        fixed = "エージェントが直して通った。直す前の分析コードは 1 番目の実行で、直したのは乱数の種。"
+        check = _check(*_all_agree(invariants=_item("invariants", note=fixed)))
+        [row] = [r for r in _rows(_section(_note(check))) if r[0] == "数の確かめ"]
+        assert row[1:3] == ["合っている", fixed]
+
+    def test_it_names_no_cell(self) -> None:
+        check = _check(*_all_agree(invariants=_item("invariants", "differs", note="x")))
+        [row] = [r for r in _rows(_section(_note(check))) if r[0] == "数の確かめ"]
+        assert row[3] == "—"
+
+    def test_the_section_says_the_numbers_are_not_counted_again(self) -> None:
+        assert "データから数え直して" in CHECK_LEAVES
+        assert "数の確かめ" in CHECK_LEAVES
+
+
 class TestTheTableOfTheCheck:
     def test_it_has_a_row_for_every_subject_in_the_words_of_the_analyst(self) -> None:
         rows = _rows(_section(_note(TWO_DIFFERENCES)))
@@ -224,7 +265,10 @@ class TestTheTableOfTheCheck:
             CHECK_RESULT_WORDS[CheckResult.differs],
             CHECK_RESULT_WORDS[CheckResult.not_checkable],
         ]
-        assert {r[1] for r in rows[3:]} == {CHECK_RESULT_WORDS[CheckResult.agrees]}
+        assert {r[1] for r in rows[3:]} == {
+            CHECK_RESULT_WORDS[CheckResult.agrees],
+            INVARIANT_RESULT_WORDS[CheckResult.agrees],
+        }
         # Among the differences, the order of the subjects is kept.
         assert [r[0] for r in rows[:2]] == [
             CHECK_SUBJECT_WORDS[CheckSubject.grain],
@@ -330,7 +374,7 @@ class TestADesignThatEndedUnchecked:
     def test_a_check_done_before_it_ended_still_has_its_line(self) -> None:
         said = check_summary(replace(_check(), ended=True))
 
-        assert said == f"{CHECK_HEADING}: 済んだ。分析設計と違う所は無い。"
+        assert said == f"{CHECK_HEADING}: 済んだ。分析設計と違う所は無い。{_HELD}"
 
     def test_its_section_says_it_ended_before_a_check(self) -> None:
         text = squash(_section(_note(NoteCheck(ended=True))).text())
@@ -375,13 +419,43 @@ class TestTheStatusOfTheNote:
             (NoteCheck(), "分析設計どおりに計算したかの点検: まだ済んでいない。"),
             (
                 _check(),
-                "分析設計どおりに計算したかの点検: 済んだ。分析設計と違う所は無い。",
+                "分析設計どおりに計算したかの点検: 済んだ。分析設計と違う所は無い。"
+                "数の確かめ: 合っている。",
             ),
             (
                 TWO_DIFFERENCES,
                 "分析設計どおりに計算したかの点検: 済んだ。分析設計と違う所が 2 つある。"
-                "見比べるものが無かった: 抽出・加工条件。",
+                "見比べるものが無かった: 抽出・加工条件。数の確かめ: 合っている。",
             ),
+            (
+                _check(
+                    *_all_agree(invariants=_item("invariants", "differs", note="x"))
+                ),
+                "分析設計どおりに計算したかの点検: 済んだ。分析設計と違う所は無い。"
+                "数の確かめ: 合わなかった所がある。",
+            ),
+            (
+                _check(
+                    *_all_agree(
+                        invariants=_item("invariants", "not_checkable", note="x")
+                    )
+                ),
+                "分析設計どおりに計算したかの点検: 済んだ。分析設計と違う所は無い。"
+                "数の確かめ: 確かめるものが無かった。",
+            ),
+            (
+                _check(*_all_agree()[:-1]),
+                "分析設計どおりに計算したかの点検: 済んだ。分析設計と違う所は無い。",
+            ),
+        ],
+        ids=[
+            "none",
+            "not done",
+            "agrees",
+            "two",
+            "invariants differ",
+            "invariants not checkable",
+            "saved before the invariants",
         ],
     )
     def test_the_summary_of_the_check_is_one_line(
@@ -559,7 +633,12 @@ def _shown_words_table() -> str:
     "word",
     [
         CHECK_HEADING,
-        *CHECK_SUBJECT_WORDS.values(),
+        # The word of the invariants is Epic 41's: see the test after this one.
+        *(
+            w
+            for s, w in CHECK_SUBJECT_WORDS.items()
+            if s is not CheckSubject.invariants
+        ),
         *CHECK_RESULT_WORDS.values(),
         "この分析コードを書いていないエージェント",
         "この分析コードを書いたのと同じエージェント",
@@ -576,6 +655,21 @@ def _shown_words_table() -> str:
 def test_the_designdoc_lists_each_word_the_screens_show(word: str) -> None:
     """A word the screens add is in the DesignDoc's table, for the human who reads them."""
     assert word in _shown_words_table()
+
+
+# The words Epic 41 adds. The DesignDoc of Epic 36 is closed, so the glossary's
+# table of the words shown to the analyst lists them (ADR-0083).
+_EPIC_41_WORDS = (
+    CHECK_SUBJECT_WORDS[CheckSubject.invariants],
+    *INVARIANT_RESULT_WORDS.values(),
+)
+
+
+@pytest.mark.parametrize("word", _EPIC_41_WORDS)
+def test_the_glossary_lists_each_word_epic_41_shows(word: str) -> None:
+    glossary = (REPO_ROOT / "docs" / "UBIQUITOUS_LANGUAGE.md").read_text("utf-8")
+    shown = glossary.split("## Words shown to the analyst", 1)[1]
+    assert word in shown
 
 
 def test_the_words_are_the_ones_the_human_read_on_the_real_page() -> None:

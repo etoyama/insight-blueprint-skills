@@ -1,0 +1,265 @@
+"""The item of the invariants in a check of the computation (Epic 41, Story 41.6).
+
+US-1 AC 2: a verdict whose files no run on record points at differs. US-2 AC 1:
+a break left differs, named with its counts; a fix that held agrees, with what
+was fixed. US-2 AC 3: a difference outside the kinds an agent may fix differs.
+US-3 AC 2: a declaration with no result of layer C differs. The reading follows
+the table under the State Diagram of the DesignDoc, top row first.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from insight_blueprint.models.check import CheckResult, CheckSubject
+from insight_blueprint.models.design import AnalysisDesign
+from insight_blueprint.models.run import (
+    DECLARED_KINDS,
+    OBSERVED_NAMES,
+    DiffKind,
+    RunLog,
+)
+from skills._shared import invariants
+from skills._shared.check_invariants import (
+    DIFF_WORDS,
+    KIND_WORDS,
+    OBSERVED_WORDS,
+    invariants_item,
+)
+
+_DESIGN = {
+    "id": "LIB-H01",
+    "title": "Holding books longer",
+    "hypothesis_statement": "Holding longer cuts the wait",
+    "hypothesis_background": "Readers wait long",
+    "metrics": [{"target": "wait_days_gap", "tier": "primary"}],
+}
+_SCOPE = {"population": "利用者", "grain": "予約1件", "denominator": "予約の数"}
+
+
+def _design(**scope: object) -> AnalysisDesign:
+    if not scope:
+        return AnalysisDesign.model_validate(_DESIGN)
+    return AnalysisDesign.model_validate(_DESIGN | {"data_scope": _SCOPE | scope})
+
+
+def _result(layer: str, kind: str, outcome: str = "held", **observed: int) -> dict:
+    return {"layer": layer, "kind": kind, "outcome": outcome, "observed": observed}
+
+
+def _run(number: int, **fields: object) -> dict:
+    return {
+        "number": number,
+        "notebook_digest": f"sha256:n{number}",
+        "verdict_digest": f"sha256:v{number}",
+        "design_digest": "sha256:d",
+        "closed": True,
+        "results": [_result("A", "finite_values", numbers=3, non_finite=0)],
+    } | fields
+
+
+def _log(*runs: dict) -> RunLog:
+    return RunLog.model_validate({"design_id": "LIB-H01", "runs": list(runs)})
+
+
+def _item(log: RunLog | None, *, current: bool = True, design=None):
+    return invariants_item(design or _design(), log, current=current)
+
+
+class TestWithoutARunOfTheseFiles:
+    def test_no_record_of_runs_differs_and_says_running_again_checks(self) -> None:
+        item = _item(None, current=False)
+        assert item.subject is CheckSubject.invariants
+        assert item.result is CheckResult.differs
+        assert "実行した記録が無い" in item.note
+        assert "実行し直すと確かめられる" in item.note
+        assert item.cell is None
+
+    def test_a_record_that_points_at_other_files_differs(self) -> None:
+        item = _item(_log(_run(1)), current=False)
+        assert item.result is CheckResult.differs
+        assert "書き換わった" in item.note
+        assert "実行し直すと確かめられる" in item.note
+
+    def test_files_that_changed_win_over_a_break_of_an_older_run(self) -> None:
+        broken = _run(1, results=[_result("C", "grain_unique", "broken", rows=9)])
+        item = _item(_log(broken), current=False)
+        assert "書き換わった" in item.note and "合わなかった" not in item.note
+
+
+class TestABreakLeftDiffers:
+    def test_the_break_is_named_with_its_counts(self) -> None:
+        run = _run(
+            1,
+            results=[
+                _result("C", "grain_unique", "broken", rows=1000, duplicated=12),
+            ],
+        )
+        item = _item(_log(run), design=_design(grain_keys=["book_id"]))
+        assert item.result is CheckResult.differs
+        assert "キーの重複: 合わなかった。行数 1000 件、重複 12 件" in item.note
+
+    def test_the_label_is_shown_beside_the_kind(self) -> None:
+        run = _run(
+            1,
+            results=[
+                {
+                    **_result("C", "grain_no_missing", "broken", rows=10, missing=2),
+                    "label": "book_id",
+                }
+            ],
+        )
+        item = _item(_log(run), design=_design(grain_keys=["book_id"]))
+        assert "キーの欠損（book_id）: 合わなかった。" in item.note
+
+    def test_a_break_without_a_count_says_there_was_nothing_to_check_it_with(
+        self,
+    ) -> None:
+        # 41.3: a declaration checked against no material breaks, with no count.
+        run = _run(1, results=[_result("C", "denominator_count", "broken")])
+        item = _item(
+            _log(run), design=_design(denominator_count={"expected": 9, "tolerance": 0})
+        )
+        assert "分母の件数: 合わなかった。確かめる材料が" in item.note
+
+    def test_a_break_of_a_declaration_says_the_design_is_what_to_fix(self) -> None:
+        run = _run(1, results=[_result("C", "value_range", "broken", rows=5)])
+        item = _item(_log(run), design=_design(ranges={"rate": {"min": 0, "max": 1}}))
+        assert "直すのは分析設計" in item.note
+
+    def test_a_break_of_the_code_says_nothing_of_the_design(self) -> None:
+        run = _run(1, results=[_result("B", "seeded_random", "broken", unseeded=1)])
+        assert "直すのは分析設計" not in _item(_log(run)).note
+
+    def test_a_break_wins_over_a_run_that_did_not_reach_its_end(self) -> None:
+        # The table: a break left differs even without the closing call.
+        run = _run(
+            1,
+            closed=False,
+            results=[_result("A", "p_value_range", "broken", p_out_of_range=1)],
+        )
+        assert _item(_log(run)).result is CheckResult.differs
+
+    def test_an_unknown_kind_is_named_as_written(self) -> None:
+        run = _run(1, results=[_result("E", "new_kind", "broken", rows=1)])
+        assert "new_kind: 合わなかった。" in _item(_log(run)).note
+
+
+class TestADeclarationWithoutItsResult:
+    def test_a_run_that_did_not_reach_its_end_with_a_declaration_differs(
+        self,
+    ) -> None:
+        run = _run(1, closed=False)
+        item = _item(_log(run), design=_design(grain_keys=["book_id"]))
+        assert item.result is CheckResult.differs
+        assert "キーの重複" in item.note and "キーの欠損" in item.note
+        assert "最後まで走っていない" in item.note
+
+    def test_a_declared_kind_that_was_not_checkable_differs(self) -> None:
+        run = _run(1, results=[_result("C", "max_dropped_share_x", "held")])
+        run["results"].append(_result("C", "dropped_share", "not_checkable"))
+        item = _item(_log(run), design=_design(max_dropped_share=0.1))
+        assert item.result is CheckResult.differs
+        assert "落とした行の割合" in item.note
+        assert "最後まで走っていない" not in item.note
+
+    def test_each_declared_key_asks_for_its_own_kinds(self) -> None:
+        results = [_result("C", kind) for kind in DECLARED_KINDS]
+        run = _run(1, results=results)
+        design = _design(
+            grain_keys=["book_id"],
+            denominator_count={"expected": 9, "tolerance": 0},
+            period_column="day",
+            period_start="2026-01-01",
+            ranges={"rate": {"max": 1}},
+            max_dropped_share=0.1,
+        )
+        assert _item(_log(run), design=design).result is CheckResult.agrees
+
+
+class TestARunThatDidNotReachItsEnd:
+    def test_without_a_declaration_it_is_not_checkable(self) -> None:
+        item = _item(_log(_run(1, closed=False)))
+        assert item.result is CheckResult.not_checkable
+        assert "最後まで走っていない" in item.note
+
+
+class TestTheReadingOfTheBaseRun:
+    def _two(self, *, kinds: list[str], design_digest: str = "sha256:d") -> RunLog:
+        base = _run(1, base_run=1, results=[_result("B", "seeded_random", "broken")])
+        latest = _run(2, base_run=1, diff_from_base=kinds, design_digest=design_digest)
+        return _log(base, latest)
+
+    def test_a_run_never_broken_agrees_with_no_note(self) -> None:
+        item = _item(_log(_run(1)))
+        assert item.result is CheckResult.agrees
+        assert item.note == ""
+
+    def test_a_fix_that_held_agrees_and_says_what_was_fixed(self) -> None:
+        item = _item(self._two(kinds=["F1", "F2"]))
+        assert item.result is CheckResult.agrees
+        assert item.note.startswith("エージェントが直して通った。")
+        assert "直す前の分析コードは 1 番目の実行" in item.note
+        assert DIFF_WORDS[DiffKind.F1] in item.note
+        assert DIFF_WORDS[DiffKind.F2] in item.note
+
+    def test_a_difference_outside_the_fixes_differs(self) -> None:
+        item = _item(self._two(kinds=["outside"]))
+        assert item.result is CheckResult.differs
+        assert "直してよい種類の外" in item.note
+        assert "このまま読んでよい" in item.note
+
+    def test_a_design_written_again_says_so(self) -> None:
+        item = _item(self._two(kinds=["outside"], design_digest="sha256:d2"))
+        assert "分析設計を書き換えて" in item.note
+
+    def test_a_notebook_written_again_names_the_two_ways_it_happens(self) -> None:
+        note = _item(self._two(kinds=["outside"])).note
+        assert "分析設計を書き換えて" not in note
+        assert "直して通った後" in note and "戻して消した" in note
+
+    def test_a_break_gone_with_no_difference_differs(self) -> None:
+        base = _run(1, base_run=1, results=[_result("B", "seeded_random", "broken")])
+        latest = _run(2, base_run=1, notebook_digest="sha256:n1")
+        item = _item(_log(base, latest))
+        assert item.result is CheckResult.differs
+        assert "実行するたびに結果が変わっている" in item.note
+
+
+class TestNotCheckableInvariantsAreNamed:
+    def test_an_agreement_names_what_could_not_be_checked(self) -> None:
+        run = _run(
+            1,
+            results=[
+                _result("A", "finite_values"),
+                _result("A", "p_value_range", "not_checkable"),
+                _result("C", "grain_unique", "not_checkable"),
+                _result("C", "grain_no_missing", "not_checkable"),
+            ],
+        )
+        item = _item(_log(run))
+        assert item.result is CheckResult.agrees
+        assert (
+            item.note == "確かめるものが無かった: p 値の範囲、キーの重複、キーの欠損。"
+        )
+
+
+class TestTheWordsCoverWhatTheRunsHold:
+    def _kinds_of_the_code(self) -> set[str]:
+        # Every kind the evaluation gives, read with nothing to read.
+        given = invariants.evaluate(_design(), None, "", None)
+        return {
+            *(r.kind for r in given),
+            *DECLARED_KINDS,
+            "close_reads_the_notebook_tables",
+        }
+
+    def test_every_kind_the_code_gives_has_a_word(self) -> None:
+        assert self._kinds_of_the_code() <= set(KIND_WORDS)
+
+    def test_every_count_has_a_word(self) -> None:
+        assert set(OBSERVED_WORDS) == OBSERVED_NAMES
+
+    @pytest.mark.parametrize("kind", list(DiffKind))
+    def test_every_kind_of_difference_has_a_word(self, kind: DiffKind) -> None:
+        assert DIFF_WORDS[kind]

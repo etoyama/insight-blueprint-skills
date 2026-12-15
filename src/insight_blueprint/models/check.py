@@ -32,10 +32,21 @@ class CheckSubject(StrEnum):
     figures = "figures"
     criterion = "criterion"
     cells = "cells"
+    # Whether the runs of the notebook held their invariants (Epic 41).
+    invariants = "invariants"
 
 
 # The subjects the code decides. A reader's answer never stands for them (ADR-0070 6).
-CODE_SUBJECTS = (CheckSubject.metrics, CheckSubject.figures, CheckSubject.cells)
+CODE_SUBJECTS = (
+    CheckSubject.metrics,
+    CheckSubject.figures,
+    CheckSubject.cells,
+    CheckSubject.invariants,
+)
+
+# The subjects that name no one cell: the order of the cells is read in none of
+# them, and a run that is not on record was read in no cell.
+_READ_IN_NO_CELL = frozenset({CheckSubject.cells, CheckSubject.invariants})
 
 
 def required_subjects(judges: bool) -> frozenset[CheckSubject]:
@@ -79,10 +90,8 @@ class CheckItem(BaseModel):
                 f"note: {self.subject.value} is {self.result.value}, so say what "
                 "differs or why it could not be checked"
             )
-        # The order of the cells is not read in any one of them.
         needs_cell = (
-            self.result is CheckResult.differs
-            and self.subject is not CheckSubject.cells
+            self.result is CheckResult.differs and self.subject not in _READ_IN_NO_CELL
         )
         if needs_cell and not (self.cell or "").strip():
             raise ValueError(
@@ -170,6 +179,10 @@ class DesignCheck(BaseModel):
                 "items: criterion is checked only for a design that judges a hypothesis"
             )
         required = required_subjects(judges=bool(self.judges))
+        if self.judges is None:
+            # A record read back: one saved before Epic 41 holds no invariants
+            # (US-3 AC 4). A writer always says whether the design judges.
+            required -= {CheckSubject.invariants}
         missing = [s.value for s in CheckSubject if s in required and s not in given]
         if missing:
             raise ValueError(f"items: not checked: {', '.join(missing)}")

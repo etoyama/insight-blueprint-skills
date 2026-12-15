@@ -70,8 +70,10 @@ A check agent knows nothing of this conversation. Write its brief from these lin
 - A design that states no `data_scope` gets `population`, `grain` and `denominator` as
   `not_checkable`, with a `note` that the design states none: never work the scope out of
   the other fields.
-- The metrics, the figures and the order of the cells (`metrics`, `figures`, `cells`) are
-  decided by `design_io check` itself: leave them out of the reply.
+- The metrics, the figures, the order of the cells and the invariants (`metrics`, `figures`,
+  `cells`, `invariants`) are decided by `design_io check` itself, the invariants from the
+  record of the runs: leave them out of the reply. The agent never reads the record of the
+  runs, and never says whether the numbers are right.
 - What it never does. It writes no file. It runs no query, reads no file of a source and
   never runs the notebook. It never computes a number again: it reads the code, not the
   values. It never says whether the design is sound, or whether the result is read

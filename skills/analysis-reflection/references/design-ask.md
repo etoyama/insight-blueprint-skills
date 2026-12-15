@@ -27,14 +27,19 @@ first question, above its heading, so that the analyst knows them before answeri
 ([ADR-0071](../../../docs/adr/0071-a-difference-is-shown-before-reading-and-the-review-of-a-result-is-narrowed.md)):
 ```
 結果をこのまま読むか、計算し直させるかを選びます。
-分析コードが、分析設計に書いたことと違う計算をしている所を並べます。
+点検で見つかった所を並べます。分析コードが分析設計に書いたことと違う計算をしている所と、数の確かめで合わなかった所や、まだ確かめていない所です。
 「このまま読む」と答えると、この結果のまま次の問いに進みます。「分析設計どおりに計算し直させる」と答えると、分析コードを直して計算し直し、その結果で問いを聞き直します。
-── 分析設計と違う所 ──
+── 点検で見つかった所 ──
 - {label}: {note}
 このまま読みますか、分析設計どおりに計算し直させますか。
 ```
 - One line for each item of `differences`, with its `label` and `note` as the JSON of Step 2
   gives them. Never reword a `note`, and leave its `cell` out: the design note shows it.
+- The item `invariants` (its `label` is 数の確かめ) is shown like any other, with its `note`
+  as it is. The code wrote in that note what the analyst needs to choose: that running the
+  notebook again checks a result no run is on record for, that a declaration of the design
+  that does not fit the data is fixed in the design, and when reading as it is is fine. Add
+  nothing of your own to it.
 - The choice is 「このまま読む」 or 「分析設計どおりに計算し直させる」. It is asked in the same
   question as 結果から何が言えるか, and adds no question of its own: an answer to the first
   question takes 「このまま読む」.

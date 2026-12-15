@@ -23,7 +23,9 @@ from insight_blueprint.models.check import (
     CheckResult,
     CheckSubject,
 )
-from skills._shared import design_check
+from insight_blueprint.models.design import AnalysisDesign
+from skills._shared import check_invariants, design_check
+from skills._shared.check_invariants import invariants_item
 from skills._shared.design_note_check import CHECK_LEAVES, CHECK_WHAT
 from skills._shared.notebook_files import CONTRACT_CELLS
 from tests.skills._auto import gate_row, handover_item, handover_part
@@ -107,6 +109,17 @@ def _digests(insight: Path, design_id: str) -> dict:
         "design_digest": reading.design_digest,
         "notebook_digest": reading.notebook_digest,
     }
+
+
+def _any_design() -> AnalysisDesign:
+    return AnalysisDesign.model_validate(
+        {
+            "id": "LIB-H01",
+            "title": "Holding books longer",
+            "hypothesis_statement": "A longer hold shortens the wait",
+            "hypothesis_background": "Seven days leave many unclaimed",
+        }
+    )
 
 
 class TestACheckAgentReadsWhatTheCodeCannot:
@@ -500,6 +513,36 @@ class TestADifferenceIsAskedAboutBeforeTheEndings:
     def test_the_endings_gate_names_the_choice(self) -> None:
         _, keep, _ = gate_row("endings")
         assert "read as it is or computed again" in keep
+
+
+class TestTheInvariantsAreAskedInTheSameQuestion:
+    """Epic 41 (Story 41.6): the item of the invariants takes the same two answers.
+
+    The question keeps its one stop and its two answers (DesignDoc Scope). What
+    a difference of the invariants asks for is said in its note, which the code
+    writes: the skill tells no case from another by itself (FLOW-0027).
+    """
+
+    def test_the_list_is_headed_by_what_the_check_found(self) -> None:
+        block = reflection_section(DIFFERENCES)
+        assert "── 点検で見つかった所 ──" in block
+        assert "数の確かめで合わなかった所" in block
+
+    def test_the_line_of_the_invariants_is_shown_as_any_other(self) -> None:
+        assert re.search(
+            r"`invariants`[^.]*数の確かめ[^.]*its `note`[^.]*as it is", _differences()
+        )
+
+    def test_the_note_says_what_running_again_and_the_design_do(self) -> None:
+        # The two sentences the DesignDoc asks of the question are in the note.
+        item = invariants_item(_any_design(), None, current=False)
+        assert "実行し直すと確かめられる" in item.note
+        assert "直すのは分析設計" in check_invariants._FIX_THE_DESIGN
+
+    def test_the_skill_holds_no_sentence_of_the_invariants_of_its_own(self) -> None:
+        differences = _differences()
+        assert "実行し直すと確かめられる" not in differences
+        assert "直すのは分析設計" not in differences
 
 
 class TestAnExecutionAgentAsksBeforeAddingAMetric:

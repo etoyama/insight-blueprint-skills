@@ -43,6 +43,7 @@ CHECK_SUBJECT_WORDS: Mapping[CheckSubject, str] = {
     CheckSubject.figures: "図",
     CheckSubject.criterion: "判定の基準",
     CheckSubject.cells: "分析コードの区切り",
+    CheckSubject.invariants: "数の確かめ",
 }
 
 CHECK_RESULT_WORDS: Mapping[CheckResult, str] = {
@@ -51,6 +52,22 @@ CHECK_RESULT_WORDS: Mapping[CheckResult, str] = {
     # Not "確かめられなかった": after 済んだ it read as a check left half done.
     CheckResult.not_checkable: "見比べるものが無かった",
 }
+
+# The item of the invariants compares nothing with the design: the code counts
+# (Epic 41). The words of the sample the human read with the first draft.
+INVARIANT_RESULT_WORDS: Mapping[CheckResult, str] = {
+    CheckResult.agrees: "合っている",
+    CheckResult.differs: "合わなかった所がある",
+    CheckResult.not_checkable: "確かめるものが無かった",
+}
+
+
+def result_word(item: CheckItem) -> str:
+    """The word of the result of *item*, as the table and the line say it."""
+    if item.subject is CheckSubject.invariants:
+        return INVARIANT_RESULT_WORDS[item.result]
+    return CHECK_RESULT_WORDS[item.result]
+
 
 # What the check is, said the first time the analyst meets it (DesignDoc of Epic 36).
 _COMPARED = (
@@ -66,8 +83,10 @@ CHECKED_BY_WORDS: Mapping[CheckedBy, str] = {
     ),
 }
 CHECK_LEAVES = (
-    "この点検は、数が正しいか（計算し直していない）、分析設計そのものが妥当か、"
-    "結果の解釈が妥当かは確かめていない。"
+    "この点検は、分析設計そのものが妥当か、結果の解釈が妥当かは確かめていない。"
+    "数が正しいかは、データから数え直しては確かめていない。見ているのは、"
+    "実行のたびに行数のつながり・キーの重複・分母の件数などをコードが確かめた結果"
+    "（数の確かめ）だけである。"
 )
 CHECK_NOT_DONE = (
     "いまの分析コードの結果への点検は、まだ済んでいない。"
@@ -121,8 +140,9 @@ def _standing(check: NoteCheck) -> str:
     if not check.checked:
         return "まだ済んでいない。"
     # In the words of the chat's line of the check (/analysis-reflection Step 2).
-    differ = len(check.of_result(CheckResult.differs))
-    unknown = check.of_result(CheckResult.not_checkable)
+    compared = [i for i in check.items if i.subject is not CheckSubject.invariants]
+    differ = sum(1 for i in compared if i.result is CheckResult.differs)
+    unknown = [i for i in compared if i.result is CheckResult.not_checkable]
     said = "済んだ。"
     said += (
         f"分析設計と違う所が {differ} つある。"
@@ -132,6 +152,10 @@ def _standing(check: NoteCheck) -> str:
     if unknown:
         labels = "、".join(CHECK_SUBJECT_WORDS[i.subject] for i in unknown)
         said += f"{CHECK_RESULT_WORDS[CheckResult.not_checkable]}: {labels}。"
+    # A check saved before Epic 41 holds no item of the invariants.
+    for item in check.items:
+        if item.subject is CheckSubject.invariants:
+            said += f"{CHECK_SUBJECT_WORDS[item.subject]}: {result_word(item)}。"
     return said
 
 
@@ -193,7 +217,7 @@ def check_section(
                 (
                     (
                         CHECK_SUBJECT_WORDS[i.subject],
-                        CHECK_RESULT_WORDS[i.result],
+                        result_word(i),
                         i.note or _DASH,
                         _cell(i, note_anchor, shown_cells),
                     )

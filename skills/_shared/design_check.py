@@ -1,9 +1,10 @@
 """The check of the computation: what the code looks at, the record, its reader (ADR-0070).
 
 A check tells whether the notebook computed what its design says. The code
-decides three subjects here, from the design, the verdict and the notebook: the
-metrics, the figures and the order of the cells. A reader (a check agent, or the
-same session) answers the others and ``record_check`` takes them as given.
+decides four subjects here: the metrics, the figures and the order of the cells
+from the design, the verdict and the notebook, and the invariants from the
+record of the runs (Epic 41, ``check_invariants``). A reader (a check agent, or
+the same session) answers the others and ``record_check`` takes them as given.
 
 ``check_reading`` is the one place that tells whether the check of a design is
 done: the analysis note, the tree page and the skills all read it from here.
@@ -27,8 +28,10 @@ from insight_blueprint.models.check import (
     file_digest,
 )
 from insight_blueprint.models.design import TERMINAL_STATUSES, AnalysisDesign
+from insight_blueprint.models.run import RunLog
 from insight_blueprint.validate import validate_schema
 from skills._shared._atomic import atomic_write_yaml, write_lock
+from skills._shared.check_invariants import invariants_item
 from skills._shared.design_files import DEFAULT_BASE_DIR, load_design, read_yaml
 from skills._shared.design_note_check import (
     CHECK_SUBJECT_WORDS,
@@ -121,19 +124,47 @@ def _cells_item(notebook: str | None) -> CheckItem:
 
 
 def code_items(
-    design: AnalysisDesign, verdict: dict, notebook: str | None, notebooks: Path
+    design: AnalysisDesign,
+    verdict: dict,
+    notebook: str | None,
+    notebooks: Path,
+    *,
+    log: RunLog | None,
+    current: bool,
 ) -> list[CheckItem]:
     """The subjects the code decides (``CODE_SUBJECTS``), from what is on file.
 
     *notebook* is the text of the notebook, or None when there is none to read;
     *notebooks* is the folder that holds the figures the verdict lists. The
     metrics and the figures are those the analysis note shows (``notebook_files``).
+    *log* is the record of the runs, and *current* whether its latest run ran
+    the files as they are now (``RunLog.is_current``).
     """
     return [
         _metrics_item(design, verdict),
         _figures_item(design, verdict, notebooks),
         _cells_item(notebook),
+        invariants_item(design, log, current=current),
     ]
+
+
+def _runs_now(
+    design_id: str,
+    base_dir: Path,
+    verdict: bytes,
+    design: dict,
+    notebook: bytes | None,
+) -> tuple[RunLog | None, bool]:
+    """The record of the runs, and whether its latest run ran these files."""
+    # Imported here: design_run imports the evaluation, which a reader of a
+    # check does not need until a check reads the runs.
+    from skills._shared.design_run import load_runs
+
+    log = load_runs(design_id, base_dir)
+    current = log is not None and log.is_current(
+        verdict=verdict, notebook=notebook, design=design
+    )
+    return log, current
 
 
 @dataclass(frozen=True)
@@ -249,6 +280,9 @@ def record_check(
         # the notebook may be written meanwhile too, so the reader may have read
         # earlier ones: its answers are taken only for the files as they are now.
         _refuse_what_was_not_read(design_id, payload, now)
+        log, current = _runs_now(
+            design_id, base_dir, verdict_bytes, data, notebook_bytes
+        )
         items = [
             *_reader_items(payload),
             *code_items(
@@ -256,6 +290,8 @@ def record_check(
                 verdict,
                 None if notebook_bytes is None else text_of(notebook_bytes),
                 notebooks_dir(base_dir),
+                log=log,
+                current=current,
             ),
         ]
         order = list(CheckSubject)
@@ -377,4 +413,40 @@ def check_reading(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> CheckRea
     # A notebook that does not read cannot be told from the one checked.
     except OSError:
         notebook, check = None, None
+    if not _runs_read_as_recorded(
+        design_id, base_dir, check, verdict, design, notebook
+    ):
+        check = None
     return _reading(design_id, verdict, design, notebook, check)
+
+
+def _runs_read_as_recorded(
+    design_id: str,
+    base_dir: Path,
+    check: DesignCheck | None,
+    verdict: bytes | None,
+    design: dict | None,
+    notebook: bytes | None,
+) -> bool:
+    """Whether the item of the invariants reads now as the check recorded it.
+
+    A run added since may leave the verdict, the notebook and the design byte
+    for byte as they were, so the digests alone would keep a reading of the
+    runs that is no longer one. A record saved before Epic 41 holds no item of
+    the invariants, and reads as it did (US-3 AC 4).
+    """
+    recorded = (
+        next((i for i in check.items if i.subject is CheckSubject.invariants), None)
+        if check is not None
+        else None
+    )
+    if recorded is None:
+        return True
+    if verdict is None or design is None:
+        return False
+    try:
+        read = validate_schema(design)
+    except ValueError:
+        return False
+    log, current = _runs_now(design_id, base_dir, verdict, design, notebook)
+    return invariants_item(read, log, current=current) == recorded
