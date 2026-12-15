@@ -317,12 +317,17 @@ compute a missing one ([ADR-0013](../../../docs/adr/0013-verdict-metric-optional
   computes the value again from the `material` and compares the two up to the error of a float, so
   a rounded `value` counts as another number.
 - Groups that split the whole (each row of the whole falls in exactly one group) each write a
-  `material` of the whole's kind, and their figures add up to the whole's; so do their
-  `sample_size`. Groups that overlap, or that leave rows of the whole out, write no `material`:
-  their figures do not add up to the whole's.
+  `material` of the whole's kind, and their figures add up to the whole's. Their `sample_size` is
+  checked to add up only when every row (the whole and each group) writes one. Groups that
+  overlap, or that leave rows of the whole out, write no `material`: their figures do not add up to
+  the whole's. When the whole or any group has no `material` of the whole's kind, the sums are not
+  checked.
 - The denominator of the primary metric's `material` (`denominator` of a `ratio`, `count` of a
   `mean` or a `count`) is the rows of the last step marked `"denominator"`: narrow the rows in
-  that step, not after it.
+  that step, not after it. A `sum` has no denominator, so its `material` is not compared with
+  the step. When the `material` of the metrics name a denominator of more than one value (a share
+  of visits and a mean per order), the denominator is not compared with the step; it is not a
+  break.
 - **Each item is independent and optional.** Some methods define no effect size or no interval —
   then leave that key out. Never write `null`, `0`, or a placeholder for an item you cannot compute.
 - **An item is all-or-nothing.** `effect_size` without `kind`, or `interval` without `kind` or

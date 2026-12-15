@@ -419,6 +419,39 @@ class CapturedStep(BaseModel):
         return mark
 
 
+# The cells of the contract that run after df_clean is made. A step of any
+# other cell counts as a step that made df_clean, so a notebook cannot drop
+# rows unseen by naming a cell of its own.
+_CELLS_AFTER_CLEAN = frozenset({"analysis", "viz", "verdict", "lineage"})
+# The cells that run until raw_df is made.
+_CELLS_UNTIL_RAW = frozenset({"imports", "data_load"})
+
+
+def steps_from_raw_to_clean(
+    steps: Sequence[CapturedStep], raw_rows: int
+) -> list[CapturedStep]:
+    """The steps of the main table that ran on raw_df and made df_clean.
+
+    Layer C counts the rows they drop and layer B chains their rows, so both
+    read the same steps (Story 41.5).
+
+    A step of the cells until raw_df made raw_df itself (a filter at load),
+    so its rows are not rows of raw_df: those steps count only from the first
+    one that starts at the rows of raw_df, which ran after raw_df was made.
+    """
+    out: list[CapturedStep] = []
+    on_raw = False
+    for step in steps:
+        if step.table or step.cell in _CELLS_AFTER_CLEAN:
+            continue
+        if step.cell in _CELLS_UNTIL_RAW and not on_raw:
+            if step.rows_before != raw_rows:
+                continue
+            on_raw = True
+        out.append(step)
+    return out
+
+
 class JoinRecord(BaseModel):
     """What one join of the notebook counted."""
 

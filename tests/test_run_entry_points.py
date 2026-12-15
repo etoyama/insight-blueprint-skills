@@ -27,4 +27,7 @@ def test_evaluate_reads_the_verdict_the_code_the_steps_and_the_material() -> Non
     assert {r.outcome.value for r in results if r.layer.value in "AE"} == {
         "not_checkable"
     }
-    assert {r.outcome.value for r in results[-6:-3]} == {"not_checkable"}
+    from_the_steps = {"step_chain", "rows_grow_when_declared", "join_expectation"}
+    assert {r.outcome.value for r in results if r.kind in from_the_steps} == {
+        "not_checkable"
+    }

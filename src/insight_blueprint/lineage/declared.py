@@ -22,7 +22,7 @@ import pandas as pd
 from pydantic import ValidationError
 
 from insight_blueprint.models.design import DataScope, ExpectedCount
-from insight_blueprint.models.material import MetricMaterial, denominator_of
+from insight_blueprint.models.material import MetricMaterial, single_denominator
 from insight_blueprint.models.run import (
     DECLARED_KINDS,
     CapturedStep,
@@ -30,18 +30,13 @@ from insight_blueprint.models.run import (
     InvariantOutcome,
     InvariantResult,
     safe_label,
+    steps_from_raw_to_clean,
 )
 
 _Observed = dict[str, int | float]
 # What a check says: whether it held, and the counts it saw.
 _Check = Callable[[], tuple[bool, _Observed]]
 
-# The cells of the contract that run after df_clean is made. A step of any
-# other cell counts as a step that made df_clean, so a notebook cannot drop
-# rows unseen by naming a cell of its own.
-_CELLS_AFTER_CLEAN = frozenset({"analysis", "viz", "verdict", "lineage"})
-# The cells that run until raw_df is made.
-_CELLS_UNTIL_RAW = frozenset({"imports", "data_load"})
 # The contract names of the two tables the closing call takes.
 _TABLE_NAMES = ("raw_df", "df_clean")
 
@@ -270,28 +265,6 @@ def _dropped_share(
     return held, {"rows_before": raw_rows, "dropped": dropped, "share": float(share)}
 
 
-def steps_from_raw_to_clean(
-    steps: Sequence[CapturedStep], raw_rows: int
-) -> list[CapturedStep]:
-    """The steps of the main table that ran on raw_df and made df_clean.
-
-    A step of the cells until raw_df made raw_df itself (a filter at load),
-    so its rows are not rows of raw_df: those steps count only from the first
-    one that starts at the rows of raw_df, which ran after raw_df was made.
-    """
-    out: list[CapturedStep] = []
-    on_raw = False
-    for step in steps:
-        if step.table or step.cell in _CELLS_AFTER_CLEAN:
-            continue
-        if step.cell in _CELLS_UNTIL_RAW and not on_raw:
-            if step.rows_before != raw_rows:
-                continue
-            on_raw = True
-        out.append(step)
-    return out
-
-
 def _denominator_count(
     steps: Sequence[CapturedStep], results: object, expected: ExpectedCount | None
 ) -> tuple[bool, _Observed]:
@@ -314,16 +287,17 @@ def _counted_denominator(
     metrics = results.get("metrics") if isinstance(results, Mapping) else None
     if not isinstance(metrics, Mapping):
         return None
-    found: set[int | float] = set()
-    for entry in metrics.values():
-        material = entry.get("material") if isinstance(entry, Mapping) else None
-        if material is None:
-            continue
-        try:
-            parsed = MetricMaterial.model_validate(material)
-        except ValidationError:
-            continue
-        number = denominator_of(parsed)
-        if number is not None:
-            found.add(number)
-    return found.pop() if len(found) == 1 else None
+    return single_denominator(
+        _material(entry.get("material")) if isinstance(entry, Mapping) else None
+        for entry in metrics.values()
+    )
+
+
+def _material(material: object) -> MetricMaterial | None:
+    """The material the notebook wrote; None when there is none or it does not read."""
+    if material is None:
+        return None
+    try:
+        return MetricMaterial.model_validate(material)
+    except ValidationError:
+        return None

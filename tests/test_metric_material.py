@@ -11,6 +11,7 @@ from insight_blueprint.models.material import (
     denominator_of,
     figures_of,
     recomputed,
+    single_denominator,
 )
 
 
@@ -110,6 +111,41 @@ class TestTheFormulaOfEachKind:
     ) -> None:
         assert denominator_of(MetricMaterial.model_validate(material)) == denominator
 
-    def test_the_figures_a_kind_sums_are_the_ones_it_needs(self) -> None:
-        assert figures_of(Aggregation.ratio) == ("numerator", "denominator")
-        assert figures_of(Aggregation.mean) == ("total", "count")
+    @pytest.mark.parametrize(
+        ("kind", "figures"),
+        [
+            (Aggregation.ratio, ("numerator", "denominator")),
+            (Aggregation.mean, ("total", "count")),
+            (Aggregation.sum, ("total",)),
+            (Aggregation.count, ("count",)),
+        ],
+    )
+    def test_the_figures_a_kind_sums_are_the_ones_it_needs(
+        self, kind: Aggregation, figures: tuple[str, ...]
+    ) -> None:
+        assert figures_of(kind) == figures
+
+
+class TestTheOneDenominatorOfTheMetrics:
+    """Layers C and E read the denominator of the metrics the same way (Story 41.5)."""
+
+    def _of(self, *materials: dict | None) -> float | None:
+        return single_denominator(
+            None if m is None else MetricMaterial.model_validate(m) for m in materials
+        )
+
+    def test_metrics_of_one_denominator_give_it(self) -> None:
+        ratio = {"aggregation": "ratio", "numerator": 3, "denominator": 100}
+        mean = {"aggregation": "mean", "total": 30.0, "count": 100}
+        assert self._of(ratio, mean, None) == 100
+
+    def test_metrics_of_two_denominators_give_none(self) -> None:
+        ratio = {"aggregation": "ratio", "numerator": 3, "denominator": 1000}
+        mean = {"aggregation": "mean", "total": 30.0, "count": 100}
+        assert self._of(ratio, mean) is None
+
+    def test_a_sum_names_none_and_is_left_out(self) -> None:
+        ratio = {"aggregation": "ratio", "numerator": 3, "denominator": 100}
+        assert self._of(ratio, {"aggregation": "sum", "total": 9.0}) == 100
+        assert self._of({"aggregation": "sum", "total": 9.0}) is None
+        assert self._of() is None

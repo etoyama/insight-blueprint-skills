@@ -140,6 +140,15 @@ class TestTheValueAgreesWithItsMaterial:
             _one(_layer_e({"rate": metric}, design), "material_value").outcome is broken
         )
 
+    def test_a_count_is_equal_or_not_at_all(self) -> None:
+        design = _design({"target": "rate", "aggregation": "count"})
+        metric = {
+            "value": 12.0000000001,
+            "material": {"aggregation": "count", "count": 12},
+        }
+        result = _one(_layer_e({"rate": metric}, design), "material_value")
+        assert result.outcome is broken
+
     def test_each_group_is_computed_again_and_counted(self) -> None:
         metric = _row(
             0.2,
@@ -219,6 +228,32 @@ class TestAMaterialThatCannotBeRead:
         assert result.outcome is broken
         assert result.observed["unreadable"] == 1
         assert result.observed["materials"] == 1
+
+
+class TestANumberTooLargeToRead:
+    """A verdict may write any number: none stops the run (US-1, the run is recorded)."""
+
+    @pytest.mark.parametrize(
+        "material",
+        [
+            '{"aggregation": "count", "count": 1' + "0" * 5000 + "}",
+            '{"aggregation": "count", "count": 1' + "0" * 400 + "}",
+            '{"aggregation": "mean", "total": 1.0, "count": 1' + "0" * 400 + "}",
+        ],
+    )
+    def test_a_count_too_large_for_a_float_is_unreadable(self, material: str) -> None:
+        # Written by hand: json.dumps refuses more than 4300 digits.
+        raw = '{"metrics": {"rate": {"value": 1.5, "material": ' + material + "}}}"
+        verdict = parse_verdict(raw.encode(), "v.json")
+        results = [
+            r
+            for r in evaluate(_design(), verdict, "", _capture(100))
+            if r.layer is InvariantLayer.E
+        ]
+        result = _one(results, "material_value")
+        assert result.outcome is broken
+        assert result.observed["unreadable"] == 1
+        assert _one(results, "denominator_rows").outcome is not_checkable
 
 
 class TestWhatIsNotChecked:
@@ -351,6 +386,46 @@ class TestTheDenominatorIsTheMarkedStep:
             "denominator_rows",
         )
         assert result.outcome is held
+
+    def test_primary_metrics_of_two_denominators_are_not_checkable(self) -> None:
+        design = _design(
+            {"target": "rate", "aggregation": "ratio"},
+            {"target": "aov", "aggregation": "mean"},
+        )
+        aov = {
+            "value": 2.5,
+            "material": {"aggregation": "mean", "total": 250.0, "count": 100},
+        }
+        metrics = {"rate": _row(0.3, 300, 1000), "aov": aov}
+        results = _layer_e(metrics, design, _capture(1000))
+        assert _one(results, "denominator_rows").outcome is not_checkable
+        assert _one(results, "denominator_rows", "aov").outcome is not_checkable
+
+    def test_any_metric_of_another_denominator_leaves_it_unchecked(self) -> None:
+        # As layer C reads it: every metric of the verdict, not the primary only.
+        design = _design(
+            {"target": "rate", "aggregation": "ratio"},
+            {"target": "other", "tier": "secondary"},
+        )
+        other = {"value": 0.5, "material": _ratio(5, 10)}
+        metrics = {"rate": _row(0.3, 30, 100), "other": other}
+        result = _one(_layer_e(metrics, design, _capture(100)), "denominator_rows")
+        assert result.outcome is not_checkable
+
+    def test_primary_metrics_of_one_denominator_are_each_compared(self) -> None:
+        design = _design(
+            {"target": "rate", "aggregation": "ratio"},
+            {"target": "aov", "aggregation": "mean"},
+        )
+        aov = {
+            "value": 2.5,
+            "material": {"aggregation": "mean", "total": 250.0, "count": 100},
+        }
+        results = _layer_e(
+            {"rate": _row(0.3, 30, 100), "aov": aov}, design, _capture(100)
+        )
+        assert _one(results, "denominator_rows").outcome is held
+        assert _one(results, "denominator_rows", "aov").outcome is held
 
     def test_a_mean_counts_its_rows(self) -> None:
         design = _design({"target": "rate", "aggregation": "mean"})

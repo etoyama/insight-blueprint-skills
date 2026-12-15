@@ -39,7 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each primary metric and each of its groups that writes a `material`, it holds whether the `value` is the one the
   material gives (up to the error of a float, so the contract now asks for an unrounded `value`), whether the
   material's kind is the design's `aggregation`, whether groups that each write a material add up to the whole, and
-  whether the denominator is the rows of the last step marked `"denominator"`. A run with no closing call, and a
+  whether the denominator the metrics share is the rows of the last step marked `"denominator"` (metrics of
+  two denominators are not compared). A run with no closing call, and a
   metric with no `material`, say `not_checkable`; a `material` that does not read is a break (#468).
 - **A design may declare, in `data_scope`, what a machine can hold the data to.** Seven optional keys sit
   beside the three sentences: `grain_keys`, `denominator_count` (`expected` and `tolerance`), `period_column`,

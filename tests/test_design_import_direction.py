@@ -128,3 +128,18 @@ def test_the_entry_points_of_a_run_import_neither_the_command_nor_its_body() -> 
     for module in ("invariants", "scan"):
         imports = _top_level_imports(module)
         assert not [n for n in imports if "design_io" in n or "design_run" in n]
+
+
+def test_design_io_imports_without_pandas() -> None:
+    # The plugin runs design_io without the notebook extra (bin/design_io).
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; sys.modules['pandas'] = None; import skills._shared.design_io",
+        ],
+        capture_output=True,
+        text=True,
+        cwd=SHARED.parent.parent,
+    )
+    assert result.returncode == 0, result.stderr

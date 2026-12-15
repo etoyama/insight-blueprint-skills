@@ -91,6 +91,14 @@ class TestTheDesignSkillSaysHowToDeclare:
             assert f"`{kind.value}`" in row
         assert "free text" in row
 
+    def test_a_free_text_aggregation_is_computed_by_the_kind_of_its_material(
+        self,
+    ) -> None:
+        # Story 41.5: the run computes the value again whatever the design says.
+        step = section(_read_skill("analysis-design"), "### Step 2: ")
+        row = unwrap(" ".join(table_row(step, "`metrics`")))
+        assert said_together(row, "free text", "material", "not compared")
+
 
 class TestTheContractAsksForTheMaterial:
     """US-5 AC 1: a metric and a group row may hold the material of their value."""
@@ -136,6 +144,19 @@ class TestTheContractAsksForTheMaterial:
         text = self._items()
         assert said_together(text, "groups", "split", "add up")
         assert said_together(text, "overlap", "no `material`")
+
+    def test_a_group_without_material_or_size_leaves_the_sum_unchecked(self) -> None:
+        text = self._items()
+        assert said_together(text, "group", "no `material`", "not checked")
+        assert said_together(text, "`sample_size`", "every row", "checked")
+
+    def test_denominators_of_two_values_are_not_compared(self) -> None:
+        assert said_together(
+            self._items(), "denominator", "more than one value", "not compared"
+        )
+
+    def test_a_sum_names_no_denominator(self) -> None:
+        assert said_together(self._items(), "`sum`", "no denominator")
 
     def test_the_denominator_is_the_rows_of_the_marked_step(self) -> None:
         assert said_together(self._items(), "denominator", '`"denominator"`', "rows")

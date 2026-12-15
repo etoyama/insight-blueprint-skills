@@ -23,9 +23,6 @@ from collections.abc import Callable, Iterator, Mapping
 from functools import partial
 from itertools import groupby, pairwise
 
-from pydantic import ValidationError
-
-from insight_blueprint.lineage.declared import steps_from_raw_to_clean
 from insight_blueprint.models.design import AnalysisDesign, Metric, MetricTier
 from insight_blueprint.models.material import (
     Aggregation,
@@ -33,6 +30,7 @@ from insight_blueprint.models.material import (
     denominator_of,
     figures_of,
     recomputed,
+    single_denominator,
 )
 from insight_blueprint.models.run import (
     InvariantLayer,
@@ -40,6 +38,7 @@ from insight_blueprint.models.run import (
     Judgment,
     RunCapture,
     safe_label,
+    steps_from_raw_to_clean,
 )
 from skills._shared import invariants_code
 from skills._shared.invariant_counts import Observed, counted
@@ -268,14 +267,11 @@ def _step_chain(capture: RunCapture) -> Observed | None:
     # start a subset of it anew, and one that made raw_df is no step on it, so
     # the chain is the one layer C counts the dropped rows on.
     main = steps_from_raw_to_clean(capture.steps, raw)
-    rows = [
-        raw,
-        *(n for step in main for n in (step.rows_before, step.rows_after)),
-        clean,
-    ]
-    gaps = sum(
-        after != before for after, before in zip(rows[::2], rows[1::2], strict=True)
-    )
+    # Each step starts at the rows the one before it ended at; df_clean ends
+    # at the rows the last one ended at.
+    ends = [raw, *(step.rows_after for step in main)]
+    starts = [*(step.rows_before for step in main), clean]
+    gaps = sum(end != start for end, start in zip(ends, starts, strict=True))
     others = sorted((s for s in capture.steps if s.table), key=lambda s: s.table)
     chained = len(main)
     for _, steps in groupby(others, key=lambda s: s.table):
@@ -329,6 +325,9 @@ def step_results(capture: RunCapture | None) -> list[InvariantResult]:
 # --- layer E: the value computed again from its material -----------------------
 
 
+_FIGURES = ("numerator", "denominator", "total", "count")
+
+
 def _material(row: Entry) -> MetricMaterial | None:
     """The material *row* writes, read as the contract types it; None if it is none.
 
@@ -338,22 +337,31 @@ def _material(row: Entry) -> MetricMaterial | None:
     raw = row.get("material")
     if not isinstance(raw, Mapping):
         return None
-    plain = {k: json.loads(v) if isinstance(v, Number) else v for k, v in raw.items()}
     try:
-        return MetricMaterial.model_validate(plain)
-    except ValidationError:
+        plain = {
+            k: json.loads(v) if isinstance(v, Number) else v for k, v in raw.items()
+        }
+        material = MetricMaterial.model_validate(plain)
+        # A count a float cannot hold cannot be compared with a value.
+        figures = [getattr(material, name) for name in _FIGURES]
+        if not all(math.isfinite(float(f)) for f in figures if f is not None):
+            return None
+    # More digits than int() reads, a count beyond a float, or no material
+    # (a ValidationError is a ValueError).
+    except (ValueError, OverflowError):
         return None
+    return material
 
 
 def _agree(stated: float | None, computed: float | None) -> bool:
     """Whether two figures are one, up to the rounding of a float sum.
 
-    A count is whole on both sides and must be equal. No value is one only
+    A count, computed as a whole number, must be equal. No value is one only
     with no value: a share of nothing states none.
     """
     if stated is None or computed is None:
         return stated is None and computed is None
-    if isinstance(computed, int) and float(stated).is_integer():
+    if isinstance(computed, int):
         return stated == computed
     return math.isclose(stated, computed, rel_tol=1e-9, abs_tol=1e-12)
 
@@ -405,18 +413,41 @@ def _groups_add_up(entry: Entry) -> Observed | None:
     return {"groups": len(groups), "sums_off": off}
 
 
-def _denominator_rows(entry: Entry, capture: RunCapture | None) -> Observed | None:
+def _denominator_rows(
+    entry: Entry, capture: RunCapture | None, shared: float | None
+) -> Observed | None:
+    # *shared* is the denominator every metric of the verdict names, read as
+    # layer C reads it: metrics of two denominators have no one step to match.
     marked = [s for s in capture.steps if s.mark == "denominator"] if capture else []
     material = _material(entry)
-    denominator = None if material is None else denominator_of(material)
-    if not marked or denominator is None:
+    if not marked or material is None or denominator_of(material) is None:
+        return None
+    if shared is None:
         return None
     rows = marked[-1].rows_after
     return {
         "rows_after": rows,
-        "count": denominator,
-        "denominator_off": int(not _agree(denominator, rows)),
+        "count": shared,
+        "denominator_off": int(not _agree(shared, rows)),
     }
+
+
+def _material_checks(
+    metric: Metric, capture: RunCapture | None, shared: float | None
+) -> tuple[tuple[str, tuple[str, ...], Check], ...]:
+    return (
+        (
+            "material_value",
+            ("unreadable", "mismatched", "aggregation_differs"),
+            partial(_material_value, metric=metric),
+        ),
+        ("groups_add_up", ("sums_off",), _groups_add_up),
+        (
+            "denominator_rows",
+            ("denominator_off",),
+            partial(_denominator_rows, capture=capture, shared=shared),
+        ),
+    )
 
 
 def material_results(
@@ -430,24 +461,13 @@ def material_results(
     target of the design, never a name of a group the verdict holds.
     """
     written = dict(verdict_metrics(dict(verdict))) if verdict is not None else {}
+    shared = single_denominator(_material(entry) for entry in written.values())
     results: list[InvariantResult] = []
     for metric in design.metrics:
         if metric.tier is not MetricTier.primary:
             continue
         entry = written.get(metric.target)
-        checks: tuple[tuple[str, tuple[str, ...], Check], ...] = (
-            (
-                "material_value",
-                ("unreadable", "mismatched", "aggregation_differs"),
-                partial(_material_value, metric=metric),
-            ),
-            ("groups_add_up", ("sums_off",), _groups_add_up),
-            (
-                "denominator_rows",
-                ("denominator_off",),
-                partial(_denominator_rows, capture=capture),
-            ),
-        )
+        checks = _material_checks(metric, capture, shared)
         results += [
             counted(
                 InvariantLayer.E,
