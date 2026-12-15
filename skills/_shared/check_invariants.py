@@ -49,6 +49,14 @@ KIND_WORDS: Mapping[str, str] = {
     "no_try": "エラーを握りつぶす try",
     "tracked_row_drops": "記録しないで行を落とす呼び出し",
     "seeded_random": "乱数の種",
+    # Layer B: the step records and joins the closing call hands over (41.5).
+    "step_chain": "段ごとの行数のつながり",
+    "rows_grow_when_declared": "行が増えた段が、増えると書いていたか",
+    "join_expectation": "結合のキーの重複",
+    # Layer E: the primary metric computed again from its material (41.5).
+    "material_value": "主指標の値を材料から計算し直した値",
+    "groups_add_up": "グループの合計と全体",
+    "denominator_rows": "分母と、印を付けた段の行数",
     # Layer C: the declarations of the design.
     "grain_unique": "キーの重複",
     "grain_no_missing": "キーの欠損",
@@ -89,6 +97,19 @@ OBSERVED_WORDS: Mapping[str, str] = {
     "random_calls": "乱数の呼び出し",
     "unseeded": "種の無い呼び出し",
     "dropped": "落とした行",
+    "steps": "段",
+    "gaps": "行数がつながらない所",
+    "grown": "行が増えた段",
+    "undeclared": "増えると書いていない段",
+    "unexpected_duplicates": "キーが重複した結合",
+    "materials": "材料",
+    "unreadable": "読めない材料",
+    "mismatched": "材料から計算した値と合わない値",
+    "aggregation_differs": "分析設計と違う集約",
+    "aggregation_unchecked": "集約の種類を確かめられない値",
+    "groups": "グループ",
+    "sums_off": "グループの合計が全体と合わない数",
+    "denominator_off": "印を付けた段の行数と合わない分母",
 }
 
 # What an agent changed, by the kind of difference the command told.
