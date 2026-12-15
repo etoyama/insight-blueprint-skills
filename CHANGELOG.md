@@ -92,7 +92,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/analysis-notebook` (Step 4 and 5), `/data-lineage` and the brief of an execution agent no longer call
   `uv run ... python .insight/notebooks/{id}.py`, and the agent no longer passes `--with`: the command adds
   it for the allowlisted packages the notebook imports. Step 5 of `/analysis-notebook` reads the JSON of
-  the command (`stop_fixing`, `exit_code`, `broken`) and fixes only the three kinds; a notebook run
+  the command (`stop_fixing`, `notebook_is_base`, `base_run`, `exit_code`, `wrote_verdict`, `broken`) and fixes only the three kinds; a notebook run
   another way leaves no run on record, and the check of the computation shows that as a difference (#470).
 - **`tree_io` is split into `tree_round` and `tree_write`, with no change in behaviour.** The commands of
   `python -m skills._shared.tree_io` and what they print stay the same. A test now keeps each Python module of

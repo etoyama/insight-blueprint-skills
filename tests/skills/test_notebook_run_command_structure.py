@@ -234,8 +234,19 @@ class TestStepFiveIsTheFixLoop:
         # After a base run the command reads the fix of an error as `outside`.
         assert re.search(r"`base_run` is null[^.:]*`exit_code` is not 0", _step(5))
 
-    def test_a_restored_run_without_a_verdict_records_nothing(self) -> None:
-        assert re.search(r"`wrote_verdict` is false[^.]*Step 6", _step(5))
+    def test_no_case_goes_on_to_step_six_without_the_verdict_of_this_run(self) -> None:
+        # With a base run a stop is left alone, in any case that goes on:
+        # the verdict file would be the one an earlier run wrote.
+        step = _step(5)
+        rule = re.search(
+            r"[Ww]hichever case[^.]*`wrote_verdict` is false[^.]*skip Step 6", step
+        )
+        assert rule and rule.start() > step.index("`fixable_by` is null")
+
+    def test_a_base_that_cannot_be_put_back_ends_the_fixing(self) -> None:
+        assert re.search(
+            r"`notebook_is_base` is still false[^.]*stop[^.]*say", _step(5)
+        )
 
     def test_the_cases_come_in_the_order_stop_exception_clean_fixable_unfixable(
         self,

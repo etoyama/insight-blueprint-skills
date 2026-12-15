@@ -275,24 +275,29 @@ class _Reader(ast.NodeTransformer):
         if self._open():
             join = join_sides(node, self.names, self.sessions)
             if join is not None:
-                node = self._joined(node, join[0], self._is_counted(node))
+                node = self._joined(node, join[0], self._session_of(node))
             else:
                 name = dotted(node.func, self.names)
                 for place in seed_places(node, name, self.names) or ():
                     self.seeds.append(_seed(_take(node, place)))
         return self.generic_visit(node)
 
-    def _is_counted(self, join: ast.Call) -> bool:
-        """Whether *join* is the merge of a lineage session, which counts its rows."""
+    def _session_of(self, join: ast.Call) -> str | None:
+        """The lineage session whose merge *join* is, which counts its rows; None for a plain join."""
         func = join.func
-        return (
+        if (
             isinstance(func, ast.Attribute)
             and isinstance(func.value, ast.Name)
             and func.value.id in self.sessions
-        )
+        ):
+            return func.value.id
+        return None
 
-    def _joined(self, call: ast.Call, side: ast.expr | None, counted: bool) -> ast.Call:
+    def _joined(
+        self, call: ast.Call, side: ast.expr | None, session: str | None
+    ) -> ast.Call:
         """*call* as ``\\0join(left, right, **keywords)``, or as it is when it cannot be named."""
+        counted = session is not None
         func = call.func
         args = list(call.args)
         if any(isinstance(a, ast.Starred) for a in args) or any(
@@ -317,13 +322,6 @@ class _Reader(ast.NodeTransformer):
             keywords[name] = value
         rest = rest[len(named) :]
         keywords.setdefault("how", ast.Constant("inner"))
-        session = (
-            func.value.id
-            if counted
-            and isinstance(func, ast.Attribute)
-            and isinstance(func.value, ast.Name)
-            else None
-        )
         self.joins.append(("counted" if counted else "plain", session, _word(side)))
         return ast.copy_location(
             ast.Call(

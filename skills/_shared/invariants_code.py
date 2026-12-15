@@ -485,7 +485,7 @@ def _seeded(
     call: ast.Call,
     name: str | None,
     names: Mapping[str, str],
-    seeded_families: Set[str],
+    families: Set[str],
 ) -> bool | None:
     """Whether *call* draws with a seed; None for a call that draws nothing.
 
@@ -496,7 +496,7 @@ def _seeded(
     if places is not None:
         return any(not is_none(seed_at(call, place)) for place in places)
     family = seed_family(call, name, names)
-    return None if family is None else family in seeded_families
+    return None if family is None else family in families
 
 
 Reader = Callable[[_Code], Observed | None]

@@ -196,13 +196,13 @@ own"). Read the JSON and take the first case that fits:
    `same_kind_twice`; a fix that ended without its verdict shows as `primary_moved`) and
    `notebook_is_base` is false: copy
    `.insight/designs/{design_id}_runs_base.py` over `.insight/notebooks/{design_id}.py`, run the
-   command once more, and fix nothing further.
+   command once more, and fix nothing further. When `notebook_is_base` is still false after
+   that run, stop and say that the base notebook could not be put back.
 2. `stop_fixing` is not empty and `notebook_is_base` is true: fix nothing. The check shows the
-   break as a difference. Go on to Step 6; when
-   `wrote_verdict` is false, skip Step 6 and say that the notebook stopped and why.
+   break as a difference. Go on to Step 6.
 3. `base_run` is null, and `exit_code` is not 0 or `wrote_verdict` is false (the notebook stopped
-   on an exception, or ended without its verdict): read the traceback, fix the cell, and run the
-   command again. Never wrap code in `try`, and never drop rows outside `tracked_pipe` to get past
+   on an exception, or ended without its verdict): read the traceback, or find why the `verdict`
+   cell wrote nothing, fix the cell, and run the command again. Never wrap code in `try`, and never drop rows outside `tracked_pipe` to get past
    an error. Once `base_run` is not null, the command reads the fix of an error as `outside`: leave
    the error, take the cases below, and say that the notebook stopped and why.
 4. `broken` is empty: go on to Step 6.
@@ -211,6 +211,9 @@ own"). Read the JSON and take the first case that fits:
 6. Every break of `broken` has a `fixable_by` that is null (in short, `fixable_by` is null): leave
    them as they are and go on to Step 6; the check shows them as differences. Never change a
    `data_scope` declaration that does not fit the data (ADR-0064), nor `judgment`.
+
+Whichever case goes on to Step 6, when `wrote_verdict` is false, skip Step 6 and say that the
+notebook stopped and why: the verdict file is then the one an earlier run wrote.
 
 Never wait for the analyst because of an invariant: the break goes on in the result, and the
 analyst reads it at the check.

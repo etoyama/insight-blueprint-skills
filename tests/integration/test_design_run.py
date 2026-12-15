@@ -373,7 +373,7 @@ def test_a_filter_added_with_the_fix_is_outside_and_the_base_is_put_back(
     assert [r["fixable_by"] for r in third["broken"]] == ["F1"]
 
 
-def test_a_design_changed_after_a_break_does_not_keep_the_base_being_put_back(
+def test_a_design_changed_after_a_break_tells_the_notebook_is_already_the_base(
     insight: Path,
 ) -> None:
     notebook = _write_notebook(insight, _fix_notebook(_UNCHECKED))
