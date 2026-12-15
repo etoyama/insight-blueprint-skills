@@ -183,3 +183,72 @@ def test_the_run_records_the_kinds_and_counts_of_the_scan_and_no_value(
     record = (insight / "designs" / f"{DESIGN_ID}_runs.yaml").read_text("utf-8")
     for value in (email, "hanako", "AKIA"):
         assert value not in record
+# Story 41.3: the closing call hands the command layer C.
+
+CLOSING_CALL = "\nsession.close(raw_df=raw_df, df_clean=df_clean, results=results)\n"
+
+
+def _declare(insight: Path, **keys: object) -> None:
+    path = insight / "designs" / f"{DESIGN_ID}_hypothesis.yaml"
+    design = yaml.safe_load(path.read_text("utf-8"))
+    design["data_scope"].update(keys)
+    atomic_write_yaml(path, design)
+
+
+def _layer_c(insight: Path) -> dict[tuple[str, str], str]:
+    record = yaml.safe_load(
+        (insight / "designs" / f"{DESIGN_ID}_runs.yaml").read_text("utf-8")
+    )
+    run = record["runs"][0]
+    assert run["closed"] is True
+    return {
+        (r["kind"], r["label"]): r["outcome"]
+        for r in run["results"]
+        if r["layer"] == "C"
+    }
+
+
+def test_a_closed_notebook_hands_over_the_layer_c_results(insight: Path) -> None:
+    _declare(
+        insight,
+        grain_keys=["group"],
+        ranges={"value": {"min": 0, "max": 100}},
+        max_dropped_share=0.25,
+    )
+    text = _repoint(FIXTURE.read_text(encoding="utf-8")) + CLOSING_CALL
+    _write_notebook(insight, text)
+    result = design_run.run_notebook(DESIGN_ID, insight)
+    assert result["exit_code"] == 0 and result["closed"] is True
+    layer_c = _layer_c(insight)
+    assert layer_c[("grain_unique", "")] == "broken"
+    assert layer_c[("grain_no_missing", "group")] == "held"
+    assert layer_c[("value_range", "value")] == "held"
+    assert layer_c[("dropped_share", "")] == "held"
+    assert layer_c[("period_within", "")] == "not_checkable"
+    assert [r["kind"] for r in result["broken"]] == ["grain_unique"]
+
+
+def test_a_design_without_declared_keys_breaks_nothing(insight: Path) -> None:
+    text = _repoint(FIXTURE.read_text(encoding="utf-8")) + CLOSING_CALL
+    _write_notebook(insight, text)
+    design_run.run_notebook(DESIGN_ID, insight)
+    layer_c = _layer_c(insight)
+    assert layer_c and set(layer_c.values()) == {"not_checkable"}
+
+
+def test_a_notebook_that_does_not_close_is_not_closed(insight: Path) -> None:
+    _declare(insight, grain_keys=["group"])
+    _write_notebook(insight, _repoint(FIXTURE.read_text(encoding="utf-8")))
+    result = design_run.run_notebook(DESIGN_ID, insight)
+    assert result["closed"] is False
+
+
+def test_a_notebook_that_hands_another_table_to_close_breaks(insight: Path) -> None:
+    text = (
+        _repoint(FIXTURE.read_text(encoding="utf-8"))
+        + "\nsession.close(raw_df=raw_df, df_clean=df_clean.copy(), results=results)\n"
+    )
+    _write_notebook(insight, text)
+    design_run.run_notebook(DESIGN_ID, insight)
+    layer_c = _layer_c(insight)
+    assert layer_c[("close_reads_the_notebook_tables", "df_clean")] == "broken"

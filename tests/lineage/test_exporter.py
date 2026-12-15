@@ -195,13 +195,9 @@ class TestOtherTables:
     def test_steps_of_a_table_chain_from_their_own_start_node(self) -> None:
         session = _make_session(name="main")
         _add_step(session, reason="a", rows_before=100, rows_after=90)
-        _add_step(
-            session, reason="t1", rows_before=50, rows_after=40, table="orders"
-        )
+        _add_step(session, reason="t1", rows_before=50, rows_after=40, table="orders")
         _add_step(session, reason="b", rows_before=90, rows_after=80)
-        _add_step(
-            session, reason="t2", rows_before=40, rows_after=30, table="orders"
-        )
+        _add_step(session, reason="t2", rows_before=40, rows_after=30, table="orders")
         lines = export_lineage_as_mermaid(session).strip().split("\n")
         assert lines == [
             "graph LR",
