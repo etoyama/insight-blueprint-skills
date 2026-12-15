@@ -170,6 +170,15 @@ class TestPeriod:
     def test_a_text_column_is_parsed(self) -> None:
         assert self._check(["2026-01-15", "2026-01-31"]).outcome is HELD
 
+    def test_a_text_column_may_mix_dates_and_moments(self) -> None:
+        # The first value must not fix a format the later ones then fail.
+        result = self._check(["2026-01-15", "2026-01-31 23:59:00", "2026-01-02T08:00"])
+        assert result.outcome is HELD
+
+    def test_a_text_that_is_not_iso_is_out_of_range(self) -> None:
+        # 01/02/2026 reads as January or February by locale: it is not guessed.
+        assert self._check(["2026-01-15", "01/02/2026"]).outcome is BROKEN
+
     def test_a_text_that_does_not_parse_is_out_of_range(self) -> None:
         result = self._check(["2026-01-15", "not a date"])
         assert result.outcome is BROKEN

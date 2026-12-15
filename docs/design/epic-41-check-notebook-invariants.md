@@ -525,31 +525,44 @@ classDiagram
     }
     class RunCapture {
         <<Value Object>>
-        +steps: list~StepRecord~
+        +steps: list~CapturedStep~
         +joins: list~JoinRecord~
         +declared: list~InvariantResult~ 層 C の結果
         +raw_rows raw_df の行数
-        +direction hypothesis_direction
+        +clean_rows df_clean の行数（41.3 で足した）
+        +hypothesis_direction
     }
     class StepRecord {
         <<Value Object>>
         +rows_before
         +rows_after
+        +reason 段の理由。実行の命令には渡さない
         +cell どの cell の段か（足す）
         +table どの表の段か（足す。無ければ主の表）
         +expands 行が増えると宣言したか（足す）
-        +mark 段の名前（足す。無いことがある）
+        +mark 段の名前（足す。無いことがある。denominator だけ）
+    }
+    class CapturedStep {
+        <<Value Object>>
+        +rows_before
+        +rows_after
+        +function_name 段の関数の名前
+        +cell
+        +table
+        +expands
+        +mark
     }
     class JoinRecord {
         <<Value Object>>
         +expect 1:1 / m:1 / m:m
         +rows_left
         +rows_after
-        +duplicated_right_keys 右の表で重複したキーの数
+        +duplicated_left_keys 左の表で、キーがほかの行と重なる行の数（41.3 で足した）
+        +duplicated_right_keys 右の表で、キーがほかの行と重なる行の数
     }
     class LineageSession {
-        +merge(left, right, on, expect) 件数を記録し、例外を出さない（足す）
-        +mark(name) 段に名前を付ける（足す）
+        +merge(left, right, on, expect, how) 件数を記録し、例外を出さない（足す）
+        +mark(name) 直前の段に名前を付ける（足す）
         +close(raw_df, df_clean, results) 渡された宣言で層 C を評価する（足す）
     }
     class DataScope {
@@ -612,7 +625,8 @@ classDiagram
     ScanCandidate --> ScanKind
     ScanCount --> ScanKind
     LineageSession ..> RunCapture : close が渡す
-    RunCapture "1" *-- "0..*" StepRecord
+    RunCapture "1" *-- "0..*" CapturedStep
+    StepRecord ..> CapturedStep : close が理由と時刻を落として写す
     RunCapture "1" *-- "0..*" JoinRecord
     RunCapture ..> RunRecord : 実行の命令が results に写す
     LineageSession ..> DataScope : close が、実行の命令から渡された宣言で評価する
@@ -679,6 +693,9 @@ Story の実装に合わせて埋める。
 | `skills/_shared/design_run.py::with_packages` | notebook が import する名前と `package_allowlist.yaml` から、`--with` に渡す pip 名を決める | 許可リストの外の import を止めない → `/premortem` とエージェントの手順（今のまま） |
 | `src/insight_blueprint/models/run.py::RunLog` | 実行の記録の形と規則。`appended` が直す前の実行の番号と差分の種類を決め、`standing` が最新の実行と直す前の実行の2件を読む | ファイルを読み書きしない → `design_run`。主指標を比べる規則 → 41.7（`_primary_moved`） |
 | `src/insight_blueprint/lineage/channel.py` | 命令と notebook の間で、宣言（`declared.json`）と `RunCapture`（`capture.json`）を渡す。場所は `INSIGHT_RUN_DIR` | 宣言で評価しない → `LineageSession.close`（41.3）。分析設計のファイルを探さない |
+| `src/insight_blueprint/lineage/tracker.py::LineageSession` | 段の記録と結合の記録を持つ。`merge` は結合の件数を数え、例外を出さない。`mark` は直前の段に決めた語の名前を付ける。`close` は受けた3つの表から `RunCapture` を組み、`channel.hand_over` で命令に渡す。notebook が別の表を渡したら破れにする | 宣言を評価しない → `lineage/declared.py::evaluate_declared`。結合の件数を期待と照らさない、段の連続を確かめない → `invariants.evaluate`（41.5）。分析設計のファイルを探さない → `channel.declared_scope` |
+| `src/insight_blueprint/lineage/declared.py::evaluate_declared` | 層 C を評価する。宣言（`DataScope`）、`df_clean`、`raw_df` の行数、段の記録、`results` の値の材料だけを読み、`DECLARED_KINDS` の順に結果を返す。宣言の無い種類は確かめられない、宣言があるのに確かめる材料が無いものは破れにする | データソースを読まない。例外を外へ出さない。層 A・B・E → `invariants.evaluate`（41.4、41.5）。点検の項目を作らない → `design_check.code_items`（41.6） |
+| `src/insight_blueprint/lineage/exporter.py::export_lineage_as_mermaid` | 段の記録から lineage の図を書く。主の表でない表の段は、その表の始めのノードからの別の鎖にする | 行数を確かめない → `invariants.evaluate`（41.5） |
 | `skills/_shared/invariants.py::evaluate` | 実行の後に、層 A・B・E を評価する入口。41.1 では空を返す | 中身 → 41.4、41.5。層 C は notebook の中で評価する → `LineageSession.close`（41.3） |
 | `skills/_shared/scan.py::scan_run` | 実行の後に、verdict の文字、`data_load` 以外の cell、締めの呼び出しの文字と、verdict の群の行を走査し、`ScanKind` の4つの件数を返す（0件も返す）。群の行は分析ノートと同じ規則で読む | 記録に書かない → `RunLog.appended`。場所と伏せた先頭を返さない。journal を読まない（実行の後の走査は実行が作ったものだけを見る） |
 | `skills/_shared/scan.py::scan_sent` | 送るファイルの本文（文字参照と escape を戻した行）と、そのファイルに表が載る分析設計の群の行を走査し、場所・種類・件数・伏せた先頭と承認の画面の1行を返す | ファイルを読まない・書き換えない（本文は命令が渡す）。送ることを止めない → 分析者の承認（ADR-0016） |
@@ -813,6 +830,40 @@ Story の実装に合わせて書く。
   `data_prep` で件数を数えるだけの式（`raw_df["id"].dropna().nunique()`）も削減と数えて破れにする（代入した結果の行き先は追わない）。
   表示のための `df_clean.sample(5)` も種の無い乱数と数える。直してよい種類の F2（定数の種を足す）で害なく直せるため。
   段の関数は、`tracked_pipe` に渡した関数（`def`、名前に代入した lambda、`functools.partial` に包んだ関数、その場の lambda）と、それが名前で呼ぶ notebook の関数で、行の削減・多対多の結合・行が増える段の3つが同じ読み方を使う。関数を作って返す関数（`tracked_pipe(make(a), ...)`）の段は読めず、段の関数が無いものとして読む。段の関数が呼ぶ補助の関数を段の外からも直接呼ぶと、その中の削減は段の中と読んで数えない（見逃す側の穴）。`random.Random(1).sample(...)` は `DataFrame.sample` と読み違えて種が無いと数える。
+### Decision: layer-c-is-evaluated-by-the-closing-call-from-the-declaration-alone
+
+Story 41.3 が「この Story で決めること」として決めた、層 C の判定の細部と、命令に渡す形。
+
+- What:
+  1. 締めの呼び出しは `session.close(raw_df=raw_df, df_clean=df_clean, results=results)` で、キーワード引数3つだけを受ける。確かめるキーと列は、命令が渡した宣言（`channel.declared_scope()`）からだけ決まる。`__main__` の `raw_df`・`df_clean` と別の表を渡した実行は、`close_reads_the_notebook_tables` の破れにする。
+  2. 層 C の種類と、答える宣言のキーの対応を `models/run.py::DECLARED_KINDS` に持つ。`grain_unique`・`grain_no_missing`（`grain_keys`）、`period_within`（期間の3つのキー）、`value_range`（`ranges`）、`dropped_share`（`max_dropped_share`）、`denominator_count`（`denominator_count`）。`evaluate_declared` は、この順に必ず全部の種類を返す。
+  3. 宣言の無い種類は `not_checkable` を1件返す。宣言があるのに確かめる材料が無いもの（宣言した列が `df_clean` に無い、`df_clean` が表でない、分母を数える段も材料も無い、評価の途中で例外が出た）は、`observed` が空の `broken` にする。`not_checkable` にすると、notebook が列の名前を変えるだけで破れが消える。
+  4. ラベルは宣言にある列の名前（`grain_keys`・`period_column`・`ranges` のキー）を `safe_label` に通したものだけ。型に合わない列の名前（空白を含むなど）は空のラベルになる。段の名前は `STEP_MARKS` の語（`denominator` だけ）に限り、自由な名前を受けない。`observed` の名前は `OBSERVED_NAMES` に限る。
+  5. 期間は両端の日を含む。`period_start` の 0:00 以上、`period_end` の翌日の 0:00 未満を期間の中と読む（終わりの日の 23:59:59.999999 は中）。タイムゾーンつきの列は、変換せずに書かれた時刻で比べる。日時の型でない列は ISO 8601 として読み、読めない値は範囲外に数える（`01/02/2026` のように月日の順を推測する形は読まない）。欠損は `missing` に数え、破れにしない。
+  6. 値域は両端を含む。数でない列は数に直し、直せない値は範囲外に数える。欠損は `missing` に数え、破れにしない。
+  7. 落とした行の割合は、主の表（`table` が空）の、`data_prep` の cell の段（cell が分からない段を含む）が減らした行数の合計を、`raw_df` の行数で割る。上限と同じ値は成り立つ（分数で比べ、浮動小数の誤差で端が動かない）。`raw_df` が 0 行なら割合は 0 とする。
+  8. 分母の件数は、`denominator` の名前を付けた段の後の行数を読む。その段が無ければ、`results["metrics"]` の値の材料が示す分母（`ratio` は `denominator`、`mean` と `count` は `count`）がちょうど1つの数のときに、その数を読む。許容幅は `expected × (1 − tolerance)` 以上 `expected × (1 + tolerance)` 以下で、両端を含み、丸めない。10進で計算する（期待 1000・許容 0.05 で 950 と 1050 は成り立ち、949 と 1051 は破れる）。
+  9. 命令に渡す段の形（`CapturedStep`）は、行数、段の関数の名前、cell の名前、表の名前、`expands`、段の名前を持ち、段の理由と時刻を持たない。cell の名前は、段が走ったときの `__main__` の行から、その上の `# %% <名前>` を読んで決める。`RunCapture` に `clean_rows`（`df_clean` の行数）を、`JoinRecord` に `duplicated_left_keys` を足した。
+  10. `session.merge` は pandas の `validate` を使わない。期待（`expect`）と件数を照らして破れにするのは、段の記録を読む層 B（41.5）である。
+- Why: US-3 AC 2・AC 3 と US-1 AC 3〜5。判断1（どの不変条件も実行を例外で止めない）。
+- Criteria: 破れが notebook の書き方で消えないこと（US-3 AC 3）、実行の記録に行の値が入らないこと（US-1 AC 5）、同じ入力で同じ結果になること（US-1 AC 3）。決め手は1つ目で、3 と 1 の後半はそのために足した。
+- Affected modules: `src/insight_blueprint/lineage/tracker.py`、`src/insight_blueprint/lineage/declared.py`、`src/insight_blueprint/lineage/exporter.py`、`src/insight_blueprint/models/run.py`、`skills/analysis-notebook/references/notebook-contract.md`
+- Alternatives considered: 宣言があるのに確かめられないものを `not_checkable` にする（列の名前を変えると破れが消える）。段の名前を自由な文字にする（`safe_label` は形しか見ないので、行の値が名前に入る）。`StepRecord` を1つの型のまま命令に渡す（段の理由が `capture.json` に入る。型で落とせない）。落とした行の割合を `raw_df` と `df_clean` の行数の差で出す（行を増やす結合が、落とした行を打ち消す）。文字の日付を形式の推測で読む（最初の値が形式を決め、後の値が読めずに範囲外になる。合成の notebook で実際に起きた）。
+- Consequences: 欠損だけの日付の列や値の列は破れにならない（粒度のキーの欠損は `grain_no_missing` が見る）。空白を含む列の名前を2つ以上 `ranges` に宣言すると、結果のラベルが空になり、どの列の結果かを記録から読めない。`1:1` の結合を確かめるために `duplicated_left_keys` を足したが、キーの欠損は数えない。`close` の後に `df_clean` を作り直す notebook は確かめない（`close` は `lineage` の cell の最後に書く、と契約に書いた）。エージェントが `capture.json` を直接書けることは、ADR-0100 の残る穴のままである。
+
+#### 千万行の表での計測（Story 41.3、2026-12-15）
+
+層 C の全部の種類（粒度のキー、期間、値域2列、落とした行の割合、分母の件数）を、1000万行・5列（整数2、日時1、小数2。メモリ上で 343 MB）の合成の表で評価した。
+Apple M4（メモリ 24 GB）、Python 3.14.0、pandas 3.1.2。表を作った後に `evaluate_declared` を3回続けて呼び、1回ごとの時間と、プロセスの最大のメモリ（`ru_maxrss`）を読んだ。
+
+| 粒度のキー | 1回の時間（3回） | 評価の前のメモリ | 最大のメモリ |
+|---|---|---|---|
+| 整数の列2つ（`user_id`、`day`） | 1.25 秒、1.15 秒、1.40 秒 | 865 MB | 1722 MB |
+| 整数の列1つ（`user_id`） | 0.51 秒、0.43 秒、0.40 秒 | 867 MB | 939 MB |
+
+- キーが2つのときに増える約 860 MB は、`DataFrame.duplicated` がキーの組を1つの表に写して hash するためで、表の大きさの約2.5倍である。キーが1つなら約 70 MB しか増えない。
+- 時間は表を読み込む時間に比べて小さい。メモリは、キーが複数の分析で表の2〜3倍の空きが要る。足りなければ notebook は例外（`MemoryError`）で落ちずに、`_run` が `grain_unique` を `observed` が空の破れにする。
+- 測っていないもの: 文字のキー（hash が重く、メモリも増える）、3つ以上のキー、1億行。文字の日付の列（ISO 8601 の解析が入る）。
 
 ### Decision: the-line-of-a-small-group-is-five
 
@@ -854,7 +905,7 @@ Story の実装に合わせて書く。
 |---|---|---|---|
 | Story 41.1 | ✓ | ✓ | —（命令を呼ぶ skill がまだ無い。走らせる手順を命令に切り替えるのは Story 41.7） |
 | Story 41.2 | ✓ | ✓ | —（利用者が触る流れを足さない。宣言を評価する 41.3 と、検算の 41.5 の後に、Story をまたぐ流れで通す） |
-| Story 41.3 | ☐ | ☐ | ☐ |
+| Story 41.3 | ✓ | ✓ | —（締めの呼び出しを書く手順を持つ skill は 41.7 が切り替える。Story をまたぐ流れで通す） |
 | Story 41.4 | ✓ | ✓ | —（利用者が触る流れを足さない。結果を点検に出すのは 41.6） |
 | Story 41.5 | ☐ | ☐ | ☐ |
 | Story 41.6 | ☐ | ☐ | ☐ |
@@ -880,3 +931,5 @@ Story の実装に合わせて書く。
 - 2026-12-15 — Story 41.1: 2026-12-15 Eiji が PM セッションで承認した（承認済みの Domain Model から変えた2点。`RunRecord.primary` をリストにすることと、`RunLog.standing()` が `RunStanding` を返すこと）
 - 2026-12-15 — Story 41.4 completed: 層 A（verdict の6つ）と、層 B のうち notebook のコードを読む5つを評価した。合成の notebook 6つ（NaN の値、端の入れ替わった区間、`validate` の無い結合、種の無い乱数、try と `tracked_pipe` の外の `head`、どれも無いもの）を `design_io run` で走らせ、`results` の層 A・B の行が期待どおりに出ることを確かめた。`observed` の一覧に層 A・B の数の名前19個を足した
 - 2026-12-15 — Story 41.8 completed: 実行の命令が実行のたびに走査し、種類と件数を実行の記録に残す。`tree_io render --upload` と `tree_io report` が書いたファイルと群の行を走査し、`/tree-upload` と `/report-export` の承認の画面に候補を並べる。小さい群の線は5（Decisions `the-line-of-a-small-group-is-five`）
+- 2026-12-15 — Story 41.3 completed: `LineageSession` に `merge`・`mark`・`close` を足し、締めの呼び出しが層 C を評価して命令に渡すようにした。`observed` の名前を `OBSERVED_NAMES` に、段の名前を `STEP_MARKS` に限った。千万行の表での計測を Decisions に書いた。Domain Model は `CapturedStep` を足し、`RunCapture.clean_rows` と `JoinRecord.duplicated_left_keys` を足した（人間の承認を待つ）
+- 2026-12-15 — Story 41.3: 見本を省いた（利用者に見せる画面を変えない。実行の記録に入る行は、合成の分析設計3つで `design_io run` を回して確かめた）

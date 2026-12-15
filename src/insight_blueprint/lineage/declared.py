@@ -158,7 +158,9 @@ def _period_within(
     parsed = (
         column
         if pd.api.types.is_datetime64_any_dtype(column)
-        else pd.to_datetime(column, errors="coerce")
+        # ISO 8601 only: an inferred format would be fixed by the first value
+        # and would guess the order of day and month.
+        else pd.to_datetime(column, errors="coerce", format="ISO8601")
     )
     if getattr(parsed.dt, "tz", None) is not None:
         parsed = parsed.dt.tz_localize(None)  # the wall clock, not a conversion

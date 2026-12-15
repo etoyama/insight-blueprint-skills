@@ -76,3 +76,10 @@ class TestDataLineagePrerequisites:
         target = body.index('"Target"')
         run = body.index('"Running the notebook"')
         assert target < run
+
+
+def test_the_refactor_mode_reads_the_chain_of_each_table_on_its_own() -> None:
+    """A second table's steps are not read as steps of the main table (Epic 41, Story 41.3)."""
+    mode = unwrap(section(_skill(), "### Mode C"))
+    assert "`table=`" in mode
+    assert "their own chain" in mode

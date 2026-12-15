@@ -42,6 +42,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A metric of a verdict may hold the `material` of its value.** `material` names the `aggregation`
   (`ratio`, `mean`, `sum` or `count`) and the figures that kind needs. A metric of a design names the same
   word in `aggregation` when its value can be computed again. Nothing computes it again yet (ADR-0101).
+- **A notebook closes its lineage session, and the run checks what the design declares.** `LineageSession`
+  gains three calls: `merge` (a join that counts its rows and the rows whose key repeats, and never raises a
+  `MergeError`), `mark("denominator")` (names the step whose rows are the denominator) and
+  `close(raw_df=..., df_clean=..., results=...)`. The closing call holds `df_clean` to the keys the design
+  declares in `data_scope`: the grain keys are unique and not missing, the period column and each range stay
+  inside their bounds, the steps dropped no more than `max_dropped_share`, and the denominator is within
+  `denominator_count`. It reads no data source and stops the run for no break; `design_io run` writes each
+  result to the record of the runs. A check the design does not declare is recorded as not checkable.
+  `tracked_pipe` takes `table=` and `expands=`, and the lineage diagram draws the steps of a second table as
+  their own chain. A result of a check holds counts only: a name outside a closed list is refused (#466).
 
 ### Changed
 

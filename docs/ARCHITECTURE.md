@@ -806,7 +806,26 @@ classDiagram
         joins
         declared
         raw_rows
+        clean_rows
         hypothesis_direction
+    }
+    class CapturedStep {
+        <<Value Object>>
+        rows_before
+        rows_after
+        function_name
+        cell
+        table
+        expands
+        mark
+    }
+    class JoinRecord {
+        <<Value Object>>
+        expect
+        rows_left
+        rows_after
+        duplicated_left_keys
+        duplicated_right_keys
     }
     class DesignPrecheck {
         <<Entity>>
@@ -1285,6 +1304,8 @@ classDiagram
     InvariantResult --> InvariantOutcome
     ScanCount --> ScanKind
     RunCapture "1" *-- "0..*" InvariantResult : declared（層 C の結果）
+    RunCapture "1" *-- "0..*" CapturedStep : steps（lineage の段。理由は持たない）
+    RunCapture "1" *-- "0..*" JoinRecord : joins
     RunCapture ..> RunRecord : design_io run が results に写す（保存しない）
     DesignPrecheck "1" *-- "1" DataProbe
     DesignPrecheck "1" *-- "0..1" SelfCheck
@@ -1383,7 +1404,9 @@ classDiagram
 | `RunStanding` | 列挙 | 保存しない。上から順に当てる。最新の実行に破れが残る（`broken`）。直す前の実行が無い（`untouched`）。差分の種類に `outside` がある（`outside`）。差分の種類が空（`unexplained`）。主指標が直す前の実行と違う（`primary_moved`。比べる規則は Story 41.7 が足す）。どれでもない（`fixed`） |
 | `PrimarySnapshot` | 値オブジェクト | 主指標1つの値・判定・標本サイズ。値は有限の数、判定は `supported`・`rejected`・`inconclusive` のどれか、標本サイズは整数で、読めないものと verdict に無いものは持たない |
 | `ScanCount` | 値オブジェクト | 走査の候補の種類と件数だけを持つ。場所と値は持たない |
-| `RunCapture` | 値オブジェクト | 保存しない。notebook の締めの呼び出しが `design_io run` に渡す。層 C の結果（`declared`）は `InvariantResult` の規則を満たす。満たさない capture は、渡されなかったものと読む。段と結合の記録の形は Story 41.3 が決める |
+| `RunCapture` | 値オブジェクト | 保存しない。notebook の締めの呼び出し（`LineageSession.close`）が `design_io run` に渡す。層 C の結果（`declared`）は `InvariantResult` の規則を満たす。満たさない capture は、渡されなかったものと読む。`raw_rows` と `clean_rows` は、締めの呼び出しが受けた `raw_df` と `df_clean` の行数 |
+| `CapturedStep` | 値オブジェクト | lineage の段1つの、命令に渡す形。行数、段の関数の名前、cell の名前、表の名前、行が増えると宣言したか、段の名前を持つ。段の理由（`reason`）と時刻は持たない。段の名前は `STEP_MARKS` の語（今は `denominator` だけ）か空 |
+| `JoinRecord` | 値オブジェクト | `LineageSession.merge` を通った結合1つの件数。期待するカーディナリティ（`1:1`・`m:1`・`m:m`）、左の表の行数、結合の後の行数、左右それぞれでキーがほかの行と重なる行の数を持つ。キーの値は持たない |
 | `DataSource` | 集約ルート | `type` は空でない open string（[ADR-0004](adr/0004-open-string-catalog-taxonomy.md)） |
 | `DomainKnowledge` | 集約ルート | 1つの `source_id` に属する。`category` は空でない open string |
 | `QuestionTree` | 集約ルート | 1テーマに1つ。主題（親を持たない論点）はちょうど1つで、その文は今の主題の版の問いと同じ。論点の親は同じツリーにあり、循環しない。主題の版は1から1ずつ増え、今の版より前の版は書き換えも削除もできない。結ぶ分析設計と発見元は同じテーマのもの。論点ツリーの決定は追記だけで、最初の決定は `start`。決定は次に調べる論点（`node_id`）に加えて、一緒に任せた論点（`with_node_ids`）を持てる。一緒に任せた論点はツリーにあり、互いにも `node_id` とも重ならず、`close` は持てない。種類は直前の決定が指した全部の論点を基準にし、`deepen` はそのどれかの中、`return` はそのどれの外、`close` はそのどれかを指す（[ADR-0061](adr/0061-a-tree-decision-may-hand-over-several-questions-and-the-stage-is-derived.md)）。論点ツリーの決定の引用（`cites`）は0個以上で、id の形は `{theme}-H{nn}-E{nn}`。引用を持たない保存済みの決定は空として読む（[ADR-0058](adr/0058-a-tree-decision-may-cite-the-events-behind-its-reason.md)）。モデルに無い項目を持てない（[epic-18](design/epic-18-question-tree.md)） |

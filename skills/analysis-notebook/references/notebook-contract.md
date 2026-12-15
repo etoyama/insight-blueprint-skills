@@ -91,13 +91,14 @@ starts with its docstring.
 | `analysis` | `results` | Methodology-**dependent** analysis. Build `results` in the shape of the design's form (see "`results` shape" below) |
 | `viz` | `figure_manifest` | Plots; **save each figure** to `.insight/notebooks/{id}_fig{NN:02d}.png`, close it, and build `figure_manifest` (see figures below) |
 | `verdict` | `verdict` | Build `verdict` dict (include `figures=figure_manifest`) and **persist it** to `.insight/notebooks/{id}_verdict.json` (the skill reads this) |
-| `lineage` | — | `export_lineage_as_mermaid(session, project_path=".")` → `.insight/lineage/{id}.mmd` |
+| `lineage` | — | `export_lineage_as_mermaid(session, project_path=".")` → `.insight/lineage/{id}.mmd`, then `session.close(raw_df=raw_df, df_clean=df_clean, results=results)` as its last line (see "Lineage calls") |
 
 ## Lineage calls
 
-Call `LineageSession` and `tracked_pipe` exactly as below. `tracked_pipe` takes the step function
-first, then `reason` and `session` as **keyword-only** arguments, and returns a function of one
-DataFrame — pass it to `.pipe()`. It never takes the DataFrame itself, and it has no `name`.
+Call `LineageSession`, `tracked_pipe` and the three calls on the session exactly as below.
+`tracked_pipe` takes the step function first, then `reason` and `session` as **keyword-only**
+arguments, and returns a function of one DataFrame — pass it to `.pipe()`. It never takes the
+DataFrame itself, and it has no `name`.
 
 ```python
 # %% data_load
@@ -108,8 +109,47 @@ session = LineageSession(name="{id}-analysis", design_id="{id}")
 def drop_nulls(df):
     return df.dropna()
 
-df_clean = raw_df.pipe(tracked_pipe(drop_nulls, reason="drop rows with nulls", session=session))
+def add_branch(df):
+    return session.merge(df, branches, on="branch_id", expect="m:1", how="left")
+
+df_clean = raw_df.pipe(
+    tracked_pipe(drop_nulls, reason="drop rows with nulls", session=session)
+).pipe(tracked_pipe(add_branch, reason="add the branch of each row", session=session))
+session.mark("denominator")
+
+# %% lineage
+session.close(raw_df=raw_df, df_clean=df_clean, results=results)
 ```
+
+- **A join goes through `session.merge`**, inside a step function. It takes the two tables, then
+  `on` (a column or a list of columns), `expect` and `how` (default `"inner"`) by keyword.
+  `expect` says how the keys should match: `"1:1"`, `"m:1"` (the right table holds each key once)
+  or `"m:m"`. It counts the rows of the join and the rows whose key repeats on each side, and it
+  never raises a `MergeError`: a join that does not match its `expect` is recorded and read after
+  the run, so never pass `validate=` to make it stop.
+- **A step says its table and whether it adds rows.** A step on a table other than the one that
+  becomes `df_clean` (a second source being cleaned before a join) passes `table=` with a short
+  name of that table, so its rows are not read as rows of the main table. A step that may return
+  more rows than it took (a one-to-many join, an explode, a concat) passes `expands=True`.
+- **Name only the denominator step.** Call `session.mark("denominator")` right after the step whose
+  rows are the denominator of the primary metric (often the last step of `data_prep`; a step of the
+  `analysis` cell when the analysis narrows the rows first). `"denominator"` is the only name it
+  takes. An analysis that measures no share calls no `mark`.
+- **Close the session** with `session.close(raw_df=raw_df, df_clean=df_clean, results=results)`, as
+  the last line of the `lineage` cell and never in a `try`. Pass the three names as they are: the
+  call takes no key, no column and no other table, because what it checks comes from the
+  `data_scope` of the design (`grain_keys`, the period, `ranges`, `max_dropped_share`,
+  `denominator_count`) and nowhere else. It reads only the tables the notebook already holds and
+  the step records; it reads no data source.
+- **A break is recorded; it does not stop the run.** The closing call hands the step records, the
+  joins and the result of each declared check to `design_io run`, which writes them to the record
+  of the runs. A check the design does not declare is recorded as not checkable, not as a break. A
+  declared column that `df_clean` does not hold, and a declared `denominator_count` with no
+  `"denominator"` step and no `material` to count from, are breaks. A notebook that never reaches
+  the closing call is recorded as a run that was not closed.
+- The period column is best a datetime column. A text column is read as ISO 8601
+  (`2026-01-31`, `2026-01-31 23:59:00`); a value in another form counts as outside the period.
+- Run by hand (without `design_io run`), the three calls still work and hand nothing over.
 
 ## `results` shape (`analysis` cell)
 
