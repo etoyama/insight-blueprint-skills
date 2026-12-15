@@ -663,7 +663,7 @@ Story の実装に合わせて埋める。
 | モジュール / 関数 | 責務（する） | 境界（しない → 委譲先） |
 |---|---|---|
 | `src/insight_blueprint/models/design.py::DataScope` | 不変条件の宣言のキーを型で検証する。省いたキーを dump から落とす（`DECLARED_KEYS`） | 宣言を評価しない → `LineageSession.close`（41.3）。宣言を画面に出さない → `design_note.py::_data_scope` と `handover.py::_values`（41.11） |
-| `src/insight_blueprint/models/material.py::MetricMaterial` | verdict の `material` の形と、集約の種類ごとに要る数を検証する | 値を計算し直さない。分析設計の `aggregation` と照らさない → 評価のモジュール（41.5） |
+| `src/insight_blueprint/models/material.py::MetricMaterial` | verdict の `material` の形と、集約の種類ごとに要る数を定める。notebook の契約の例は、構造テストがこの型で確かめる | verdict を読んで検証しない。値を計算し直さない。分析設計の `aggregation` と照らさない → 評価のモジュール（41.5） |
 | `src/insight_blueprint/models/precheck.py::COUNTING_KEYS` | 直しても範囲を変えた印が付かないキーを並べる | 印を読む規則は変えない → `_scope_changes_of`・`changes_scope`（#443〜#446） |
 
 ## Sequence Diagram

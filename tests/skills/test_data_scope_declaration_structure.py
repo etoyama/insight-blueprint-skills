@@ -157,6 +157,7 @@ class TestTheHandoverNamesTheFourCountingKeys:
     def test_the_four_keys_are_named(self) -> None:
         assert said_together(
             self._procedure(),
+            "any key but",
             "`grain`",
             "`denominator`",
             "`grain_keys`",

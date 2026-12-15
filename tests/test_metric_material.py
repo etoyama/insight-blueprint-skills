@@ -38,7 +38,7 @@ class TestWhatEachKindNeeds:
             ({"aggregation": "mean", "total": 3}, "count"),
             ({"aggregation": "mean", "count": 3}, "total"),
             ({"aggregation": "sum"}, "total"),
-            ({"aggregation": "count", "total": 3}, "count"),
+            ({"aggregation": "count", "total": 3}, "needs count"),
         ],
     )
     def test_a_missing_field_is_refused_by_name(

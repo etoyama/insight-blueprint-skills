@@ -98,8 +98,8 @@ echo '{"data_scope": {"population": "2025年度に取り置いた本", "grain": 
 design_io transition --id LIB-H03 --target in_review
 ```
 
-The `data_scope` above is the whole of it, as `design_io update` replaces it whole: a design that declares
-keys beyond the three sentences keeps them in the value, or loses them.
+`design_io update` replaces `data_scope` whole. For a design that declares keys beyond the three
+sentences, put every key that stays in the value: a key left out is removed from the design.
 
      `/analysis-design` Step 3b says how a field is changed: a change a comment asks for is
      written with `design_io update`. When a comment does not say what
