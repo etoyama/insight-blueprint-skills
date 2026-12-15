@@ -224,6 +224,41 @@ class TestSmallGroups:
         assert "Hanako" not in candidate.place
 
 
+class TestAMetricNamedWithAValue:
+    """A metric whose name holds a shape the scan finds is named by its number."""
+
+    def _named(self, name: str) -> VerdictMetric:
+        return VerdictMetric(
+            name=name,
+            value=None,
+            threshold=None,
+            p=None,
+            passed=None,
+            effect_size=None,
+            interval=None,
+            sample_size=None,
+            by=("team",),
+            groups=(_group("a", "2"),),
+        )
+
+    @pytest.mark.parametrize("name", [f"{EMAIL} の率", "rate_/Users/hanako/x", AWS_KEY])
+    def test_the_place_holds_the_number_and_not_the_value(self, name: str) -> None:
+        first = self._named("plain")
+        (_, candidate) = small_groups("x", [first, self._named(name)])
+        assert candidate.place == "x の 2 番目の指標 の 1 番目の群（標本サイズ 2）"
+        assert name not in json.dumps(shown([candidate]), ensure_ascii=False)
+
+    def test_the_run_counts_by_the_same_rule(self) -> None:
+        verdict = _verdict(
+            {
+                "metrics": {
+                    EMAIL: {"by": ["t"], "groups": [{"group": ["a"], "sample_size": 1}]}
+                }
+            }
+        )
+        assert scan_run(verdict, "", None)[3].count == 1
+
+
 class TestCounted:
     def test_every_kind_is_counted_in_order_even_when_none_was_found(self) -> None:
         found = [

@@ -151,18 +151,35 @@ def _small_size(written: object) -> int | None:
     return int(size)
 
 
+def _metric_place(position: int, name: str) -> str:
+    """The metric as the place names it: by its name, unless the name holds a value.
+
+    The name is held to the shapes of the text (``_found``), so a value the
+    text would mask is never shown in full here.
+    """
+    if any(_found(name)):
+        return f" {position} 番目の指標"
+    return f"指標 {name}"
+
+
 def _small(
     where: str, metrics: Iterable[tuple[str, Sequence[object]]]
 ) -> list[ScanCandidate]:
-    # The place names the row by its number: a group's name can be a person's.
+    """The small groups of *metrics*: every metric of the verdict, in its order.
+
+    A metric and a row are counted from 1 in the order the verdict writes them;
+    a metric without groups holds no sizes and still takes its number. The row
+    is named by its number: a group's name can be a person's.
+    """
     return [
         ScanCandidate(
             ScanKind.small_group,
-            f"{where} の指標 {name} の {row} 番目の群（標本サイズ {size}）",
+            f"{where} の{_metric_place(position, name)} の {row} 番目の群"
+            f"（標本サイズ {size}）",
             1,
             None,
         )
-        for name, sizes in metrics
+        for position, (name, sizes) in enumerate(metrics, start=1)
         for row, size in enumerate(map(_small_size, sizes), start=1)
         if size is not None
     ]
@@ -260,11 +277,15 @@ def _verdict_groups(verdict: Mapping[str, object]) -> list[tuple[str, list[objec
     rows: list[tuple[str, list[object]]] = []
     for name, entry in verdict_metrics(dict(verdict)):
         by, groups = entry.get("by"), entry.get("groups")
-        if not _names(by) or not isinstance(groups, list) or not groups:
-            continue
-        width = len(cast(list, by))
-        if all(isinstance(g, dict) and _names(g.get("group"), width) for g in groups):
-            rows.append((name, [g.get("sample_size") for g in groups]))
+        sizes: list[object] = []
+        if _names(by) and isinstance(groups, list) and groups:
+            width = len(cast(list, by))
+            if all(
+                isinstance(g, dict) and _names(g.get("group"), width) for g in groups
+            ):
+                sizes = [g.get("sample_size") for g in groups]
+        # A metric without groups keeps its place, so the numbers match the note.
+        rows.append((name, sizes))
     return rows
 
 
