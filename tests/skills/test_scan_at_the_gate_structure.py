@@ -88,13 +88,6 @@ class TestTheGateListsTheScan:
             "先頭の文字で検索して探してほしい。" in _scan_lines(skill)[0]
         )
 
-    def test_an_empty_scan_names_what_was_looked_for(self, skill: str) -> None:
-        # Each line names its kind with scan._WORDS, so the lead with lines names
-        # none; without lines, only this sentence says what was looked for.
-        for word in _WORDS.values():
-            assert word.removesuffix("の形をした文字") in NONE_FOUND
-        assert f"{NONE_FOUND}{LIMITS}" in _step(skill, 3)
-
     def test_the_lead_counts_nothing(self, skill: str) -> None:
         # A line holds one kind of one place: two kinds on one line are two lines.
         assert "{scan_count}" not in "\n".join(_message(skill))
@@ -119,6 +112,21 @@ class TestTheGateListsTheScan:
         step = _step(skill, 3)
         assert "When `scan` is empty" in step
         assert f"{NONE_FOUND}{LIMITS}" in step
+
+    def test_an_empty_scan_names_what_was_looked_for(self, skill: str) -> None:
+        # With lines, each line names its kind (scan._WORDS) and the lead names no
+        # shape of text; without lines, only this sentence says what was looked for.
+        empty = re.search(r"When `scan` is empty[^「]*「([^」]*)」", _step(skill, 3))
+        assert empty
+        for word in _WORDS.values():
+            assert word.removesuffix("の形をした文字") in empty[1]
+
+    def test_the_step_quotes_the_lead_as_the_message_says_it(self, skill: str) -> None:
+        quoted = re.search(
+            r"The lines from the one that starts 「([^」]*)」", _step(skill, 3)
+        )
+        assert quoted
+        assert _scan_lines(skill)[0].startswith(quoted[1])
 
     def test_the_scan_neither_changes_the_file_nor_stops_the_send(
         self, skill: str
