@@ -14,7 +14,7 @@ import time
 
 import pytest
 
-from insight_blueprint.models.run import RunCapture, ScanCount, ScanKind
+from insight_blueprint.models.run import CapturedStep, RunCapture, ScanCount, ScanKind
 from skills._shared.design_note_read import _verdict_metrics
 from skills._shared.notebook_files import Number, parse_verdict
 from skills._shared.scan import (
@@ -374,15 +374,18 @@ class TestScanRun:
         verdict = {"metrics": {"m": {"value": Number(INDIVIDUAL_NUMBER)}}}
         assert scan_run(verdict, "", None)[1].count == 0
 
-    def test_the_reasons_of_the_capture_are_scanned(self) -> None:
+    def test_the_text_of_the_capture_is_scanned(self) -> None:
+        # The capture holds no reason of a step (41.3): the text left in it
+        # is the names of the functions, cells and tables.
         capture = RunCapture(
-            steps=[{"reason": f"drop rows of {EMAIL}"}],
+            steps=[CapturedStep(rows_before=2, rows_after=1, function_name=AWS_KEY)],
             joins=[],
             declared=[],
             raw_rows=None,
             hypothesis_direction=None,
         )
-        assert scan_run(None, "", capture)[1].count == 1
+        counts = {c.kind: c.count for c in scan_run(None, "", capture)}
+        assert counts[ScanKind.secret] == 1
 
 
 class TestALongLineIsReadInLinearTime:

@@ -183,6 +183,8 @@ def test_the_run_records_the_kinds_and_counts_of_the_scan_and_no_value(
     record = (insight / "designs" / f"{DESIGN_ID}_runs.yaml").read_text("utf-8")
     for value in (email, "hanako", "AKIA"):
         assert value not in record
+
+
 # Story 41.3: the closing call hands the command layer C.
 
 CLOSING_CALL = "\nsession.close(raw_df=raw_df, df_clean=df_clean, results=results)\n"
