@@ -721,7 +721,7 @@ Story の実装に合わせて埋める。
 | `src/insight_blueprint/models/precheck.py::COUNTING_KEYS` | 直しても範囲を変えた印が付かないキーを並べる | 印を読む規則は変えない → `_scope_changes_of`・`changes_scope`（#443〜#446） |
 | `skills/_shared/design_run.py::run_again` | 手元のデータソースだけを読む分析を、最新の実行が読める verdict を書いて今のファイルを指し、走らせ直した実行でないときだけ、`run_notebook` と同じ道でもう1回走らせ、層 D の結果を足した実行を1件足す。走らせないときは理由（`NotRunBecause`。`design_io run` なら止まる場合も `refused` と理由の文）を終了コード0で出し、記録を変えない | 差分の種類と直す前の実行を決めない → `RunLog.appended`。道を分けない → 手順は出力を読まずに点検へ進む |
 | `skills/_shared/design_run.py::reads_locally`、`skills/_shared/source_probe.py::is_local_source` | 分析設計の `source_ids` が全部カタログにあり、全部が手元のファイル（カタログのパスはリポジトリの中、環境変数の DuckDB は分析者が指すファイル）を指す CSV か DuckDB かを答える。判定は `probe_source` が読むファイルを決める関数（`_local_path`）と同じ | データソースを開かない（ファイルがあるかだけを見る）。カタログを書かない |
-| `skills/_shared/invariants.py::again_result`、`not_run_again` | 層 D。2つの verdict を `parse_verdict` の形で比べ、違う指標の数（`metrics_moved`）とほかの違うキーの数（`parts_moved`）を数え、走らせ直した側の verdict が読めなければ破れ（`verdict_unread`）にする。走らせ直していない実行には、手元の分析なら `not_run_again_yet`、ほかは `source_not_local` の `not_checkable` を返す | ファイルを読まない → `design_run` |
+| `skills/_shared/invariants.py::again_result`、`not_run_again` | 層 D。2つの verdict を `parse_verdict` の形で比べ、違う指標の数（`metrics_moved`）とほかの違うキーの数（`parts_moved`）を数え、走らせ直した側の verdict が読めなければ破れ（`verdict_unread`）にする。点検の数の確かめは、最新の実行が今のファイルを指さなくても層 D の破れを先に言う（`check_invariants._not_these`）。走らせ直していない実行には、手元の分析なら `not_run_again_yet`、ほかは `source_not_local` の `not_checkable` を返す | ファイルを読まない → `design_run` |
 | `skills/analysis-reflection/references/computation-check.md` の段 1 | 点検の最初に `design_io run-again` を呼び、何が出ても（断られても）stderr を読まずに次の段に進む。対話の流れと任せた実行の両方がこの手順を呼ぶ | 走らせるかを決めない → `run_again`。結果を読まない → 点検の数の確かめ |
 
 ## Sequence Diagram

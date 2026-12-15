@@ -63,7 +63,9 @@ def _log(*runs: dict) -> RunLog:
 
 
 def _item(log: RunLog | None, *, current: bool = True, design=None):
-    return invariants_item(design or _design(), log, current=current)
+    return invariants_item(
+        design or _design(), log, current=current, code_current=current
+    )
 
 
 class TestWithoutARunOfTheseFiles:

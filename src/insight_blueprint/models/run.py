@@ -316,13 +316,23 @@ class RunLog(BaseModel):
         another order.
         """
         latest = self.latest()
+        return (
+            self.runs_code(notebook=notebook, design=design)
+            and latest is not None
+            and latest.verdict_digest
+            == (None if verdict is None else file_digest(verdict))
+        )
+
+    def runs_code(
+        self, *, notebook: bytes | None, design: Mapping[str, object]
+    ) -> bool:
+        """Whether the latest run ran the notebook and the design as they are now."""
+        latest = self.latest()
         if latest is None or notebook is None:
             return False
-        return (
-            latest.verdict_digest == (None if verdict is None else file_digest(verdict))
-            and latest.notebook_digest == file_digest(notebook)
-            and latest.design_digest == design_digest(design)
-        )
+        return latest.notebook_digest == file_digest(
+            notebook
+        ) and latest.design_digest == design_digest(design)
 
     def broken(self) -> list[InvariantResult]:
         latest = self.latest()

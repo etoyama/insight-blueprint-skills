@@ -535,7 +535,7 @@ class TestTheInvariantsAreAskedInTheSameQuestion:
 
     def test_the_note_says_what_running_again_and_the_design_do(self) -> None:
         # The two sentences the DesignDoc asks of the question are in the note.
-        item = invariants_item(_any_design(), None, current=False)
+        item = invariants_item(_any_design(), None, current=False, code_current=False)
         assert "実行し直すと確かめられる" in item.note
         assert "直すのは分析設計" in check_invariants._FIX_THE_DESIGN
 

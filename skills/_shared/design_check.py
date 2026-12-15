@@ -133,6 +133,7 @@ def code_items(
     *,
     log: RunLog | None,
     current: bool,
+    code_current: bool,
 ) -> list[CheckItem]:
     """The subjects the code decides (``CODE_SUBJECTS``), from what is on file.
 
@@ -140,13 +141,14 @@ def code_items(
     *notebooks* is the folder that holds the figures the verdict lists. The
     metrics and the figures are those the analysis note shows (``notebook_files``).
     *log* is the record of the runs, and *current* whether its latest run ran
-    the files as they are now (``RunLog.is_current``).
+    the files as they are now (``RunLog.is_current``); *code_current* whether
+    it ran the notebook and the design as they are now (``RunLog.runs_code``).
     """
     return [
         _metrics_item(design, verdict),
         _figures_item(design, verdict, notebooks),
         _cells_item(notebook),
-        invariants_item(design, log, current=current),
+        invariants_item(design, log, current=current, code_current=code_current),
     ]
 
 
@@ -156,13 +158,16 @@ def _runs_now(
     verdict: bytes | None,
     design: dict,
     notebook: bytes | None,
-) -> tuple[RunLog | None, bool]:
-    """The record of the runs, and whether its latest run ran these files."""
+) -> tuple[RunLog | None, bool, bool]:
+    """The record of the runs, whether its latest run ran these files, and these code files."""
     log = load_runs(design_id, base_dir)
-    current = log is not None and log.is_current(
-        verdict=verdict, notebook=notebook, design=design
+    if log is None:
+        return None, False, False
+    return (
+        log,
+        log.is_current(verdict=verdict, notebook=notebook, design=design),
+        log.runs_code(notebook=notebook, design=design),
     )
-    return log, current
 
 
 def invariants_now(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> CheckItem:
@@ -178,8 +183,10 @@ def invariants_now(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> CheckIt
         raise ValueError(f"Design '{design_id}' not found")
     verdict = read_own_bytes(verdict_path(design_id, base_dir))
     notebook = read_own_bytes(notebook_path(design_id, base_dir))
-    log, current = _runs_now(design_id, base_dir, verdict, data, notebook)
-    return invariants_item(validate_schema(data), log, current=current)
+    log, current, code_current = _runs_now(design_id, base_dir, verdict, data, notebook)
+    return invariants_item(
+        validate_schema(data), log, current=current, code_current=code_current
+    )
 
 
 def _latest_run(log: RunLog | None) -> int | None:
@@ -303,7 +310,7 @@ def record_check(
         # the notebook may be written meanwhile too, so the reader may have read
         # earlier ones: its answers are taken only for the files as they are now.
         _refuse_what_was_not_read(design_id, payload, now)
-        log, current = _runs_now(
+        log, current, code_current = _runs_now(
             design_id, base_dir, verdict_bytes, data, notebook_bytes
         )
         latest_run = _latest_run(log)
@@ -316,6 +323,7 @@ def record_check(
                 notebooks_dir(base_dir),
                 log=log,
                 current=current,
+                code_current=code_current,
             ),
         ]
         order = list(CheckSubject)

@@ -272,6 +272,22 @@ def _of_the_base(
             return None
 
 
+def _not_these(latest: RunRecord, *, code_current: bool) -> CheckItem:
+    """The item for files the latest run did not run all of.
+
+    A run again that wrote no verdict leaves the verdict of the run before
+    on file: its break of layer D is said, and the files are said rewritten
+    only when the code differs or the run wrote a verdict of its own.
+    """
+    again = [r for r in latest.broken() if r.layer is InvariantLayer.D]
+    if not again:
+        return _differs(_NOT_THESE)
+    said = "".join(_broken(r) for r in again)
+    if not code_current or latest.verdict_digest is not None:
+        said += _NOT_THESE
+    return _differs(said)
+
+
 def _differs(note: str) -> CheckItem:
     return CheckItem(
         subject=CheckSubject.invariants, result=CheckResult.differs, note=note
@@ -279,7 +295,7 @@ def _differs(note: str) -> CheckItem:
 
 
 def invariants_item(
-    design: AnalysisDesign, log: RunLog | None, *, current: bool
+    design: AnalysisDesign, log: RunLog | None, *, current: bool, code_current: bool
 ) -> CheckItem:
     """The item of the invariants, from the record of the runs as it is now.
 
@@ -292,7 +308,7 @@ def invariants_item(
     if log is None or latest is None:
         return _differs(_NO_RUN)
     if not current:
-        return _differs(_NOT_THESE)
+        return _not_these(latest, code_current=code_current)
     standing = log.standing()
     broken = latest.broken()
     said = [_broken(r) for r in broken]

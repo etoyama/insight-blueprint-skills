@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 from filelock import FileLock
 
+from insight_blueprint.models.check import CheckResult
 from insight_blueprint.models.run import (
     DiffKind,
     InvariantLayer,
@@ -28,6 +29,7 @@ from insight_blueprint.models.run import (
 )
 from skills._shared import catalog_io, design_io, design_run, invariants
 from skills._shared.check_invariants import invariants_item
+from skills._shared.design_check import invariants_now
 from skills._shared.design_io import validate_schema
 from tests import test_design_run as _run_tests
 from tests.test_design_run import BROKEN, VERDICT, Launch, _notebook
@@ -293,6 +295,40 @@ class TestTheRunAgain:
         assert DiffKind.outside in again.diff_from_base
 
 
+class TestTheCheckReadsARunAgainThatWroteNoVerdict:
+    """M1: the verdict on file is the run before's, yet layer D broke."""
+
+    def _broke_with_no_verdict(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> str:
+        design_id = _design(insight, LOCAL)
+        fake = launched(insight, design_id, verdict=VERDICT, capture=RunCapture())
+        design_run.run_notebook(design_id, insight)
+        fake.verdict, fake.code = None, 1
+        design_run.run_again(design_id, insight)
+        return design_id
+
+    def test_it_says_the_break_and_no_file_rewritten(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = self._broke_with_no_verdict(insight, launched)
+        item = invariants_now(design_id, insight)
+        assert item.result is CheckResult.differs
+        assert item.note.startswith(
+            "同じ入力で実行し直した結果（手元のデータソースだけ）: 合わなかった。"
+        )
+        assert "書き換わった" not in item.note
+
+    def test_a_notebook_rewritten_since_is_said_as_well(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = self._broke_with_no_verdict(insight, launched)
+        _notebook(insight, design_id, "# %% imports\nprint('changed')\n")
+        item = invariants_now(design_id, insight)
+        assert item.result is CheckResult.differs
+        assert "実行し直した結果" in item.note and "書き換わった" in item.note
+
+
 class TestWhatMoved:
     def test_metrics_that_are_no_mapping_and_differ_count_as_a_metric(self) -> None:
         result = invariants.again_result({"metrics": [1]}, {"metrics": [2]})
@@ -364,7 +400,9 @@ class TestWhenThereIsNothingToRunAgain:
         }
         assert len(fake.calls) == 1
         design = validate_schema(design_io.load_design(design_id, insight))
-        item = invariants_item(design, _log(insight, design_id), current=True)
+        item = invariants_item(
+            design, _log(insight, design_id), current=True, code_current=True
+        )
         assert "同じ入力での実行し直し（最新の実行では、まだしていない）" in (item.note)
 
     @pytest.mark.parametrize(

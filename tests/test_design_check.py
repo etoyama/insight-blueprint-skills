@@ -151,7 +151,13 @@ def _code_items(
     _save_result(insight, design_id, verdict)
     notebooks = insight / "notebooks"
     items = design_check.code_items(
-        design, verdict, notebook, notebooks, log=None, current=False
+        design,
+        verdict,
+        notebook,
+        notebooks,
+        log=None,
+        current=False,
+        code_current=False,
     )
     return {item.subject: item for item in items}
 
