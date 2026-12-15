@@ -65,6 +65,22 @@ class TestABreakIsSetAside:
 
         assert said_together(ending, "compute it again", "other than", "`invariants`")
 
+    def test_a_run_before_a_fix_kept_sets_it_aside_instead(self) -> None:
+        """ADR-0103 6: the case is the field of the check, never a judgment of words."""
+        ending = handover_part(ENDINGS)
+
+        assert said_together(
+            ending, "`has_base_run`", "true", "`design_io not-used-yet`"
+        )
+        assert said_together(ending, "`has_base_run`", "false", "compute it again")
+
+    def test_the_reason_of_a_kept_base_run_is_the_line_of_each_difference(
+        self,
+    ) -> None:
+        ending = handover_part(ENDINGS)
+
+        assert said_together(ending, "`has_base_run`", "`line`", "reason")
+
     def test_the_refusal_of_the_command_gives_the_same_reason(self) -> None:
         ending = handover_part(ENDINGS)
 

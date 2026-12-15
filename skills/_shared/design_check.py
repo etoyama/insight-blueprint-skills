@@ -12,7 +12,6 @@ done: the analysis note, the tree page and the skills all read it from here.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -40,7 +39,7 @@ from skills._shared.design_note_check import (
     check_summary,
     difference_line,
 )
-from skills._shared.design_run import load_runs
+from skills._shared.design_run import base_run_now, load_runs
 from skills._shared.ids import SAFE_ID_PATTERN
 from skills._shared.notebook_files import (
     CONTRACT_CELLS,
@@ -209,6 +208,8 @@ class CheckReading:
     # A design that ended is not checked (/analysis-reflection Step 2): the
     # screens leave out a check that will never come.
     ended: bool = False
+    # The latest run keeps a run before a fix as its base (``design_io run``).
+    has_base_run: bool = False
 
     @property
     def checked(self) -> bool:
@@ -332,9 +333,7 @@ def record_check(
             "items": [_item(item) for item in check.items]
         }
         atomic_write_yaml(_record_path(design_id, base_dir), record)
-        return _reading(
-            design_id, verdict_bytes, data, notebook_bytes, check, lambda: latest_run
-        )
+        return _reading(design_id, verdict_bytes, data, notebook_bytes, check, log)
 
 
 def _item(item: CheckItem) -> dict[str, Any]:
@@ -369,6 +368,7 @@ def reading_json(reading: CheckReading) -> dict[str, Any]:
         "checked_by": check.checked_by.value if check else None,
         "items": [_shown(i) for i in check.items] if check else [],
         "differences": [_shown(i) for i in check.differences()] if check else [],
+        "has_base_run": reading.has_base_run,
     }
 
 
@@ -378,19 +378,18 @@ def _reading(
     design: dict | None,
     notebook: bytes | None,
     check: DesignCheck | None,
-    latest_run: Callable[[], int | None],
+    log: RunLog | None,
 ) -> CheckReading:
     """*design* is the file of the design as read; None when it does not read.
 
-    *latest_run* gives the number of the latest run on record now.
+    *log* is the record of the runs as it is now.
     """
     done = (
         check is not None
         and verdict is not None
         and design is not None
         and check.is_current(verdict, design, notebook)
-        # Asked last: it reads the whole record of the runs.
-        and (not check.reads_the_runs or check.ran_as_now(latest_run()))
+        and (not check.reads_the_runs or check.ran_as_now(_latest_run(log)))
     )
     return CheckReading(
         design_id=design_id,
@@ -401,6 +400,7 @@ def _reading(
         # A check of other files says nothing of these, so none of it is shown.
         check=check if done else None,
         ended=_ended(design),
+        has_base_run=base_run_now(log) is not None,
     )
 
 
@@ -455,5 +455,5 @@ def check_reading(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> CheckRea
         design,
         notebook,
         check,
-        lambda: _latest_run(load_runs(design_id, base_dir)),
+        load_runs(design_id, base_dir),
     )

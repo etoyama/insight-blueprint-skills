@@ -108,7 +108,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   analysis is set aside with `design_io not-used-yet`, never concluded and never computed again. An analysis
   the analyst answered 「分析設計どおりに計算し直させる」 has the answer written as a `reflect` event before it is
   handed over again, so its next run starts without the base run; a compute again on a delegated judgment
-  writes nothing in the journal
+  writes nothing in the journal. `design_io check` and `checked` print `has_base_run`, whether the latest run
+  keeps a run before a fix as its base; while it is true, a delegated judgment sets the analysis aside with the
+  `line` of each difference instead of computing it again, so the notebook stays as fixed
   ([ADR-0103](docs/adr/0103-a-delegated-conclusion-waits-for-numbers-that-held.md), #472).
 - **The section 「任されて決めたこと」 of the issue tree page says レビュー and reads a set-aside judgment first.**
   Its column and its lines say 「レビュー」 where they said 「確かめ」, so the page keeps 「数の確かめ」 for the

@@ -406,6 +406,16 @@ def _broken_json(result: InvariantResult) -> dict[str, Any]:
     return result.model_dump(mode="json") | {"fixable_by": kind and kind.value}
 
 
+def base_run_now(log: RunLog | None) -> int | None:
+    """The base run the latest run on record keeps; None without one.
+
+    The one reading of it: ``design_io run`` prints it as ``base_run`` and the
+    check as ``has_base_run`` (ADR-0103 6).
+    """
+    latest = None if log is None else log.latest()
+    return None if latest is None else latest.base_run
+
+
 def run_json(log: RunLog, exit_code: int) -> dict[str, Any]:
     """What ``design_io run`` prints of the latest run of *log*."""
     run = log.runs[-1]
@@ -425,7 +435,7 @@ def run_json(log: RunLog, exit_code: int) -> dict[str, Any]:
         "results": [r.model_dump(mode="json") for r in run.results],
         # Told with each break, not kept: the agent does not match a break to a kind.
         "broken": [_broken_json(r) for r in run.broken()],
-        "base_run": run.base_run,
+        "base_run": base_run_now(log),
         # A difference may come of the design alone: whether there is a
         # notebook to put back is told apart from it.
         "notebook_is_base": notebook_is_base,

@@ -595,6 +595,40 @@ class TestTheCheckReadsTheRecordOfTheRuns:
         assert len(_json(reading)["items"]) == 9
 
 
+class TestTheReadingSaysWhetherTheLatestRunHasABaseRun:
+    """ADR-0103 6: a delegated compute again waits while a run before a fix is kept.
+
+    ``has_base_run`` reads the base run ``design_io run`` prints for the latest
+    run, so the dialogue agent reads the case from the output (FLOW-0027).
+    """
+
+    def test_a_latest_run_with_a_base_run_has_one(self, insight: Path) -> None:
+        design_id = _confirmation(insight)
+        _save_result(insight, design_id, run=False)
+        _record_run(insight, design_id, base_run=1)
+
+        assert _json(design_check.check_reading(design_id, insight))["has_base_run"]
+
+    def test_a_latest_run_without_a_base_run_has_none(self, insight: Path) -> None:
+        design_id = _confirmation(insight)
+        _save_result(insight, design_id)
+
+        reading = design_check.record_check(
+            design_id, _payload(insight, design_id), insight
+        )
+
+        assert _json(reading)["has_base_run"] is False
+
+    def test_no_run_on_record_has_none(self, insight: Path) -> None:
+        design_id = _confirmation(insight)
+        _save_result(insight, design_id, run=False)
+
+        assert (
+            _json(design_check.check_reading(design_id, insight))["has_base_run"]
+            is False
+        )
+
+
 class TestTheReaderTellsWhetherTheCheckIsDone:
     """US-4 AC 5: done only for the verdict that is there now."""
 
@@ -612,6 +646,7 @@ class TestTheReaderTellsWhetherTheCheckIsDone:
             "checked_by": None,
             "items": [],
             "differences": [],
+            "has_base_run": False,
         }
 
     def test_a_verdict_not_yet_checked(self, insight: Path) -> None:

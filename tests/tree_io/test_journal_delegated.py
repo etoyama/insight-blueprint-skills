@@ -677,58 +677,46 @@ class TestTheJournalWritesNoMarkUnchecked:
             )
 
 
-class TestADelegatedComputeAgainKeepsTheBase:
-    """ADR-0103 4: a compute again on a delegated judgment writes no ``reflect``.
+class TestAComputeAgainOnAKeptBaseRunConcludesNothing:
+    """ADR-0103 6: why a delegated compute again waits while ``has_base_run`` is true.
 
-    So the run after it keeps the base run of a break an agent fixed before.
-    What it then says comes from the record of runs, and a moved primary metric
-    still sets the analysis aside before a conclusion.
+    Computing as the design says changes the extraction, a filter or a value,
+    which is ``outside`` the kinds of fix (notebook-contract.md). On a run
+    before a fix kept as the base, the agent is told to put that run back,
+    and no conclusion is written on what it computed.
     """
 
     _SAID = [{"judgment": "supported", "sample_size": 840}]
 
-    def _fixed_then_computed_again(self, base: Path, primary: list[dict]) -> None:
-        verdict = base / "notebooks" / "LIB-H01_verdict.json"
-        verdict.write_text('{"conclusion": "減った"}', encoding="utf-8")
-        record_run(base, "LIB-H01", results=[_broke()], base_run=2, primary=self._SAID)
-        record_run(
-            base,
-            "LIB-H01",
-            results=[_HELD],
-            base_run=2,
-            diff_from_base=["F3"],
-            primary=self._SAID,
-        )
-        # The run after the compute again a delegated judgment asked for.
-        record_run(
-            base,
-            "LIB-H01",
-            results=[_HELD],
-            base_run=2,
-            diff_from_base=["F1", "F3"],
-            primary=primary,
-        )
-
-    def test_a_moved_primary_metric_stops_fixing_and_concludes_nothing(
+    def test_the_run_after_it_reads_outside_and_concludes_nothing(
         self, awaiting: Path
     ) -> None:
-        moved = [{"judgment": "rejected", "sample_size": 840}]
-        self._fixed_then_computed_again(awaiting, moved)
+        verdict = awaiting / "notebooks" / "LIB-H01_verdict.json"
+        verdict.write_text('{"conclusion": "減った"}', encoding="utf-8")
+        record_run(
+            awaiting, "LIB-H01", results=[_broke()], base_run=2, primary=self._SAID
+        )
+        record_run(
+            awaiting,
+            "LIB-H01",
+            results=[_HELD],
+            base_run=2,
+            diff_from_base=["F1"],
+            primary=self._SAID,
+        )
+        # Computed again without an answer: the base run is kept.
+        record_run(
+            awaiting,
+            "LIB-H01",
+            results=[_HELD],
+            base_run=2,
+            diff_from_base=["outside"],
+            primary=self._SAID,
+        )
         log = design_run.load_runs("LIB-H01", awaiting)
         assert log is not None
 
-        assert design_run.stop_fixing(log) == [design_run.FixStop.primary_moved]
+        assert design_run.stop_fixing(log) == [design_run.FixStop.outside]
         judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
         with pytest.raises(ValueError, match="not-used-yet"):
             _conclude(awaiting, judgment_id)
-
-    def test_an_unmoved_primary_metric_concludes_as_a_run_after_an_answer_would(
-        self, awaiting: Path
-    ) -> None:
-        self._fixed_then_computed_again(awaiting, self._SAID)
-        log = design_run.load_runs("LIB-H01", awaiting)
-        assert log is not None
-
-        assert design_run.stop_fixing(log) == []
-        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
-        assert _conclude(awaiting, judgment_id)["metadata"]["delegated"] == judgment_id

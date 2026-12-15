@@ -244,15 +244,19 @@ computation and the review. Its answer is one of three, and only these:
   and set the design aside with that reason, as it is
   ([ADR-0103](../../../docs/adr/0103-a-delegated-conclusion-waits-for-numbers-that-held.md)).
 - Compute it again, for a design whose check found a difference other than the item
-  `invariants`, in a round of several nodes only: hand it over again as **endings** of
-  Step 3H says. A compute again on a delegated judgment writes nothing in the journal: a
-  `reflect` event is written only for a design the analyst answered, and the judgment keeps
-  the reason, told by its mark alone (ADR-0086 7). The next run then keeps the run before a
-  fix as its base, and `stop_fixing` and the item `invariants` read it: a run whose primary
-  metric moved is refused a conclusion and set aside
-  ([ADR-0103](../../../docs/adr/0103-a-delegated-conclusion-waits-for-numbers-that-held.md)).
+  `invariants` and whose `has_base_run` of Step 2 is false, in a round of several nodes
+  only: hand it over again as **endings** of Step 3H says. A compute again on a delegated
+  judgment writes nothing in the journal: a `reflect` event is written only for a design the
+  analyst answered, and the judgment keeps the reason, told by its mark alone (ADR-0086 7).
   How it then ends is a judgment of its own. A round of one node has no execution agent to
   hand it to, so never compute again there: set it aside.
+- When `has_base_run` of Step 2 is true, set the design aside with `design_io not-used-yet`
+  instead of computing it again: its latest run keeps a run before a fix as its base, so a
+  new run would take the notebook back to that run, and the fix with it
+  ([ADR-0103](../../../docs/adr/0103-a-delegated-conclusion-waits-for-numbers-that-held.md)).
+  With `has_base_run` true, the reason is the `line` of each of its `differences`, one after
+  another, as they are. When the analyst answers 「分析設計どおりに計算し直させる」 on return, the
+  `reflect` of that answer lets the next run start from the notebook as fixed.
 - Set it aside with `design_io not-used-yet`, with the reason, when its result cannot carry
   the answers yet. A design that `held_back` of the judgment names is always set aside with
   `design_io not-used-yet`, with the `text` of each of its points as the reason, after
