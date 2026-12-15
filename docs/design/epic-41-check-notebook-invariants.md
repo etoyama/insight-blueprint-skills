@@ -338,7 +338,7 @@ flowchart TD
 | B | 段の連続: 段は表ごとに連なる（2つ目のデータソースの段は別の列にする）。同じ表で、段 n の `rows_before` は段 n−1 の `rows_after` と同じ。主の表の最初の段は締めの呼び出しが受けた `raw_df` の行数、data_prep の終わりの段は `df_clean` の行数と同じ | `tracked_pipe` を通さずに行を変えた | 段の記録と、締めの呼び出しが渡す `raw_df` の行数 | 実行の後 |
 | B | 行数が増える段は、増えることを宣言していて、その段の関数に結合・展開・連結がある | 1対多の結合による重複、理由の無い宣言 | 段の記録と notebook のコード | 実行の後 |
 | B | 結合は、件数を記録する結合の呼び出しを通るか、`validate="1:1"` か `"m:1"` を渡す。`m:m` は行が増える段の宣言と組でだけ認める | カーディナリティを決めない結合 | notebook のコード | 実行の後 |
-| B | `data_prep` から `verdict` の cell に try が無い。行を減らす呼び出し（`drop_duplicates`、`head` など）が `tracked_pipe` の外に無い | 失敗を握りつぶす、重複を黙って消す | notebook のコード | 実行の後 |
+| B | `data_prep` から `verdict` の cell に try が無い。`data_prep` の cell で、行を減らす呼び出し（`drop_duplicates`、`head` など）が `tracked_pipe` の外に無い | 失敗を握りつぶす、重複を黙って消す | notebook のコード | 実行の後 |
 | B | 乱数を使う呼び出しは種を渡す | 走らせ直すと値が変わる | notebook のコード | 実行の後 |
 | C | 粒度のキーで一意で、キーに欠損が無い | 重複による二重計上、群から黙って漏れる行 | 宣言と `df_clean` | 実行の中（締め） |
 | C | 期間と値域（日付の列が期間に収まる、率が 0 以上 1 以下） | 期間のずれ、% と率の取り違え | 宣言と `df_clean` | 実行の中（締め） |
@@ -797,14 +797,16 @@ Story の実装に合わせて書く。
     件数を記録する結合（`LineageSession(...)` を代入した名前の `merge`。41.3）は、`expect` が `1:1`・`m:1` なら成り立つ。
     多対多の結合（`validate="m:m"`、`expect="m:m"`）は、`tracked_pipe(..., expands=True)` で行が増えると宣言した段の関数の中でだけ認める。
   - 行が増えると宣言した段（`expands=True`）は、その段の関数（定義した関数か lambda）に結合・`explode`・`pandas.concat` が無ければ破れ（`expanding_steps`）。notebook が定義していない関数も破れ。宣言の無い段で行が増えることは、段の記録を読む 41.5 が確かめる。
-  - 行を減らす呼び出しは `drop_duplicates`・`dropna`・`head`・`tail`・`nlargest`・`nsmallest`・`query` の7つ。`tracked_pipe` に渡した関数と lambda の中、`print`・`display` の引数の中は数えない。
+  - 行を減らす呼び出しは `drop_duplicates`・`dropna`・`head`・`tail`・`nlargest`・`nsmallest`・`query` の7つで、`data_prep` の cell だけで数える。`tracked_pipe` に渡した関数（`def` と、名前に代入した lambda）の中、`print`・`display` の引数の中、式だけの文（表示のための `raw_df.head()`）は数えない。式だけの文でも `inplace=True` を渡したものは数える。
   - 乱数は、名前を import からたどって読む。`numpy.random.default_rng` と大文字で始まる生成器は引数の種、`numpy.random` の関数は `numpy.random.seed` の呼び出し、標準の `random` の関数は `random.seed` の呼び出し、`DataFrame.sample` は `random_state`、`train_test_split` は `random_state`、`scipy.stats.bootstrap`・`permutation_test`・`monte_carlo_test` は `random_state` か `rng` で種を読む。None の種は種が無いと読む。種を渡して作った生成器のメソッド（`rng.normal`）は数えない。
   - コードを読む部分は `skills/_shared/invariants_code.py` に分け、`invariants.evaluate` が層 A の後に呼ぶ。41.5 は層 E と段の記録を読む層 B を `invariants.py` に足す。
 - Why: 評価にデータソースも LLM も使わない（US-1 AC 3・4）。実行すると notebook の副作用が2回起きる。
 - Criteria: US-1 AC 3、US-1 AC 4、DesignDoc の層 B の行。決め手は US-1 AC 3。
 - Affected modules: `skills/_shared/invariants_code.py`、`skills/_shared/invariants.py`
-- Alternatives considered: 行を減らす呼び出しを `sample` まで広げる（ブートストラップの `sample(frac=1, replace=True)` は行を減らさない）。`print` の中も数える（中身を見せるだけの `head()` で破れになる）。
-- Consequences: 名前で読むので、別名の関数や `getattr` を通した呼び出しは見えない。`random.Random(1).sample(...)` は `DataFrame.sample` と読み違えて種が無いと数える。
+- Alternatives considered: 行を減らす呼び出しを `sample` まで広げる（ブートストラップの `sample(frac=1, replace=True)` は行を減らさない）。`print` の中も数える（中身を見せるだけの `head()` で破れになる）。行の削減を `data_prep` から `verdict` まで数え、契約に `analysis` でも `tracked_pipe` を通すと書く（`query` での部分集合や t 検定の前の `dropna` を破れにし、41.7 の直しと分析者の手間が増える）。代入した結果が `results` に渡るものだけを数える（データの流れを追う分コードが大きくなる）。
+- Consequences: 名前で読むので、別名の関数や `getattr` を通した呼び出しは見えない。
+  `analysis` と `viz` の cell の行の削減は数えない（PM が案A に決めた。決め手は正しい notebook を破れにしないこと）。`analysis` の `.dropna()` で分母が変わることは、層 E の「全体の分母が名前を付けた段の行数と合う」が捕まえる。ただしそれは verdict に値の材料があり、名前を付けた段があるときだけで、材料の無い指標ではこの削減を誰も捕まえない。
+  契約（`notebook-contract.md`）に「欠損と重複の除外は `data_prep` で `tracked_pipe` を通す」を書くかは 41.3 が決める。`random.Random(1).sample(...)` は `DataFrame.sample` と読み違えて種が無いと数える。
 
 ### Cross-epic decisions (links to ADR)
 

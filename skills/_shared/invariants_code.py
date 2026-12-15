@@ -6,9 +6,10 @@ module gives it through the imports of the notebook (``np.random.normal`` is
 and is known by its own.
 
 The joins and the seeds are read in the whole file: a merge in ``data_load``
-makes ``raw_df`` as much as one in ``data_prep``. The try statements and the
-row drops are read from ``data_prep`` to ``verdict`` (Architecture, layer B);
-``data_load`` and ``imports`` may handle a missing package or read a source.
+makes ``raw_df`` as much as one in ``data_prep``. The try statements are read
+from ``data_prep`` to ``verdict`` (Architecture, layer B); ``data_load`` and
+``imports`` may handle a missing package or read a source. The row drops are
+read in ``data_prep`` only.
 Story 41.5 reads the steps of the lineage in ``invariants``, not here.
 """
 
@@ -22,8 +23,9 @@ from insight_blueprint.models.run import InvariantLayer, InvariantResult
 from skills._shared.invariant_counts import Observed, counted
 from skills._shared.notebook_files import notebook_cells
 
-# The cells from data_prep to verdict.
+# The cells where no try may be, and the one where rows go only through tracked_pipe.
 _CELLS_READ = ("data_prep", "analysis", "viz", "verdict")
+_PREP_CELL = "data_prep"
 # A merge that tells pandas at most one row of the right matches each row.
 _ONE_SIDE = frozenset({"1:1", "one_to_one", "m:1", "many_to_one"})
 _MANY_SIDES = frozenset({"m:m", "many_to_many"})
@@ -70,7 +72,8 @@ class _Code:
 
     tree: ast.Module
     names: Mapping[str, str]  # each imported name, with the dotted name it binds
-    cells: list[ast.Module] | None  # data_prep to verdict; None off the contract
+    # The cells from data_prep to verdict by name; None off the contract.
+    cells: Mapping[str, ast.Module] | None
     # The function of each tracked_pipe step, and whether it says it adds rows;
     # None for a function the notebook does not define.
     steps: list[tuple[ast.AST | None, bool]]
@@ -102,12 +105,12 @@ def code_results(notebook: str) -> list[InvariantResult]:
     ]
 
 
-def _cells_read(notebook: str) -> list[ast.Module] | None:
+def _cells_read(notebook: str) -> dict[str, ast.Module] | None:
     """The cells from data_prep to verdict; None for cells the contract does not lay."""
     cells = notebook_cells(notebook)
     if cells is None:
         return None
-    return [ast.parse(cell.source) for cell in cells if cell.name in _CELLS_READ]
+    return {c.name: ast.parse(c.source) for c in cells if c.name in _CELLS_READ}
 
 
 # --- names ---------------------------------------------------------------------
@@ -276,7 +279,7 @@ def _tries(code: _Code) -> Observed | None:
         return None
     tries = sum(
         isinstance(node, ast.Try | ast.TryStar)
-        for cell in code.cells
+        for cell in code.cells.values()
         for node in ast.walk(cell)
     )
     return {"try_blocks": tries}
@@ -302,10 +305,11 @@ def _drops(code: _Code) -> Observed | None:
         and call.args
         and isinstance(call.args[0], ast.Name)
     }
+    # Only data_prep: a subset in analysis or viz is how a metric or a figure
+    # is made, and layer E holds the denominator to the named step.
     drops = sum(
         _method(call, code.names) in _DROPS
-        for cell in code.cells
-        for call in _untracked_calls(cell, tracked, code.names)
+        for call in _untracked_calls(code.cells[_PREP_CELL], tracked, code.names)
     )
     return {"untracked_drops": drops}
 
@@ -320,6 +324,14 @@ def _defines_a_step(node: ast.AST, tracked: set[str]) -> bool:
     )
 
 
+def _shows(node: ast.AST) -> bool:
+    """Whether *node* is a call written alone, to show rows; never one in place."""
+    if not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)):
+        return False
+    inplace = _keyword(node.value, "inplace")
+    return not (isinstance(inplace, ast.Constant) and inplace.value is True)
+
+
 def _untracked_calls(
     cell: ast.Module, tracked: set[str], names: Mapping[str, str]
 ) -> Iterator[ast.Call]:
@@ -327,7 +339,7 @@ def _untracked_calls(
     stack: list[ast.AST] = [cell]
     while stack:
         node = stack.pop()
-        if _defines_a_step(node, tracked):
+        if _defines_a_step(node, tracked) or _shows(node):
             continue
         if isinstance(node, ast.Call):
             if _is_tracked_pipe(node, names):

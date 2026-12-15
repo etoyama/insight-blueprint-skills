@@ -217,14 +217,35 @@ def test_a_drop_after_tracked_pipe_breaks() -> None:
 
 
 def test_a_drop_in_a_function_no_tracked_pipe_takes_breaks() -> None:
-    code = (
-        "def clean(df):\n    return df.dropna()\nresults = {'n': len(clean(df_clean))}"
-    )
-    assert _one(_notebook(analysis=code), "tracked_row_drops").outcome is broken
+    code = "def clean(df):\n    return df.dropna()\ndf_clean = clean(raw_df)"
+    assert _one(_notebook(prep=code), "tracked_row_drops").outcome is broken
 
 
 def test_a_drop_that_is_only_printed_holds() -> None:
-    code = "print(df_clean.head())\nresults = {}"
+    code = "print(raw_df.head())\ndf_clean = raw_df"
+    assert _one(_notebook(prep=code), "tracked_row_drops").outcome is held
+
+
+def test_a_drop_written_alone_to_show_rows_holds() -> None:
+    code = "raw_df.head()\ndf_clean = raw_df"
+    assert _one(_notebook(prep=code), "tracked_row_drops").outcome is held
+
+
+def test_a_drop_in_place_written_alone_breaks() -> None:
+    code = "raw_df.dropna(inplace=True)\ndf_clean = raw_df"
+    assert _one(_notebook(prep=code), "tracked_row_drops").outcome is broken
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "a = df_clean.query('g == 1')['y'].mean()\nresults = {}",
+        "x = df_clean['y'].dropna()\nresults = {}",
+        "top = df_clean.nlargest(10, 'y')\nresults = {}",
+    ],
+)
+def test_a_drop_after_data_prep_is_not_counted(code: str) -> None:
+    # Layer E holds the denominator to the named step (Decision of Story 41.4).
     assert _one(_notebook(analysis=code), "tracked_row_drops").outcome is held
 
 
