@@ -937,3 +937,4 @@ Apple M4（メモリ 24 GB）、Python 3.14.0、pandas 3.1.2。表を作った�
 - 2026-12-15 — Story 41.3 completed: `LineageSession` に `merge`・`mark`・`close` を足し、締めの呼び出しが層 C を評価して命令に渡すようにした。`observed` の名前を `OBSERVED_NAMES` に、段の名前を `STEP_MARKS` に限った。千万行の表での計測を Decisions に書いた。Domain Model は `CapturedStep` を足し、`RunCapture.clean_rows` と `JoinRecord.duplicated_left_keys` を足した（人間の承認を待つ）
 - 2026-12-15 — Story 41.3: 見本を省いた（利用者に見せる画面を変えない。実行の記録に入る行は、合成の分析設計3つで `design_io run` を回して確かめた）
 - 2026-12-15 — Story 41.3: 人間が Domain Model の図の変更を承認した（`CapturedStep` の追加、`RunCapture.clean_rows`、`JoinRecord.duplicated_left_keys`。`LineageSession.merge` の `how` と `hypothesis_direction` の名前も図に写した）
+- 2026-12-15 — 人間が 41.8 の画面の言い回しの一覧を読んだ: 指摘 4 件（今直した 4 件、後の Story で直す 0 件）。「機械で」を「機械的に」にし、候補があるときの最初の文から種類を外し、行番号が見えないときに先頭の文字で検索する文を足し、候補が無いときの文を2文に分けた（44b1f6d）
