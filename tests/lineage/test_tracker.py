@@ -309,9 +309,7 @@ class TestStepKnowledge:
         assert [s.mark for s in session.steps] == ["", "denominator"]
         assert session.steps[1].reason == "b"
 
-    def test_mark_refuses_a_name_not_in_the_list(
-        self, session: LineageSession
-    ) -> None:
+    def test_mark_refuses_a_name_not_in_the_list(self, session: LineageSession) -> None:
         tracked_pipe(lambda x: x, reason="a", session=session)([1])
         with pytest.raises(ValueError, match="STEP_MARKS"):
             session.mark("anything")

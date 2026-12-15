@@ -10,7 +10,13 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from insight_blueprint.models.run import LABEL_PATTERN, STEP_MARKS
+from insight_blueprint.models.run import (
+    EXPECTS,
+    LABEL_PATTERN,
+    STEP_MARKS,
+    JoinExpect,
+    JoinRecord,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -81,6 +87,7 @@ class LineageSession:
         self._design_id = design_id
         self._job_name = f"{name}_{uuid4().hex[:8]}"
         self._steps: list[StepRecord] = []
+        self._joins: list[JoinRecord] = []
 
     @property
     def name(self) -> str:
@@ -101,6 +108,44 @@ class LineageSession:
     def steps(self) -> tuple[StepRecord, ...]:
         """Read-only view of recorded steps."""
         return tuple(self._steps)
+
+    @property
+    def joins(self) -> tuple[JoinRecord, ...]:
+        """Read-only view of the joins made through ``merge``."""
+        return tuple(self._joins)
+
+    def merge(
+        self,
+        left: pd.DataFrame,
+        right: pd.DataFrame,
+        *,
+        on: str | list[str],
+        expect: JoinExpect,
+        how: str = "inner",
+    ) -> pd.DataFrame:
+        """Join like ``DataFrame.merge`` and count what the join did.
+
+        It passes no ``validate=``, so a join that breaks *expect* does not stop
+        the notebook: the command compares the counts with *expect* afterwards.
+        """
+        if expect not in EXPECTS:
+            raise ValueError(f"expect: '{expect}' is not one of {EXPECTS}")
+        keys = [on] if isinstance(on, str) else list(on)
+        merged = left.merge(right, on=on, how=how)  # type: ignore[arg-type]
+        self._joins.append(
+            JoinRecord(
+                expect=expect,
+                rows_left=len(left),
+                rows_after=len(merged),
+                duplicated_left_keys=int(
+                    left.duplicated(subset=keys, keep=False).sum()
+                ),
+                duplicated_right_keys=int(
+                    right.duplicated(subset=keys, keep=False).sum()
+                ),
+            )
+        )
+        return merged
 
     def record(self, record: StepRecord) -> None:
         """Record a transformation step."""
