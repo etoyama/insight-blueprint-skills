@@ -5,17 +5,25 @@ from __future__ import annotations
 import linecache
 import re
 import sys
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, get_args
 from uuid import uuid4
 
+from insight_blueprint.lineage import channel
 from insight_blueprint.models.run import (
     EXPECTS,
     LABEL_PATTERN,
     STEP_MARKS,
+    CapturedStep,
+    InvariantLayer,
+    InvariantOutcome,
+    InvariantResult,
     JoinExpect,
     JoinRecord,
+    Judgment,
+    RunCapture,
 )
 
 if TYPE_CHECKING:
@@ -44,6 +52,8 @@ class StepRecord:
     mark: str = ""
 
 
+_FUNCTION_NAME = re.compile(r"[\w<>]{1,128}")
+_CELL_NAME = re.compile(r"[A-Za-z_]\w{0,63}")
 _CELL_MARKER = re.compile(r"#\s*%%\s+(\w+)\s*$")
 
 
@@ -59,6 +69,55 @@ def cell_at(source: str, line: int) -> str:
             found = _CELL_MARKER.match(marker)
             name = found.group(1) if found else ""
     return name
+
+
+def _captured(step: StepRecord) -> CapturedStep:
+    # A name the record refuses is left out rather than stopping the run.
+    return CapturedStep(
+        rows_before=step.rows_before,
+        rows_after=step.rows_after,
+        function_name=step.function_name
+        if _FUNCTION_NAME.fullmatch(step.function_name)
+        else "",
+        cell=step.cell if _CELL_NAME.fullmatch(step.cell) else "",
+        table=step.table,
+        expands=step.expands,
+        mark=step.mark,
+    )
+
+
+def _row_count(table: object) -> int | None:
+    try:
+        return len(table)  # type: ignore[arg-type]
+    except Exception:
+        return None
+
+
+def _direction(results: object) -> Judgment | None:
+    if not isinstance(results, Mapping):
+        return None
+    direction = results.get("hypothesis_direction")
+    return direction if direction in get_args(Judgment) else None
+
+
+def _handed_another_table(*, raw_df: object, df_clean: object) -> list[InvariantResult]:
+    """A break for each table that is not the one the notebook holds by that name.
+
+    The notebook must not hand another table to be checked in its place.
+    """
+    main = sys.modules.get("__main__")
+    broken: list[InvariantResult] = []
+    for name, handed in (("raw_df", raw_df), ("df_clean", df_clean)):
+        if hasattr(main, name) and getattr(main, name) is not handed:
+            broken.append(
+                InvariantResult(
+                    layer=InvariantLayer.C,
+                    kind="close_reads_the_notebook_tables",
+                    label=name,
+                    outcome=InvariantOutcome.broken,
+                )
+            )
+    return broken
 
 
 def _running_cell() -> str:
@@ -146,6 +205,35 @@ class LineageSession:
             )
         )
         return merged
+
+    def close(self, *, raw_df: object, df_clean: object, results: object) -> RunCapture:
+        """Hand the command the steps, the joins and the layer C results.
+
+        The tables are the notebook's own; the keys and columns to check come
+        from the design the command declared, never from an argument.
+        """
+        # pandas is not there when the command imports this module.
+        from insight_blueprint.lineage.declared import evaluate_declared
+
+        raw_rows = _row_count(raw_df)
+        declared = evaluate_declared(
+            channel.declared_scope(),
+            df_clean=df_clean,
+            raw_rows=raw_rows,
+            steps=self._steps,
+            results=results,
+        )
+        declared.extend(_handed_another_table(raw_df=raw_df, df_clean=df_clean))
+        capture = RunCapture(
+            steps=[_captured(step) for step in self._steps],
+            joins=list(self._joins),
+            declared=declared,
+            raw_rows=raw_rows,
+            clean_rows=_row_count(df_clean),
+            hypothesis_direction=_direction(results),
+        )
+        channel.hand_over(capture)
+        return capture
 
     def record(self, record: StepRecord) -> None:
         """Record a transformation step."""
