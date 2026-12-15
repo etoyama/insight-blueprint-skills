@@ -292,6 +292,16 @@ class TestTheContractTellsWhatAnAgentMayFix:
         row = unwrap(" ".join(table_row(self._part(), "F3")))
         assert re.search(r"over 1 and under 100", row)
 
+    def test_f3_is_only_a_field_nothing_else_can_read(self) -> None:
+        row = unwrap(" ".join(table_row(self._part(), "F3")))
+        assert re.search(r"key is written nowhere else in the notebook", row)
+        assert re.search(
+            r"`results` and `verdict` are read only in the `verdict` and `lineage` cells",
+            row,
+        )
+        # The fixes this leaves to the analyst are named, so a writer expects them.
+        assert re.search(r"prints `results`[^.]*figure[^.]*has no F3", row)
+
     def test_f3_names_the_four_fields(self) -> None:
         row = unwrap(" ".join(table_row(self._part(), "F3")))
         for field in ("lower", "upper", "p_value", "level"):

@@ -48,6 +48,10 @@ _FIELD_CELLS = frozenset({"analysis", "verdict"})
 # Fields that hold a name or a path to one: an agent may point them elsewhere.
 _POINTER_KEYS = frozenset({"lower", "upper", "p_value"})
 _LEVEL = "level"
+_FIELD_KEYS = _POINTER_KEYS | {_LEVEL}
+# The cells that read ``results`` by the contract: the verdict is made of it,
+# and the closing call takes it. No computation comes after them.
+_READER_CELLS = frozenset({"verdict", "lineage"})
 # The statements that seed a family of draws, by the family.
 _SEED_STATEMENTS = {"numpy.random.seed": "numpy", "random.seed": "random"}
 # The objects the contract names: results of the analysis and the verdict.
@@ -80,6 +84,12 @@ class _Reading:
     late_seeds: frozenset[str]
     # (key, a number for a level, "\0" and a dump for the others).
     fields: tuple[tuple[str, int | float | str], ...]
+    # The names of fields the notebook writes as a constant anywhere but as
+    # the key of a dict or of an item written to ``results`` or ``verdict``:
+    # an index, a ``get``, a column. A value put in such a field may be read.
+    keys_written_elsewhere: frozenset[str]
+    # Whether a cell before the verdict cell reads ``results`` or ``verdict``.
+    results_read_early: bool
 
 
 def _opaque(node: ast.expr) -> str:
@@ -141,11 +151,11 @@ def _field_key(target: ast.expr) -> str | None:
     return None
 
 
-def _base_name(target: ast.expr) -> str | None:
+def _base(target: ast.expr) -> ast.Name | None:
     """The name a target is part of: ``results`` for ``results["a"][0]``."""
     while isinstance(target, ast.Subscript | ast.Attribute):
         target = target.value
-    return target.id if isinstance(target, ast.Name) else None
+    return target if isinstance(target, ast.Name) else None
 
 
 def _take(call: ast.Call, place: SeedPlace) -> ast.expr | None:
@@ -178,6 +188,11 @@ class _Reader(ast.NodeTransformer):
         self.seeds: list[int | str | None] = []
         self.seed_calls: list[tuple[str, str]] = []
         self.fields: list[tuple[str, int | float | str]] = []
+        # The nodes that write to the contract names: a read is any other.
+        self.written: set[int] = set()
+        self.depth = 0
+        self.keys_written_elsewhere: set[str] = set()
+        self.results_read_early = False
 
     def reading(self) -> _Reading:
         body: list[ast.stmt] = []
@@ -192,6 +207,7 @@ class _Reader(ast.NodeTransformer):
             drawn |= self._families_drawn(statement)
             read = self.visit(statement)
             if read is not None:
+                self._note_reads(read)
                 body.append(read)
                 cells.append(self.cell)
         self.tree.body = body
@@ -204,7 +220,23 @@ class _Reader(ast.NodeTransformer):
             seed_families=self.seed_families,
             late_seeds=frozenset(late),
             fields=tuple(self.fields),
+            keys_written_elsewhere=frozenset(self.keys_written_elsewhere),
+            results_read_early=self.results_read_early,
         )
+
+    def _note_reads(self, statement: ast.AST) -> None:
+        """Note what *statement*, the fields taken out, still says of the fields."""
+        for node in ast.walk(statement):
+            if id(node) in self.written:
+                continue
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and node.value in _FIELD_KEYS
+            ):
+                self.keys_written_elsewhere.add(node.value)
+            elif isinstance(node, ast.Name) and node.id in _CONTRACT_NAMES:
+                self.results_read_early |= self.cell not in _READER_CELLS
 
     def _cell_of(self, line: int) -> str:
         passed = sum(start <= line for start in self.separators)
@@ -305,11 +337,24 @@ class _Reader(ast.NodeTransformer):
             call,
         )
 
+    def _nested(self, node: ast.AST) -> ast.AST:
+        # A ``results`` inside a function is a local of it, not the contract's.
+        self.depth += 1
+        node = self.generic_visit(node)
+        self.depth -= 1
+        return node
+
+    visit_FunctionDef = visit_AsyncFunctionDef = visit_Lambda = visit_ClassDef = _nested
+
     def visit_Assign(self, node: ast.Assign) -> ast.AST:
         # One target only: with two, the key of one would stand for the other.
-        if self.cell in _FIELD_CELLS and len(node.targets) == 1:
+        if self.cell in _FIELD_CELLS and len(node.targets) == 1 and not self.depth:
             target = node.targets[0]
-            if _base_name(target) in _CONTRACT_NAMES:
+            base = _base(target)
+            if base is not None and base.id in _CONTRACT_NAMES:
+                self.written.add(id(base))
+                if isinstance(target, ast.Subscript):
+                    self.written.add(id(target.slice))
                 node.value = self._field(_field_key(target), node.value)
                 self._slot_literal(node.value)
         return self.generic_visit(node)
@@ -321,6 +366,7 @@ class _Reader(ast.NodeTransformer):
         is a computation.
         """
         if isinstance(node, ast.Dict):
+            self.written.update(id(key) for key in node.keys)
             node.values = [
                 self._field(key.value if isinstance(key, ast.Constant) else None, value)
                 for key, value in zip(node.keys, node.values, strict=True)
@@ -407,6 +453,16 @@ def _field_fixed(old: tuple[str, Any], new: tuple[str, Any]) -> bool:
     return 1 < was < 100 and math.isclose(value, was / 100, rel_tol=1e-9)
 
 
+def _fields_fixed(old: _Reading, new: _Reading) -> Verdict:
+    """Fields may be put right when nothing in the notebook can read their value."""
+    verdict = _pairwise(lambda r: r.fields, _field_fixed)(old, new)
+    if verdict != "legal":
+        return verdict
+    changed = {a[0] for a, b in zip(old.fields, new.fields, strict=True) if a != b}
+    read = new.results_read_early or changed & new.keys_written_elsewhere
+    return "illegal" if read else "legal"
+
+
 def _seed_calls_added(old: _Reading, new: _Reading) -> Verdict:
     """Seed statements may be added, one for a family the base never seeds."""
     if old.seed_calls == new.seed_calls:
@@ -430,7 +486,7 @@ _UNITS: tuple[tuple[DiffKind, Judge], ...] = (
     (DiffKind.F1, _pairwise(lambda r: r.joins, _join_fixed)),
     (DiffKind.F2, _pairwise(lambda r: r.seeds, _seed_given)),
     (DiffKind.F2, _seed_calls_added),
-    (DiffKind.F3, _pairwise(lambda r: r.fields, _field_fixed)),
+    (DiffKind.F3, _fields_fixed),
 )
 
 

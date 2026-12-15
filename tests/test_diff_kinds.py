@@ -398,6 +398,91 @@ def analysis(lower: str = "res.lower", level: str = "0.95", p: str = "res.p") ->
     return ANALYSIS + FIELDS.format(lower=lower, level=level, p=p)
 
 
+SWAP = (
+    "results = {'lower': lo, 'upper': hi}\n",
+    "results = {'lower': hi, 'upper': hi}\n",
+)
+READS_RESULTS = "verdict = {'metrics': results.get('metrics', {})}\n"
+
+
+class TestAFieldSomethingReadsIsNoF3:
+    """A value put right in a field must not reach a computation (US-2 AC 2)."""
+
+    @pytest.mark.parametrize(
+        "reader",
+        [
+            "kept = df[df['x'] <= results['lower']]\n",
+            "kept = df[df['x'] <= results.get('lower')]\n",
+            "r = results\nkept = df[df['x'] <= r['lower']]\n",
+            "kept = pick(results)\n",
+            "print(results)\n",
+            "kept = [v for v in results.values()]\n",
+        ],
+    )
+    def test_the_results_read_in_the_analysis_cell_make_the_change_outside(
+        self, reader: str
+    ) -> None:
+        before, after = (notebook(analysis=body + reader) for body in SWAP)
+        assert kinds(before, after) == [OUT]
+
+    def test_the_results_read_in_the_viz_cell_make_the_change_outside(self) -> None:
+        before, after = (
+            notebook(analysis=body, viz="ax.plot(results)\n") for body in SWAP
+        )
+        assert kinds(before, after) == [OUT]
+
+    @pytest.mark.parametrize(
+        "reader",
+        [
+            "n = results['metrics']['m']['interval']['lower']\n",
+            "n = verdict['lower']\n",
+            "n = something.get('lower')\n",
+        ],
+    )
+    def test_the_key_written_anywhere_else_makes_the_change_outside(
+        self, reader: str
+    ) -> None:
+        before, after = (
+            notebook(analysis=body, verdict=READS_RESULTS + reader) for body in SWAP
+        )
+        assert kinds(before, after) == [OUT]
+
+    def test_a_column_that_only_shares_the_name_of_the_field_is_outside_too(
+        self,
+    ) -> None:
+        # The text of the key is all the command reads; the analyst is asked.
+        prep = "df = raw_df[raw_df['level'] > 2]\n"
+        before = notebook(data_prep=prep, analysis="results = {'level': 95}\n")
+        after = notebook(data_prep=prep, analysis="results = {'level': 0.95}\n")
+        assert kinds(before, after) == [OUT]
+
+    def test_the_verdict_and_lineage_cells_may_read_the_results(self) -> None:
+        close = "session.close(raw_df=raw_df, df_clean=df, results=results)\n"
+        before, after = (
+            notebook(analysis=body, verdict=READS_RESULTS, lineage=close)
+            for body in SWAP
+        )
+        assert kinds(before, after) == [F3]
+
+    def test_another_key_written_elsewhere_does_not_matter(self) -> None:
+        before, after = (
+            notebook(data_prep="df = raw_df[raw_df['upper'] > 2]\n", analysis=body)
+            for body in SWAP
+        )
+        assert kinds(before, after) == [F3]
+
+    def test_the_same_key_of_a_field_that_holds_a_computation_is_no_read(self) -> None:
+        other = "results['a'] = {'lower': m - h, 'upper': m + h}\n"
+        before, after = (notebook(analysis=body + other) for body in SWAP)
+        assert kinds(before, after) == [F3]
+
+    def test_a_dict_named_results_inside_a_function_is_not_read_as_fields(self) -> None:
+        body = "def f(x, y):\n    results = {{'p_value': {0}}}\n    return results['p_value'] * 2\n"
+        before = notebook(analysis=body.format("x"))
+        after = notebook(analysis=body.format("y"))
+        assert kinds(before, after) == [OUT]
+
+
 class TestF3:
     def test_a_dict_passed_to_a_call_inside_the_results_is_outside(self) -> None:
         # What the call does with the dict is a computation of its own.
