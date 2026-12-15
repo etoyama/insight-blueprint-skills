@@ -25,6 +25,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its place, its kind, its count and at most its first four characters, never the value. The gate shows the
   lines beside the approval; it changes nothing in the file and stops nothing. `design_io run` scans each run
   too and keeps only the count of each kind in the record of the runs (#471).
+- **An execution agent fixes a broken invariant on its own only in three kinds, and `design_io run` tells
+  the kind.** The command reads the notebook of the run a break first showed in and the notebook as it is
+  now with `ast`, and records the kinds of difference in `diff_from_base`: `F1` (a join says `1:1` or
+  `m:1`, or becomes `session.merge`), `F2` (a seed is added to a draw that had none), `F3` (`lower`,
+  `upper`, `p_value` or `level` of `results` or the verdict is put right), `outside` for anything else.
+  A fix that moves the `judgment` or the written `sample_size` of a primary metric is no fix. The JSON
+  gains `stop_fixing`, the reasons to put the notebook back as it was (`outside`, `primary_moved`,
+  `newly_broken`, `same_kind_twice`). The first run after the analyst answered (a `reflect` event later
+  than the latest run) starts without a base run; each run now keeps its time
+  ([ADR-0102](docs/adr/0102-the-run-command-tells-the-kinds-an-agent-may-fix.md), #470).
 - **`design_io run` runs the notebook of a design and keeps a record of each run.** Given only the id of a
   design, the command runs `.insight/notebooks/{id}.py` in the plugin env from the project directory, adds
   `--with` for each package the notebook imports that `.insight/rules/package_allowlist.yaml` lists, and
@@ -75,6 +85,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Every procedure that runs the analysis notebook runs it through `design_io run --id <id>`.**
+  `/analysis-notebook` (Step 4 and 5), `/data-lineage` and the brief of an execution agent no longer call
+  `uv run ... python .insight/notebooks/{id}.py`, and the agent no longer passes `--with`: the command adds
+  it for the allowlisted packages the notebook imports. Step 5 of `/analysis-notebook` reads the JSON of
+  the command (`stop_fixing`, `exit_code`, `broken`) and fixes only the three kinds; a notebook run
+  another way leaves no run on record, and the check of the computation shows that as a difference (#470).
 - **`tree_io` is split into `tree_round` and `tree_write`, with no change in behaviour.** The commands of
   `python -m skills._shared.tree_io` and what they print stay the same. A test now keeps each Python module of
   `skills`, `src` and `hooks` at or under 1000 lines (ADR-0099).

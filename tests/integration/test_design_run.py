@@ -16,7 +16,7 @@ pytest.importorskip("pandas")
 import yaml  # noqa: E402
 
 from insight_blueprint.models.design import AnalysisDesign  # noqa: E402
-from skills._shared import design_io, design_run  # noqa: E402
+from skills._shared import design_io, design_journal, design_run  # noqa: E402
 from skills._shared._atomic import atomic_write_yaml  # noqa: E402
 from skills._shared.notebook_files import verdict_path  # noqa: E402
 
@@ -261,3 +261,125 @@ def test_a_notebook_that_hands_another_table_to_close_breaks(insight: Path) -> N
     design_run.run_notebook(DESIGN_ID, insight)
     layer_c = _layer_c(insight)
     assert layer_c[("close_reads_the_notebook_tables", "df_clean")] == "broken"
+
+
+# --- Story 41.7: the command tells the kinds of a fix --------------------------
+
+_FIX_NOTEBOOK = """# %% imports
+import json
+from pathlib import Path
+
+import pandas as pd
+
+from insight_blueprint.lineage import LineageSession, tracked_pipe
+
+# %% data_load
+raw_df = pd.DataFrame({"group": ["A", "A", "B", "B"], "value": [10.0, 12.0, 20.0, 22.0]})
+regions = pd.DataFrame({"group": ["A", "B"], "region": ["east", "west"]})
+session = LineageSession(name="SAMPLE-analysis", design_id="SAMPLE")
+
+# %% data_prep
+def add_region(df):
+    return JOIN
+
+
+PREP_EXTRA
+df_clean = raw_df.pipe(tracked_pipe(add_region, reason="add the region", session=session))
+
+# %% analysis
+a = df_clean.loc[df_clean["group"] == "A", "value"]
+b = df_clean.loc[df_clean["group"] == "B", "value"]
+diff = float(b.mean() - a.mean())
+judgment = "supported" if diff >= 5.0 else "inconclusive"
+results = {
+    "hypothesis_direction": judgment,
+    "metrics": {
+        "mean_diff": {
+            "value": diff,
+            "support_line": 5.0,
+            "reject_line": 1.0,
+            "judgment": judgment,
+            "sample_size": int(len(a) + len(b)),
+        }
+    },
+}
+
+# %% viz
+figure_manifest = []
+
+# %% verdict
+verdict = {"metrics": results["metrics"], "figures": figure_manifest}
+Path(".insight/notebooks/SAMPLE_verdict.json").write_text(json.dumps(verdict))
+
+# %% lineage
+session.close(raw_df=raw_df, df_clean=df_clean, results=results)
+"""
+_UNCHECKED = 'df.merge(regions, on="group", how="left")'
+_COUNTED = 'session.merge(df, regions, on="group", expect="m:1", how="left")'
+_FILTER = 'raw_df = raw_df[raw_df["value"] > 10]'
+
+
+def _fix_notebook(join: str, prep_extra: str = "") -> str:
+    return _FIX_NOTEBOOK.replace("JOIN", join).replace("PREP_EXTRA", prep_extra)
+
+
+def _standing(result: dict) -> tuple:
+    return (
+        result["base_run"],
+        result["diff_from_base"],
+        result["standing"],
+        result["stop_fixing"],
+    )
+
+
+def test_a_join_made_a_counted_join_after_a_break_reads_as_fixed(insight: Path) -> None:
+    _write_notebook(insight, _fix_notebook(_UNCHECKED))
+    first = design_run.run_notebook(DESIGN_ID, insight)
+    assert [r["kind"] for r in first["broken"]] == ["join_cardinality"]
+    assert _standing(first) == (1, [], "broken", [])
+
+    _write_notebook(insight, _fix_notebook(_COUNTED))
+    second = design_run.run_notebook(DESIGN_ID, insight)
+    assert second["broken"] == []
+    assert _standing(second) == (1, ["F1"], "fixed", [])
+
+
+def test_a_filter_added_with_the_fix_is_outside_and_the_base_is_put_back(
+    insight: Path,
+) -> None:
+    notebook = _write_notebook(insight, _fix_notebook(_UNCHECKED))
+    design_run.run_notebook(DESIGN_ID, insight)
+
+    _write_notebook(insight, _fix_notebook(_COUNTED, _FILTER))
+    second = design_run.run_notebook(DESIGN_ID, insight)
+    # The filter drops a row, so the sample size of the primary metric moved too.
+    assert _standing(second) == (
+        1,
+        ["outside"],
+        "outside",
+        ["outside", "primary_moved"],
+    )
+
+    notebook.write_bytes(design_run.base_notebook_path(DESIGN_ID, insight).read_bytes())
+    third = design_run.run_notebook(DESIGN_ID, insight)
+    assert _standing(third) == (1, [], "broken", [])
+
+
+def test_the_first_run_after_the_analyst_answered_starts_without_a_base(
+    insight: Path,
+) -> None:
+    _write_notebook(insight, _fix_notebook(_UNCHECKED))
+    design_run.run_notebook(DESIGN_ID, insight)
+    _write_notebook(insight, _fix_notebook(_COUNTED, _FILTER))
+    assert design_run.run_notebook(DESIGN_ID, insight)["standing"] == "outside"
+    # Run again without an answer: the difference stays (US-2 AC 3).
+    assert design_run.run_notebook(DESIGN_ID, insight)["standing"] == "outside"
+
+    design_journal.append_journal_event(
+        DESIGN_ID, {"type": "reflect", "content": "read it as it is"}, insight
+    )
+    after = design_run.run_notebook(DESIGN_ID, insight)
+    assert _standing(after) == (None, [], "untouched", [])
+    log = design_run.load_runs(DESIGN_ID, insight)
+    assert log is not None
+    assert [run.after_answer for run in log.runs] == [False, False, False, True]
