@@ -20,7 +20,8 @@ def evaluate(
 ) -> list[InvariantResult]:
     """The results of the invariants of the design for one run.
 
-    *verdict* is what ``notebook_files.parse_verdict`` returns, None when the
-    run wrote none.
+    *verdict* is what ``notebook_files.parse_verdict`` returns; None when the
+    run wrote none or wrote one that does not parse. Either way there is no
+    verdict to check, which an invariant that needs one says as not_checkable.
     """
     return []

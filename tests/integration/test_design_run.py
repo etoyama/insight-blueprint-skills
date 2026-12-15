@@ -91,7 +91,9 @@ def test_the_sample_notebook_runs_and_the_run_is_recorded(insight: Path) -> None
     assert log is not None
     design = design_io.load_design(DESIGN_ID, insight)
     verdict = verdict_path(DESIGN_ID, insight).read_bytes()
-    assert log.is_current(verdict, notebook.read_bytes(), design)
+    assert log.is_current(
+        verdict=verdict, notebook=notebook.read_bytes(), design=design
+    )
 
 
 def test_the_notebook_reads_the_scope_and_hands_a_capture_over(insight: Path) -> None:
@@ -108,7 +110,7 @@ def test_the_notebook_reads_the_scope_and_hands_a_capture_over(insight: Path) ->
                 "    label='user_id', outcome='broken', observed={'duplicated': 2})",
                 "assert channel.hand_over(RunCapture(declared=[broken]))",
                 "Path('.insight/notebooks/SAMPLE_verdict.json').write_text(",
-                "    json.dumps({'conclusion': json.dumps(scope), 'metrics': {}}))",
+                "    json.dumps({'conclusion': scope.model_dump_json(), 'metrics': {}}))",
                 "",
             ]
         ),

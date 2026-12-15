@@ -441,7 +441,7 @@ classDiagram
         +design_id
         +runs: list~RunRecord~ 足すだけ
         +latest() 最新の実行
-        +is_current(verdict, notebook, design) 最新の実行が今の組を指すか。書かない
+        +is_current(verdict, notebook, design) 最新の実行が今の組を指すか。書かない。引数は名前で渡す
         +broken() 最新の実行に残る破れ
         +standing() 最新の実行と、その直す前の実行の読み。RunStanding を返す
         +appended(...) 実行を1件足した記録。直す前の実行の番号と差分の種類を決める
@@ -769,7 +769,7 @@ Story の実装に合わせて書く。
 
 | Story \ Layer | Unit | Integration | E2E |
 |---|---|---|---|
-| Story 41.1 | ☐ | ☐ | ☐ |
+| Story 41.1 | ✓ | ✓ | —（命令を呼ぶ skill がまだ無い。走らせる手順を命令に切り替えるのは Story 41.7） |
 | Story 41.2 | ✓ | ✓ | —（利用者が触る流れを足さない。宣言を評価する 41.3 と、検算の 41.5 の後に、Story をまたぐ流れで通す） |
 | Story 41.3 | ☐ | ☐ | ☐ |
 | Story 41.4 | ☐ | ☐ | ☐ |
@@ -790,3 +790,6 @@ Story の実装に合わせて書く。
 - 2026-12-15 — 初版のレビュー: 直した後に、書いた本人ではないレビュアーにもう4巡読ませた（指摘は16件、9件、8件、8件）。後の3巡の指摘は、エージェントの直しを実行の記録からどう読むかに集まった。実行を1件ずつたどる読み方は、巡ごとに別の実行の並びで破れた。そこで、破れが最初に出た実行（直す前の実行）と最新の実行の2件だけを比べる形にした。読み方は試作のコードにして、レビュアーが破った並びを含む27通りで確かめた（コミットしていない）
 - 2026-12-15 — 人間が DesignDoc 初版と Domain Model の図を承認した（レビューの後の版。型は `RunLog`・`RunRecord`・`DiffKind`・`PrimarySnapshot`・`ScanCount`）
 - 2026-12-15 — Story 41.2 completed: `DataScope` に不変条件の宣言のキー7つを型つきで足し、省いたキーを digest に入れない形にした。`COUNTING_KEYS` に `grain_keys` と `denominator_count` を足した。値の材料（`MetricMaterial`）と集約の種類（`Aggregation`）を足した（ADR-0101）。この端末にある実際の分析設計30件と点検の記録18件を、変更前と変更後のモデルで読み比べ、digest が同じことを確かめた。Domain Model の図に `ExpectedCount`・`ValueRange`・`Aggregation` と、`MetricMaterial` の `total` を足した
+- 2026-12-15 — Story 41.1 completed: 実行の命令 `design_io run` と、命令だけが足す実行の記録（`{id}_runs.yaml`、`RunLog`）を足した。評価と走査は空の入口。申し送りの5項目は ADR-0100 に書いた。見本の notebook（`tests/integration/fixtures/sample_notebook.py`）を命令で実際に走らせ、実行の記録に主指標の値（9.0、supported、標本サイズ 3）が残ることを確かめた
+- 2026-12-15 — Story 41.1: 承認済みの Domain Model から2点を変えた（`RunRecord.primary` をリストに、`RunLog.standing()` の返す値を `RunStanding` に。ADR-0100 の 9）
+- 2026-12-15 — Story 41.1: レビュー（バグ・セキュリティとコード品質）の指摘を直した。同じ分析設計の同時の実行を断る、走らせる間に書き換わった notebook の実行を記録しない、アーカイブの名前の pip 名を断る、ほか。`observed` の名前とラベルを分析設計の名前に限ることは Story 41.3〜41.5 に渡した（ADR-0100 の Negative）

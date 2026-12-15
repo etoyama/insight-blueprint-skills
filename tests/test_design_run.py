@@ -322,6 +322,43 @@ class TestTheBase:
         result = design_run.run_notebook(design_id, insight)
         assert result["diff_from_base"] == ["outside"]
 
+    def test_an_intact_base_body_is_compared_with_the_notebook_that_ran(
+        self,
+        insight: Path,
+        launched: Callable[..., Launch],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        asked: list[tuple[str, str]] = []
+
+        def classify(before: str, after: str) -> list[DiffKind]:
+            asked.append((before, after))
+            return [DiffKind.F1]
+
+        monkeypatch.setattr(design_run, "classify_diff", classify)
+        design_id, _ = self._broken_run(insight, launched)
+        _notebook(insight, design_id, NOTEBOOK + "# fixed\n")
+        launched(insight, design_id)
+        result = design_run.run_notebook(design_id, insight)
+        assert asked == [(NOTEBOOK, NOTEBOOK + "# fixed\n")]
+        assert result["diff_from_base"] == ["F1"] and result["standing"] == "fixed"
+
+    def test_without_the_base_body_the_difference_is_outside_unasked(
+        self,
+        insight: Path,
+        launched: Callable[..., Launch],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        def classify(before: str, after: str) -> list[DiffKind]:
+            raise AssertionError("there is no base body to compare")
+
+        monkeypatch.setattr(design_run, "classify_diff", classify)
+        design_id, _ = self._broken_run(insight, launched)
+        (insight / "designs" / f"{design_id}_runs_base.py").unlink()
+        _notebook(insight, design_id, NOTEBOOK + "# fixed\n")
+        launched(insight, design_id)
+        result = design_run.run_notebook(design_id, insight)
+        assert result["diff_from_base"] == ["outside"]
+
     def test_a_change_of_the_design_between_the_runs_is_outside(
         self, insight: Path, launched: Callable[..., Launch]
     ) -> None:
@@ -345,12 +382,16 @@ class TestTheBase:
         verdict = _verdict_path(insight, design_id).read_bytes()
         log = _log(insight, design_id)
         now = design_io.load_design(design_id, insight)
-        assert log.is_current(verdict, notebook.read_bytes(), now)
+        assert log.is_current(
+            verdict=verdict, notebook=notebook.read_bytes(), design=now
+        )
         design_io.update_design(
             design_id, {"data_scope": SCOPE | {"grain_keys": ["user_id"]}}, insight
         )
         changed = design_io.load_design(design_id, insight)
-        assert not log.is_current(verdict, notebook.read_bytes(), changed)
+        assert not log.is_current(
+            verdict=verdict, notebook=notebook.read_bytes(), design=changed
+        )
 
 
 class TestTheChannel:
@@ -383,7 +424,7 @@ class TestTheChannel:
         _notebook(insight, design_id)
         fake = launched(insight, design_id)
         design_run.run_notebook(design_id, insight)
-        assert fake.declared == {"design_id": design_id, "data_scope": SCOPE}
+        assert fake.declared == {"data_scope": SCOPE}
 
     def test_a_design_without_a_scope_declares_none(
         self, insight: Path, launched: Callable[..., Launch]
@@ -443,8 +484,42 @@ class TestRefusals:
         elsewhere = tmp_path / "elsewhere.py"
         elsewhere.write_text(NOTEBOOK)
         (insight / "notebooks" / f"{design_id}.py").symlink_to(elsewhere)
-        with pytest.raises(ValueError, match="has no notebook to run"):
+        with pytest.raises(ValueError, match="a link or not a file"):
             design_run.run_notebook(design_id, insight)
+
+    def test_a_notebook_that_changed_while_it_ran_is_not_recorded(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight)
+        notebook = _notebook(insight, design_id)
+        launched(
+            insight,
+            design_id,
+            verdict=VERDICT,
+            inside=lambda: notebook.write_text(NOTEBOOK + "# later\n"),
+        )
+        with pytest.raises(ValueError, match="changed while it ran"):
+            design_run.run_notebook(design_id, insight)
+        assert not _record(insight, design_id).exists()
+
+    def test_a_second_run_of_a_design_under_way_is_refused(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight)
+        _notebook(insight, design_id)
+        second: list[str] = []
+
+        def run_again() -> None:
+            with pytest.raises(ValueError, match="another run is under way") as e:
+                design_run.run_notebook(design_id, insight)
+            second.append(str(e.value))
+
+        launched(insight, design_id, inside=run_again)
+        design_run.run_notebook(design_id, insight)
+        assert len(second) == 1
+        assert [run.number for run in _log(insight, design_id).runs] == [1]
+        # The lock is let go: the next run is taken.
+        assert design_run.run_notebook(design_id, insight)["run"] == 2
 
     def test_a_notebook_that_is_not_utf8(self, insight: Path) -> None:
         design_id = _design(insight)
@@ -594,6 +669,16 @@ class TestWithPackages:
         with pytest.raises(ValueError, match="allowed_packages|allowlist"):
             design_run.with_packages("import foo\n", insight)
 
+    @pytest.mark.parametrize(
+        "pip", ["evil.tar.gz", "pkg-1.0-py3-none-any.whl", "pkg.ZIP", "pkg.tgz"]
+    )
+    def test_a_value_uv_would_read_as_an_archive_is_refused(
+        self, insight: Path, pip: str
+    ) -> None:
+        _allowlist(insight, _listed(foo=pip))
+        with pytest.raises(ValueError, match="not a package name"):
+            design_run.with_packages("import foo\n", insight)
+
     def test_an_empty_mapping_adds_nothing(self, insight: Path) -> None:
         _allowlist(insight, "allowed_packages: {}\n")
         assert design_run.with_packages("import foo\n", insight) == []
@@ -727,3 +812,13 @@ class TestTheCommand:
         argv = ["run", "--base-dir", str(insight), "--id", "LIB-H01", flag, "x"]
         assert design_io._main(argv) == 1
         assert "run takes --id only" in capsys.readouterr().err
+
+
+def test_the_record_and_the_verdict_table_spell_the_same_judgments() -> None:
+    """models cannot import skills, so the words are written twice."""
+    from typing import get_args
+
+    from insight_blueprint.models.run import Judgment
+    from skills._shared.verdict_table import MetricJudgment
+
+    assert set(get_args(Judgment)) == {word.value for word in MetricJudgment}

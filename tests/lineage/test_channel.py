@@ -20,6 +20,7 @@ from insight_blueprint.lineage.channel import (
     read_capture,
     write_declared,
 )
+from insight_blueprint.models.design import DataScope
 from insight_blueprint.models.run import (
     InvariantLayer,
     InvariantOutcome,
@@ -40,6 +41,10 @@ CAPTURE = RunCapture(
     raw_rows=10,
 )
 
+SCOPE = DataScope(
+    population="all rows", grain="one row per unit", denominator="rows with a value"
+)
+
 
 @pytest.fixture
 def run_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -48,16 +53,20 @@ def run_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_the_scope_the_command_declared_reaches_the_notebook(run_dir: Path) -> None:
-    write_declared(run_dir, "D-H01", {"grain_keys": ["user_id"]})
-    assert declared_scope() == {"grain_keys": ["user_id"]}
+    write_declared(run_dir, SCOPE)
+    assert declared_scope() == SCOPE
     assert json.loads((run_dir / DECLARED_FILE).read_text()) == {
-        "design_id": "D-H01",
-        "data_scope": {"grain_keys": ["user_id"]},
+        "data_scope": SCOPE.model_dump(mode="json")
     }
 
 
+def test_a_scope_that_is_not_one_declares_none(run_dir: Path) -> None:
+    (run_dir / DECLARED_FILE).write_text('{"data_scope": {"population": "all"}}')
+    assert declared_scope() is None
+
+
 def test_a_design_without_a_scope_declares_none(run_dir: Path) -> None:
-    write_declared(run_dir, "D-H01", None)
+    write_declared(run_dir, None)
     assert declared_scope() is None
 
 

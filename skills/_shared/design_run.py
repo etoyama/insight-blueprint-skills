@@ -21,6 +21,7 @@ from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
+from filelock import FileLock, Timeout
 from ruamel.yaml import YAMLError
 
 from insight_blueprint.lineage import channel
@@ -34,7 +35,12 @@ from insight_blueprint.models.run import (
 )
 from insight_blueprint.validate import validate_schema
 from skills._shared import invariants, scan
-from skills._shared._atomic import as_written, atomic_write_yaml, write_lock
+from skills._shared._atomic import (
+    as_written,
+    atomic_write_bytes,
+    atomic_write_yaml,
+    write_lock,
+)
 from skills._shared.design_files import (
     DEFAULT_BASE_DIR,
     designs_path,
@@ -53,6 +59,7 @@ from skills._shared.notebook_files import (
     verdict_metrics,
     verdict_path,
 )
+from skills._shared.verdict_table import MetricJudgment
 
 RUNS_SUFFIX = "_runs.yaml"
 BASE_SUFFIX = "_runs_base.py"
@@ -66,10 +73,14 @@ DEFAULT_ALLOWLIST = {
     "matplotlib": "matplotlib",
     "numpy": "numpy",
 }
+# models cannot import skills, so models/run.py spells the words again; a test
+# holds the two equal.
+_JUDGMENTS = frozenset(word.value for word in MetricJudgment)
 # The value goes to ``uv run --with``, which also takes a URL or a path, and an
 # option when it starts with ``-``.
 _PIP_NAME = re.compile(r"[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?")
-_JUDGMENTS = ("supported", "rejected", "inconclusive")
+# uv reads a value that ends like an archive as a path to one.
+_ARCHIVE = (".whl", ".zip", ".gz", ".tgz", ".bz2", ".xz", ".tar", ".egg")
 
 
 def record_path(design_id: str, base_dir: Path) -> Path:
@@ -128,14 +139,13 @@ def _allowed_packages(base_dir: Path) -> dict[str, object]:
     try:
         with path.open("r", encoding="utf-8") as f:
             data = yaml_loader().load(f)
-    except (YAMLError, OSError, ValueError):
-        data = None
+    except (YAMLError, OSError, ValueError) as error:
+        # An unreadable file is an error and not a fallback to the default.
+        raise ValueError(f"{path.name} cannot be read as YAML") from error
     allowed = data.get("allowed_packages") if isinstance(data, dict) else None
     if not isinstance(allowed, dict):
-        # An unreadable file is an error and not a fallback to the default.
         raise ValueError(
-            f"{path.name} cannot be read: it must be a YAML mapping with a mapping "
-            "under allowed_packages"
+            f"{path.name} must be a YAML mapping with a mapping under allowed_packages"
         )
     return dict(allowed)
 
@@ -153,7 +163,11 @@ def with_packages(notebook: str, base_dir: Path) -> list[str]:
         pip = allowed[name]
         if name in DEFAULT_ALLOWLIST or pip in DEFAULT_ALLOWLIST.values():
             continue
-        if not isinstance(pip, str) or not _PIP_NAME.fullmatch(pip):
+        if (
+            not isinstance(pip, str)
+            or not _PIP_NAME.fullmatch(pip)
+            or pip.lower().endswith(_ARCHIVE)
+        ):
             raise ValueError(
                 f"allowed_packages: the package of '{name}' is not a package name"
             )
@@ -186,7 +200,7 @@ def _launch(argv: Sequence[str], cwd: Path, env: dict[str, str]) -> int:
     return subprocess.run(argv, cwd=cwd, env=env, stdout=2, check=False).returncode
 
 
-def _finite(text: str) -> float | None:
+def _parsed_finite(text: str) -> float | None:
     try:
         number = float(text)
     except ValueError:
@@ -208,7 +222,7 @@ def _snapshot(entry: dict) -> PrimarySnapshot:
         entry.get("sample_size"),
     )
     return PrimarySnapshot(
-        value=_finite(value) if isinstance(value, Number) else None,
+        value=_parsed_finite(value) if isinstance(value, Number) else None,
         judgment=judgment if judgment in _JUDGMENTS else None,
         sample_size=_sample_size(size) if isinstance(size, Number) else None,
     )
@@ -233,22 +247,6 @@ def _primary(
 
 def _mtime(path: Path) -> int | None:
     return path.stat().st_mtime_ns if is_own_file(path) else None
-
-
-def _write_bytes(path: Path, content: bytes) -> None:
-    """Write *content* to *path* atomically; ``atomic_write_text`` takes text only."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_path = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(content)
-        os.replace(tmp_path, path)
-    except BaseException:
-        try:
-            os.unlink(tmp_path)
-        except OSError:
-            pass
-        raise
 
 
 def _log_on_file(design_id: str, base_dir: Path) -> RunLog:
@@ -280,12 +278,70 @@ def _diff_against_base(
     return diff
 
 
+def _notebook_to_run(design_id: str, base: Path) -> tuple[Path, bytes, str]:
+    where = notebook_path(design_id, base)
+    if not where.exists() and not where.is_symlink():
+        raise ValueError(f"{design_id} has no notebook to run")
+    raw = read_own_bytes(where)
+    if raw is None:
+        raise ValueError(
+            f"{design_id}: the notebook is a link or not a file, so it is not run"
+        )
+    text = text_of(raw)
+    if text is None:
+        raise ValueError(f"{design_id}: the notebook is not UTF-8")
+    return where, raw, text
+
+
+def _written_verdict(
+    path: Path, mtime_before: int | None
+) -> tuple[bytes | None, dict[str, object] | None]:
+    """The verdict this run wrote, as bytes and as read; (None, None) for none.
+
+    The second is also None for a verdict that does not parse.
+    """
+    after = _mtime(path)
+    raw = read_own_bytes(path) if after not in (None, mtime_before) else None
+    if raw is None:
+        return None, None
+    try:
+        return raw, parse_verdict(raw, path.name)
+    except ValueError:
+        return raw, None
+
+
+def run_json(log: RunLog, exit_code: int) -> dict[str, Any]:
+    """What ``design_io run`` prints of the latest run of *log*."""
+    run = log.runs[-1]
+    base_primary = None
+    if run.base_run is not None and run.base_run != run.number:
+        base = log.run(run.base_run)
+        base_primary = [p.model_dump(mode="json") for p in base.primary]
+    standing = log.standing()
+    return {
+        "design_id": log.design_id,
+        "run": run.number,
+        "exit_code": exit_code,
+        "wrote_verdict": run.verdict_digest is not None,
+        "closed": run.closed,
+        "results": [r.model_dump(mode="json") for r in run.results],
+        "broken": [r.model_dump(mode="json") for r in run.broken()],
+        "base_run": run.base_run,
+        "diff_from_base": [k.value for k in run.diff_from_base],
+        "primary": [p.model_dump(mode="json") for p in run.primary],
+        "base_primary": base_primary,
+        "scan": [s.model_dump(mode="json") for s in run.scan],
+        "standing": standing.value if standing else None,
+    }
+
+
 def run_notebook(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, Any]:
     """Run the notebook of *design_id*, append one run to its record, return it.
 
     Raises ValueError, and writes nothing, for a design that is not there or
-    does not validate, a notebook that is missing, a link or not UTF-8, and a
-    record that does not read.
+    does not validate, a notebook that is missing, a link or not UTF-8, a
+    record that does not read, another run of the design under way, and a
+    notebook that changed while it ran.
     """
     validate_id(design_id)
     base = Path(base_dir)
@@ -293,90 +349,62 @@ def run_notebook(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str,
     if not data:
         raise ValueError(f"Design '{design_id}' not found")
     design = validate_schema(data)
-    where = notebook_path(design_id, base)
-    notebook_bytes = read_own_bytes(where)
-    if notebook_bytes is None:
-        raise ValueError(f"{design_id} has no notebook to run")
-    text = text_of(notebook_bytes)
-    if text is None:
-        raise ValueError(f"{design_id}: the notebook is not UTF-8")
-    # The record names what ran and what was declared, even if a file changes meanwhile.
-    notebook_digest, declared_digest = file_digest(notebook_bytes), design_digest(data)
-
+    where, notebook_bytes, text = _notebook_to_run(design_id, base)
     packages = with_packages(text, base)
     verdict_file = verdict_path(design_id, base)
-    verdict_before = _mtime(verdict_file)
-    scope = design.data_scope.model_dump(mode="json") if design.data_scope else None
-    # No lock while the notebook runs: it may run for minutes.
-    with tempfile.TemporaryDirectory() as made:
-        run_dir = Path(made)
-        channel.write_declared(run_dir, design_id, scope)
-        exit_code = _launch(
-            run_command(where.resolve(), packages),
-            cwd=base.resolve().parent,
-            env=os.environ | {channel.RUN_DIR_ENV: made},
-        )
-        capture = channel.read_capture(run_dir)
 
-    verdict_bytes = None
-    verdict_after = _mtime(verdict_file)
-    if verdict_after is not None and verdict_after != verdict_before:
-        verdict_bytes = read_own_bytes(verdict_file)
-    verdict: dict[str, object] | None = None
-    if verdict_bytes is not None:
-        try:
-            verdict = parse_verdict(verdict_bytes, verdict_file.name)
-        except ValueError:
-            # It was written; the evaluators just have nothing to read.
-            verdict = None
+    # Two runs of one design would each read the verdict the other wrote.
+    running = FileLock(str(record_path(design_id, base)) + ".run.lock")
+    try:
+        running.acquire(timeout=0)
+    except Timeout:
+        raise ValueError(f"{design_id}: another run is under way") from None
+    try:
+        verdict_before = _mtime(verdict_file)
+        # No write lock while the notebook runs: it may run for minutes.
+        with tempfile.TemporaryDirectory() as made:
+            run_dir = Path(made)
+            channel.write_declared(run_dir, design.data_scope)
+            exit_code = _launch(
+                run_command(where.resolve(), packages),
+                cwd=base.resolve().parent,
+                env=os.environ | {channel.RUN_DIR_ENV: made},
+            )
+            capture = channel.read_capture(run_dir)
+        # The record names the notebook that ran; uv may take a while to start it.
+        if read_own_bytes(where) != notebook_bytes:
+            raise ValueError(
+                f"{design_id}: the notebook changed while it ran, so the run is "
+                "not recorded: run it again"
+            )
+        verdict_bytes, verdict = _written_verdict(verdict_file, verdict_before)
 
-    results = [
-        *(capture.declared if capture else []),
-        *invariants.evaluate(design, verdict, text, capture),
-    ]
-    counted = scan.scan_run(verdict, text, capture)
-    primary = _primary(design, verdict)
-
-    with write_lock(base):
-        log = _log_on_file(design_id, base).appended(
-            notebook_digest=notebook_digest,
-            verdict_digest=None
-            if verdict_bytes is None
-            else file_digest(verdict_bytes),
-            design_digest=declared_digest,
-            closed=capture is not None,
-            results=results,
-            primary=primary,
-            scan=counted,
-            # Story 41.7 reads the answer of the analyst here.
-            after_answer=False,
-            diff=_diff_against_base(design_id, base, text),
-        )
-        run = log.runs[-1]
-        contents = log.model_dump(mode="json")
-        # A record that does not read back would block every later run.
-        RunLog.model_validate(as_written(contents))
-        if run.base_run == run.number:
-            _write_bytes(base_notebook_path(design_id, base), notebook_bytes)
-        atomic_write_yaml(record_path(design_id, base), contents)
-
-    base_run = run.base_run
-    base_primary = None
-    if base_run is not None and base_run != run.number:
-        base_primary = [p.model_dump(mode="json") for p in log.run(base_run).primary]
-    standing = log.standing()
-    return {
-        "design_id": design_id,
-        "run": run.number,
-        "exit_code": exit_code,
-        "wrote_verdict": verdict_bytes is not None,
-        "closed": run.closed,
-        "results": [r.model_dump(mode="json") for r in run.results],
-        "broken": [r.model_dump(mode="json") for r in run.broken()],
-        "base_run": base_run,
-        "diff_from_base": [k.value for k in run.diff_from_base],
-        "primary": [p.model_dump(mode="json") for p in run.primary],
-        "base_primary": base_primary,
-        "scan": [s.model_dump(mode="json") for s in run.scan],
-        "standing": standing.value if standing else None,
-    }
+        results = [
+            *(capture.declared if capture else []),
+            *invariants.evaluate(design, verdict, text, capture),
+        ]
+        with write_lock(base):
+            log = _log_on_file(design_id, base).appended(
+                notebook_digest=file_digest(notebook_bytes),
+                verdict_digest=None
+                if verdict_bytes is None
+                else file_digest(verdict_bytes),
+                design_digest=design_digest(data),
+                closed=capture is not None,
+                results=results,
+                primary=_primary(design, verdict),
+                scan=scan.scan_run(verdict, text, capture),
+                # Story 41.7 reads the answer of the analyst here.
+                after_answer=False,
+                diff=_diff_against_base(design_id, base, text),
+            )
+            run = log.runs[-1]
+            contents = log.model_dump(mode="json")
+            # A record that does not read back would block every later run.
+            RunLog.model_validate(as_written(contents))
+            if run.base_run == run.number:
+                atomic_write_bytes(base_notebook_path(design_id, base), notebook_bytes)
+            atomic_write_yaml(record_path(design_id, base), contents)
+    finally:
+        running.release()
+    return run_json(log, exit_code)

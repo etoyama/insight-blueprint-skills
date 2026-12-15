@@ -136,20 +136,25 @@ notebook を走らせる手順（skill の文）を命令に切り替えるこ�
 2. 検証 hook は実行の記録への Write・Edit・MultiEdit を、中身を読まずに止める。Bash からの書き込みは止めない。`hooks/hooks.json` は変えない。
    守りの主は、実行が持つ digest の組（走らせた notebook、その実行が書いた verdict、宣言を読んだ分析設計）である。
    今のファイルと合わない記録は、計算の点検が食い違いにする（US-1 AC 2。項目は Story 41.6 が作る）。
-3. 命令は notebook と分析設計を走らせる前に読み、その digest を記録する。走らせている間にファイルが変わっても、記録が指すのは走らせたものである。
+3. 命令は notebook と分析設計を走らせる前に読み、その digest を記録する。走らせた後に notebook をもう一度読み、走らせる前と違えば、実行を記録せずに断る
+   （`uv run` が notebook を読むのは、命令が読んだ後だからである）。
    verdict は、この実行が書いたときだけ digest を持つ。書いたかは実行の前と後のファイルの更新時刻で決める。
+   同じ分析設計の実行は同時に1つだけにする。命令は走らせる間 `{id}_runs.yaml.run.lock` を持ち、2つ目の実行は待たせずに断る
+   （2つが同時に走ると、片方がもう片方の書いた verdict を自分のものとして記録する）。
    notebook を走らせる間は、`.insight/` の書き込みロックを持たない（データの確かめと同じ。[ADR-0094](0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md)）。
 4. 直す前の実行の notebook の本文は、分析設計ごとに1つの写し（`.insight/designs/{id}_runs_base.py`）に持つ。
    実行が直す前の実行になったときに、命令が写しを書いてから記録を書く。後の実行は、写しの digest が直す前の実行の `notebook_digest` と同じときだけ、写しと今の本文を比べる。
    違えば、差分は直してよい種類の外と読む。写しは hook で守らない。書き換えても、分析者に聞く側に倒れるだけだからである。
    写しは `data_load` の cell を含むので、notebook と同じ扱いにする（分析ノートに載せない。外へ送らない）。
 5. 命令と notebook は、命令が実行ごとに作る一時フォルダで値を渡す。場所は環境変数 `INSIGHT_RUN_DIR` で渡す。
-   命令は分析設計の `data_scope` を `declared.json` に書く。notebook の締めの呼び出しは `capture.json` に、段の記録、結合の件数、層 C の結果を書く。
+   命令は分析設計の `data_scope` を `declared.json` に書く。notebook の側は `DataScope` として読み、形に合わなければ宣言が無いと読む。notebook の締めの呼び出しは `capture.json` に、段の記録、結合の件数、層 C の結果を書く。
+   `capture.json` の層 C のほかの層の結果と、判定の3つの語のほかの `hypothesis_direction` は受けない。
    読み書きの関数は `insight_blueprint.lineage.channel` に置く。締めの呼び出しは分析設計のファイルを探さない。
    `capture.json` が無い実行は、締めの呼び出しが無かった実行（`closed` が偽）と読む。形に合わない `capture.json` も同じに読む。
 6. 命令は notebook を、`uv run --project <plugin> --extra notebook python <notebook>` で、分析のリポジトリ（`.insight/` の親）を作業フォルダにして走らせる。
    今の手順と同じコマンドである。notebook が import する名前のうち、`package_allowlist.yaml` にあるものの pip 名を `--with` で足す。
    既定の許可リストのパッケージは足さない。pip 名は文字・数字・`.`・`_`・`-` だけを受け、ほかは断る（`--with` は URL、パス、オプションも受けるため）。
+   `.whl` や `.tar.gz` のようにアーカイブの名前で終わる値も断る（`uv` が作業フォルダのファイルとして読むため）。
    読めない許可リストは断る。notebook の標準出力は命令の標準エラーに流し、命令の標準出力は結果の JSON だけにする。
    notebook が例外で止まっても、命令は実行を1件足し、終了コードを JSON で返す。
 7. 評価（`skills/_shared/invariants.py` の `evaluate`）と走査（`skills/_shared/scan.py` の `scan_run`）は別のファイルに置き、
@@ -158,6 +163,7 @@ notebook を走らせる手順（skill の文）を命令に切り替えるこ�
 8. 実行の記録の型は `src/insight_blueprint/models/run.py` に置く。どの型も知らない項目を拒む。不変条件の結果が持つのは、層、種類、ラベル、結果、名前の付いた有限の数だけである。
    ラベルは文字・数字・`_`・`.`・`:`・`-` で64字までのものだけを持つ（日本語の指標の名前と列の名前を受けるため、文字は ASCII に限らない）。
    lineage の段の理由と行の値を入れる欄は無い。
+   `RunLog.is_current` はキーワード引数だけを受ける。`DesignCheck.is_current` と引数の順が違い、Story 41.6 が2つを同じ関数で呼ぶためである。
 9. 承認した Domain Model から、次の2つを変える（人間の承認を、この Story の中で取る）。
    - `RunRecord.primary` を、主指標1つではなく、分析設計の primary の指標ごとに1つ、分析設計の順に持つリストにする。
      primary の指標が2つある分析設計で、2つ目の指標の判定が直しで変わっても、1つしか持たないと見つけられないためである。
@@ -187,6 +193,11 @@ notebook を走らせる手順（skill の文）を命令に切り替えるこ�
 - 命令は許可リストの外の import があっても notebook を走らせる。
 - 写し（`{id}_runs_base.py`）は接続の値を持つファイルを1つ増やす。`.insight/designs/` に置くので、このフォルダを丸ごと人に渡す運用では notebook と同じ注意が要る。
 - 写しを消すか書き換えると、直してよい種類の直しも食い違いとして出る。分析者の答えが1回増える。
+- 不変条件の結果の `observed` は、名前の形と有限の数であることしか確かめない。notebook が `capture.json` に最大値やキーの値を名前を付けて入れると、実行の記録に残る。
+  `password:abc` のような形のラベルも、ラベルの型を通る。US-1 AC 5 のうちこの部分は、型では守れていない。
+  `observed` の名前を決めた語に限ることと、ラベルを分析設計にある名前に限ることは、層 C の結果を作る Story 41.3 と評価を書く Story 41.4・41.5 が入れる。
+- 命令のほかのプロセス（手で走らせた notebook など）が実行の間に verdict を書くと、命令はその verdict をこの実行が書いたものとして記録する。
+- 走らせる間に notebook が書き換わると、実行は記録に残らない。verdict は書かれているので、点検は食い違いにする。もう一度走らせれば直る。
 - verdict を書いたかを更新時刻で決めるので、notebook が verdict を同じ時刻に書き直すと、書かなかったと読む。更新時刻がナノ秒まで同じになる場合に限る。
 - 実行の記録は実行の時刻も終了コードも持たない。止まった実行は「verdict を書かなかった実行」としてだけ残る。
 - ラベルの型は、行の値が1語のとき（人の名前など）を弾けない。ラベルに入れてよいのは分析設計と宣言にある名前だけ、という規則は、評価を書く Story（41.3〜41.5）が守る。

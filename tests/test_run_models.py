@@ -238,16 +238,22 @@ class TestIsCurrent:
         )
 
     def test_it_is_current_for_the_files_it_ran(self) -> None:
-        assert self._log().is_current(self.VERDICT, self.NOTEBOOK, DESIGN)
+        assert self._log().is_current(
+            verdict=self.VERDICT, notebook=self.NOTEBOOK, design=DESIGN
+        )
 
     def test_it_is_not_current_once_a_file_changed(self) -> None:
         log = self._log()
-        assert not log.is_current(b"{}", self.NOTEBOOK, DESIGN)
-        assert not log.is_current(None, self.NOTEBOOK, DESIGN)
-        assert not log.is_current(self.VERDICT, b"# changed", DESIGN)
+        assert not log.is_current(verdict=b"{}", notebook=self.NOTEBOOK, design=DESIGN)
+        assert not log.is_current(verdict=None, notebook=self.NOTEBOOK, design=DESIGN)
+        assert not log.is_current(
+            verdict=self.VERDICT, notebook=b"# changed", design=DESIGN
+        )
 
     def test_a_missing_notebook_is_never_current(self) -> None:
-        assert not self._log().is_current(self.VERDICT, None, DESIGN)
+        assert not self._log().is_current(
+            verdict=self.VERDICT, notebook=None, design=DESIGN
+        )
 
     def test_a_run_without_a_verdict_is_current_while_there_is_none(self) -> None:
         log = RunLog(
@@ -259,19 +265,27 @@ class TestIsCurrent:
                 )
             ],
         )
-        assert log.is_current(None, self.NOTEBOOK, DESIGN)
-        assert not log.is_current(self.VERDICT, self.NOTEBOOK, DESIGN)
+        assert log.is_current(verdict=None, notebook=self.NOTEBOOK, design=DESIGN)
+        assert not log.is_current(
+            verdict=self.VERDICT, notebook=self.NOTEBOOK, design=DESIGN
+        )
 
     def test_a_change_of_the_data_scope_alone_is_not_current(self) -> None:
         scoped = DESIGN | {"data_scope": {"grain_keys": ["user_id"]}}
-        assert not self._log().is_current(self.VERDICT, self.NOTEBOOK, scoped)
+        assert not self._log().is_current(
+            verdict=self.VERDICT, notebook=self.NOTEBOOK, design=scoped
+        )
 
     def test_a_change_of_the_status_alone_stays_current(self) -> None:
         moved = DESIGN | {"status": "in_review"}
-        assert self._log().is_current(self.VERDICT, self.NOTEBOOK, moved)
+        assert self._log().is_current(
+            verdict=self.VERDICT, notebook=self.NOTEBOOK, design=moved
+        )
 
     def test_without_a_run_it_is_not_current(self) -> None:
-        assert not RunLog(design_id="D").is_current(None, self.NOTEBOOK, DESIGN)
+        assert not RunLog(design_id="D").is_current(
+            verdict=None, notebook=self.NOTEBOOK, design=DESIGN
+        )
 
 
 Step = tuple[bool, str, str, bool]

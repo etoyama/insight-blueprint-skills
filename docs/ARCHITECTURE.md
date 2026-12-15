@@ -806,7 +806,7 @@ classDiagram
         joins
         declared
         raw_rows
-        direction
+        hypothesis_direction
     }
     class DesignPrecheck {
         <<Entity>>

@@ -68,6 +68,10 @@ class RunStanding(StrEnum):
     fixed = "fixed"
 
 
+# The words of a judgment; skills/_shared/verdict_table.py::MetricJudgment is
+# the same list for the code that may import skills.
+Judgment = Literal["supported", "rejected", "inconclusive"]
+
 # Unicode \w: a metric or a column may be named in Japanese.
 LABEL_PATTERN = re.compile(r"[\w.:-]{1,64}")
 _NAME_PATTERN = re.compile(r"[a-z][a-z0-9_]{0,63}")
@@ -132,7 +136,7 @@ class PrimarySnapshot(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     value: float | None = None
-    judgment: Literal["supported", "rejected", "inconclusive"] | None = None
+    judgment: Judgment | None = None
     sample_size: StrictInt | None = None
 
     @field_validator("value")
@@ -149,7 +153,7 @@ class ScanCount(BaseModel):
 
 
 class RunRecord(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     number: int = Field(ge=1)
     notebook_digest: str
@@ -191,7 +195,7 @@ def _primary_moved(base: RunRecord, latest: RunRecord) -> bool:
 class RunLog(BaseModel):
     """The runs of one design, oldest first. A run is only ever added."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
     design_id: str
     runs: list[RunRecord] = []
@@ -215,6 +219,7 @@ class RunLog(BaseModel):
 
     def is_current(
         self,
+        *,
         verdict: bytes | None,
         notebook: bytes | None,
         design: Mapping[str, object],
@@ -222,6 +227,8 @@ class RunLog(BaseModel):
         """Whether the files as they are now are the ones the latest run ran.
 
         A notebook that is not there is never current: there is nothing it ran.
+        By keyword only: ``DesignCheck.is_current`` takes the same three in
+        another order.
         """
         latest = self.latest()
         if latest is None or notebook is None:
@@ -313,7 +320,7 @@ class RunCapture(BaseModel):
     joins: list[dict[str, object]] = []
     declared: list[InvariantResult] = []  # the results of layer C
     raw_rows: int | None = None
-    direction: str | None = None
+    hypothesis_direction: Judgment | None = None
 
     @model_validator(mode="after")
     def _the_notebook_answers_for_layer_c_only(self) -> Self:

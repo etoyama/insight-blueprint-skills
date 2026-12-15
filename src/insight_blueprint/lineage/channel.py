@@ -5,7 +5,7 @@ and starts the notebook. The command writes what the design declares into it;
 the notebook writes what it captured. Neither side reaches into the other's
 process, so a notebook that is run by hand finds no directory and does nothing.
 
-Stdlib and ``models.run`` only: the command imports this module in the plugin
+Stdlib and ``models`` only: the command imports this module in the plugin
 environment, which has no pandas.
 """
 
@@ -13,11 +13,9 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Mapping
 from pathlib import Path
 
-from pydantic import ValidationError
-
+from insight_blueprint.models.design import DataScope
 from insight_blueprint.models.run import RunCapture
 
 RUN_DIR_ENV = "INSIGHT_RUN_DIR"
@@ -30,7 +28,7 @@ def _run_dir() -> Path | None:
     return Path(where) if where else None
 
 
-def declared_scope() -> dict[str, object] | None:
+def declared_scope() -> DataScope | None:
     """The data_scope the command handed in.
 
     None when the notebook is not run by the command, or the design has none.
@@ -40,10 +38,11 @@ def declared_scope() -> dict[str, object] | None:
         return None
     try:
         declared = json.loads((run_dir / DECLARED_FILE).read_text(encoding="utf-8"))
+        scope = declared.get("data_scope") if isinstance(declared, dict) else None
+        return None if scope is None else DataScope.model_validate(scope)
+    # A ValidationError is a ValueError.
     except (OSError, ValueError):
         return None
-    scope = declared.get("data_scope") if isinstance(declared, dict) else None
-    return scope if isinstance(scope, dict) else None
 
 
 def hand_over(capture: RunCapture) -> bool:
@@ -55,10 +54,8 @@ def hand_over(capture: RunCapture) -> bool:
     return True
 
 
-def write_declared(
-    run_dir: Path, design_id: str, data_scope: Mapping[str, object] | None
-) -> None:
-    declared = {"design_id": design_id, "data_scope": data_scope}
+def write_declared(run_dir: Path, data_scope: DataScope | None) -> None:
+    declared = {"data_scope": data_scope and data_scope.model_dump(mode="json")}
     (run_dir / DECLARED_FILE).write_text(
         json.dumps(declared, ensure_ascii=False), encoding="utf-8"
     )
@@ -74,5 +71,5 @@ def read_capture(run_dir: Path) -> RunCapture | None:
     try:
         text = (run_dir / CAPTURE_FILE).read_text(encoding="utf-8")
         return RunCapture.model_validate_json(text)
-    except (OSError, ValueError, ValidationError):
+    except (OSError, ValueError):
         return None
