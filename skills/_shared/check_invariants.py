@@ -131,9 +131,12 @@ _NOT_THESE = (
     f"分析コードか結果か分析設計が書き換わった。{_RUN_AGAIN}"
 )
 _NOT_TO_THE_END = "分析コードが最後まで走っていない。"
+# The question keeps its two answers (design-ask.md), neither of which fixes
+# the design: the note says how, and which answer to give meanwhile (41.11).
 _FIX_THE_DESIGN = (
-    "分析設計に書いたキーや値域などが実際のデータと合わないときは、"
+    "分析設計に書いた粒度のキー・分母の期待件数・値域などが実際のデータと合わないときは、"
     "直すのは分析設計のほうで、計算し直しても同じく合わない。"
+    "分析設計の値は /analysis-design で直す。直すまでは「このまま読む」と答える。"
 )
 # The same words as design_note_check.INVARIANT_RESULT_WORDS[not_checkable]:
 # this one opens the list in the note, that one is the result of the row.

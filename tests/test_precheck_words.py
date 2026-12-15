@@ -12,12 +12,14 @@ from __future__ import annotations
 
 import pytest
 
+from insight_blueprint.models.design import DECLARED_KEYS
 from insight_blueprint.models.precheck import (
     FieldChange,
     NotProbed,
     NotProbedReason,
     SelfCheckLens,
 )
+from skills._shared.declared_words import DECLARED_WORDS
 from skills._shared.design_precheck import FIXABLE_FIELDS
 from skills._shared.handover import HandoverRow
 from skills._shared.handover_words import (
@@ -123,6 +125,35 @@ class TestAFix:
         self, field: str
     ) -> None:
         assert change_label(field) != field
+
+    @pytest.mark.parametrize("key", DECLARED_KEYS)
+    def test_a_declared_key_is_named_as_the_note_names_it(self, key: str) -> None:
+        # Epic 41 US-3 AC 6: a data_fit fix of a key reads as the note says it.
+        assert change_label(f"data_scope.{key}") == DECLARED_WORDS[key]
+
+    def test_a_fix_of_a_declared_key_says_its_values_as_the_note_does(self) -> None:
+        change = FieldChange(
+            field="data_scope.denominator_count",
+            before={"expected": 12000, "tolerance": 0.05},
+            after={"expected": 9000, "tolerance": 0.05},
+        )
+
+        assert change_texts(change) == (
+            ("12,000件（許容幅 ±5%）",),
+            ("9,000件（許容幅 ±5%）",),
+        )
+
+    def test_a_fix_of_the_whole_scope_names_each_declared_key(self) -> None:
+        change = FieldChange(
+            field="data_scope",
+            before={"population": "p", "grain_keys": ["hold_id"]},
+            after={"population": "p", "ranges": {"days": {"min": 0}}},
+        )
+
+        assert change_texts(change) == (
+            ("対象: p、粒度のキー: hold_id",),
+            ("対象: p、値域: days は 0 以上",),
+        )
 
     def test_a_field_without_a_word_is_named_as_written(self) -> None:
         assert change_label("methodology.window") == "methodology.window"

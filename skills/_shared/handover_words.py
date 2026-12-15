@@ -8,6 +8,7 @@ A leaf below ``tree_words`` and ``precheck_words``, which both read it.
 from __future__ import annotations
 
 from insight_blueprint.models.check import CheckSubject
+from skills._shared.declared_words import DECLARED_LABEL
 from skills._shared.design_note import (
     FIGURES_HEADING,
     INTENT_LABEL,
@@ -25,6 +26,7 @@ HANDOVER_ROW_WORDS = {
     HandoverRow.population: SCOPE_WORDS["population"],
     HandoverRow.grain: SCOPE_WORDS["grain"],
     HandoverRow.denominator: SCOPE_WORDS["denominator"],
+    HandoverRow.declared: DECLARED_LABEL,
     HandoverRow.sources: SECTION_WORDS["sources"],
     HandoverRow.method: SECTION_WORDS["method"],
     HandoverRow.metric: "主指標",

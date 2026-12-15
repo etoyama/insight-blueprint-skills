@@ -568,6 +568,50 @@ class TestDataScope:
         assert "<b>本</b>" not in html
 
 
+class TestTheDeclarationInTheMethod:
+    """Epic 41 US-3 AC 6: the declaration of the invariants shows by the scope."""
+
+    SCOPE = TestDataScope.SCOPE
+
+    def _method(self, scope: dict | None) -> str:
+        design = _design(data_scope=scope)
+        return _section_of(str(render_note(_note(design=design))), "method")
+
+    def test_each_declared_key_shows_after_the_three_parts(self) -> None:
+        method = self._method(
+            {
+                **self.SCOPE,
+                "grain_keys": ["hold_id"],
+                "denominator_count": {"expected": 800, "tolerance": 0.1},
+            }
+        )
+
+        assert "粒度のキー: hold_id" in method
+        assert "分母の期待件数: 800件（許容幅 ±10%）" in method
+        assert method.index("分母: 取り置きの件数") < method.index("粒度のキー")
+
+    def test_a_scope_without_a_declaration_says_none_is_written(self) -> None:
+        # A scope passed whole without its keys loses them (DesignDoc Decisions
+        # a-fix-of-the-data-scope-passes-the-whole-scope): the note says so.
+        method = self._method(self.SCOPE)
+
+        assert "数の確かめに使う値: 書かれていない。" in method
+
+    def test_a_key_spelt_wrongly_is_named(self) -> None:
+        method = self._method({**self.SCOPE, "grain_key": ["hold_id"]})
+
+        assert "数の確かめに使う値: 書かれていない。" in method
+        assert "数の確かめに使わないキー: grain_key" in method
+
+    def test_a_design_without_a_scope_shows_no_declaration(self) -> None:
+        assert "数の確かめ" not in self._method(None)
+
+    def test_a_declared_column_is_escaped(self) -> None:
+        html = self._method({**self.SCOPE, "grain_keys": ["<b>id</b>"]})
+
+        assert "<b>id</b>" not in html
+
+
 def _section_of(html: str, name: str) -> str:
     """The markup of the note section *name*, up to the next section."""
     start = _position(html, f'id="note-LIB-H01-{name}"')

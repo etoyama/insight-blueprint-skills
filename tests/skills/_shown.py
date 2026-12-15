@@ -89,6 +89,7 @@ _spec.loader.exec_module(_words)
 # that part of the file has been rewritten.
 SHOWN_FILES = (
     "skills/_shared/check_invariants.py",
+    "skills/_shared/declared_words.py",
     "skills/_shared/delegated_words.py",
     "skills/_shared/design_note_check.py",
     "skills/_shared/handover_words.py",

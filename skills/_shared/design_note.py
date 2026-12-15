@@ -26,6 +26,7 @@ from insight_blueprint.models.design import (
     DesignStatus,
 )
 from skills._shared._html import BASE_CSS, Html, el, join, page, table
+from skills._shared.declared_words import NOT_DECLARED, declaration_lines, declares
 from skills._shared.delegated_words import (
     JUDGMENTS_ANCHOR,
     NOTE_JUDGMENTS_POINTER,
@@ -360,9 +361,17 @@ def _data_scope(design: AnalysisDesign) -> list[Html]:
     scope = design.data_scope
     if scope is None:
         return []
+    # The declaration follows (Epic 41 US-3 AC 6). Its absence is said, so a
+    # scope passed whole without its keys shows the keys are gone.
+    declared = declaration_lines(scope)
+    if not declares(scope):
+        declared = (NOT_DECLARED, *declared)
     return [
-        el("p", f"{SCOPE_WORDS[field]}: {getattr(scope, field)}")
-        for field in SCOPE_WORDS
+        *(
+            el("p", f"{SCOPE_WORDS[field]}: {getattr(scope, field)}")
+            for field in SCOPE_WORDS
+        ),
+        *(el("p", line) for line in declared),
     ]
 
 

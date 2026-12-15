@@ -14,7 +14,12 @@ from enum import StrEnum
 from typing import NamedTuple
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
-from insight_blueprint.models.design import AnalysisDesign, Metric, MetricTier
+from insight_blueprint.models.design import (
+    AnalysisDesign,
+    DataScope,
+    Metric,
+    MetricTier,
+)
 from insight_blueprint.models.precheck import (
     FieldChange,
     PrecheckReading,
@@ -23,6 +28,7 @@ from insight_blueprint.models.precheck import (
     reading_of,
 )
 from insight_blueprint.models.tree import QuestionTree, TreeDecisionKind
+from skills._shared.declared_words import NOT_DECLARED, declaration_lines, declares
 from skills._shared.design_note_words import intent_word, statement_of, step_text
 
 
@@ -35,6 +41,9 @@ class HandoverRow(StrEnum):
     population = "population"
     grain = "grain"
     denominator = "denominator"
+    # The declaration of the invariants (Epic 41 US-3 AC 6), not compared:
+    # how a design is checked differs by nature from one to the next.
+    declared = "declared"
     sources = "sources"
     method = "method"
     metric = "metric"
@@ -103,6 +112,14 @@ def _criterion(design: AnalysisDesign, primary: list[Metric]) -> str | Absent:
     )
 
 
+def _declared(scope: DataScope | None) -> tuple[str, ...] | Absent:
+    # The lines of the analysis note: a key kept unread is named even when
+    # nothing is declared, so a key spelt wrongly is seen before the hand-over.
+    if scope is None or not (lines := declaration_lines(scope)):
+        return Absent.not_written
+    return lines if declares(scope) else (NOT_DECLARED, *lines)
+
+
 def _values(design: AnalysisDesign) -> dict[HandoverRow, Value]:
     scope = design.data_scope
     methodology = design.methodology
@@ -115,6 +132,7 @@ def _values(design: AnalysisDesign) -> dict[HandoverRow, Value]:
         HandoverRow.population: scope.population if scope else missing,
         HandoverRow.grain: scope.grain if scope else missing,
         HandoverRow.denominator: scope.denominator if scope else missing,
+        HandoverRow.declared: _declared(scope),
         # The ids the extraction names as {source:ID}; a set, so the order is not compared.
         HandoverRow.sources: "、".join(sorted(set(design.source_ids))) or missing,
         HandoverRow.method: (

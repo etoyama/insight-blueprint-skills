@@ -127,6 +127,17 @@ class TestABreakLeftDiffers:
         item = _item(_log(run), design=_design(ranges={"rate": {"min": 0, "max": 1}}))
         assert "直すのは分析設計" in item.note
 
+    def test_a_break_of_a_declaration_says_where_to_fix_it_and_what_to_answer(
+        self,
+    ) -> None:
+        # The question keeps its two answers (design-ask.md): the note says
+        # the declaration is fixed with /analysis-design, and to read as it is
+        # until then (Story 41.11).
+        run = _run(1, results=[_result("C", "value_range", "broken", rows=5)])
+        item = _item(_log(run), design=_design(ranges={"rate": {"min": 0, "max": 1}}))
+        assert "/analysis-design" in item.note
+        assert "「このまま読む」" in item.note
+
     def test_a_break_of_the_code_says_nothing_of_the_design(self) -> None:
         run = _run(1, results=[_result("B", "seeded_random", "broken", unseeded=1)])
         assert "直すのは分析設計" not in _item(_log(run)).note

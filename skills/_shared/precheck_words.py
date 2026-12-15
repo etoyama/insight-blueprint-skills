@@ -20,6 +20,7 @@ from insight_blueprint.models.precheck import (
     NotProbedReason,
     SelfCheckLens,
 )
+from skills._shared.declared_words import DECLARED_WORDS, declared_value
 from skills._shared.design_note import SECTION_WORDS
 from skills._shared.design_note_check import CHECK_SUBJECT_WORDS
 from skills._shared.design_note_words import step_text
@@ -189,6 +190,8 @@ _CHANGE_LABELS = {
     "data_scope.population": HANDOVER_ROW_WORDS[HandoverRow.population],
     "data_scope.grain": HANDOVER_ROW_WORDS[HandoverRow.grain],
     "data_scope.denominator": HANDOVER_ROW_WORDS[HandoverRow.denominator],
+    # A data_fit fix of a declared key (Epic 41 US-3 AC 6), as the note names it.
+    **{f"data_scope.{key}": word for key, word in DECLARED_WORDS.items()},
 }
 
 
@@ -197,14 +200,22 @@ def change_label(field: str) -> str:
     return _CHANGE_LABELS.get(field, field)
 
 
+def _scope_value(key: str, value: object) -> str:
+    # A sentence of the scope as written; a declared key as the note says it.
+    return declared_value(key, value) if key in DECLARED_WORDS else str(value)
+
+
 def _item_text(field: str, item: object) -> str:
     if field == "methodology.steps":
         return step_text(item)
     if field == "data_scope" and isinstance(item, dict):
         return "、".join(
-            f"{change_label(f'data_scope.{key}')}: {value}"
+            f"{change_label(f'data_scope.{key}')}: {_scope_value(key, value)}"
             for key, value in item.items()
         )
+    key = field.removeprefix("data_scope.")
+    if key in DECLARED_WORDS and field != key:
+        return declared_value(key, item)
     if isinstance(item, dict | list):
         return json.dumps(item, ensure_ascii=False)
     return str(item)
