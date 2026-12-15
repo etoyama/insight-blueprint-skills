@@ -17,6 +17,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from datetime import datetime
 from enum import StrEnum
+from html import unescape as unescape_html
 from pathlib import Path
 from typing import Any, cast
 
@@ -66,6 +67,7 @@ from skills._shared.precheck_words import (
     change_texts,
     not_probed_text,
 )
+from skills._shared.scan import scan_sent
 from skills._shared.strength_screen import (
     confirmed_of,
     screen_of,
@@ -637,10 +639,16 @@ def render(
     # second, older reading surface. Removed only once the tree page is written.
     for design_id in design_notes:
         (Path(base_dir) / "notes" / f"{design_id}.html").unlink(missing_ok=True)
-    return {
-        "path": str(path),
-        "delegated_stated": delegated_stated(tree.root().current_answer()),
+    stated = {"delegated_stated": delegated_stated(tree.root().current_answer())}
+    if not upload:
+        return {"path": str(path), **stated}
+    # The gate before sending lists what the page holds (Epic 41 US-4 AC 1).
+    metrics = {
+        design_id: note.verdict.metrics if note.verdict else ()
+        for design_id, note in design_notes.items()
     }
+    scanned = scan_sent(html, path, base_dir, metrics, unescape=unescape_html)
+    return {"path": str(path), **stated, "scan": scanned}
 
 
 def analysed_by_text(tree: QuestionTree, base_dir: Path) -> dict[str, tuple[str, ...]]:

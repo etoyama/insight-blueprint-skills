@@ -29,5 +29,6 @@ def test_evaluate_reads_the_verdict_and_then_the_code() -> None:
     }
 
 
-def test_scan_run_finds_nothing_yet() -> None:
-    assert scan_run(None, "", None) == []
+def test_scan_run_of_nothing_counts_zero_of_each_kind() -> None:
+    # Story 41.8 filled it: tests/test_scan.py holds the rest.
+    assert [c.count for c in scan_run(None, "", None)] == [0, 0, 0, 0]

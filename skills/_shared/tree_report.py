@@ -23,6 +23,7 @@ from insight_blueprint.models.tree import (
 from skills._shared._atomic import atomic_write_text
 from skills._shared.design_io import DEFAULT_BASE_DIR
 from skills._shared.design_note import DesignNote
+from skills._shared.scan import scan_sent, unescape_markdown
 from skills._shared.theme_report import (
     ReportDesign,
     ReportNode,
@@ -214,7 +215,8 @@ def report(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, Any]:
 
     theme_report = _theme_report(tree, root_answer, events, base_dir)
     report_path = Path(base_dir) / "reports" / f"{theme_id}.md"
-    atomic_write_text(report_path, render_report(theme_report))
+    text = render_report(theme_report)
+    atomic_write_text(report_path, text)
     return {
         "written": True,
         "path": str(report_path),
@@ -234,4 +236,17 @@ def report(theme_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> dict[str, Any]:
         ],
         # The gate before sending lists these first (ADR-0087 4).
         "delegated_stated": delegated_stated(root_answer),
+        # The gate lists these beside the approval (Epic 41 US-4 AC 1).
+        "scan": scan_sent(
+            text,
+            report_path,
+            base_dir,
+            # The designs whose tables the report holds: those of answered nodes.
+            {
+                d.id: d.metrics
+                for node in theme_report.answered_nodes()
+                for d in theme_report.evidence_of(node)
+            },
+            unescape=unescape_markdown,
+        ),
     }

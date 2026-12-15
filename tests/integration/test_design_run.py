@@ -156,3 +156,30 @@ def test_the_run_of_the_sample_notebook_holds_the_invariants_of_layers_a_and_b(
         ("B", "tracked_row_drops"): "held",
         ("B", "seeded_random"): "held",
     }
+
+
+def test_the_run_records_the_kinds_and_counts_of_the_scan_and_no_value(
+    insight: Path,
+) -> None:
+    """Story 41.8, US-4 AC 5: the record keeps the kind and the count only."""
+    email = "hanako.yamada@example.co.jp"
+    text = _repoint(FIXTURE.read_text(encoding="utf-8"))
+    # The data-load cell holds the connection values and is never shown or scanned.
+    text = text.replace(
+        "# %% data_load\n", '# %% data_load\nSOURCE = "/Users/hanako/data.csv"\n'
+    )
+    text = text.replace("# %% data_prep\n", f'# %% data_prep\nOWNER = "{email}"\n')
+    _write_notebook(insight, text)
+
+    result = design_run.run_notebook(DESIGN_ID, insight)
+
+    # Groups A and B of the fixture are measured on 2 and 1 rows.
+    assert result["scan"] == [
+        {"kind": "secret", "count": 0},
+        {"kind": "personal", "count": 1},
+        {"kind": "connection", "count": 0},
+        {"kind": "small_group", "count": 2},
+    ]
+    record = (insight / "designs" / f"{DESIGN_ID}_runs.yaml").read_text("utf-8")
+    for value in (email, "hanako", "AKIA"):
+        assert value not in record
