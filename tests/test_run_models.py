@@ -6,6 +6,7 @@ data_scope of the design makes the last run not current.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable
 from typing import Any
 
@@ -15,6 +16,7 @@ from pydantic import ValidationError
 import insight_blueprint.models.run as run_module
 from insight_blueprint.models.check import design_digest, file_digest
 from insight_blueprint.models.run import (
+    OBSERVED_NAMES,
     DiffKind,
     InvariantLayer,
     InvariantOutcome,
@@ -120,14 +122,12 @@ class TestInvariantResult:
     @pytest.mark.parametrize(
         "observed",
         [
-            {"a": "x"},
-            {"a": True},
-            {"a": float("nan")},
-            {"a": float("inf")},
-            {"a": float("-inf")},
-            {"a": [1]},
-            {"A": 1},
-            {"a b": 1},
+            {"rows": "x"},
+            {"rows": True},
+            {"rows": float("nan")},
+            {"rows": float("inf")},
+            {"rows": float("-inf")},
+            {"rows": [1]},
         ],
     )
     def test_it_refuses_an_observed_value_that_is_not_a_finite_number(
@@ -135,6 +135,24 @@ class TestInvariantResult:
     ) -> None:
         with pytest.raises(ValidationError):
             _result(observed=observed)
+
+    @pytest.mark.parametrize("name", sorted(OBSERVED_NAMES))
+    def test_it_takes_each_name_of_the_closed_list(self, name: str) -> None:
+        assert _result(observed={name: 1}).observed == {name: 1}
+
+    @pytest.mark.parametrize(
+        "name", ["max", "min", "key_value", "user_id", "Rows", "rows ", "a b", ""]
+    )
+    def test_it_refuses_an_observed_name_outside_the_closed_list(
+        self, name: str
+    ) -> None:
+        # A free name could carry a value of a row (a maximum, a key).
+        with pytest.raises(ValidationError, match="observed"):
+            _result(observed={name: 1})
+
+    def test_the_closed_list_names_counts_only(self) -> None:
+        assert not {"max", "min", "value", "mean"} & OBSERVED_NAMES
+        assert all(re.fullmatch(r"[a-z][a-z0-9_]{0,63}", n) for n in OBSERVED_NAMES)
 
     @pytest.mark.parametrize("field", ["values", "reason"])
     def test_it_cannot_hold_a_row_value(self, field: str) -> None:

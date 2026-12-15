@@ -75,6 +75,24 @@ Judgment = Literal["supported", "rejected", "inconclusive"]
 LABEL_PATTERN = re.compile(r"[\w.:-]{1,64}")
 _NAME_PATTERN = re.compile(r"[a-z][a-z0-9_]{0,63}")
 
+# The names ``InvariantResult.observed`` may hold. Each names the result of
+# counting rows, or a share of two such counts: never a value a row holds (a
+# maximum, a minimum, a key). The list is closed because the type of a number
+# cannot tell a count from a value (US-1 AC 5). A story that needs another
+# name adds it here, after checking that it names a count.
+OBSERVED_NAMES = frozenset(
+    {
+        "rows",  # the rows of the table the invariant read
+        "duplicated",  # the rows whose key another row also has
+        "missing",  # the rows with no value where one is needed
+        "out_of_range",  # the rows outside a declared period or range
+        "rows_before",  # the rows before the steps that drop
+        "rows_after",  # the rows after them
+        "share",  # one count over another, 0 to 1
+        "count",  # the denominator the notebook counted
+    }
+)
+
 
 def safe_label(text: object) -> str:
     """*text* when it fits ``LABEL_PATTERN``, else "".
@@ -116,9 +134,11 @@ class InvariantResult(BaseModel):
     def _observed_is_numbers_by_name(
         cls, observed: dict[str, int | float]
     ) -> dict[str, int | float]:
-        for name in observed:
-            if not _NAME_PATTERN.fullmatch(name):
-                raise ValueError(f"observed: '{name}' is not a name like duplicated")
+        unknown = sorted(set(observed) - OBSERVED_NAMES)
+        if unknown:
+            raise ValueError(
+                f"observed: {unknown} is not in OBSERVED_NAMES (counts only)"
+            )
         return observed
 
 
