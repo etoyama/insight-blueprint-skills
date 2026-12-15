@@ -958,6 +958,24 @@ Story 41.6 が「この Story で決めること」として決めた、不変�
 - Alternatives considered: 記録した不変条件の項目を、読むたびに今の実行の記録から作り直して比べる（最初の実装。`CheckItem` の等しさに `note` の文が入るので、言い回しを直した版を配ると記録済みの点検がすべて済んでいないと読まれる。画面を作るたびに分析設計の検証と文の組み立てが走る）。点検の記録に不変条件の項目を持たず、読むたびに作る（判断C は新しい記録が項目を持つと決めた）。
 - Consequences: Domain Model の図の `DesignCheck` に欄が1つ増える。点検の後に実行すると、読みが同じでも点検は済んでいないと読む（点検し直せば済む。`/analysis-auto` で何度も実行し直す流れでは点検の回数が増える）。番号は実行の記録が足すだけであることに頼る。シェルで `{id}_runs.yaml` を消すか古い版に戻してから、同じファイルで同じ数だけ実行し直すと、破れのある実行でも前の点検が済んだまま残る（レビューで見つけた。起きる手順がまれなので塞がない。塞ぐなら最新の実行の記録の hash も覚える）。`check_reading` は、3つの digest が合い、記録が不変条件の項目を持つときだけ `{id}_runs.yaml` を読む。`load_runs` は記録の全体を読むので、結果 30 件の実行が 10 件で約 230ms、100 件で約 2.4 秒かかる（2026-12-15 にレビューで計った）。論点ツリーは済んだ点検を持つ分析設計の数だけ読む。遅さが問題になったら、`load_runs` の読み方を変える（`design_run.py` は 41.7 が触るので、この Story では変えない）。
 
+### Decision: the-declaration-is-said-in-one-place-and-not-compared
+
+- What: 不変条件の宣言を見せる言葉を `skills/_shared/declared_words.py` の1か所に置き、分析ノートの手法の節、任せる前の確認の行（見出しは「数の確かめに使う値」）、出す前の読み直しの直しの行（`precheck_words.change_label`・`change_texts`）がそこから取る。キーごとに1行で、`DECLARED_KEYS` の順に出す。宣言が無ければ「数の確かめに使う値: 書かれていない。」と出す（任せる前の確認で、読まないキーも無ければ、ほかの行と同じく「書かれていない。」）。`DataScope` が残す知らないキー（綴りの違う `grain_key`、文の `period` など）は「数の確かめに使わないキー」として名前だけ並べる。任せる前の確認の行は、分析設計の間で比べない。
+- Why: US-3 AC 6。41.2 の申し送り（`_CHANGE_LABELS` にキーの語が無く、直しの行に `data_scope.grain_keys` がそのまま出る。綴りを間違えたキーは拒まれない）。宣言が無いことを出すのは、`data_scope` を文だけで渡して宣言が消えた分析設計（Decisions `a-fix-of-the-data-scope-passes-the-whole-scope`）を、分析ノートで見えるようにするためである。
+- Criteria: 同じ値を出す所が同じ言葉と同じ決まりで出すこと（FLOW-0027）、ADR-0101 の 2（綴りを間違えたキーを拒まない）を分析者が気づける形で補うこと、ADR-0063 の 4（比べる行は何を数えるかと何から数えるか）。決め手は1つ目。
+- Affected modules: `skills/_shared/declared_words.py`（新規）、`design_note.py::_data_scope`、`handover.py`（`HandoverRow.declared`、`_declared`）、`handover_words.py`、`precheck_words.py`、`docs/UBIQUITOUS_LANGUAGE.md`
+- Alternatives considered: 宣言が無ければ何も出さない（宣言が消えたことが分析ノートで見えない）。読まないキーを出さない（綴りを間違えたキーは黙って確かめられないままになる）。宣言の行を比べる行に入れる（期間や値域は分析設計ごとに違うのが普通で、違いの印が毎回付く）。言葉を `design_note.py` に置く（`handover.py` と `precheck_words.py` から読むと、`design_note.py` の 799 行に足すことになり、言葉だけの葉のモジュールの方が向きが分かりやすい）。
+- Consequences: Epic 41 より前の `data_scope` を持つ分析設計は、分析ノートに「数の確かめに使う値: 書かれていない。」が1行増える。文で `period` を書いた分析設計には「数の確かめに使わないキー: period」が出る。新しいプラグインが足したキーも、古いプラグインでは読まないキーとして出る。
+
+### Decision: a-break-of-a-declaration-says-to-fix-it-with-analysis-design
+
+- What: 層 C の破れの文（`check_invariants._FIX_THE_DESIGN`）に、「分析設計の値は /analysis-design で直す。直すまでは「このまま読む」と答える。」を足す。終え方の問い（`design-ask.md`）の2択は変えない。
+- Why: 41.6 の残した論点。文は「直すのは分析設計のほう」と言うが、問いの2択に分析設計を直す答えが無かった。PM が「2択の構造は変えず、文で案内する」と決めた。
+- Criteria: 画面と手順は `note` をそのまま出し、場合で文を足さない（41.6、FLOW-0027）。`design-ask.md` は「宣言がデータに合わなければ分析設計で直すことと、このまま読んでよい場合を、コードが note に書いた」と既に言っているので、変えない。`design_io update` は分析が始まった後も `data_scope` を直せる（`skills/analysis-design/SKILL.md` が止めるのは検証仮説・主指標・意図だけ）。
+- Affected modules: `skills/_shared/check_invariants.py`
+- Alternatives considered: 問いに3つ目の答え「分析設計を直す」を足す（問いの段の数と答えの2択を変えない、と DesignDoc の Scope が決めている）。
+- Consequences: 「このまま読む」と答えて結論を書いた後に宣言を直すと、分析設計の digest が変わり、次の点検で数の確かめは「実行し直すと確かめられる」と出る。
+
 ### Cross-epic decisions (links to ADR)
 
 - [ADR-0100: notebook の実行は実行の命令を通り、実行の記録は命令だけが足す](../adr/0100-the-run-command-alone-writes-the-record-of-the-runs.md):
@@ -982,7 +1000,7 @@ Story 41.6 が「この Story で決めること」として決めた、不変�
 | Story 41.8 | ✓ | ✓ | —（skill を走らせる自動テストは無い（ADR-0010）。承認の画面は、人間が実物の画面と言い回しの一覧を読む段で確かめる） |
 | Story 41.9 | ☐ | ☐ | ☐ |
 | Story 41.10 | ☐ | ☐ | ☐ |
-| Story 41.11 | ☐ | ☐ | ☐ |
+| Story 41.11 | ✓ | ✓ | —（skill を走らせる自動テストは無い（ADR-0010）。分析ノートと任せる前の確認の画面は、合成の分析設計4件で `tree_io render` した実物から言い回しの一覧を抜き出し、人間が画面を読む段で確かめる） |
 | Story をまたぐ流れ | —（通しテストは Integration に書く） | ☐ | ☐ |
 
 ## Story Timeline
@@ -1018,3 +1036,4 @@ Story 41.6 が「この Story で決めること」として決めた、不変�
 - 2026-12-15 — Story 41.7: `pstack:thermos` の1巡目は2本とも「マージ不可」。直す前の notebook に戻した実行で `stop_fixing` が空に戻ること、区間の端を入れ替えた欄を後ろの行が読んで絞り込む差分が F3 と読まれること、ほか計11件を直した。採らなかった指摘は2件（`FixStop` を `models/run.py` に置く、`created_at` を必須にする。どちらも承認済みの Domain Model を変えるため）
 - 2026-12-15 — Story 41.7: 実物で分かったこと。最初の実行が例外で止まり、かつ層 B の破れを持つ notebook は、その実行が直す前の実行になる。例外を直した実行は差分が外になり、必ず食い違いとして出る（読みの順3・5 のとおり。ADR-0102 の Negative）。verdict を書かなかった実行を直す前の実行にしない案は、承認済みの定義を変えるので、Decision Analysis の形で PM に渡した
 - 2026-12-15 — Story 41.7: 2026-12-15 Eiji が PM セッションで承認（PM セッションが伝えた）。直す前の実行の定義を「破れが最初に出て、verdict を書いた実行」に変える（US-2 AC 2、Domain Model の表の `RunRecord`、ADR-0102 の 8）。verdict を書かずに止まった notebook は、分析者が読みうる数をまだ出していないので、例外と一緒に直した破れを食い違いにしない。これで、直す前の実行が verdict を書いていないときに `stop_fixing` を空にする特例（計画外の判断の2件目）は要らなくなり、消した。実物では、例外と `validate` の無い結合を持つ notebook を走らせ、両方を直して走らせ直すと、直す前の実行は無く、食い違いも出なかった
+- 2026-12-15 — Story 41.11 completed: 不変条件の宣言を、分析ノートの手法の節と、任せる前の確認の行「数の確かめに使う値」に出した。直しの行も同じ言葉にした。宣言が無ければ「書かれていない。」、機械が読まないキーは「数の確かめに使わないキー」と出す。合成の分析設計4件（宣言あり、宣言なし、綴りを間違えたキー、`data_fit` で文だけを渡して宣言が消える直し）で `tree_io render` を回した。宣言が消えた分析設計は、分析ノートに「数の確かめに使う値: 書かれていない。」が出て、直しの表に「粒度のキー: hold_id → 書かれていない。」が出た。命令をキーごとの置き換えにするかはゲートで決める
