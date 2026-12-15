@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import html
 import json
+import time
 
 import pytest
 
 from insight_blueprint.models.run import RunCapture, ScanCount, ScanKind
+from skills._shared.design_note_read import _verdict_metrics
 from skills._shared.notebook_files import Number, parse_verdict
 from skills._shared.scan import (
     SMALL_GROUP_BELOW,
@@ -184,8 +186,17 @@ def _metric(*groups: MetricGroup) -> VerdictMetric:
 
 
 class TestSmallGroups:
-    def test_the_line_is_five(self) -> None:
+    def test_four_is_under_the_line_and_five_is_not(self) -> None:
+        found = small_groups("x", [_metric(_group("a", "4"), _group("b", "5"))])
+        assert [c.place for c in found] == [
+            "x の指標 pay_by_team の 1 番目の群（標本サイズ 4）"
+        ]
         assert SMALL_GROUP_BELOW == 5
+
+    def test_a_huge_size_is_read_at_once(self) -> None:
+        started = time.monotonic()
+        assert small_groups("x", [_metric(_group("a", "1e999999999"))]) == []
+        assert time.monotonic() - started < 1
 
     def test_a_group_under_the_line_is_a_candidate_without_a_mask(self) -> None:
         found = small_groups(
@@ -339,3 +350,31 @@ class TestScanRun:
             hypothesis_direction=None,
         )
         assert scan_run(None, "", capture)[1].count == 1
+
+
+class TestALongLineIsReadInLinearTime:
+    @pytest.mark.parametrize("line", ["a." * 50000, "1-" * 50000, "a-" * 50000])
+    def test_a_line_of_100_kb_is_read_in_a_second(self, line: str) -> None:
+        started = time.monotonic()
+        scan_lines(line, "f")
+        assert time.monotonic() - started < 1
+
+
+ODD_GROUPS = [
+    # No axes: the note shows no table of groups.
+    {"m": {"groups": [{"group": ["a"], "sample_size": 2}]}},
+    # A row whose names do not fit the axes voids every row.
+    {"m": {"by": ["t"], "groups": [{"group": ["a"], "sample_size": 2}, {"group": []}]}},
+    {"m": {"by": ["t"], "groups": [{"group": ["a", "b"], "sample_size": 2}]}},
+    {"m": {"by": ["t"], "groups": ["a"]}},
+    {"m": {"by": ["t"], "groups": [{"group": ["a"], "sample_size": 2}]}},
+    {"m": {"by": ["t", "u"], "groups": [{"group": ["a", 1], "sample_size": 1}]}},
+]
+
+
+@pytest.mark.parametrize("metrics", ODD_GROUPS)
+def test_the_run_and_the_note_read_the_same_small_groups(metrics: dict) -> None:
+    """The record of the runs counts the small groups the analysis note shows."""
+    verdict = _verdict({"metrics": metrics})
+    shown_in_note = len(small_groups("x", _verdict_metrics(verdict)))
+    assert scan_run(verdict, "", None)[3].count == shown_in_note

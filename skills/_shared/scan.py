@@ -20,6 +20,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from typing import cast
 
 from insight_blueprint.models.run import RunCapture, ScanCount, ScanKind
 from skills._shared.notebook_files import Number, notebook_cells, verdict_metrics
@@ -59,7 +60,10 @@ _SHAPES: Mapping[ScanKind, tuple[_Shape, ...]] = {
         (re.compile(r"BEGIN (?:[A-Z]+ )*PRIVATE KEY"), None),
         (re.compile(r'"type"\s*:\s*"service_account"'), None),
         # A user and a password before the host of a connection string.
-        (re.compile(r"\b[a-z][a-z0-9+.\-]*://[^\s/:@]+:[^\s/@]+@"), None),
+        (
+            re.compile(r"(?<![A-Za-z0-9+.\-])[a-z][a-z0-9+.\-]*://[^\s/:@]+:[^\s/@]+@"),
+            None,
+        ),
     ),
     ScanKind.personal: (
         # Not right after a character of a user or a password: that is a host.
@@ -82,7 +86,7 @@ _SHAPES: Mapping[ScanKind, tuple[_Shape, ...]] = {
         (re.compile(r"\b[A-Za-z]:\\Users\\[^\\\s\"'<>]+\\"), None),
         (
             re.compile(
-                r"\b[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*"
+                r"(?<![A-Za-z0-9\-.])[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*"
                 r"\.(?:internal|corp|lan|intra|intranet|local)\b"
             ),
             None,
@@ -133,13 +137,16 @@ def scan_lines(
     return candidates
 
 
-def _whole(written: object) -> int | None:
-    """The count a ``sample_size`` holds, or None when it holds none."""
+def _small_size(written: object) -> int | None:
+    """The count a ``sample_size`` holds when it is under the line, else None."""
     try:
         size = Decimal(str(written))
     except InvalidOperation:
         return None
-    if not size.is_finite() or size != size.to_integral_value() or size < 0:
+    # Compared as a Decimal first: int() of 1e999999999 would take minutes.
+    if not size.is_finite() or not 0 <= size < SMALL_GROUP_BELOW:
+        return None
+    if size != size.to_integral_value():
         return None
     return int(size)
 
@@ -156,8 +163,8 @@ def _small(
             None,
         )
         for name, sizes in metrics
-        for row, size in enumerate(map(_whole, sizes), start=1)
-        if size is not None and size < SMALL_GROUP_BELOW
+        for row, size in enumerate(map(_small_size, sizes), start=1)
+        if size is not None
     ]
 
 
@@ -234,20 +241,30 @@ def _texts(value: object) -> Iterator[str]:
             yield from _texts(item)
 
 
+def _names(value: object, count: int | None = None) -> bool:
+    """Whether *value* is a list of *count* JSON scalars, as the note reads names."""
+    if not isinstance(value, list) or not value:
+        return False
+    if count is not None and len(value) != count:
+        return False
+    return not any(name is None or isinstance(name, dict | list) for name in value)
+
+
 def _verdict_groups(verdict: Mapping[str, object]) -> list[tuple[str, list[object]]]:
+    """The sizes of the rows of each metric, read by the rule of the analysis note.
+
+    ``design_note_read._groups`` shows no table when the metric has no axes or
+    one row does not fit them; the record then counts no small group either.
+    ``tests/test_scan.py`` holds the two readings to the same answer.
+    """
     rows: list[tuple[str, list[object]]] = []
     for name, entry in verdict_metrics(dict(verdict)):
-        groups = entry.get("groups")
-        if isinstance(groups, list):
-            rows.append(
-                (
-                    name,
-                    [
-                        g.get("sample_size") if isinstance(g, dict) else None
-                        for g in groups
-                    ],
-                )
-            )
+        by, groups = entry.get("by"), entry.get("groups")
+        if not _names(by) or not isinstance(groups, list) or not groups:
+            continue
+        width = len(cast(list, by))
+        if all(isinstance(g, dict) and _names(g.get("group"), width) for g in groups):
+            rows.append((name, [g.get("sample_size") for g in groups]))
     return rows
 
 

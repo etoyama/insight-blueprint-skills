@@ -680,7 +680,10 @@ Story の実装に合わせて埋める。
 | `src/insight_blueprint/models/run.py::RunLog` | 実行の記録の形と規則。`appended` が直す前の実行の番号と差分の種類を決め、`standing` が最新の実行と直す前の実行の2件を読む | ファイルを読み書きしない → `design_run`。主指標を比べる規則 → 41.7（`_primary_moved`） |
 | `src/insight_blueprint/lineage/channel.py` | 命令と notebook の間で、宣言（`declared.json`）と `RunCapture`（`capture.json`）を渡す。場所は `INSIGHT_RUN_DIR` | 宣言で評価しない → `LineageSession.close`（41.3）。分析設計のファイルを探さない |
 | `skills/_shared/invariants.py::evaluate` | 実行の後に、層 A・B・E を評価する入口。41.1 では空を返す | 中身 → 41.4、41.5。層 C は notebook の中で評価する → `LineageSession.close`（41.3） |
-| `skills/_shared/scan.py::scan_run` | 実行の後に、走査して種類と件数を返す入口。41.1 では空を返す | 中身と、外へ送る前の走査 → 41.8 |
+| `skills/_shared/scan.py::scan_run` | 実行の後に、verdict の文字、`data_load` 以外の cell、締めの呼び出しの文字と、verdict の群の行を走査し、`ScanKind` の4つの件数を返す（0件も返す）。群の行は分析ノートと同じ規則で読む | 記録に書かない → `RunLog.appended`。場所と伏せた先頭を返さない。journal を読まない（実行の後の走査は実行が作ったものだけを見る） |
+| `skills/_shared/scan.py::scan_sent` | 送るファイルの本文（文字参照と escape を戻した行）と、そのファイルに表が載る分析設計の群の行を走査し、場所・種類・件数・伏せた先頭と承認の画面の1行を返す | ファイルを読まない・書き換えない（本文は命令が渡す）。送ることを止めない → 分析者の承認（ADR-0016） |
+| `skills/_shared/tree_read.py::render`、`skills/_shared/tree_report.py::report` | `--upload` のページとレポートを書いた後、書いた本文と表が載る分析設計の指標を `scan_sent` に渡し、出力の JSON に `scan` を足す | 走査しない → `scan.py`。`--upload` なしの `render` は走査しない |
+| `skills/tree-upload/SKILL.md`、`skills/report-export/SKILL.md` の Step 3 | `scan` の `text` を承認の画面にそのまま並べる | 自分で探さない・数えない・値を出さない。走査で送ることを止めない |
 | `hooks/validate-design.py`、`validate.py::validate_runs_write` | `.insight/designs/*_runs.yaml` への Write・Edit・MultiEdit を、中身を読まずに止める | Bash からの書き込みは見ない（ADR-0100 の 2） |
 | `src/insight_blueprint/models/design.py::DataScope` | 不変条件の宣言のキーを型で検証する。省いたキーを dump から落とす（`DECLARED_KEYS`） | 宣言を評価しない → `LineageSession.close`（41.3）。宣言を画面に出さない → `design_note.py::_data_scope` と `handover.py::_values`（41.11） |
 | `src/insight_blueprint/models/material.py::MetricMaterial` | verdict の `material` の形と、集約の種類ごとに要る数を定める。notebook の契約の例は、構造テストがこの型で確かめる | verdict を読んで検証しない。値を計算し直さない。分析設計の `aggregation` と照らさない → 評価のモジュール（41.5） |
@@ -836,7 +839,7 @@ Story の実装に合わせて書く。
 - Criteria: 伏せた先頭から値を戻せないこと（US-4 AC 3。4分の1までなら、8文字のメールアドレスでも2文字しか出ない。AWS のアクセスキーでは決まった頭の `AKIA` だけが出る）、分析者が検索で場所を探せること、誤検知の少なさ（個人番号は検査用の数字で、電話番号は区切りの形で絞る）、値をモデルの文脈に入れないこと、記録で「走査して0件」と「走査していない」（Story 41.8 より前の実行の `scan: []`）を分けられること。
 - Affected modules: `skills/_shared/scan.py`、`docs/UBIQUITOUS_LANGUAGE.md`
 - Alternatives considered: 区切りの無い10〜11桁の電話番号も探す（ID の列と重なり、候補の多くが誤検知になる）。GitHub や Slack のトークンも探す（今の利用者のデータソースに出ない。出たら形を足す）。見つけた種類だけを記録に残す（0件と走査していない記録を分けられない）。
-- Consequences: 承認の画面には、形だけで探すので ID や数の列を個人番号や電話番号と取り違えることがある、と1行添える。区切りの無い電話番号、日本語の氏名、社員番号は候補に挙がらない。画面にもそう書く。
+- Consequences: 承認の画面には、形だけで探すので ID や数の列、0 で始まる日付を個人番号や電話番号と取り違えることがある、と1行添える。区切りの無い電話番号、日本語の氏名、社員番号は候補に挙がらない。画面にもそう書く。レビューで実際に試して、次の誤検知と見落としが残ることを確かめた（探す形は変えない）。誤検知: `01-02-2024` のような 0 で始まる日付、notebook のコードの `X@beta.values`（空白の無い行列積）や `threading.local`。実行の記録の件数が増えるだけで、値は残らない。見落とし: 空白で区切った個人番号（`1234 5678 9018`）、括弧で区切った電話番号、全角の数字。実行の後の走査は verdict の JSON の数を文字として読まないので、数として書いた12桁の値は実行の記録では0件になり、送る前の走査（表に出た文字を読む）で初めて挙がる。正規表現は、文字の並びの途中から読み始めない形にして、長い1行でも行の長さに比例する時間で終わらせる。指数の大きい標本サイズは整数にする前に線と比べる。
 
 ### Cross-epic decisions (links to ADR)
 

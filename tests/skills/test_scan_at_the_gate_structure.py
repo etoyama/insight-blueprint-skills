@@ -12,6 +12,7 @@ import re
 
 import pytest
 
+from skills._shared.scan import _WORDS
 from tests.skills._markdown import section, unwrap
 from tests.skills.test_skill_structure import _read_skill
 
@@ -20,9 +21,11 @@ SKILLS = ["tree-upload", "report-export"]
 LEAD = (
     "送る前に、送るファイルを機械で調べた。パスワードや API キー、"
     "メールアドレス・電話番号・個人番号、利用者名を含むパスや社内のホスト名の形をした文字と、"
-    "人数の少ない群が {scan_count} か所ある。"
+    "人数の少ない群が、次の所にある。"
 )
-LIMITS = "図の画像の中の文字と、日本語の氏名や社員番号は調べていない。"
+LIMITS = (
+    "図の画像の中の文字と、日本語の氏名、社員番号、区切りの無い電話番号は調べていない。"
+)
 NONE_FOUND = (
     "送る前に、送るファイルを機械で調べた。パスワードや API キー、"
     "メールアドレス・電話番号・個人番号、利用者名を含むパスや社内のホスト名の形をした文字と、"
@@ -72,9 +75,19 @@ class TestTheGateListsTheScan:
 
     def test_the_limits_say_a_shape_can_be_taken_for_another(self, skill: str) -> None:
         assert (
-            "ID や数の列を個人番号や電話番号と取り違えることがある"
-            in (_scan_lines(skill)[2])
+            "ID や数の列、0 で始まる日付を、個人番号や電話番号と取り違えることがある"
+            in _scan_lines(skill)[2]
         )
+
+    def test_the_lead_names_what_each_kind_of_line_says(self, skill: str) -> None:
+        # The words of the lines come from scan._WORDS; the lead names the same things.
+        lead = _scan_lines(skill)[0]
+        for word in _WORDS.values():
+            assert word.removesuffix("の形をした文字") in lead
+
+    def test_the_lead_counts_nothing(self, skill: str) -> None:
+        # A line holds one kind of one place: two kinds on one line are two lines.
+        assert "{scan_count}" not in "\n".join(_message(skill))
 
     def test_the_scan_comes_after_the_delegated_sentences_and_before_the_question(
         self, skill: str
@@ -86,7 +99,6 @@ class TestTheGateListsTheScan:
 
     def test_the_count_and_the_lines_come_from_the_scan(self, skill: str) -> None:
         step = _step(skill, 3)
-        assert "`{scan_count}` is the length of `scan`" in step
         assert "one line per entry of `scan`, in its order, with its `text`" in step
         assert "Never pick, add or drop a line of the scan yourself" in step
 
