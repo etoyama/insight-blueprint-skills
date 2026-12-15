@@ -811,6 +811,33 @@ Story の実装に合わせて書く。
   表示のための `df_clean.sample(5)` も種の無い乱数と数える。直してよい種類の F2（定数の種を足す）で害なく直せるため。
   段の関数は、`tracked_pipe` に渡した関数（`def`、名前に代入した lambda、`functools.partial` に包んだ関数、その場の lambda）と、それが名前で呼ぶ notebook の関数で、行の削減・多対多の結合・行が増える段の3つが同じ読み方を使う。関数を作って返す関数（`tracked_pipe(make(a), ...)`）の段は読めず、段の関数が無いものとして読む。段の関数が呼ぶ補助の関数を段の外からも直接呼ぶと、その中の削減は段の中と読んで数えない（見逃す側の穴）。`random.Random(1).sample(...)` は `DataFrame.sample` と読み違えて種が無いと数える。
 
+### Decision: the-line-of-a-small-group-is-five
+
+- What: 小さい群は標本サイズが5より小さい群の行とし、線は定数 `skills/_shared/scan.py::SMALL_GROUP_BELOW` に置く。`.insight/config.yaml` では変えられない。
+- Why: 判断6は線を決めずに残した（申し送りの 41.8）。走査の候補に挙げるかどうかが、この線だけで決まる。
+- Criteria: 表の小さいセルを出さないときに広く使われる線であること、分析者が設定を書かずに使えること、作るものを増やさないこと（YAGNI。線を変えたいという分析者の声はまだ無い）。走査は並べるだけで送ることを止めない（US-4 AC 4）ので、線が組織の決まりと違っても、見落とすのは数件の候補であり、送る前に分析者が表を見る。決め手は最後の2つ。
+- Affected modules: `skills/_shared/scan.py`
+- Alternatives considered: 3（群の値から個人の値を戻しやすい線だが、人事のデータで5人の群の平均給与を見逃す）。10（候補が増え、群に分けた探索のほとんどの表が候補になる）。`.insight/config.yaml` の `scan.small_group_below`（読み手が1つしかない設定を先に作ることになる。組織の決まりで線を変えたい声が出たら、キーを足しても今の動きは変わらない）。
+- Consequences: 線が10の組織では、5〜9件の群は候補に挙がらない。設定のキーを後で足すときは、`config_loader.py` に読む関数を足し、`scan_run` と `scan_sent` に線を渡す。
+
+### Decision: the-command-that-writes-the-file-to-send-scans-it
+
+- What: 外へ送る前の走査は、送るファイルを書く命令が回す。`tree_io render --upload` と `tree_io report` は、書いた本文と、そのファイルに表が載る分析設計の群の行を走査し、出力の JSON に `scan`（場所・種類・件数・伏せた先頭と、承認の画面に出す1行 `text`）を足す。`/tree-upload` と `/report-export` の Step 3 は、`delegated_stated` と同じく、`scan` の行をそのまま写す。
+- Why: US-4 AC 1 は、送るファイルを承認の前に走査し、候補を承認と同じ画面に並べることを求める。
+- Criteria: 走査するファイルと送るファイルが同じであること（エージェントが別のファイルを渡す道が無いこと）、画面の行をコードが組むこと（FLOW-0027）、命令を増やさないこと。決め手は1つ目。
+- Affected modules: `skills/_shared/scan.py`、`skills/_shared/tree_read.py::render`、`skills/_shared/tree_report.py::report`、`skills/tree-upload/SKILL.md`、`skills/report-export/SKILL.md`
+- Alternatives considered: 送るファイルのパスを受ける新しい命令（`scan_io` のような bin を足す。エージェントが渡すパスと送るパスが別になりうる）。エージェントがファイルを読んで探す（値をモデルの文脈に入れることになり、候補の値そのものをチャットに出さない AC 3 を文で守ることになる）。
+- Consequences: `tree_io render`（`--upload` なし）は走査しない。手元の図を開くだけで、外へ送らないため。レポートは、答えのある論点に結びついた分析設計の表だけを載せるので、群の行もその分析設計のものだけを見る。図の PNG は走査しない（Scope の範囲外）。
+
+### Decision: the-shapes-the-scan-looks-for
+
+- What: 走査が探す形を次に決める。認証情報は AWS のアクセスキー（`AKIA`・`ASIA`）、Google の API キー（`AIza`）、秘密鍵のヘッダ、サービスアカウントの JSON の `"type": "service_account"`、利用者名とパスワードを含む接続の文字列。個人情報はメールアドレス、0 で始まり `-` で区切った電話番号と `+81` の電話番号、検査用の数字が合う12桁の個人番号。接続の値は `/Users/…/`・`/home/…/`・`C:\Users\…\` のパス、`.internal`・`.corp`・`.lan`・`.intra`・`.intranet`・`.local` で終わるホスト名、プライベートの IPv4 アドレス。HTML は文字参照を戻し、Markdown は `\` の escape を外してから探す。実行の記録には、見つからなかった種類も0件で、`ScanKind` の4つを順に残す。
+- Why: Architecture の「走査」の表は種類と見つけ方の方向だけを決めていた。誤検知を画面にどう出すかも、ここで決める。
+- Criteria: 誤検知の少なさ（個人番号は検査用の数字で、電話番号は区切りの形で絞る）、値をモデルの文脈に入れないこと、記録で「走査して0件」と「走査していない」（Story 41.8 より前の実行の `scan: []`）を分けられること。
+- Affected modules: `skills/_shared/scan.py`、`docs/UBIQUITOUS_LANGUAGE.md`
+- Alternatives considered: 区切りの無い10〜11桁の電話番号も探す（ID の列と重なり、候補の多くが誤検知になる）。GitHub や Slack のトークンも探す（今の利用者のデータソースに出ない。出たら形を足す）。見つけた種類だけを記録に残す（0件と走査していない記録を分けられない）。
+- Consequences: 承認の画面には、形だけで探すので ID や数の列を個人番号や電話番号と取り違えることがある、と1行添える。区切りの無い電話番号、日本語の氏名、社員番号は候補に挙がらない。画面にもそう書く。
+
 ### Cross-epic decisions (links to ADR)
 
 - [ADR-0100: notebook の実行は実行の命令を通り、実行の記録は命令だけが足す](../adr/0100-the-run-command-alone-writes-the-record-of-the-runs.md):
@@ -829,7 +856,7 @@ Story の実装に合わせて書く。
 | Story 41.5 | ☐ | ☐ | ☐ |
 | Story 41.6 | ☐ | ☐ | ☐ |
 | Story 41.7 | ☐ | ☐ | ☐ |
-| Story 41.8 | ☐ | ☐ | ☐ |
+| Story 41.8 | ✓ | ✓ | —（skill を走らせる自動テストは無い（ADR-0010）。承認の画面は、人間が実物の画面と言い回しの一覧を読む段で確かめる） |
 | Story 41.9 | ☐ | ☐ | ☐ |
 | Story 41.10 | ☐ | ☐ | ☐ |
 | Story 41.11 | ☐ | ☐ | ☐ |
@@ -849,3 +876,4 @@ Story の実装に合わせて書く。
 - 2026-12-15 — Eiji が PM セッションで、Story 41.2 の Domain Model の図の変更（`ExpectedCount`・`ValueRange`・`Aggregation` の追加と、`MetricMaterial` の `total`）を承認した
 - 2026-12-15 — Story 41.1: 2026-12-15 Eiji が PM セッションで承認した（承認済みの Domain Model から変えた2点。`RunRecord.primary` をリストにすることと、`RunLog.standing()` が `RunStanding` を返すこと）
 - 2026-12-15 — Story 41.4 completed: 層 A（verdict の6つ）と、層 B のうち notebook のコードを読む5つを評価した。合成の notebook 6つ（NaN の値、端の入れ替わった区間、`validate` の無い結合、種の無い乱数、try と `tracked_pipe` の外の `head`、どれも無いもの）を `design_io run` で走らせ、`results` の層 A・B の行が期待どおりに出ることを確かめた。`observed` の一覧に層 A・B の数の名前19個を足した
+- 2026-12-15 — Story 41.8 completed: 実行の命令が実行のたびに走査し、種類と件数を実行の記録に残す。`tree_io render --upload` と `tree_io report` が書いたファイルと群の行を走査し、`/tree-upload` と `/report-export` の承認の画面に候補を並べる。小さい群の線は5（Decisions `the-line-of-a-small-group-is-five`）

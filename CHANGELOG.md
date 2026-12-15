@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`/tree-upload` and `/report-export` list, before asking to send, what in the file looks like a password,
+  an API key, personal data or a connection value, and the groups measured on fewer than 5 observations.**
+  `tree_io render --upload` and `tree_io report` scan the file they wrote and return each candidate as `scan`:
+  its place, its kind, its count and at most its first four characters, never the value. The gate shows the
+  lines beside the approval; it changes nothing in the file and stops nothing. `design_io run` scans each run
+  too and keeps only the count of each kind in the record of the runs (#471).
 - **`design_io run` runs the notebook of a design and keeps a record of each run.** Given only the id of a
   design, the command runs `.insight/notebooks/{id}.py` in the plugin env from the project directory, adds
   `--with` for each package the notebook imports that `.insight/rules/package_allowlist.yaml` lists, and
