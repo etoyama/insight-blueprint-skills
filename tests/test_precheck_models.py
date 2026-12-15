@@ -419,8 +419,15 @@ class TestTheScopeMark:
             "data_scope.max_dropped_share",
         ],
     )
-    @pytest.mark.parametrize("lens", list(SelfCheckLens)[:3])
-    def test_a_fix_of_a_declared_key_that_selects_rows_is_marked_under_any_lens(
+    @pytest.mark.parametrize(
+        "lens",
+        [
+            SelfCheckLens.denominator,
+            SelfCheckLens.grain,
+            SelfCheckLens.primary_metric,
+        ],
+    )
+    def test_a_fix_of_a_declared_key_that_selects_rows_is_marked_under_a_lens_that_reads_no_data(
         self, lens: SelfCheckLens, field: str
     ) -> None:
         assert self._marked(lens, field)

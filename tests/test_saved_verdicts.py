@@ -7,8 +7,8 @@ columns are those ADR-0052 8 keeps (Story 33.2).
 
 from __future__ import annotations
 
+import json
 import re
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -42,21 +42,23 @@ def test_the_note_tabulates_a_saved_verdict_with_the_values_it_had(
     assert _metric_table(insight, design_id) == NOTE_TABLES[name]
 
 
-def test_the_note_tabulates_a_verdict_with_material_as_one_without() -> None:
+def test_the_note_tabulates_a_verdict_with_material_as_one_without(
+    tmp_path: Path,
+) -> None:
     tables = []
-    for verdict in (WITH_MATERIAL, without_material(WITH_MATERIAL)):
-        with tempfile.TemporaryDirectory() as tmp:
-            insight = Path(tmp) / ".insight"
-            design_id = save_design_with_verdict(insight, "confirmatory", verdict)
-            tables.append(_metric_table(insight, design_id))
+    for name, verdict in (
+        ("with", WITH_MATERIAL),
+        ("without", without_material(WITH_MATERIAL)),
+    ):
+        insight = tmp_path / name / ".insight"
+        design_id = save_design_with_verdict(insight, "confirmatory", verdict)
+        tables.append(_metric_table(insight, design_id))
     with_material, without = tables
     assert with_material == without
     assert with_material is not None and len(with_material) > 1
 
 
 def test_the_twin_without_material_is_the_same_json_less_the_material() -> None:
-    import json
-
     twin = json.loads(without_material(WITH_MATERIAL))
     full = json.loads(WITH_MATERIAL)
     assert full["metrics"]["延滞率"]["material"]["aggregation"] == "ratio"
