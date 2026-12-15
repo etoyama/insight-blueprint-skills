@@ -216,7 +216,8 @@ class TestTheRecord:
         )
         launched(insight, design_id, capture=RunCapture(declared=[shares]))
         design_run.run_notebook(design_id, insight)
-        assert _log(insight, design_id).run(1).results == [shares]
+        results = _log(insight, design_id).run(1).results
+        assert [r for r in results if r.layer is InvariantLayer.C] == [shares]
 
     def test_without_a_verdict_written_the_run_names_none_even_if_an_old_one_lies_there(
         self, insight: Path, launched: Callable[..., Launch]
@@ -283,7 +284,8 @@ class TestTheBase:
         design_id, result = self._broken_run(insight, launched)
         assert result["closed"] is True
         assert result["results"][0]["kind"] == "grain_unique"
-        assert result["broken"] == result["results"]
+        # The command puts the results of layer C first, then evaluates the rest.
+        assert result["broken"] == result["results"][:1]
         assert result["base_run"] == 1 and result["standing"] == "broken"
         assert result["base_primary"] is None
         base = insight / "designs" / f"{design_id}_runs_base.py"
@@ -415,7 +417,8 @@ class TestTheChannel:
         }
         launched(insight, design_id, capture=json.dumps(bad))
         result = design_run.run_notebook(design_id, insight)
-        assert result["closed"] is False and result["results"] == []
+        assert result["closed"] is False
+        assert [r for r in result["results"] if r["layer"] == "C"] == []
 
     def test_the_notebook_is_told_the_data_scope_of_the_design(
         self, insight: Path, launched: Callable[..., Launch]

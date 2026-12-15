@@ -1,4 +1,4 @@
-"""The entry points the later Stories of Epic 41 fill; each returns nothing for now."""
+"""The entry points the later Stories of Epic 41 fill."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from skills._shared.invariants import evaluate
 from skills._shared.scan import scan_run
 
 
-def test_evaluate_finds_no_result_yet() -> None:
+def test_evaluate_checks_nothing_without_a_verdict_or_a_notebook() -> None:
     design = AnalysisDesign.model_validate(
         {
             "id": "LIB-H01",
@@ -21,7 +21,9 @@ def test_evaluate_finds_no_result_yet() -> None:
             "analysis_started_at": "2026-11-28T10:00:00+09:00",
         }
     )
-    assert evaluate(design, None, "", None) == []
+    results = evaluate(design, None, "", None)
+    assert results
+    assert {r.outcome.value for r in results} == {"not_checkable"}
 
 
 def test_scan_run_finds_nothing_yet() -> None:
