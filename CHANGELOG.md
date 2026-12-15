@@ -32,7 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `upper`, `p_value` or `level` of `results` or the verdict is put right), `outside` for anything else.
   A fix that moves the `judgment` or the written `sample_size` of a primary metric is no fix. The JSON
   gains `stop_fixing`, the reasons to put the notebook back as it was (`outside`, `primary_moved`,
-  `newly_broken`, `same_kind_twice`). The first run after the analyst answered (a `reflect` event later
+  `newly_broken`, `same_kind_twice`), which stay once it is put back, and each break of `broken` gains
+  `fixable_by`, the kind that fixes it or null. The first run after the analyst answered (a `reflect` event later
   than the latest run) starts without a base run; each run now keeps its time
   ([ADR-0102](docs/adr/0102-the-run-command-tells-the-kinds-an-agent-may-fix.md), #470).
 - **`design_io run` runs the notebook of a design and keeps a record of each run.** Given only the id of a
