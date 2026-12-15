@@ -33,6 +33,7 @@ from skills._shared.invariants_code import (
     join_sides,
     lineage_sessions,
     seed_at,
+    seed_family,
     seed_places,
 )
 from skills._shared.notebook_files import CONTRACT_CELLS, DATA_LOAD_CELL, notebook_cells
@@ -74,6 +75,9 @@ class _Reading:
     seed_calls: tuple[tuple[str, str], ...]
     # The families some call seeds anywhere in the notebook, nested or not.
     seed_families: frozenset[str]
+    # The families a module-level seed statement comes too late for: a
+    # statement above it already holds a draw that leans on that seed.
+    late_seeds: frozenset[str]
     # (key, a number for a level, "\0" and a dump for the others).
     fields: tuple[tuple[str, int | float | str], ...]
 
@@ -178,10 +182,14 @@ class _Reader(ast.NodeTransformer):
     def reading(self) -> _Reading:
         body: list[ast.stmt] = []
         cells: list[str] = []
+        drawn: set[str] = set()
+        late: set[str] = set()
         for statement in self.tree.body:
             self.cell = self._cell_of(statement.lineno)
             if self._lifts(statement):
+                late |= {self.seed_calls[-1][0]} & drawn
                 continue
+            drawn |= self._families_drawn(statement)
             read = self.visit(statement)
             if read is not None:
                 body.append(read)
@@ -194,6 +202,7 @@ class _Reader(ast.NodeTransformer):
             seeds=tuple(self.seeds),
             seed_calls=tuple(self.seed_calls),
             seed_families=self.seed_families,
+            late_seeds=frozenset(late),
             fields=tuple(self.fields),
         )
 
@@ -218,6 +227,15 @@ class _Reader(ast.NodeTransformer):
             return False
         self.seed_calls.append((family, ast.dump(statement)))
         return True
+
+    def _families_drawn(self, statement: ast.stmt) -> set[str]:
+        """The families of the draws in *statement*, run now or in a function it defines."""
+        return {
+            family
+            for call in ast.walk(statement)
+            if isinstance(call, ast.Call)
+            and (family := seed_family(call, dotted(call.func, self.names), self.names))
+        }
 
     def _seed_family(self, value: ast.expr) -> str | None:
         if (
@@ -386,7 +404,7 @@ def _field_fixed(old: tuple[str, Any], new: tuple[str, Any]) -> bool:
     if key != _LEVEL:
         return True
     # A level written as a percent is put as a fraction; no other change is a fix.
-    return 0 < value < 1 and math.isclose(value, was / 100, rel_tol=1e-9)
+    return 1 < was < 100 and math.isclose(value, was / 100, rel_tol=1e-9)
 
 
 def _seed_calls_added(old: _Reading, new: _Reading) -> Verdict:
@@ -400,8 +418,9 @@ def _seed_calls_added(old: _Reading, new: _Reading) -> Verdict:
     for call in old.seed_calls:
         left.remove(call)
     families = [family for family, _ in left]
-    fresh = (
-        len(set(families)) == len(families) and not set(families) & old.seed_families
+    # A seed below a draw of its family seeds nothing the draw used.
+    fresh = len(set(families)) == len(families) and not set(families) & (
+        old.seed_families | new.late_seeds
     )
     return "legal" if fresh else "illegal"
 

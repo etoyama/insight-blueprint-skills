@@ -447,6 +447,20 @@ def seed_places(
     return None
 
 
+def seed_family(
+    call: ast.Call, name: str | None, names: Mapping[str, str]
+) -> Literal["numpy", "random"] | None:
+    """The module-level seed a draw leans on; None for a call that leans on none."""
+    if name is None or seed_places(call, name, names) is not None:
+        return None
+    module, _, function = name.rpartition(".")
+    if module == "numpy.random" and function != "seed":
+        return "numpy"
+    if module == "random" and function in _STDLIB_DRAWS:
+        return "random"
+    return None
+
+
 def seed_at(call: ast.Call, place: SeedPlace) -> ast.expr | None:
     """The expression *call* passes at *place*; None when it passes none."""
     if place[0] == "arg":
@@ -469,14 +483,10 @@ def seeded(
     places = seed_places(call, name, names)
     if places is not None:
         return any(not is_none(seed_at(call, place)) for place in places)
-    if name is None:
+    family = seed_family(call, name, names)
+    if family is None:
         return None
-    module, _, function = name.rpartition(".")
-    if module == "numpy.random" and function != "seed":
-        return numpy_seeded
-    if module == "random" and function in _STDLIB_DRAWS:
-        return stdlib_seeded
-    return None
+    return numpy_seeded if family == "numpy" else stdlib_seeded
 
 
 Reader = Callable[[_Code], Observed | None]

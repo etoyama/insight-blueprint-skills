@@ -19,7 +19,7 @@ from insight_blueprint.models.run import (
     InvariantResult,
     RunLog,
 )
-from skills._shared import design_run
+from skills._shared import design_run, invariants_code
 from tests.skills._markdown import section, table_row, unwrap
 from tests.skills._notebook_run import RUN, commands
 from tests.skills.test_skill_structure import SKILLS_DIR, _read_skill
@@ -275,6 +275,22 @@ class TestTheContractTellsWhatAnAgentMayFix:
         row = unwrap(" ".join(table_row(self._part(), "F2")))
         assert "seed" in row
         assert "never changes" in row
+
+    def test_f1_names_every_word_the_command_reads_as_one_side(self) -> None:
+        row = unwrap(" ".join(table_row(self._part(), "F1")))
+        for word in sorted(invariants_code.ONE_SIDE):
+            assert f'"{word}"' in row
+
+    def test_f2_is_a_seed_the_draw_uses(self) -> None:
+        # A seed below the draw, or on a call the check does not count as a
+        # draw, takes the break away without making the numbers repeat.
+        row = unwrap(" ".join(table_row(self._part(), "F2")))
+        assert re.search(r"above every statement that draws", row)
+        assert re.search(r"only the calls the invariant `seeded_random` counts", row)
+
+    def test_f3_turns_a_percent_into_a_fraction_and_never_the_other_way(self) -> None:
+        row = unwrap(" ".join(table_row(self._part(), "F3")))
+        assert re.search(r"over 1 and under 100", row)
 
     def test_f3_names_the_four_fields(self) -> None:
         row = unwrap(" ".join(table_row(self._part(), "F3")))

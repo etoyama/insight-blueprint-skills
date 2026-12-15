@@ -307,6 +307,36 @@ class TestF2:
         assert kinds(notebook(), after) == [OUT]
 
     @pytest.mark.parametrize(
+        ("draw", "seed"),
+        [
+            ("x = np.random.normal()\n", "np.random.seed(0)\n"),
+            ("x = random.random()\n", "random.seed(0)\n"),
+            ("def f():\n    return np.random.normal()\n", "np.random.seed(0)\n"),
+        ],
+    )
+    def test_a_seed_statement_after_a_draw_of_its_family_is_outside(
+        self, draw: str, seed: str
+    ) -> None:
+        # The draw ran before the seed: the break would go and the numbers still change.
+        before = notebook(analysis=draw)
+        assert kinds(before, notebook(analysis=draw + seed)) == [OUT]
+        assert kinds(before, notebook(analysis=draw, lineage=LINEAGE + seed)) == [OUT]
+
+    def test_a_seed_statement_after_a_draw_of_the_other_family_is_f2(self) -> None:
+        before = notebook(analysis="x = random.random()\ny = np.random.normal()\n")
+        after = notebook(
+            analysis="x = random.random()\nnp.random.seed(0)\ny = np.random.normal()\n"
+        )
+        assert kinds(before, after) == [F2]
+
+    def test_a_seed_statement_in_an_earlier_cell_than_the_draw_is_f2(self) -> None:
+        before = notebook(analysis="x = np.random.normal()\n")
+        after = notebook(
+            imports=IMPORTS + "np.random.seed(0)\n", analysis="x = np.random.normal()\n"
+        )
+        assert kinds(before, after) == [F2]
+
+    @pytest.mark.parametrize(
         "block",
         [
             "def f():\n    np.random.seed(1)\n",
@@ -450,6 +480,13 @@ class TestF3:
     def test_a_level_given_a_percent_as_a_fraction_is_f3(self) -> None:
         before = notebook(analysis=analysis(level="90"))
         assert kinds(before, notebook(analysis=analysis(level="0.9"))) == [F3]
+
+    @pytest.mark.parametrize(("old", "new"), [("0.95", "0.0095"), ("1", "0.01")])
+    def test_a_level_that_was_no_percent_is_not_divided_again(
+        self, old: str, new: str
+    ) -> None:
+        before = notebook(analysis=analysis(level=old))
+        assert kinds(before, notebook(analysis=analysis(level=new))) == [OUT]
 
     def test_a_level_given_a_name_is_outside(self) -> None:
         before = notebook(analysis=analysis(level="0.95"))
