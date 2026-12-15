@@ -261,6 +261,7 @@ Story ごとに触る所:
 - 変更（Story が ADR と一緒に書き直す）: 計算の点検、点検の項目、食い違い（41.6）、データの範囲（41.2）、lineage（41.3）、まだ使わない理由と判断の確かめ（41.9）
 - コード上の名前は Story で入れる。初版の案は Domain Model の図のとおり。用語集の行は、名前がコードに入るまで「—」にしておく
   （`tests/docs/test_canonical_docs.py` が、用語集の名前がコードにあることを確かめるため）。
+- 見せる言葉の表に足した行（41.6）: 数の確かめの結果（合っている・食い違う・確かめられないの3行）。書き換えた行: 点検の範囲、食い違いの一覧の見出し、点検の1行（分析ノートの状態の欄と論点ツリーのカード）。
 - 分析者に見せる言葉は、見本に出した案を用語集の列に書いた。人間が実物の画面を読む段（FLOW-0019）で変わったら、その Story が用語集を直す。画面の言い回し（見出し、行、案内の文）は、画面を作る Story が「Words shown to the analyst」の表に足す。
 
 ## Scope
@@ -706,6 +707,8 @@ Story の実装に合わせて埋める。
 | `hooks/validate-design.py`、`validate.py::validate_runs_write` | `.insight/designs/*_runs.yaml` への Write・Edit・MultiEdit を、中身を読まずに止める | Bash からの書き込みは見ない（ADR-0100 の 2） |
 | `src/insight_blueprint/models/design.py::DataScope` | 不変条件の宣言のキーを型で検証する。省いたキーを dump から落とす（`DECLARED_KEYS`） | 宣言を評価しない → `LineageSession.close`（41.3）。宣言を画面に出さない → `design_note.py::_data_scope` と `handover.py::_values`（41.11） |
 | `src/insight_blueprint/models/material.py::MetricMaterial`、`recomputed`、`denominator_of`、`figures_of`、`single_denominator` | verdict の `material` の形と、集約の種類ごとの要る欄・値の計算式・分母を数える欄を1か所に定める。指標の分母がちょうど1つの値のときにその値を返す。層 C の分母の件数と層 E は、ここから分母を読む。notebook の契約の例は、構造テストがこの型で確かめる | verdict を読んで検証しない。分析設計の `aggregation` と照らさない、値と計算し直した値を比べない → `invariants.material_results`（41.5） |
+| `skills/_shared/check_invariants.py::invariants_item` | 実行の記録と分析設計から、不変条件の項目を State Diagram の下の表の順に読み、結果と、画面がそのまま出す文（破れの名前と数、走らせ直すこと、直すのは分析設計のこと、外の差分の場合、直した中身、確かめるものが無かった種類）を返す | ファイルを読まない → `design_check`。実行の記録を書かない → `design_run`。直す前の実行の読み → `RunLog.standing()` |
+| `skills/_shared/design_check.py::record_check`・`check_reading` | 点検を書くときに `load_runs` と `RunLog.is_current` で不変条件の項目を作る。読むときは、記録した不変条件の項目を今の実行の記録から読み直し、違えば済んでいないと読む | 項目の読み方 → `check_invariants`。画面の言葉 → `design_note_check` |
 | `src/insight_blueprint/models/precheck.py::COUNTING_KEYS` | 直しても範囲を変えた印が付かないキーを並べる | 印を読む規則は変えない → `_scope_changes_of`・`changes_scope`（#443〜#446） |
 
 ## Sequence Diagram
@@ -921,6 +924,32 @@ Apple M4（メモリ 24 GB）、Python 3.14.0、pandas 3.1.2。表を作った�
 - Alternatives considered: 区切りの無い10〜11桁の電話番号も探す（ID の列と重なり、候補の多くが誤検知になる）。GitHub や Slack のトークンも探す（今の利用者のデータソースに出ない。出たら形を足す）。見つけた種類だけを記録に残す（0件と走査していない記録を分けられない）。
 - Consequences: 承認の画面には、形だけで探すので ID や数の列、0 で始まる日付を個人番号や電話番号と取り違えることがある、と1行添える。区切りの無い電話番号、日本語の氏名、社員番号は候補に挙がらない。画面にもそう書く。レビューで実際に試して、次の誤検知と見落としが残ることを確かめた（探す形は変えない）。誤検知: `01-02-2024` のような 0 で始まる日付、notebook のコードの `X@beta.values`（空白の無い行列積）や `threading.local`。実行の記録の件数が増えるだけで、値は残らない。見落とし: 空白で区切った個人番号（`1234 5678 9018`）、括弧で区切った電話番号、全角の数字。実行の後の走査は verdict の JSON の数を文字として読まないので、数として書いた12桁の値は実行の記録では0件になり、送る前の走査（表に出た文字を読む）で初めて挙がる。正規表現は、文字の並びの途中から読み始めない形にして、長い1行でも行の長さに比例する時間で終わらせる。指数の大きい標本サイズは整数にする前に線と比べる。
 
+### Decision: the-item-of-the-invariants-says-in-its-note-what-to-do
+
+Story 41.6 が「この Story で決めること」として決めた、不変条件の項目の読み方と画面の言葉。
+
+- What:
+  1. 不変条件の項目（`CheckSubject.invariants`）は `design_io check` が `skills/_shared/check_invariants.py::invariants_item` で作る。読む順は State Diagram の下の表のとおりで、次の順に当てる。最新の実行が無い、または `RunLog.is_current` が偽なら `differs`。次に、最新の実行の破れ・宣言があるのに層 C の結果が無いこと（`DECLARED_KINDS` のキーが宣言されている種類で、結果が無いか `not_checkable`）・`RunLog.standing()` が `outside`・`unexplained`・`primary_moved` を、全部 `differs` の文に並べる。破れは締めの呼び出しの有無より先に当てる（表の2行目が3行目より上）。どれも無く `closed` が偽なら `not_checkable`。それ以外は `agrees`。`standing()` の前に `is_current` を当てる。
+  2. 画面の言葉: 項目の言葉は用語集の見せる言葉「数の確かめ」。結果の言葉は、ほかの項目と分けて「合っている」「合わなかった所がある」「確かめるものが無かった」（`design_note_check.py::INVARIANT_RESULT_WORDS`。初版の見本の言葉）。点検の1行は、今までの文の後ろに「数の確かめ: （結果の言葉）。」を足し、「分析設計と違う所が N つある」の N と「見比べるものが無かった」には数の確かめを数えない。節の `CHECK_LEAVES` は「数が正しいかは、データから数え直しては確かめていない。見ているのは…コードが確かめた結果（数の確かめ）だけである」に書き換えた（論点ツリーの凡例と、チャットの最初の点検の前の2文も同じ定数か同じ文）。破れは「キーの重複: 合わなかった。行数 1000 件、重複 12 件。」の形で、kind と `observed` の名前ごとの言葉（`KIND_WORDS`・`OBSERVED_WORDS`）で出す。知らない kind は書かれたまま出す。実行の番号は「N 番目の実行」と言う（「回目」は論点ツリーのページとレポートが振り返りの回に使う語で、`tree_words.py` だけが綴る）。用語集が使わないと決めた語（直す前の実行、実行の命令、締めの呼び出し）は、それぞれ「直す前の分析コード」「分析コードを実行した」「分析コードが最後まで走っていない」と言う。
+  3. 問いの段の数と答えの2択は変えない。DesignDoc が問いに求める2文（記録が無い・組を指さないときは「実行し直すと確かめられる」、層 C の破れでは「直すのは分析設計のほう」）と、外の差分の3つの場合のどれに当たるか（分析設計の digest が違えば分析設計を書き換えた、notebook の digest が違えば直して通った後の書き換えか、戻して消した）と「このまま読んでよい」は、コードが項目の `note` に書く。`design-ask.md` は `note` を書かれたまま出すだけで、場合を自分で分けない（FLOW-0027）。一覧の見出しは「分析設計と違う所」から「点検で見つかった所」に、前置きの文は数の確かめも含む形に変えた。
+  4. 「直して通った」は `CheckResult` に値を足さず、`agrees` の項目の `note` に「エージェントが直して通った。直す前の分析コードは N 番目の実行で、直したのは（差分の種類の言葉を全部）。」と書く。保存済みの9項目の記録は、読むとき（`judges` が None）だけ不変条件の項目が無いことを認め、書くとき（`record_check` は必ず `judges` を渡す）は求める。不変条件の項目は `cell` を求めない。
+  5. `not_checkable` の理由（41.4 の申し送り）は出し分けない。`agrees` の文の「確かめるものが無かった: （kind の言葉）」の1つの言い方にまとめる。`invariants.py` も `invariants_code.py` も触らない。
+  6. 走査の件数（`RunRecord.scan`）は点検の節に出さない。
+- Why: US-2 AC 1、US-2 AC 3、US-1 AC 2、US-3 AC 2・AC 4。画面の文がコードの出力に無い条件で出し分けないこと（FLOW-0027）。
+- Criteria: AC、FLOW-0027、用語集の見せる言葉（ADR-0083）、DesignDoc の Scope（問いの段と2択を変えない）。決め手は FLOW-0027 で、文を `note` に寄せたのはそのため。
+- Affected modules: `src/insight_blueprint/models/check.py`、`skills/_shared/check_invariants.py`、`skills/_shared/design_check.py`、`skills/_shared/design_note_check.py`、`skills/_shared/tree_words.py`（凡例の1文）、`skills/analysis-reflection/references/computation-check.md`・`design-ask.md`・`design-reflection.md`、`docs/UBIQUITOUS_LANGUAGE.md`
+- Alternatives considered: `CheckResult` に `fixed` を足す（判断で外した。点検の記録を読む所が全部増える）。`CheckItem` に直した種類の欄を足し、画面が言葉を選ぶ（Domain Model を変える。`note` で足りる）。`not_checkable` の理由を出力に足して出し分ける（41.5 と同じ `invariants.py` を触る。分析者が理由で取る行動が変わらない）。走査の件数を点検の節に出す（候補は送る前の承認の画面に出る。点検は計算を見る節で、件数だけでは分析者がすることが無い）。
+- Consequences: 破れの言葉は `KIND_WORDS` に無い kind では内側の名前のまま出る。41.5 が足す kind（層 E と段の記録を読む層 B）は、41.5 の後に `KIND_WORDS` へ足す（`tests/test_check_invariants.py` が、読むもの無しの `invariants.evaluate` が返す kind に言葉があることを確かめるので、足し忘れると落ちる）。`OBSERVED_NAMES` に名前を足すときも `OBSERVED_WORDS` に足す（同じテストが一致を見る）。「合わなかった所がある」は、実行の記録が無いだけの食い違いにも出る（内容の欄が理由を言う）。宣言を1つも書いていない分析設計では、層 C の6つの種類が「確かめるものが無かった」に並ぶ。
+
+### Decision: a-check-whose-runs-read-otherwise-now-is-not-done
+
+- What: `check_reading` は、点検の記録が不変条件の項目を持つとき、今の実行の記録から項目を読み直し、記録した項目と違えば点検を済んでいないと読む。不変条件の項目を持たない保存済みの記録には当てない。`DesignCheck` に欄は足さない。
+- Why: 点検は verdict・分析設計・notebook の digest で済んだかを決める（ADR-0070 の 7）。`design_io run` が同じバイトの verdict を書き直すと、digest は変わらずに実行の記録だけが変わる。「実行の記録が無い」と記録した点検が、実行の後も済んだと読まれる（`tests/test_design_check.py::TestTheCheckReadsTheRecordOfTheRuns`）。
+- Criteria: US-1 AC 2（今の組を指す実行が無ければ食い違い。逆に、指す実行ができたら古い食い違いを出さない）、Domain Model を変えないこと。決め手は前者。
+- Affected modules: `skills/_shared/design_check.py::check_reading`
+- Alternatives considered: `DesignCheck` に最新の実行の番号を持たせる（Domain Model の図を変える。番号が同じでも読みは同じなので、読み直して比べるのと結果が変わらない）。点検の記録に不変条件の項目を持たず、読むたびに作る（判断C は新しい記録が項目を持つと決めた）。
+- Consequences: 不変条件の読み方の規則を後の版で変えると、その版で読み直した項目が違い、前の点検は済んでいないと読まれる（点検し直せば済む）。`check_reading` が実行の記録を読むので、分析ノートと論点ツリーの画面を作るたびに `{id}_runs.yaml` を1回読む。
+
 ### Cross-epic decisions (links to ADR)
 
 - [ADR-0100: notebook の実行は実行の命令を通り、実行の記録は命令だけが足す](../adr/0100-the-run-command-alone-writes-the-record-of-the-runs.md):
@@ -937,7 +966,7 @@ Apple M4（メモリ 24 GB）、Python 3.14.0、pandas 3.1.2。表を作った�
 | Story 41.3 | ✓ | ✓ | —（締めの呼び出しを書く手順を持つ skill は 41.7 が切り替える。Story をまたぐ流れで通す） |
 | Story 41.4 | ✓ | ✓ | —（利用者が触る流れを足さない。結果を点検に出すのは 41.6） |
 | Story 41.5 | ✓ | ✓ | —（利用者が触る流れを足さない。結果を点検に出すのは 41.6。合成の notebook 6つで `design_io run` を回し、記録に入る行を確かめた） |
-| Story 41.6 | ☐ | ☐ | ☐ |
+| Story 41.6 | ✓ | ✓ | —（skill を走らせる自動テストは無い（ADR-0010）。点検の節と問いの言い回しは、言い回しの一覧を人間が読む段で確かめる） |
 | Story 41.7 | ☐ | ☐ | ☐ |
 | Story 41.8 | ✓ | ✓ | —（skill を走らせる自動テストは無い（ADR-0010）。承認の画面は、人間が実物の画面と言い回しの一覧を読む段で確かめる） |
 | Story 41.9 | ☐ | ☐ | ☐ |
@@ -966,3 +995,4 @@ Apple M4（メモリ 24 GB）、Python 3.14.0、pandas 3.1.2。表を作った�
 - 2026-12-15 — 人間が 41.8 の画面の言い回しの一覧を読んだ: 指摘 4 件（今直した 4 件、後の Story で直す 0 件）。「機械で」を「機械的に」にし、候補があるときの最初の文から種類を外し、行番号が見えないときに先頭の文字で検索する文を足し、候補が無いときの文を2文に分けた（44b1f6d）
 - 2026-12-15 — Story 41.5 completed: 層 B のうち段の記録と結合の記録を読む3つ（`step_chain`・`rows_grow_when_declared`・`join_expectation`）と、層 E の3つ（`material_value`・`groups_add_up`・`denominator_rows`）を足した。計算の表を `material.py` の1つに寄せ、層 C の分母もそこから読む。合成の notebook 6つ（材料が合う、比の平均、群が黙って落ちる、読み込みで絞る、`1:1` で右のキーが重なる、材料が無い）で `design_io run` を回し、記録に入る行を確かめた
 - 2026-12-15 — Story 41.5: 見本を省いた（利用者に見せる画面を変えない。結果を点検に出すのは 41.6）
+- 2026-12-15 — Story 41.6 completed: 計算の点検に不変条件の項目（数の確かめ）を足した。`design_io check` が実行の記録から作り、State Diagram の下の表の順に読む。合成の分析設計で `design_io run` を回し、実行の記録が無い・組を指さない・締めの呼び出しが無い・宣言があるのに層 C が無い・破れ・直しが無い・外の差分の7つの並びで、点検の1行と数の確かめの行が期待どおりに出ることを確かめた。直して通った並びは実行の記録を手で組み（差分の種類を分けるのは 41.7）、主指標が変わった並びは `_primary_moved` を差し替えた単体テストで確かめた。保存済みの9項目の記録はそのまま済んだと読む

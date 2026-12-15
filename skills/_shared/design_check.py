@@ -38,6 +38,7 @@ from skills._shared.design_note_check import (
     NoteCheck,
     check_summary,
 )
+from skills._shared.design_run import load_runs
 from skills._shared.ids import SAFE_ID_PATTERN
 from skills._shared.notebook_files import (
     CONTRACT_CELLS,
@@ -156,10 +157,6 @@ def _runs_now(
     notebook: bytes | None,
 ) -> tuple[RunLog | None, bool]:
     """The record of the runs, and whether its latest run ran these files."""
-    # Imported here: design_run imports the evaluation, which a reader of a
-    # check does not need until a check reads the runs.
-    from skills._shared.design_run import load_runs
-
     log = load_runs(design_id, base_dir)
     current = log is not None and log.is_current(
         verdict=verdict, notebook=notebook, design=design

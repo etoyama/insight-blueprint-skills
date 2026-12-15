@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The check of the computation now holds a tenth subject, the invariants of the runs (数の確かめ).**
+  `design_io check` reads the record of the runs and decides it itself; a check agent never answers it. It
+  differs when no run on record ran the verdict, the notebook and the design as they are now, when the
+  latest run leaves an invariant broken (named with its counts), when the design declares a key whose result
+  the run does not hold, or when, against the run the first break showed in, the notebook or the design changed
+  outside the fixes an agent may make, a break went away with nothing changed, or the primary metric moved. A run that did not reach its closing call and declares nothing is `not_checkable`. When an agent
+  fixed a break, the item agrees and its note says what was fixed. The note says what running again or a fix
+  of the design does, and the question before the three questions shows it as it is, under the heading
+  「点検で見つかった所」. A check whose runs now read otherwise reads as not done. A check saved before holds
+  nine subjects and still reads as done (#469).
 - **`/tree-upload` and `/report-export` list, before asking to send, what in the file looks like a password,
   an API key, personal data or a connection value, and the groups measured on fewer than 5 observations.**
   `tree_io render --upload` and `tree_io report` scan the file they wrote and return each candidate as `scan`:
