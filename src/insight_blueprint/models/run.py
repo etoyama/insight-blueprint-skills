@@ -74,8 +74,8 @@ Judgment = Literal["supported", "rejected", "inconclusive"]
 # Unicode \w: a metric or a column may be named in Japanese.
 LABEL_PATTERN = re.compile(r"[\w.:-]{1,64}")
 _NAME_PATTERN = re.compile(r"[a-z][a-z0-9_]{0,63}")
-_FUNCTION_NAME_PATTERN = re.compile(r"[\w<>]{1,128}")
-_CELL_PATTERN = re.compile(r"[A-Za-z_]\w{0,63}")
+FUNCTION_NAME_PATTERN = re.compile(r"[\w<>]{1,128}")
+CELL_PATTERN = re.compile(r"[A-Za-z_]\w{0,63}")
 
 JoinExpect = Literal["1:1", "m:1", "m:m"]
 EXPECTS: tuple[JoinExpect, ...] = ("1:1", "m:1", "m:m")
@@ -378,14 +378,14 @@ class CapturedStep(BaseModel):
     @field_validator("function_name")
     @classmethod
     def _function_name_fits(cls, name: str) -> str:
-        if name and not _FUNCTION_NAME_PATTERN.fullmatch(name):
+        if name and not FUNCTION_NAME_PATTERN.fullmatch(name):
             raise ValueError("function_name: letters, digits, _, < and > only")
         return name
 
     @field_validator("cell")
     @classmethod
     def _cell_is_a_name(cls, cell: str) -> str:
-        if cell and not _CELL_PATTERN.fullmatch(cell):
+        if cell and not CELL_PATTERN.fullmatch(cell):
             raise ValueError("cell: a name like data_prep")
         return cell
 

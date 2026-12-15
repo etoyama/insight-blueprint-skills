@@ -16,15 +16,16 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import date
 from decimal import Decimal
 from fractions import Fraction
+from functools import partial
 
 import pandas as pd
 from pydantic import ValidationError
 
-from insight_blueprint.lineage.tracker import StepRecord
-from insight_blueprint.models.design import DataScope
+from insight_blueprint.models.design import DataScope, ExpectedCount
 from insight_blueprint.models.material import Aggregation, MetricMaterial
 from insight_blueprint.models.run import (
     DECLARED_KINDS,
+    CapturedStep,
     InvariantLayer,
     InvariantOutcome,
     InvariantResult,
@@ -35,24 +36,52 @@ _Observed = dict[str, int | float]
 # What a check says: whether it held, and the counts it saw.
 _Check = Callable[[], tuple[bool, _Observed]]
 
+# The cells of the contract that run after df_clean is made. A step of any
+# other cell counts as a step that made df_clean, so a notebook cannot drop
+# rows unseen by naming a cell of its own.
+_CELLS_AFTER_CLEAN = frozenset({"analysis", "viz", "verdict", "lineage"})
+# The contract names of the two tables the closing call takes.
+_TABLE_NAMES = ("raw_df", "df_clean")
+
 
 def evaluate_declared(
     scope: DataScope | None,
     *,
     df_clean: object,
     raw_rows: int | None,
-    steps: Sequence[StepRecord],
+    steps: Sequence[CapturedStep],
     results: object,
 ) -> list[InvariantResult]:
-    """The results of every kind of ``DECLARED_KINDS``, in that order."""
+    """One or more results for every kind of ``DECLARED_KINDS``, in that order.
+
+    *steps* are the steps as the record holds them, so what is counted here is
+    what a reader of the record sees.
+    """
     out: list[InvariantResult] = []
-    for kind in DECLARED_KINDS:
-        checks = _checks(kind, scope, df_clean, raw_rows, steps, results)
-        if not checks:
+    for kind, keys in DECLARED_KINDS.items():
+        checks_of = _CHECKS[kind]  # a kind with no check of its own is a bug
+        if scope is None or all(getattr(scope, key) is None for key in keys):
             out.append(_result(kind, "", InvariantOutcome.not_checkable, {}))
-        else:
-            out.extend(_run(kind, label, check) for label, check in checks)
+            continue
+        checks = checks_of(scope, df_clean, raw_rows, steps, results)
+        out.extend(_run(kind, label, check) for label, check in checks)
     return out
+
+
+def handed_another_table(
+    main: object, *, raw_df: object, df_clean: object
+) -> list[InvariantResult]:
+    """A break for each table that is not the one *main* holds by that name.
+
+    *main* is the module the notebook runs as. The notebook must not hand
+    another table to be checked in the place of its own.
+    """
+    handed = dict(zip(_TABLE_NAMES, (raw_df, df_clean), strict=True))
+    return [
+        _result("close_reads_the_notebook_tables", name, InvariantOutcome.broken, {})
+        for name, table in handed.items()
+        if hasattr(main, name) and getattr(main, name) is not table
+    ]
 
 
 def _result(
@@ -77,53 +106,63 @@ def _run(kind: str, label: str, check: _Check) -> InvariantResult:
     return _result(kind, label, outcome, observed)
 
 
-def _checks(
-    kind: str,
-    scope: DataScope | None,
-    df: object,
-    raw_rows: int | None,
-    steps: Sequence[StepRecord],
-    results: object,
-) -> list[tuple[str, _Check]]:
-    """The checks a kind has: none when the design did not declare it."""
-    if scope is None:
-        return []
-    if kind in ("grain_unique", "grain_no_missing"):
-        keys = scope.grain_keys
-        if keys is None:
-            return []
-        if kind == "grain_unique":
-            return [("", lambda: _grain_unique(df, keys))]
-        return [(key, lambda key=key: _grain_no_missing(df, key)) for key in keys]
-    if kind == "period_within":
-        if scope.period_column is None:
-            return []
-        column = scope.period_column
-        start, end = scope.period_start, scope.period_end
-        return [(column, lambda: _period_within(df, column, start, end))]
-    if kind == "value_range":
-        if scope.ranges is None:
-            return []
-        return [
-            (column, lambda column=column, r=r: _value_range(df, column, r.min, r.max))
-            for column, r in scope.ranges.items()
-        ]
-    if kind == "dropped_share":
-        limit = scope.max_dropped_share
-        if limit is None:
-            return []
-        return [("", lambda: _dropped_share(raw_rows, steps, limit))]
-    expected = scope.denominator_count
-    if expected is None:
-        return []
+_Checks = list[tuple[str, _Check]]
+
+
+def _grain_unique_checks(scope: DataScope, df: object, *_: object) -> _Checks:
+    return [("", partial(_grain_unique, df, scope.grain_keys or []))]
+
+
+def _grain_no_missing_checks(scope: DataScope, df: object, *_: object) -> _Checks:
     return [
-        (
-            "",
-            lambda: _denominator_count(
-                steps, results, expected.expected, expected.tolerance
-            ),
-        )
+        (key, partial(_grain_no_missing, df, key)) for key in scope.grain_keys or []
     ]
+
+
+def _period_within_checks(scope: DataScope, df: object, *_: object) -> _Checks:
+    # A design that bounds a period names its column (DataScope checks it).
+    column = scope.period_column or ""
+    check = partial(_period_within, df, column, scope.period_start, scope.period_end)
+    return [(column, check)]
+
+
+def _value_range_checks(scope: DataScope, df: object, *_: object) -> _Checks:
+    return [
+        (column, partial(_value_range, df, column, bounds.min, bounds.max))
+        for column, bounds in (scope.ranges or {}).items()
+    ]
+
+
+def _dropped_share_checks(
+    scope: DataScope,
+    _df: object,
+    raw_rows: int | None,
+    steps: Sequence[CapturedStep],
+    *_: object,
+) -> _Checks:
+    return [("", partial(_dropped_share, raw_rows, steps, scope.max_dropped_share))]
+
+
+def _denominator_count_checks(
+    scope: DataScope,
+    _df: object,
+    _raw_rows: int | None,
+    steps: Sequence[CapturedStep],
+    results: object,
+) -> _Checks:
+    return [("", partial(_denominator_count, steps, results, scope.denominator_count))]
+
+
+# The checks of each kind of DECLARED_KINDS, asked only when one of its keys
+# is declared.
+_CHECKS: dict[str, Callable[..., _Checks]] = {
+    "grain_unique": _grain_unique_checks,
+    "grain_no_missing": _grain_no_missing_checks,
+    "period_within": _period_within_checks,
+    "value_range": _value_range_checks,
+    "dropped_share": _dropped_share_checks,
+    "denominator_count": _denominator_count_checks,
+}
 
 
 def _frame(df: object) -> pd.DataFrame:
@@ -141,7 +180,9 @@ def _column(df: object, name: str) -> pd.Series:
 
 def _grain_unique(df: object, keys: list[str]) -> tuple[bool, _Observed]:
     frame = _frame(df)
-    duplicated = int(frame[keys].duplicated(keep=False).sum())
+    for key in keys:
+        _column(frame, key)  # each key picks one column, as in the other checks
+    duplicated = int(frame.duplicated(subset=keys, keep=False).sum())
     return duplicated == 0, {"rows": len(frame), "duplicated": duplicated}
 
 
@@ -151,17 +192,27 @@ def _grain_no_missing(df: object, key: str) -> tuple[bool, _Observed]:
     return missing == 0, {"rows": len(column), "missing": missing}
 
 
+# An ISO 8601 moment and the offset that ends it (a date alone has none).
+_MOMENT_WITH_OFFSET = (
+    r"^(.*[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(?:Z|[+-]\d{2}(?::?\d{2})?)$"
+)
+
+
 def _period_within(
     df: object, name: str, start: date | None, end: date | None
 ) -> tuple[bool, _Observed]:
     column = _column(df, name)
-    parsed = (
-        column
-        if pd.api.types.is_datetime64_any_dtype(column)
+    if pd.api.types.is_datetime64_any_dtype(column):
+        parsed = column
+    else:
         # ISO 8601 only: an inferred format would be fixed by the first value
-        # and would guess the order of day and month.
-        else pd.to_datetime(column, errors="coerce", format="ISO8601")
-    )
+        # and would guess the order of day and month. The offset is cut first,
+        # so each value is read by its own wall clock (a zone with summer time
+        # writes two offsets in one column, which pandas refuses to parse).
+        text = column.astype("string").str.replace(
+            _MOMENT_WITH_OFFSET, r"\1", regex=True
+        )
+        parsed = pd.to_datetime(text, errors="coerce", format="ISO8601")
     if getattr(parsed.dt, "tz", None) is not None:
         parsed = parsed.dt.tz_localize(None)  # the wall clock, not a conversion
     # A null is the grain's business (grain_no_missing), so it never breaks here.
@@ -203,39 +254,36 @@ def _value_range(
 
 
 def _dropped_share(
-    raw_rows: int | None, steps: Sequence[StepRecord], limit: float
+    raw_rows: int | None, steps: Sequence[CapturedStep], limit: float | None
 ) -> tuple[bool, _Observed]:
-    if raw_rows is None:
+    if raw_rows is None or limit is None:
         raise ValueError("the rows of the raw table are not known")
-    # The steps of the analysis cell come after df_clean was made.
     dropped = sum(
         max(0, step.rows_before - step.rows_after)
         for step in steps
-        if step.table == "" and step.cell in ("", "data_prep")
+        if step.table == "" and step.cell not in _CELLS_AFTER_CLEAN
     )
-    share = dropped / raw_rows if raw_rows else 0.0
     # Exact, so that a share equal to the limit holds.
-    held = (Fraction(dropped, raw_rows) if raw_rows else Fraction(0)) <= Fraction(
-        Decimal(str(limit))
-    )
-    return held, {"rows_before": raw_rows, "dropped": dropped, "share": share}
+    share = Fraction(dropped, raw_rows) if raw_rows else Fraction(0)
+    held = share <= Fraction(Decimal(str(limit)))
+    return held, {"rows_before": raw_rows, "dropped": dropped, "share": float(share)}
 
 
 def _denominator_count(
-    steps: Sequence[StepRecord], results: object, expected: int, tolerance: float
+    steps: Sequence[CapturedStep], results: object, expected: ExpectedCount | None
 ) -> tuple[bool, _Observed]:
     count = _counted_denominator(steps, results)
-    if count is None:
+    if count is None or expected is None:
         raise ValueError("no marked step and no single denominator in the metrics")
     # Decimal, so that a float product does not move the edge.
-    slack = Decimal(str(tolerance))
-    lower = Decimal(expected) * (1 - slack)
-    upper = Decimal(expected) * (1 + slack)
+    slack = Decimal(str(expected.tolerance))
+    lower = Decimal(expected.expected) * (1 - slack)
+    upper = Decimal(expected.expected) * (1 + slack)
     return lower <= Decimal(str(count)) <= upper, {"count": count}
 
 
 def _counted_denominator(
-    steps: Sequence[StepRecord], results: object
+    steps: Sequence[CapturedStep], results: object
 ) -> int | float | None:
     marked = [step for step in steps if step.mark == "denominator"]
     if marked:

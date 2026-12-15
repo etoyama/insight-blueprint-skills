@@ -96,9 +96,9 @@ Analyze the lineage and suggest pipeline improvements.
 2. Run the notebook (see "Running the notebook"). The step records live only in the run, so the
    existing `.mmd` may not match the current code or data. Re-run it to get the current rows.
 3. Read `.insight/lineage/{id}.mmd` (each step's `reason`, rows after the step and row delta)
-   with the `tracked_pipe` calls in the `data_prep` and `analysis` cells
+   with the `tracked_pipe` calls in the `data_prep` and `analysis` cells.
    The steps of a second table (`table=` of `tracked_pipe`) form their own chain, from a node named
-   after that table; read each chain on its own
+   after that table; read each chain on its own.
 4. Analyze patterns and report findings:
 
 **Improvement patterns to check:**

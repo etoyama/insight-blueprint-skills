@@ -13,13 +13,12 @@ from uuid import uuid4
 
 from insight_blueprint.lineage import channel
 from insight_blueprint.models.run import (
+    CELL_PATTERN,
     EXPECTS,
+    FUNCTION_NAME_PATTERN,
     LABEL_PATTERN,
     STEP_MARKS,
     CapturedStep,
-    InvariantLayer,
-    InvariantOutcome,
-    InvariantResult,
     JoinExpect,
     JoinRecord,
     Judgment,
@@ -52,8 +51,6 @@ class StepRecord:
     mark: str = ""
 
 
-_FUNCTION_NAME = re.compile(r"[\w<>]{1,128}")
-_CELL_NAME = re.compile(r"[A-Za-z_]\w{0,63}")
 _CELL_MARKER = re.compile(r"#\s*%%\s+(\w+)\s*$")
 
 
@@ -77,9 +74,9 @@ def _captured(step: StepRecord) -> CapturedStep:
         rows_before=step.rows_before,
         rows_after=step.rows_after,
         function_name=step.function_name
-        if _FUNCTION_NAME.fullmatch(step.function_name)
+        if FUNCTION_NAME_PATTERN.fullmatch(step.function_name)
         else "",
-        cell=step.cell if _CELL_NAME.fullmatch(step.cell) else "",
+        cell=step.cell if CELL_PATTERN.fullmatch(step.cell) else "",
         table=step.table,
         expands=step.expands,
         mark=step.mark,
@@ -99,27 +96,10 @@ def _direction(results: object) -> Judgment | None:
     if not isinstance(results, Mapping):
         return None
     direction = results.get("hypothesis_direction")
-    return direction if direction in get_args(Judgment) else None
-
-
-def _handed_another_table(*, raw_df: object, df_clean: object) -> list[InvariantResult]:
-    """A break for each table that is not the one the notebook holds by that name.
-
-    The notebook must not hand another table to be checked in its place.
-    """
-    main = sys.modules.get("__main__")
-    broken: list[InvariantResult] = []
-    for name, handed in (("raw_df", raw_df), ("df_clean", df_clean)):
-        if hasattr(main, name) and getattr(main, name) is not handed:
-            broken.append(
-                InvariantResult(
-                    layer=InvariantLayer.C,
-                    kind="close_reads_the_notebook_tables",
-                    label=name,
-                    outcome=InvariantOutcome.broken,
-                )
-            )
-    return broken
+    # A str first: a table compared with a word has no single truth value.
+    if isinstance(direction, str) and direction in get_args(Judgment):
+        return direction  # type: ignore[return-value]
+    return None
 
 
 def _running_cell() -> str:
@@ -215,19 +195,28 @@ class LineageSession:
         from the design the command declared, never from an argument.
         """
         # pandas is not there when the command imports this module.
-        from insight_blueprint.lineage.declared import evaluate_declared
+        from insight_blueprint.lineage.declared import (
+            evaluate_declared,
+            handed_another_table,
+        )
 
         raw_rows = _row_count(raw_df)
+        # Layer C reads the steps as the record holds them.
+        steps = [_captured(step) for step in self._steps]
         declared = evaluate_declared(
             channel.declared_scope(),
             df_clean=df_clean,
             raw_rows=raw_rows,
-            steps=self._steps,
+            steps=steps,
             results=results,
         )
-        declared.extend(_handed_another_table(raw_df=raw_df, df_clean=df_clean))
+        declared.extend(
+            handed_another_table(
+                sys.modules.get("__main__"), raw_df=raw_df, df_clean=df_clean
+            )
+        )
         capture = RunCapture(
-            steps=[_captured(step) for step in self._steps],
+            steps=steps,
             joins=list(self._joins),
             declared=declared,
             raw_rows=raw_rows,

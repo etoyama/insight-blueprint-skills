@@ -59,7 +59,15 @@ def test_close_hands_over_steps_counts_and_the_direction(run_dir: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "results", [None, {}, {"hypothesis_direction": "maybe"}, "supported", []]
+    "results",
+    [
+        None,
+        {},
+        {"hypothesis_direction": "maybe"},
+        "supported",
+        [],
+        {"hypothesis_direction": pd.Series(["supported"])},
+    ],
 )
 def test_a_direction_that_is_not_one_of_the_three_words_is_left_out(
     run_dir: Path, results: object

@@ -837,32 +837,35 @@ Story 41.3 が「この Story で決めること」として決めた、層 C �
 - What:
   1. 締めの呼び出しは `session.close(raw_df=raw_df, df_clean=df_clean, results=results)` で、キーワード引数3つだけを受ける。確かめるキーと列は、命令が渡した宣言（`channel.declared_scope()`）からだけ決まる。`__main__` の `raw_df`・`df_clean` と別の表を渡した実行は、`close_reads_the_notebook_tables` の破れにする。
   2. 層 C の種類と、答える宣言のキーの対応を `models/run.py::DECLARED_KINDS` に持つ。`grain_unique`・`grain_no_missing`（`grain_keys`）、`period_within`（期間の3つのキー）、`value_range`（`ranges`）、`dropped_share`（`max_dropped_share`）、`denominator_count`（`denominator_count`）。`evaluate_declared` は、この順に必ず全部の種類を返す。
-  3. 宣言の無い種類は `not_checkable` を1件返す。宣言があるのに確かめる材料が無いもの（宣言した列が `df_clean` に無い、`df_clean` が表でない、分母を数える段も材料も無い、評価の途中で例外が出た）は、`observed` が空の `broken` にする。`not_checkable` にすると、notebook が列の名前を変えるだけで破れが消える。
+  3. 宣言の無い種類は `not_checkable` を1件返す。宣言があるのに確かめる材料が無いもの（宣言した列が `df_clean` に無い、`df_clean` が表でない、分母を数える段も材料も無い、評価の途中で例外が出た）は、`observed` が空の `broken` にする。`not_checkable` にすると、notebook が列の名前を変えるだけで破れが消える。実行の記録の上で「確かめる材料が無かった破れ」を見分ける手がかりは、`observed` が空であることだけである（41.6 が画面の文を分けるなら、これを読む）。
   4. ラベルは宣言にある列の名前（`grain_keys`・`period_column`・`ranges` のキー）を `safe_label` に通したものだけ。型に合わない列の名前（空白を含むなど）は空のラベルになる。段の名前は `STEP_MARKS` の語（`denominator` だけ）に限り、自由な名前を受けない。`observed` の名前は `OBSERVED_NAMES` に限る。
-  5. 期間は両端の日を含む。`period_start` の 0:00 以上、`period_end` の翌日の 0:00 未満を期間の中と読む（終わりの日の 23:59:59.999999 は中）。タイムゾーンつきの列は、変換せずに書かれた時刻で比べる。日時の型でない列は ISO 8601 として読み、読めない値は範囲外に数える（`01/02/2026` のように月日の順を推測する形は読まない）。欠損は `missing` に数え、破れにしない。
+  5. 期間は両端の日を含む。`period_start` の 0:00 以上、`period_end` の翌日の 0:00 未満を期間の中と読む（終わりの日の 23:59:59.999999 は中）。タイムゾーンつきの列は、変換せずに書かれた時刻で比べる。日時の型でない列は ISO 8601 として読み、値ごとにオフセット（`+09:00`、`Z`）を切り落としてから比べる（夏時間のある地域の列はオフセットが2種類混ざり、pandas がまとめて読むのを断るため）。読めない値は範囲外に数える（`01/02/2026` のように月日の順を推測する形は読まない）。欠損は `missing` に数え、破れにしない。
   6. 値域は両端を含む。数でない列は数に直し、直せない値は範囲外に数える。欠損は `missing` に数え、破れにしない。
-  7. 落とした行の割合は、主の表（`table` が空）の、`data_prep` の cell の段（cell が分からない段を含む）が減らした行数の合計を、`raw_df` の行数で割る。上限と同じ値は成り立つ（分数で比べ、浮動小数の誤差で端が動かない）。`raw_df` が 0 行なら割合は 0 とする。
-  8. 分母の件数は、`denominator` の名前を付けた段の後の行数を読む。その段が無ければ、`results["metrics"]` の値の材料が示す分母（`ratio` は `denominator`、`mean` と `count` は `count`）がちょうど1つの数のときに、その数を読む。許容幅は `expected × (1 − tolerance)` 以上 `expected × (1 + tolerance)` 以下で、両端を含み、丸めない。10進で計算する（期待 1000・許容 0.05 で 950 と 1050 は成り立ち、949 と 1051 は破れる）。
+  7. 落とした行の割合は、主の表（`table` が空）の段のうち、`df_clean` ができた後の cell（`analysis`・`viz`・`verdict`・`lineage`）の段を除いた全部が減らした行数の合計を、`raw_df` の行数で割る。上限と同じ値は成り立つ（分数で比べ、浮動小数の誤差で端が動かない）。`raw_df` が 0 行なら割合は 0 とする。
+  8. 分母の件数は、`denominator` の名前を付けた段の後の行数を読む。その段が無ければ、`results["metrics"]` の値の材料が示す分母（`ratio` は `denominator`、`mean` と `count` は `count`）がちょうど1つの数のときに、その数を読む（指標ごとに分母が違えば、確かめる材料が無いものとして破れにする）。許容幅は `expected × (1 − tolerance)` 以上 `expected × (1 + tolerance)` 以下で、両端を含み、丸めない。10進で計算する（期待 1000・許容 0.05 で 950 と 1050 は成り立ち、949 と 1051 は破れる）。
   9. 命令に渡す段の形（`CapturedStep`）は、行数、段の関数の名前、cell の名前、表の名前、`expands`、段の名前を持ち、段の理由と時刻を持たない。cell の名前は、段が走ったときの `__main__` の行から、その上の `# %% <名前>` を読んで決める。`RunCapture` に `clean_rows`（`df_clean` の行数）を、`JoinRecord` に `duplicated_left_keys` を足した。
-  10. `session.merge` は pandas の `validate` を使わない。期待（`expect`）と件数を照らして破れにするのは、段の記録を読む層 B（41.5）である。
+  10. 層 C が読む段は、命令に渡す形（`CapturedStep`）にした後の段である。記録に残る段と、層 C が数えた段は同じになる。種類ごとの検査は `lineage/declared.py::_CHECKS` の1つの表に置き、どの宣言のキーがあれば検査するかは `DECLARED_KINDS` だけが決める。
+  11. `session.merge` は pandas の `validate` を使わない。期待（`expect`）と件数を照らして破れにするのは、段の記録を読む層 B（41.5）である。
 - Why: US-3 AC 2・AC 3 と US-1 AC 3〜5。判断1（どの不変条件も実行を例外で止めない）。
 - Criteria: 破れが notebook の書き方で消えないこと（US-3 AC 3）、実行の記録に行の値が入らないこと（US-1 AC 5）、同じ入力で同じ結果になること（US-1 AC 3）。決め手は1つ目で、3 と 1 の後半はそのために足した。
 - Affected modules: `src/insight_blueprint/lineage/tracker.py`、`src/insight_blueprint/lineage/declared.py`、`src/insight_blueprint/lineage/exporter.py`、`src/insight_blueprint/models/run.py`、`skills/analysis-notebook/references/notebook-contract.md`
 - Alternatives considered: 宣言があるのに確かめられないものを `not_checkable` にする（列の名前を変えると破れが消える）。段の名前を自由な文字にする（`safe_label` は形しか見ないので、行の値が名前に入る）。`StepRecord` を1つの型のまま命令に渡す（段の理由が `capture.json` に入る。型で落とせない）。落とした行の割合を `raw_df` と `df_clean` の行数の差で出す（行を増やす結合が、落とした行を打ち消す）。文字の日付を形式の推測で読む（最初の値が形式を決め、後の値が読めずに範囲外になる。合成の notebook で実際に起きた）。
-- Consequences: 欠損だけの日付の列や値の列は破れにならない（粒度のキーの欠損は `grain_no_missing` が見る）。空白を含む列の名前を2つ以上 `ranges` に宣言すると、結果のラベルが空になり、どの列の結果かを記録から読めない。`1:1` の結合を確かめるために `duplicated_left_keys` を足したが、キーの欠損は数えない。`close` の後に `df_clean` を作り直す notebook は確かめない（`close` は `lineage` の cell の最後に書く、と契約に書いた）。エージェントが `capture.json` を直接書けることは、ADR-0100 の残る穴のままである。
+- Consequences: 欠損だけの日付の列や値の列は破れにならない（粒度のキーの欠損は `grain_no_missing` が見る）。空白を含む列の名前を2つ以上 `ranges` に宣言すると、結果のラベルが空になり、どの列の結果かを記録から読めない。`1:1` の結合を確かめるために `duplicated_left_keys` を足したが、キーの欠損は数えない。`close` の後に `df_clean` を作り直す notebook は確かめない（`close` は `lineage` の cell の最後に書く、と契約に書いた）。エージェントが `capture.json` を直接書けることは、ADR-0100 の残る穴のままである。レビューで分かった、直さずに残すもの: 年だけの文字（`"2024"`）は1月1日と読まれる。粒度のキーの欠損は、`grain_unique` の重複と `grain_no_missing` の欠損の両方に数えられる。notebook の本体を関数（`main()`）に包むと、段の cell は関数を呼んだ行の cell になる。`# %% <名前>` の形の行が三重引用符の文字列の中にあると、cell の区切りと読む。`close` を関数の中から呼び、その関数のローカルの `df_clean` が `__main__` のものと違うと、`close_reads_the_notebook_tables` が破れになる。値の材料の `ratio` の分母が件数でなく金額のとき、分母の件数は金額を期待件数と照らす。`session.record` に手で作った `StepRecord`（負の行数、型に合わない表の名前）を渡した notebook と、`capture.json` を書けない環境では、`close` が例外を出す（どれも契約の外の書き方で、実行は「締めの呼び出しが無い」と記録される）。
 
 #### 千万行の表での計測（Story 41.3、2026-12-15）
 
 層 C の全部の種類（粒度のキー、期間、値域2列、落とした行の割合、分母の件数）を、1000万行・5列（整数2、日時1、小数2。メモリ上で 343 MB）の合成の表で評価した。
 Apple M4（メモリ 24 GB）、Python 3.14.0、pandas 3.1.2。表を作った後に `evaluate_declared` を3回続けて呼び、1回ごとの時間と、プロセスの最大のメモリ（`ru_maxrss`）を読んだ。
 
-| 粒度のキー | 1回の時間（3回） | 評価の前のメモリ | 最大のメモリ |
-|---|---|---|---|
-| 整数の列2つ（`user_id`、`day`） | 1.25 秒、1.15 秒、1.40 秒 | 865 MB | 1722 MB |
-| 整数の列1つ（`user_id`） | 0.51 秒、0.43 秒、0.40 秒 | 867 MB | 939 MB |
+| 粒度のキー | 1回の時間（1度目の3回） | 1回の時間（2度目の3回） | 評価の前のメモリ | 最大のメモリ |
+|---|---|---|---|---|
+| 整数の列2つ（`user_id`、`day`） | 1.25 秒、1.15 秒、1.40 秒 | 2.51 秒、2.56 秒、2.55 秒 | 865 MB | 1722 MB、1676 MB |
+| 整数の列1つ（`user_id`） | 0.51 秒、0.43 秒、0.40 秒 | 0.81 秒、0.73 秒、0.60 秒 | 867 MB | 939 MB、936 MB |
 
+- 2度目は、レビューの直しの後に同じスクリプトで測った。時間が約2倍になったのは端末の負荷による（2度目の load average は 24。ほかのセッションがテストを回していた）。
+  直す前と後の重複の数え方（`frame[keys].duplicated` と `frame.duplicated(subset=keys)`）を同じプロセスで3回ずつ比べると、2.65〜2.98 秒と 2.61〜2.88 秒で差が無かった。時間は「空いた端末で1秒台、混んだ端末で2〜3秒」と読む。メモリは2度とも同じである。
 - キーが2つのときに増える約 860 MB は、`DataFrame.duplicated` がキーの組を1つの表に写して hash するためで、表の大きさの約2.5倍である。キーが1つなら約 70 MB しか増えない。
-- 時間は表を読み込む時間に比べて小さい。メモリは、キーが複数の分析で表の2〜3倍の空きが要る。足りなければ notebook は例外（`MemoryError`）で落ちずに、`_run` が `grain_unique` を `observed` が空の破れにする。
+- メモリは、キーが複数の分析で表の2〜3倍の空きが要る。足りずに `MemoryError` が出たときは、notebook を止めずに、`_run` が `grain_unique` を `observed` が空の破れにする（この道は計測では通していない）。
 - 測っていないもの: 文字のキー（hash が重く、メモリも増える）、3つ以上のキー、1億行。文字の日付の列（ISO 8601 の解析が入る）。
 
 ### Decision: the-line-of-a-small-group-is-five

@@ -131,6 +131,12 @@ session.close(raw_df=raw_df, df_clean=df_clean, results=results)
   becomes `df_clean` (a second source being cleaned before a join) passes `table=` with a short
   name of that table, so its rows are not read as rows of the main table. A step that may return
   more rows than it took (a one-to-many join, an explode, a concat) passes `expands=True`.
+- **Drop missing values and duplicates in `data_prep`, through `tracked_pipe`.** A `dropna`, a
+  `drop_duplicates` or a filter that decides which rows the analysis counts is a step of
+  `data_prep`, never a bare call in the `analysis` cell: the checks count the rows a step of
+  `data_prep` dropped, so rows dropped anywhere else change the denominator with no record. When
+  the analysis has to narrow the rows itself, that is a `tracked_pipe` step too, and the
+  `"denominator"` mark goes after it.
 - **Name only the denominator step.** Call `session.mark("denominator")` right after the step whose
   rows are the denominator of the primary metric (often the last step of `data_prep`; a step of the
   `analysis` cell when the analysis narrows the rows first). `"denominator"` is the only name it
@@ -145,10 +151,13 @@ session.close(raw_df=raw_df, df_clean=df_clean, results=results)
   joins and the result of each declared check to `design_io run`, which writes them to the record
   of the runs. A check the design does not declare is recorded as not checkable, not as a break. A
   declared column that `df_clean` does not hold, and a declared `denominator_count` with no
-  `"denominator"` step and no `material` to count from, are breaks. A notebook that never reaches
+  `"denominator"` step and no single figure to count from (no `material`, or metrics whose
+  `material` name different denominators), are breaks. So is a closing call that is handed a
+  table other than the notebook's own `raw_df` or `df_clean`. A notebook that never reaches
   the closing call is recorded as a run that was not closed.
 - The period column is best a datetime column. A text column is read as ISO 8601
   (`2026-01-31`, `2026-01-31 23:59:00`); a value in another form counts as outside the period.
+  A moment is held to the period by its own wall clock: an offset (`+09:00`, `Z`) is not converted.
 - Run by hand (without `design_io run`), the three calls still work and hand nothing over.
 
 ## `results` shape (`analysis` cell)

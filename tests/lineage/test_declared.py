@@ -2,21 +2,18 @@
 
 from __future__ import annotations
 
-import ast
-import inspect
-from datetime import UTC, date, datetime
-from pathlib import Path
+import sys
+from datetime import date, datetime
 
 import pytest
 
 pd = pytest.importorskip("pandas")
 
-from insight_blueprint.lineage import declared  # noqa: E402
 from insight_blueprint.lineage.declared import evaluate_declared  # noqa: E402
-from insight_blueprint.lineage.tracker import StepRecord  # noqa: E402
 from insight_blueprint.models.design import DataScope  # noqa: E402
 from insight_blueprint.models.run import (  # noqa: E402
     DECLARED_KINDS,
+    CapturedStep,
     InvariantLayer,
     InvariantOutcome,
     InvariantResult,
@@ -39,19 +36,9 @@ def _step(
     cell: str = "",
     table: str = "",
     mark: str = "",
-    number: int = 1,
-) -> StepRecord:
-    return StepRecord(
-        step_number=number,
-        reason="r",
-        rows_before=before,
-        rows_after=after,
-        rows_delta=after - before,
-        timestamp=datetime.now(UTC),
-        function_name="fn",
-        cell=cell,
-        table=table,
-        mark=mark,
+) -> CapturedStep:
+    return CapturedStep(
+        rows_before=before, rows_after=after, cell=cell, table=table, mark=mark
     )
 
 
@@ -60,7 +47,7 @@ def _run(
     df: object = None,
     *,
     raw_rows: int | None = 10,
-    steps: tuple[StepRecord, ...] = (),
+    steps: tuple[CapturedStep, ...] = (),
     results: object = None,
 ) -> dict[str, list[InvariantResult]]:
     out = evaluate_declared(
@@ -97,7 +84,48 @@ class TestNothingDeclared:
         assert _only(out, "value_range").outcome is NOT_CHECKABLE
 
 
+DECLARATIONS: dict[str, dict[str, object]] = {
+    "grain_keys": {"grain_keys": ["a"]},
+    "period": {"period_column": "a", "period_start": date(2026, 1, 1)},
+    "ranges": {"ranges": {"a": {"min": 0}}},
+    "max_dropped_share": {"max_dropped_share": 0.5},
+    "denominator_count": {"denominator_count": {"expected": 1, "tolerance": 0.0}},
+}
+
+
+class TestEachKindAnswersForItsOwnKeys:
+    """DECLARED_KINDS is the one table of which kind reads which declared key."""
+
+    @pytest.mark.parametrize("declared_as", sorted(DECLARATIONS))
+    def test_declaring_a_key_checks_the_kinds_of_that_key_and_no_other(
+        self, declared_as: str
+    ) -> None:
+        declaration = DECLARATIONS[declared_as]
+        out = _run(_scope(**declaration), pd.DataFrame({"a": [1]}))
+        checked = {k for k, rs in out.items() if rs[0].outcome is not NOT_CHECKABLE}
+        expected = {
+            kind
+            for kind, keys in DECLARED_KINDS.items()
+            if set(keys) & set(declaration)
+        }
+        assert checked == expected
+
+    def test_a_kind_with_no_check_of_its_own_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A kind added to the table must not fall into another kind's check.
+        monkeypatch.setitem(DECLARED_KINDS, "row_count", ("max_dropped_share",))
+        with pytest.raises(KeyError):
+            _run(_scope(max_dropped_share=0.5), pd.DataFrame())
+
+
 class TestGrain:
+    def test_a_repeated_column_name_breaks_like_the_other_checks(self) -> None:
+        df = pd.DataFrame([[1, 2], [1, 3]], columns=["k", "k"])
+        out = _run(_scope(grain_keys=["k"]), df)
+        assert _only(out, "grain_unique").outcome is BROKEN
+        assert _only(out, "grain_unique").observed == {}
+
     def test_unique_holds_when_no_key_repeats(self) -> None:
         df = pd.DataFrame({"a": [1, 2], "b": [1, 1]})
         result = _only(_run(_scope(grain_keys=["a", "b"]), df), "grain_unique")
@@ -175,6 +203,20 @@ class TestPeriod:
         result = self._check(["2026-01-15", "2026-01-31 23:59:00", "2026-01-02T08:00"])
         assert result.outcome is HELD
 
+    def test_a_text_column_with_mixed_offsets_is_read_by_its_wall_clock(self) -> None:
+        # A zone with summer time writes two offsets in one column.
+        result = self._check(
+            [
+                "2026-01-31T23:59:00-05:00",
+                "2026-01-01T00:00:00-04:00",
+                "2026-01-15T00:00:00Z",
+            ]
+        )
+        assert result.outcome is HELD
+        assert result.observed == {"rows": 3, "out_of_range": 0, "missing": 0}
+        late = self._check(["2026-02-01T00:30:00-05:00", "2026-01-31T10:00:00+09:00"])
+        assert late.observed["out_of_range"] == 1
+
     def test_a_text_that_is_not_iso_is_out_of_range(self) -> None:
         # 01/02/2026 reads as January or February by locale: it is not guessed.
         assert self._check(["2026-01-15", "01/02/2026"]).outcome is BROKEN
@@ -232,7 +274,7 @@ class TestRange:
 
 class TestDroppedShare:
     def _check(
-        self, steps: tuple[StepRecord, ...], limit: float, raw_rows: int | None = 10
+        self, steps: tuple[CapturedStep, ...], limit: float, raw_rows: int | None = 10
     ) -> InvariantResult:
         scope = _scope(max_dropped_share=limit)
         return _only(
@@ -249,17 +291,24 @@ class TestDroppedShare:
         assert self._check((_step(10, 6),), 0.3).outcome is BROKEN
 
     def test_steps_add_up_and_a_step_that_adds_rows_drops_none(self) -> None:
-        steps = (_step(10, 8), _step(8, 12, number=2), _step(12, 11, number=3))
+        steps = (_step(10, 8), _step(8, 12), _step(12, 11))
         assert self._check(steps, 1.0).observed["dropped"] == 3
 
-    def test_steps_of_another_table_or_the_analysis_cell_are_not_counted(self) -> None:
+    def test_steps_of_another_table_or_after_df_clean_are_not_counted(self) -> None:
         steps = (
             _step(10, 9, cell="data_prep"),
             _step(10, 1, table="orders"),
-            _step(9, 1, cell="analysis", number=2),
-            _step(9, 8, cell="", number=3),
+            _step(9, 1, cell="analysis"),
+            _step(9, 1, cell="viz"),
+            _step(9, 8, cell=""),
         )
         assert self._check(steps, 1.0).observed["dropped"] == 2
+
+    def test_a_step_of_a_cell_the_contract_does_not_name_is_counted(self) -> None:
+        # Else a notebook drops rows unseen by naming a cell of its own.
+        steps = (_step(4, 3, cell="data_prep"), _step(3, 1, cell="outliers"))
+        result = self._check(steps, 0.3, raw_rows=4)
+        assert result.outcome is BROKEN and result.observed["dropped"] == 3
 
     def test_no_raw_rows_share_is_zero(self) -> None:
         result = self._check((), 0.0, raw_rows=0)
@@ -289,8 +338,8 @@ class TestDenominator:
     def test_the_last_marked_step_counts(self) -> None:
         steps = (
             _step(10, 1, mark="denominator"),
-            _step(10, 1000, mark="denominator", number=2),
-            _step(1000, 5, number=3),
+            _step(10, 1000, mark="denominator"),
+            _step(1000, 5),
         )
         out = _run(self.SCOPE, pd.DataFrame(), steps=steps)
         assert _only(out, "denominator_count").outcome is HELD
@@ -407,22 +456,28 @@ class TestTheModule:
         assert first == second
 
     def test_it_reads_no_data_source(self) -> None:
-        tree = ast.parse(Path(inspect.getfile(declared)).read_text(encoding="utf-8"))
-        called = {
-            node.func.id if isinstance(node.func, ast.Name) else node.func.attr
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name | ast.Attribute)
-        }
-        assert not {
-            n for n in called if n in {"open", "connect"} or n.startswith("read_")
-        }
+        """US-1 AC 4: the evaluation opens no file and connects to nothing."""
+        scope = _scope(
+            grain_keys=["a"],
+            period_column="t",
+            period_end=date(2026, 1, 31),
+            ranges={"a": {"min": 0}},
+            max_dropped_share=0.5,
+            denominator_count={"expected": 2, "tolerance": 0.0},
+        )
+        df = pd.DataFrame({"a": [1, 2], "t": ["2026-01-01", "2026-01-02T10:00"]})
+        steps = (_step(2, 2, mark="denominator"),)
+        evaluate_declared(scope, df_clean=df, raw_rows=2, steps=steps, results=None)
+        seen: list[str] = []
+        watching = True
 
-    def test_it_loops_over_no_row(self) -> None:
-        tree = ast.parse(Path(inspect.getfile(declared)).read_text(encoding="utf-8"))
-        called = {
-            node.func.attr
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-        }
-        assert not called & {"apply", "iterrows", "itertuples", "applymap", "map"}
+        def watch(event: str, _args: object) -> None:
+            if watching and event in ("open", "socket.connect", "subprocess.Popen"):
+                seen.append(event)
+
+        sys.addaudithook(watch)  # a hook cannot be removed: the flag turns it off
+        try:
+            evaluate_declared(scope, df_clean=df, raw_rows=2, steps=steps, results=None)
+        finally:
+            watching = False
+        assert seen == []

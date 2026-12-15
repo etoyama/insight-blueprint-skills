@@ -149,6 +149,15 @@ class TestTheRulesOfTheLineageCalls:
         assert "does not stop the run" in rules
         assert "not checkable" in rules
 
+    def test_rows_are_dropped_in_data_prep_through_a_tracked_step(self) -> None:
+        """The checks count the rows a step of data_prep dropped, and no other."""
+        rules = self._rules()
+        assert (
+            "Drop missing values and duplicates in `data_prep`, through `tracked_pipe`"
+            in rules
+        )
+        assert "`dropna`" in rules and "`drop_duplicates`" in rules
+
     def test_the_lineage_cell_holds_the_closing_call(self) -> None:
         cells = section(CONTRACT.read_text(encoding="utf-8"), "## Cells")
         assert "session.close(" in " ".join(table_row(cells, "`lineage`"))

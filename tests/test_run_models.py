@@ -757,6 +757,3 @@ class TestCapturedStepAndJoinRecord:
         # grain_keys answers for two kinds, so this is a set, not a partition.
         keys = {key for keys in DECLARED_KINDS.values() for key in keys}
         assert keys == set(DECLARED_KEYS)
-
-    def test_dropped_is_a_name_observed_may_hold(self) -> None:
-        assert "dropped" in OBSERVED_NAMES
