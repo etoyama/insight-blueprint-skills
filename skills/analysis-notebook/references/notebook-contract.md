@@ -258,7 +258,7 @@ compute a missing one ([ADR-0013](../../../docs/adr/0013-verdict-metric-optional
   `denominator` (`value` = `numerator` / `denominator`), a `mean` holds `total` and `count`
   (`value` = `total` / `count`), a `sum` holds `total`, and a `count` holds `count`. `count` is a
   whole number of 0 or more; every figure is a finite number. A key the kind does not need may be
-  held (a `ratio` may hold the `count` of its rows). A kind that lacks a key it needs is refused.
+  held (a `ratio` may hold the `count` of its rows). Write every key the kind needs: a `material` that lacks one cannot be computed again.
 - Write `material` only for a metric that is one of these four aggregations, and write it from the
   same data as `value`, in the same cell. A metric no figure of this shape makes (a regression
   coefficient, a test statistic) has no `material`: never write one, and never fill it with

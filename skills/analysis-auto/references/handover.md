@@ -98,6 +98,9 @@ echo '{"data_scope": {"population": "2025年度に取り置いた本", "grain": 
 design_io transition --id LIB-H03 --target in_review
 ```
 
+The `data_scope` above is the whole of it, as `design_io update` replaces it whole: a design that declares
+keys beyond the three sentences keeps them in the value, or loses them.
+
      `/analysis-design` Step 3b says how a field is changed: a change a comment asks for is
      written with `design_io update`. When a comment does not say what
      to change, ask the analyst before you change anything. A mismatch with the data you find
@@ -294,6 +297,8 @@ design_io probe --id LIB-H04
 echo '{"items": [{"lens": "denominator", "result": "agrees"}, {"lens": "grain", "result": "agrees"}, {"lens": "primary_metric", "result": "agrees"}, {"lens": "data_fit", "result": "fixed", "note": "lib_holds の ready_on は 2025-10-01 から 2026-03-31 までしか無いので、対象をその期間に直した", "changes": {"data_scope": {"population": "2025年10月から2026年3月までに取り置いた予約", "grain": "本1冊", "denominator": "予約が2件以上ついた本"}}}, {"lens": "census_inference", "result": "agrees"}]}' | design_io self-check --id LIB-H04
 ```
 
+The `data_scope` of this example is the whole of it: the design declares no key beyond the three sentences.
+
 - Run `design_io probe --id {design_id}`. It reads every source of the design in its own
   process and returns, for each, the row count and, column by column, the range of its
   values; it never prints `connection`. Never read a source another way: run no query of
@@ -339,6 +344,9 @@ echo '{"items": [{"lens": "denominator", "result": "agrees"}, {"lens": "grain", 
   and after. Never write such a fix with `design_io update`: the record would keep nothing of it,
   and no mark would show that the scope changed. Never write a value before or after, or a
   mark, yourself.
+- A fix of `data_scope` is written as the whole `data_scope`: put in every key that stays, the
+  declared keys (`grain_keys`, `period_column`, `ranges` and the others) too, because a key left
+  out is removed from the design and recorded as a fix.
 - A period, a population or a column the data does not hold is fixed under `data_fit`:
   narrow the design to what the data holds. The command marks such a design, and a design
   whose sources or `data_scope` a fix changed (any key but the four that say how a row is

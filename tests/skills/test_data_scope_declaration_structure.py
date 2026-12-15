@@ -56,6 +56,18 @@ class TestTheDesignSkillSaysHowToDeclare:
     def test_a_misspelled_key_is_kept_and_not_read(self) -> None:
         text = unwrap(_declaration())
         assert said_together(text, "does not list", "kept", "not read", "spelling")
+        assert said_together(text, "`grain_key`", "declares nothing")
+        assert "grain_key" not in DECLARED_KEYS
+
+    def test_a_change_of_the_scope_passes_every_key_that_stays(self) -> None:
+        assert said_together(
+            _declaration(),
+            "`design_io update`",
+            "whole",
+            "every key",
+            "left out",
+            "removed",
+        )
 
     def test_a_changed_declaration_reads_as_not_done(self) -> None:
         assert said_together(
@@ -98,6 +110,11 @@ class TestTheContractAsksForTheMaterial:
         assert said_together(text, "`ratio`", "`numerator`", "`denominator`")
         assert said_together(text, "`mean`", "`total`", "`count`")
 
+    def test_the_instruction_is_to_write_every_key_the_kind_needs(self) -> None:
+        assert said_together(
+            self._items(), "write every key", "the kind needs", "cannot be computed"
+        )
+
     def test_a_metric_and_a_group_row_may_hold_it(self) -> None:
         assert said_together(
             self._items(), "each row of its `groups`", "optional", "four"
@@ -127,6 +144,16 @@ class TestTheHandoverNamesTheFourCountingKeys:
     def _procedure(self) -> str:
         return unwrap(HANDOVER.read_text(encoding="utf-8"))
 
+    def test_a_fix_of_the_scope_passes_every_key_that_stays(self) -> None:
+        assert said_together(
+            self._procedure(),
+            "`data_scope`",
+            "whole",
+            "every key",
+            "left out",
+            "removed",
+        )
+
     def test_the_four_keys_are_named(self) -> None:
         assert said_together(
             self._procedure(),
@@ -136,6 +163,3 @@ class TestTheHandoverNamesTheFourCountingKeys:
             "`denominator_count`",
             "`scope_changed`",
         )
-
-    def test_the_sentence_no_longer_leaves_out_only_two(self) -> None:
-        assert "any key but `grain` and `denominator`" not in self._procedure()
