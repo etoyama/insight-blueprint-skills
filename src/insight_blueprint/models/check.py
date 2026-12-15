@@ -11,7 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from typing import Self
 
@@ -193,35 +193,38 @@ class DesignCheck(BaseModel):
         return self
 
     def is_current(
-        self,
-        verdict: bytes,
-        design: Mapping[str, object],
-        notebook: bytes | None,
-        *,
-        latest_run: Callable[[], int | None],
+        self, verdict: bytes, design: Mapping[str, object], notebook: bytes | None
     ) -> bool:
-        """Whether the files and the runs as they are now are the ones checked.
+        """Whether the files as they are now are the ones checked.
 
         *notebook* is None when there is no notebook to read; a check made
         without one stays current only while there is none. A design changed
         after the check would leave a difference that is no longer one, or hide
         one that now is; a change of the code may leave the verdict as it was
-        (ADR-0070 7). *latest_run* gives the number of the latest run on
-        record now: a run may leave the three files byte for byte as they were.
-        It is asked last, and only of a record that holds the item of the
-        invariants, since it reads the whole record of the runs. A record saved
-        before Epic 41 holds none, and reads as it did (US-3 AC 4).
+        (ADR-0070 7).
         """
         return (
             self.verdict_digest == file_digest(verdict)
             and self.design_digest == design_digest(design)
             and self.notebook_digest
             == (None if notebook is None else file_digest(notebook))
-            and (
-                all(item.subject is not CheckSubject.invariants for item in self.items)
-                or self.run_number == latest_run()
-            )
         )
+
+    @property
+    def reads_the_runs(self) -> bool:
+        """Whether the check read the record of the runs.
+
+        A record saved before Epic 41 holds no item of the invariants, and
+        reads as it did whatever runs came after (US-3 AC 4).
+        """
+        return any(item.subject is CheckSubject.invariants for item in self.items)
+
+    def ran_as_now(self, latest_run: int | None) -> bool:
+        """Whether *latest_run*, the latest run on record now, is the one checked.
+
+        A run may leave the three files byte for byte as they were.
+        """
+        return not self.reads_the_runs or self.run_number == latest_run
 
     def differences(self) -> list[CheckItem]:
         return [item for item in self.items if item.result is CheckResult.differs]

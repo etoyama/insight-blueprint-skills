@@ -686,7 +686,8 @@ classDiagram
         notebook_digest
         checked_by
         run_number
-        is_current(verdict, design, notebook, latest_run)
+        is_current(verdict, design, notebook)
+        ran_as_now(latest_run)
         differences()
     }
     class CheckItem {

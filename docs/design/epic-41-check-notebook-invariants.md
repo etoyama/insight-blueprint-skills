@@ -944,12 +944,12 @@ Story 41.6 が「この Story で決めること」として決めた、不変�
 
 ### Decision: a-check-whose-runs-read-otherwise-now-is-not-done
 
-- What: `DesignCheck` に `run_number`（点検したときの最新の実行の番号。実行の記録が無ければ None）を足す。不変条件の項目を持つ記録は、`is_current` で、いまの最新の実行の番号と違えば済んでいないと読む。不変条件の項目を持たない保存済みの記録は、番号を見ない。
+- What: `DesignCheck` に `run_number`（点検したときの最新の実行の番号。実行の記録が無ければ None）を足す。不変条件の項目を持つ記録は、3つの digest が合うときだけ実行の記録を読み、`ran_as_now` で、いまの最新の実行の番号と違えば済んでいないと読む。不変条件の項目を持たない保存済みの記録は、番号を見ない。
 - Why: 点検は verdict・分析設計・notebook の digest で済んだかを決める（ADR-0070 の 7）。`design_io run` が同じバイトの verdict を書き直すと、digest は変わらずに実行の記録だけが変わる。「実行の記録が無い」と記録した点検が、実行の後も済んだと読まれる（`tests/test_design_check.py::TestTheCheckReadsTheRecordOfTheRuns`）。実行の記録は足すだけなので、番号と3つの digest が同じなら、不変条件の項目の読みも同じになる。
 - Criteria: US-1 AC 2（今の組を指す実行が無ければ食い違い。逆に、指す実行ができたら古い食い違いを出さない）、点検の言い回しを後の版で直しても記録済みの点検が済んだままであること（コード品質のレビューの指摘）。決め手は後者。
 - Affected modules: `src/insight_blueprint/models/check.py::DesignCheck`、`skills/_shared/design_check.py::record_check`・`check_reading`
 - Alternatives considered: 記録した不変条件の項目を、読むたびに今の実行の記録から作り直して比べる（最初の実装。`CheckItem` の等しさに `note` の文が入るので、言い回しを直した版を配ると記録済みの点検がすべて済んでいないと読まれる。画面を作るたびに分析設計の検証と文の組み立てが走る）。点検の記録に不変条件の項目を持たず、読むたびに作る（判断C は新しい記録が項目を持つと決めた）。
-- Consequences: Domain Model の図の `DesignCheck` に欄が1つ増える。点検の後に実行すると、読みが同じでも点検は済んでいないと読む（点検し直せば済む）。`check_reading` は、3つの digest が合い、記録が不変条件の項目を持つときだけ `{id}_runs.yaml` を読む。`load_runs` は記録の全体を読むので、結果 30 件の実行が 10 件で約 230ms、100 件で約 2.4 秒かかる（2026-12-15 にレビューで計った）。論点ツリーは済んだ点検を持つ分析設計の数だけ読む。遅さが問題になったら、`load_runs` の読み方を変える（`design_run.py` は 41.7 が触るので、この Story では変えない）。
+- Consequences: Domain Model の図の `DesignCheck` に欄が1つ増える。点検の後に実行すると、読みが同じでも点検は済んでいないと読む（点検し直せば済む。`/analysis-auto` で何度も実行し直す流れでは点検の回数が増える）。番号は実行の記録が足すだけであることに頼る。シェルで `{id}_runs.yaml` を消すか古い版に戻してから、同じファイルで同じ数だけ実行し直すと、破れのある実行でも前の点検が済んだまま残る（レビューで見つけた。起きる手順がまれなので塞がない。塞ぐなら最新の実行の記録の hash も覚える）。`check_reading` は、3つの digest が合い、記録が不変条件の項目を持つときだけ `{id}_runs.yaml` を読む。`load_runs` は記録の全体を読むので、結果 30 件の実行が 10 件で約 230ms、100 件で約 2.4 秒かかる（2026-12-15 にレビューで計った）。論点ツリーは済んだ点検を持つ分析設計の数だけ読む。遅さが問題になったら、`load_runs` の読み方を変える（`design_run.py` は 41.7 が触るので、この Story では変えない）。
 
 ### Cross-epic decisions (links to ADR)
 

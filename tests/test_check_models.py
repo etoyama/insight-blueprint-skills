@@ -264,54 +264,40 @@ class TestACheckRemembersTheVerdictAndTheDesignItChecked:
     def test_it_is_current_for_the_verdict_the_design_and_the_notebook_it_checked(
         self,
     ) -> None:
-        assert _check().is_current(b"{}", DESIGN, NOTEBOOK, latest_run=lambda: None)
+        assert _check().is_current(b"{}", DESIGN, NOTEBOOK)
 
     def test_it_is_not_current_once_the_verdict_changed(self) -> None:
-        assert not _check().is_current(
-            b'{"metrics": {}}', DESIGN, NOTEBOOK, latest_run=None
-        )
+        assert not _check().is_current(b'{"metrics": {}}', DESIGN, NOTEBOOK)
 
     def test_it_is_not_current_once_the_design_changed(self) -> None:
         changed = DESIGN | {"chart": [{"type": "bar"}]}
-        assert not _check().is_current(
-            b"{}", changed, NOTEBOOK, latest_run=lambda: None
-        )
+        assert not _check().is_current(b"{}", changed, NOTEBOOK)
 
     def test_it_is_not_current_once_the_code_changed(self) -> None:
         """A change of the code may leave the verdict as it was (gate review)."""
-        assert not _check().is_current(
-            b"{}", DESIGN, NOTEBOOK + b"x = 1\n", latest_run=None
-        )
+        assert not _check().is_current(b"{}", DESIGN, NOTEBOOK + b"x = 1\n")
 
     def test_it_is_not_current_once_the_notebook_is_gone(self) -> None:
-        assert not _check().is_current(b"{}", DESIGN, None, latest_run=lambda: None)
+        assert not _check().is_current(b"{}", DESIGN, None)
 
     def test_a_check_without_a_notebook_stays_current_while_there_is_none(
         self,
     ) -> None:
         check = _check(notebook_digest=None)
-        assert check.is_current(b"{}", DESIGN, None, latest_run=lambda: None)
-        assert not check.is_current(b"{}", DESIGN, NOTEBOOK, latest_run=lambda: None)
+        assert check.is_current(b"{}", DESIGN, None)
+        assert not check.is_current(b"{}", DESIGN, NOTEBOOK)
 
     def test_it_is_not_current_once_a_run_was_added(self) -> None:
         check = _check(run_number=2)
-        assert check.is_current(b"{}", DESIGN, NOTEBOOK, latest_run=lambda: 2)
-        assert not check.is_current(b"{}", DESIGN, NOTEBOOK, latest_run=lambda: 3)
-
-    def test_the_runs_are_not_read_once_a_file_changed(self) -> None:
-        # Reading the record of the runs takes long; a check of other files
-        # is not done whatever the runs say.
-        def unread() -> int:
-            raise AssertionError("the runs were read")
-
-        assert not _check(run_number=2).is_current(
-            b'{"metrics": {}}', DESIGN, NOTEBOOK, latest_run=unread
-        )
+        assert check.ran_as_now(2)
+        assert not check.ran_as_now(3)
+        assert not check.ran_as_now(None)
 
     def test_a_record_without_the_invariants_does_not_read_the_runs(self) -> None:
         # Epic 41 US-3 AC 4: a record saved before Epic 41 names no run.
         check = _check(_items(without=("invariants",)))
-        assert check.is_current(b"{}", DESIGN, NOTEBOOK, latest_run=lambda: 3)
+        assert not check.reads_the_runs
+        assert check.ran_as_now(3)
 
     def test_a_record_without_the_digest_of_its_notebook_is_refused(self) -> None:
         """A record written before the notebook was remembered is no check."""

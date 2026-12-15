@@ -165,9 +165,8 @@ def _runs_now(
     return log, current
 
 
-def _latest_run(design_id: str, base_dir: Path) -> int | None:
-    """The number of the latest run on record; None without one that reads."""
-    log = load_runs(design_id, base_dir)
+def _latest_run(log: RunLog | None) -> int | None:
+    """The number of the latest run on record; None without one."""
     latest = None if log is None else log.latest()
     return None if latest is None else latest.number
 
@@ -288,8 +287,7 @@ def record_check(
         log, current = _runs_now(
             design_id, base_dir, verdict_bytes, data, notebook_bytes
         )
-        latest = None if log is None else log.latest()
-        latest_run = None if latest is None else latest.number
+        latest_run = _latest_run(log)
         items = [
             *_reader_items(payload),
             *code_items(
@@ -368,7 +366,9 @@ def _reading(
         check is not None
         and verdict is not None
         and design is not None
-        and check.is_current(verdict, design, notebook, latest_run=latest_run)
+        and check.is_current(verdict, design, notebook)
+        # Asked last: it reads the whole record of the runs.
+        and (not check.reads_the_runs or check.ran_as_now(latest_run()))
     )
     return CheckReading(
         design_id=design_id,
@@ -433,5 +433,5 @@ def check_reading(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> CheckRea
         design,
         notebook,
         check,
-        lambda: _latest_run(design_id, base_dir),
+        lambda: _latest_run(load_runs(design_id, base_dir)),
     )

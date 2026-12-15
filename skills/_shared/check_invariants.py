@@ -114,6 +114,8 @@ _FIX_THE_DESIGN = (
     "分析設計に書いたキーや値域などが実際のデータと合わないときは、"
     "直すのは分析設計のほうで、計算し直しても同じく合わない。"
 )
+# The same words as design_note_check.INVARIANT_RESULT_WORDS[not_checkable]:
+# this one opens the list in the note, that one is the result of the row.
 _NOT_READ = "確かめるものが無かった"
 
 
@@ -164,40 +166,46 @@ def _unanswered(design: AnalysisDesign, latest: RunRecord) -> list[str]:
     return [kind for kind in _declared_kinds(design) if kind not in answered]
 
 
+def _since(log: RunLog, latest: RunRecord) -> tuple[RunRecord, str]:
+    # RunLog.standing names outside, unexplained and primary_moved only for a
+    # run that names its base.
+    assert latest.base_run is not None
+    base = log.run(latest.base_run)
+    return base, f"直す前の分析コード（{base.number} 番目の実行）"
+
+
 def _of_the_base(
     log: RunLog, latest: RunRecord, standing: RunStanding | None
 ) -> str | None:
     """What the latest run says against the run the first break showed in.
 
     None when it says nothing beyond its own breaks: a break left is told by
-    the breaks, and a fix that held is told where the item agrees.
+    the breaks, and a fix that held is told by the note of the item itself.
     """
     match standing:
-        case None | RunStanding.broken | RunStanding.untouched | RunStanding.fixed:
-            return None
-        case RunStanding.outside | RunStanding.unexplained | RunStanding.primary_moved:
-            pass
-    # RunLog.standing gives these three only for a run that names its base.
-    assert latest.base_run is not None
-    base = log.run(latest.base_run)
-    since = f"直す前の分析コード（{base.number} 番目の実行）"
-    match standing:
         case RunStanding.unexplained:
+            _, since = _since(log, latest)
             return (
                 f"{since}と分析コードも分析設計も同じなのに、合わなかった所が消えた。"
                 "実行するたびに結果が変わっている。"
             )
         case RunStanding.primary_moved:
+            _, since = _since(log, latest)
             return f"主指標の判定か標本サイズが、{since}と違う。直したことで結論が変わった。"
-    said = f"{since}から、エージェントが直してよい種類の外の書き換えがある。"
-    if base.design_digest != latest.design_digest:
-        said += "分析設計を書き換えて実行し直した。"
-    if base.notebook_digest != latest.notebook_digest:
-        said += (
-            "分析コードを書き換えた（直して通った後の書き換えか、"
-            "エージェントの書き換えで出た合わない所を、書き換える前の分析コードに戻して消した）。"
-        )
-    return said + "書き換えたことに問題が無ければ、このまま読んでよい。"
+        case RunStanding.outside:
+            base, since = _since(log, latest)
+            said = f"{since}から、エージェントが直してよい種類の外の書き換えがある。"
+            if base.design_digest != latest.design_digest:
+                said += "分析設計を書き換えて実行し直した。"
+            if base.notebook_digest != latest.notebook_digest:
+                said += (
+                    "分析コードを書き換えた（直して通った後の書き換えか、"
+                    "エージェントの書き換えで出た合わない所を、"
+                    "書き換える前の分析コードに戻して消した）。"
+                )
+            return said + "書き換えたことに問題が無ければ、このまま読んでよい。"
+        case _:
+            return None
 
 
 def _differs(note: str) -> CheckItem:

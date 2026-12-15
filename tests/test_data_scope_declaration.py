@@ -258,8 +258,8 @@ class TestADeclarationMovesTheDigests:
         before = _design(data_scope=_scope())
         after = _design(data_scope=_scope(grain_keys=["user_id"]))
         check = _check(before)
-        assert check.is_current(b"{}", before, None, latest_run=lambda: None)
-        assert not check.is_current(b"{}", after, None, latest_run=lambda: None)
+        assert check.is_current(b"{}", before, None)
+        assert not check.is_current(b"{}", after, None)
 
     def test_a_self_check_of_the_design_before_the_declaration_is_stale(self) -> None:
         before = _design(data_scope=_scope())

@@ -153,9 +153,13 @@ def _standing(check: NoteCheck) -> str:
         labels = "、".join(CHECK_SUBJECT_WORDS[i.subject] for i in unknown)
         said += f"{CHECK_RESULT_WORDS[CheckResult.not_checkable]}: {labels}。"
     # A check saved before Epic 41 holds no item of the invariants.
-    for item in check.items:
-        if item.subject is CheckSubject.invariants:
-            said += f"{CHECK_SUBJECT_WORDS[item.subject]}: {result_word(item)}。"
+    invariants = next(
+        (i for i in check.items if i.subject is CheckSubject.invariants), None
+    )
+    if invariants is not None:
+        said += (
+            f"{CHECK_SUBJECT_WORDS[invariants.subject]}: {result_word(invariants)}。"
+        )
     return said
 
 
