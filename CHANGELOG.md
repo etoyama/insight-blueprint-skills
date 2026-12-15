@@ -32,6 +32,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `data_prep` drops no row outside `tracked_pipe`, and each random draw passes a seed. The code is read, never
   run. An invariant with nothing to read says `not_checkable`; a broken one does not stop the run. The
   `primary` of a run no longer records a negative `sample_size` (#467).
+- **Each run of `design_io run` checks the steps and joins the closing call hands over, and computes the primary
+  metric again from its `material`.** The record of a closed run holds whether the rows of each step follow from
+  the rows before it, from `raw_df` to `df_clean` (a filter at load is not a step on `raw_df`), whether a step that
+  adds rows said `expands=True`, and whether the keys of a `1:1` or `m:1` join repeat where `expect` forbids. For
+  each primary metric and each of its groups that writes a `material`, it holds whether the `value` is the one the
+  material gives (up to the error of a float, so the contract now asks for an unrounded `value`), whether the
+  material's kind is the design's `aggregation`, whether groups that each write a material add up to the whole, and
+  whether the denominator is the rows of the last step marked `"denominator"`. A run with no closing call, and a
+  metric with no `material`, say `not_checkable`; a `material` that does not read is a break (#468).
 - **A design may declare, in `data_scope`, what a machine can hold the data to.** Seven optional keys sit
   beside the three sentences: `grain_keys`, `denominator_count` (`expected` and `tolerance`), `period_column`,
   `period_start`, `period_end`, `ranges` and `max_dropped_share`. A value of the wrong type is refused before

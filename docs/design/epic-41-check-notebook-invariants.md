@@ -697,13 +697,15 @@ Story の実装に合わせて埋める。
 | `src/insight_blueprint/lineage/declared.py::evaluate_declared` | 層 C を評価する。宣言（`DataScope`）、`df_clean`、`raw_df` の行数、段の記録、`results` の値の材料だけを読み、`DECLARED_KINDS` の順に結果を返す。宣言の無い種類は確かめられない、宣言があるのに確かめる材料が無いものは破れにする | データソースを読まない。例外を外へ出さない。層 A・B・E → `invariants.evaluate`（41.4、41.5）。点検の項目を作らない → `design_check.code_items`（41.6） |
 | `src/insight_blueprint/lineage/exporter.py::export_lineage_as_mermaid` | 段の記録から lineage の図を書く。主の表でない表の段は、その表の始めのノードからの別の鎖にする | 行数を確かめない → `invariants.evaluate`（41.5） |
 | `skills/_shared/invariants.py::evaluate` | 実行の後に、層 A・B・E を評価する入口。41.1 では空を返す | 中身 → 41.4、41.5。層 C は notebook の中で評価する → `LineageSession.close`（41.3） |
+| `skills/_shared/invariants.py::step_results` | 層 B のうち、締めの呼び出しが渡す段の記録と結合の記録を読む3つ（`step_chain`・`rows_grow_when_declared`・`join_expectation`）。主の表の段の連続は、層 C と同じ `declared.steps_from_raw_to_clean` の段だけを連ねる | notebook のコードを読まない → `invariants_code.code_results`（41.4）。締めの呼び出しの無い実行は確かめられないにする |
+| `skills/_shared/invariants.py::material_results` | 層 E。主指標ごとに `material_value`・`groups_add_up`・`denominator_rows` を出す。verdict の `material` を `MetricMaterial` で読み、計算は `material.recomputed` に任せる | 主指標でない指標を照らさない。群の名前をラベルにしない。点検の項目を作らない → `design_check.code_items`（41.6） |
 | `skills/_shared/scan.py::scan_run` | 実行の後に、verdict の文字、`data_load` 以外の cell、締めの呼び出しの文字と、verdict の群の行を走査し、`ScanKind` の4つの件数を返す（0件も返す）。群の行は分析ノートと同じ規則で読む | 記録に書かない → `RunLog.appended`。場所と伏せた先頭を返さない。journal を読まない（実行の後の走査は実行が作ったものだけを見る） |
 | `skills/_shared/scan.py::scan_sent` | 送るファイルの本文（文字参照と escape を戻した行）と、そのファイルに表が載る分析設計の群の行を走査し、場所・種類・件数・伏せた先頭と承認の画面の1行を返す | ファイルを読まない・書き換えない（本文は命令が渡す）。送ることを止めない → 分析者の承認（ADR-0016） |
 | `skills/_shared/tree_read.py::render`、`skills/_shared/tree_report.py::report` | `--upload` のページとレポートを書いた後、書いた本文と表が載る分析設計の指標を `scan_sent` に渡し、出力の JSON に `scan` を足す | 走査しない → `scan.py`。`--upload` なしの `render` は走査しない |
 | `skills/tree-upload/SKILL.md`、`skills/report-export/SKILL.md` の Step 3 | `scan` の `text` を承認の画面にそのまま並べる | 自分で探さない・数えない・値を出さない。走査で送ることを止めない |
 | `hooks/validate-design.py`、`validate.py::validate_runs_write` | `.insight/designs/*_runs.yaml` への Write・Edit・MultiEdit を、中身を読まずに止める | Bash からの書き込みは見ない（ADR-0100 の 2） |
 | `src/insight_blueprint/models/design.py::DataScope` | 不変条件の宣言のキーを型で検証する。省いたキーを dump から落とす（`DECLARED_KEYS`） | 宣言を評価しない → `LineageSession.close`（41.3）。宣言を画面に出さない → `design_note.py::_data_scope` と `handover.py::_values`（41.11） |
-| `src/insight_blueprint/models/material.py::MetricMaterial` | verdict の `material` の形と、集約の種類ごとに要る数を定める。notebook の契約の例は、構造テストがこの型で確かめる | verdict を読んで検証しない。値を計算し直さない。分析設計の `aggregation` と照らさない → 評価のモジュール（41.5） |
+| `src/insight_blueprint/models/material.py::MetricMaterial`、`recomputed`、`denominator_of`、`figures_of` | verdict の `material` の形と、集約の種類ごとの計算の表（要る欄、値の計算式、分母を数える欄）を1か所に定める。層 C の分母の件数と層 E は、この表から分母を読む。notebook の契約の例は、構造テストがこの型で確かめる | verdict を読んで検証しない。分析設計の `aggregation` と照らさない、値と計算し直した値を比べない → `invariants.material_results`（41.5） |
 | `src/insight_blueprint/models/precheck.py::COUNTING_KEYS` | 直しても範囲を変えた印が付かないキーを並べる | 印を読む規則は変えない → `_scope_changes_of`・`changes_scope`（#443〜#446） |
 
 ## Sequence Diagram
@@ -868,6 +870,29 @@ Apple M4（メモリ 24 GB）、Python 3.14.0、pandas 3.1.2。表を作った�
 - メモリは、キーが複数の分析で表の2〜3倍の空きが要る。足りずに `MemoryError` が出たときは、notebook を止めずに、`_run` が `grain_unique` を `observed` が空の破れにする（この道は計測では通していない）。
 - 測っていないもの: 文字のキー（hash が重く、メモリも増える）、3つ以上のキー、1億行。文字の日付の列（ISO 8601 の解析が入る）。
 
+### Decision: layer-e-computes-the-primary-metric-again-from-one-table-of-formulas
+
+- What: 層 E は主指標ごとに3行を出す。`material_value`（指標と各群の行で、`value` が材料から計算し直した値と合う。集約の種類が分析設計の `aggregation` と合う）、`groups_add_up`（群の材料の合計が全体の材料と合う）、`denominator_rows`（全体の材料の分母が、`denominator` の名前を付けた最後の段の `rows_after` と合う）。ラベルは `safe_label(metric.target)` で、群の名前はラベルにしない。決めたこと:
+  1. 計算の表は `models/material.py::_FORMULAS` の1つにした。集約の種類ごとに、要る欄、値の計算式、分母を数える欄（`ratio` は `denominator`、`mean` と `count` は `count`、`sum` は無し）を並べる。`MetricMaterial` の検証、層 E、層 C の分母の件数（`declared._counted_denominator`）が同じ表を読む。値と計算し直した値は、浮動小数の誤差（相対 1e-9、絶対 1e-12）までを同じとみなす。整数どうしの件数は等しさで比べる。丸めた `value` は破れになるので、契約（`notebook-contract.md`）に「材料を持つ指標の `value` は丸めない」と書いた。
+  2. 書いてあるのに読めない `material`（型が違う、要る欄が無い、4つでない種類、NaN）は `material_value` の破れ（`unreadable`）にする。材料を書くことは、計算し直せるという主張だからである。層 C の分母の件数は、読めない材料を飛ばして残りから1つの分母を探す（変えていない）。分母が見つからなければ層 C も破れになり、読めない材料は層 E が破れにするので、実行が破れを見落とすことは無い。分母が 0 の `ratio` と件数が 0 の `mean` は値を持たないとし、`value` が有限の数でなければ（NaN か書いていない）合う、有限の数なら合わないとする。
+  3. 分析設計の `aggregation` が4つの値のどれとも完全に同じでないとき（空、日本語、`Ratio`）は、材料が書いた種類で計算し直し、その行を `aggregation_unchecked` に数える。破れにはしない。4つのどれかで材料の種類と違えば `aggregation_differs` で破れにする。
+  4. 群が全体を分けるとみなすのは、全体と全部の群が、同じ種類の読める材料を持つときだけである。そのとき、種類の要る欄ごとに群の合計が全体と合うかを数え（`sums_off`）、全体と全部の群が `sample_size` を整数で書いていれば、その合計も照らす。重なる群と全体の一部しか持たない群は材料を書かない、と契約に書いた。
+  5. 照らすのは主指標だけである（層 E の行の「主指標と各群」）。
+- Why: 41.2 の申し送り（要る欄と計算を1つの表に寄せる、読めない材料と分母 0 の扱いは 41.5 が決める）。層 C と層 E が別々に「分母を取る種類」を書くと、片方だけ直したときに食い違う（ブリーフの「同じ値を出す所」）。群が分けるかを verdict から機械で見分ける手がかりは材料しか無い。
+- Criteria: US-5 AC 1〜3、US-1 AC 5（ラベルは分析設計の名前）、FLOW-0027（出力にある情報だけで出し分ける）。決め手は、同じ数を1つの表から読むこと。
+- Affected modules: `src/insight_blueprint/models/material.py`、`src/insight_blueprint/lineage/declared.py`、`skills/_shared/invariants.py`、`skills/_shared/invariant_counts.py`（`Observed` に小数を許した。分母の材料が小数のため）、`src/insight_blueprint/models/run.py::OBSERVED_NAMES`、`skills/analysis-notebook/references/notebook-contract.md`
+- Alternatives considered: 書かれた桁で丸めて比べる（`1` と書いた値は 0.5 まで違っても合い、比の平均と平均の比の取り違えを見逃す）。読めない材料を `not_checkable` にする（材料の綴りを1つ間違えるだけで検算が消える）。群が分けるかを notebook に宣言させる（契約にキーが1つ増える。材料の有無で足りる）。
+- Consequences: verdict の数は書かれた文字のまま読まれるので、層 E は各数を JSON として読み直してから `MetricMaterial` に通す。`12.0` と書いた件数は notebook の中と同じく件数と読まない。群を `groupby` の既定で作ると、欠損のキーの群が落ちて `groups_add_up` が破れになる（意図どおり）。材料の無い指標は、層 E では確かめられないのままである。分析設計に `aggregation` を4つの値で書かない指標は、材料が書いた種類を信じるしかない（`aggregation_unchecked` で読める）。
+
+### Decision: layer-b-reads-the-steps-on-the-chain-layer-c-counts
+
+- What: 段の記録を読む層 B は3行を出す。`step_chain`: 主の表は `declared.steps_from_raw_to_clean` が返す段（層 C が落とした行を数える段）だけを、`raw_rows` から始めて連ね、最後の段の `rows_after` を `clean_rows` と照らす。段が1つも無ければ `raw_rows` と `clean_rows` を照らす。主の表でない表は、表ごとに記録の順に連ねる。`rows_grow_when_declared`: 全部の段のうち行が増えた段で、`expands` の無いものを数える。`join_expectation`: `1:1` は左右、`m:1` は右のキーの重なりが0であること。締めの呼び出しの無い実行は3つとも確かめられない。`raw_rows` か `clean_rows` が分からない実行は `step_chain` だけ確かめられない。
+- Why: 41.3 の申し送りのとおり、読み込みのときに絞る notebook（`data_load` で 2000 行を 1000 行にして `raw_df` にする）を破れにしないため、層 C と同じ「最初の段」を使う。`analysis` の cell の段は、`df_clean` の部分集合をそれぞれ全部の行から作ることがある（2つの段が両方 `clean_rows` から始まる）ので、連ねると誤った破れになる。計画外の判断として、主の表の連続を `raw_df` から `df_clean` までに限った。
+- Criteria: US-3 AC 1（段の記録から導く不変条件は宣言なしで効く）、DesignDoc の層 B の「段の連続」の行、層 C と食い違わないこと。決め手は、同じ段を層 B と層 C が数えること。
+- Affected modules: `skills/_shared/invariants.py`、`src/insight_blueprint/lineage/declared.py`（`steps_from_raw_to_clean` を公開の名前にした）、`src/insight_blueprint/models/run.py::OBSERVED_NAMES`
+- Alternatives considered: 主の表の全部の段を連ねる（`analysis` の cell の部分集合で誤った破れになる）。最初の段を「主の表の最初の段」とする（読み込みのときに絞る notebook が破れになる）。
+- Consequences: `analysis` の cell で `tracked_pipe` を通さずに行を変えても `step_chain` は捕まえない。分母が変わったなら、材料のある主指標では `denominator_rows` が捕まえる（41.4 の残る穴のうち、材料のある指標の分）。`clean_rows` と `JoinRecord.duplicated_left_keys` は、41.3 が足したとおりに使った。結合がどの段の中で呼ばれたかは記録に無いので、増えた行を結合ごとに照らさない。
+
 ### Decision: the-line-of-a-small-group-is-five
 
 - What: 小さい群は標本サイズが5より小さい群の行とし、線は定数 `skills/_shared/scan.py::SMALL_GROUP_BELOW` に置く。`.insight/config.yaml` では変えられない。
@@ -910,7 +935,7 @@ Apple M4（メモリ 24 GB）、Python 3.14.0、pandas 3.1.2。表を作った�
 | Story 41.2 | ✓ | ✓ | —（利用者が触る流れを足さない。宣言を評価する 41.3 と、検算の 41.5 の後に、Story をまたぐ流れで通す） |
 | Story 41.3 | ✓ | ✓ | —（締めの呼び出しを書く手順を持つ skill は 41.7 が切り替える。Story をまたぐ流れで通す） |
 | Story 41.4 | ✓ | ✓ | —（利用者が触る流れを足さない。結果を点検に出すのは 41.6） |
-| Story 41.5 | ☐ | ☐ | ☐ |
+| Story 41.5 | ✓ | ✓ | —（利用者が触る流れを足さない。結果を点検に出すのは 41.6。合成の notebook 6つで `design_io run` を回し、記録に入る行を確かめた） |
 | Story 41.6 | ☐ | ☐ | ☐ |
 | Story 41.7 | ☐ | ☐ | ☐ |
 | Story 41.8 | ✓ | ✓ | —（skill を走らせる自動テストは無い（ADR-0010）。承認の画面は、人間が実物の画面と言い回しの一覧を読む段で確かめる） |
@@ -938,3 +963,5 @@ Apple M4（メモリ 24 GB）、Python 3.14.0、pandas 3.1.2。表を作った�
 - 2026-12-15 — Story 41.3: 見本を省いた（利用者に見せる画面を変えない。実行の記録に入る行は、合成の分析設計3つで `design_io run` を回して確かめた）
 - 2026-12-15 — Story 41.3: 人間が Domain Model の図の変更を承認した（`CapturedStep` の追加、`RunCapture.clean_rows`、`JoinRecord.duplicated_left_keys`。`LineageSession.merge` の `how` と `hypothesis_direction` の名前も図に写した）
 - 2026-12-15 — 人間が 41.8 の画面の言い回しの一覧を読んだ: 指摘 4 件（今直した 4 件、後の Story で直す 0 件）。「機械で」を「機械的に」にし、候補があるときの最初の文から種類を外し、行番号が見えないときに先頭の文字で検索する文を足し、候補が無いときの文を2文に分けた（44b1f6d）
+- 2026-12-15 — Story 41.5 completed: 層 B のうち段の記録と結合の記録を読む3つ（`step_chain`・`rows_grow_when_declared`・`join_expectation`）と、層 E の3つ（`material_value`・`groups_add_up`・`denominator_rows`）を足した。計算の表を `material.py` の1つに寄せ、層 C の分母もそこから読む。合成の notebook 6つ（材料が合う、比の平均、群が黙って落ちる、読み込みで絞る、`1:1` で右のキーが重なる、材料が無い）で `design_io run` を回し、記録に入る行を確かめた
+- 2026-12-15 — Story 41.5: 見本を省いた（利用者に見せる画面を変えない。結果を点検に出すのは 41.6）
