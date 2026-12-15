@@ -1,23 +1,17 @@
 """How a skill runs the notebook, shared by the structure tests of every skill that runs it.
 
-/analysis-notebook and /data-lineage run the same notebook in the plugin env. Both test
-files assert against these constants, so a drift between the two skills fails a test.
+/analysis-notebook, /data-lineage and the brief of an execution agent run the same notebook
+through the same command. Their tests assert against these constants, so a drift between
+the procedures fails a test.
 """
 
 from __future__ import annotations
 
 import re
 
-RUN = (
-    'uv run --project "${CLAUDE_PLUGIN_ROOT}" --extra notebook '
-    "python .insight/notebooks/{id}.py"
-)
-# `--with insight-blueprint-lineage` would layer the frozen PyPI copy over the plugin's
-# own source, so each place that tells when to pass `--with` names the exclusion.
-WITH_SCOPE = "in neither the `notebook` extra nor the default allowlist"
-WITH_EXCLUSION = (
-    "never pass a default-allowlist package such as `insight_blueprint` to `--with`"
-)
+# The one command that runs a notebook (Epic 41, ADR-0100). It runs the cells in the plugin
+# env, passes `--with` for the allowlisted packages itself, and appends the run to the record.
+RUN = "design_io run --id {id}"
 
 
 def commands(markdown: str) -> list[str]:

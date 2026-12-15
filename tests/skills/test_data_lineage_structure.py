@@ -11,7 +11,7 @@ import re
 import pytest
 
 from tests.skills._markdown import section, unwrap
-from tests.skills._notebook_run import RUN, WITH_EXCLUSION, WITH_SCOPE, commands
+from tests.skills._notebook_run import RUN, commands
 from tests.skills.test_skill_structure import _read_skill
 
 # A command that installs a package, not a mention such as "nothing to `pip install`".
@@ -39,14 +39,18 @@ class TestDataLineagePrerequisites:
         """Modes B and C run the notebook with /analysis-notebook's command (US-1 AC 2)."""
         assert commands(section(_skill(), "## Running the notebook")) == [RUN]
 
-    def test_data_lineage_supplies_allowlisted_packages_with_with(self) -> None:
-        """Only a package outside the plugin env is added with --with."""
+    def test_data_lineage_leaves_the_packages_to_the_command(self) -> None:
+        """The command passes --with for the allowlisted packages; the skill passes none."""
         running = unwrap(section(_skill(), "## Running the notebook"))
-        assert "--with <pip-name>" in running
+        assert "`design_io run` passes `--with` itself" in running
         assert "package_allowlist.yaml" in running
-        assert WITH_SCOPE in running
-        assert WITH_EXCLUSION in running
         assert "Package allowlist — format & supplying packages" in running
+
+    def test_data_lineage_fixes_nothing_in_the_notebook(self) -> None:
+        """A run to redraw the diagram is no fix: a failure goes to /analysis-notebook."""
+        running = unwrap(section(_skill(), "## Running the notebook"))
+        assert "fixes nothing" in running
+        assert "/analysis-notebook {id}" in running
 
     def test_data_lineage_targets_contract_notebook_and_stops_otherwise(self) -> None:
         """Only the contract notebook is a target; others stop with a pointer (US-1 AC 3)."""

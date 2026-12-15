@@ -42,7 +42,6 @@ from skills._shared import design_io, design_journal, design_run
 from skills._shared._atomic import WRITE_LOCK_NAME
 from skills._shared.notebook_files import parse_verdict
 from tests.skills._markdown import section
-from tests.skills._notebook_run import RUN
 
 SCOPE = {"population": "members", "grain": "member", "denominator": "none"}
 NOTEBOOK = "# %% imports\nprint('run')\n"
@@ -785,15 +784,20 @@ class TestWithPackages:
 
 
 class TestRunCommand:
-    def test_it_has_the_shape_of_the_command_the_skills_tell(
+    def test_it_runs_the_notebook_in_the_plugin_env_with_the_notebook_extra(
         self, insight: Path
     ) -> None:
         notebook = insight / "notebooks" / "LIB-H01.py"
-        argv = design_run.run_command(notebook, [])
-        expected = RUN.replace(
-            '"${CLAUDE_PLUGIN_ROOT}"', str(design_run.PLUGIN_ROOT)
-        ).replace(".insight/notebooks/{id}.py", str(notebook))
-        assert " ".join(argv) == expected
+        assert design_run.run_command(notebook, []) == [
+            "uv",
+            "run",
+            "--project",
+            str(design_run.PLUGIN_ROOT),
+            "--extra",
+            "notebook",
+            "python",
+            str(notebook),
+        ]
 
     def test_each_package_adds_a_with_before_python(self, insight: Path) -> None:
         notebook = insight / "notebooks" / "LIB-H01.py"
