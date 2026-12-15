@@ -26,8 +26,9 @@ design_io run-again --id {design_id}
    only when its latest run points at the files as they are and is no run again. Every other
    case runs nothing and leaves the record as it is: the latest run of a design of local
    sources that is no run again says it was not run again yet, and a design that reads any
-   other source is recorded as not checked on every run. Go on to step 2 whatever `design_io run-again` prints, a refusal
-   included: the check reads what it found from the record of the runs.
+   other source is recorded as not checked on every run. Go on to step 2 whatever
+   `design_io run-again` prints, a refusal included: the check reads what it found from the
+   record of the runs.
 2. Read the files the check is for, and keep their `verdict_digest`, `design_digest` and
    `notebook_digest`:
 

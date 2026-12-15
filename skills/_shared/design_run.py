@@ -576,7 +576,7 @@ def _record(prepared: _Prepared, layer_d: _LayerD) -> tuple[RunLog, int]:
         )
         latest = log.runs[-1]
         contents = log.model_dump(mode="json")
-        # A record that does not read back would block every later prepared.
+        # A record that does not read back would block every later run.
         RunLog.model_validate(as_written(contents))
         if latest.base_run == latest.number:
             atomic_write_bytes(base_notebook_path(design_id, base), prepared.notebook)
