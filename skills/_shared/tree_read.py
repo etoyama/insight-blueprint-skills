@@ -552,7 +552,13 @@ def theme_judgments(
         *(e.delegated for note in notes for e in note.events if e.delegated),
     ]
     held = [] if record is None else [j.id for j in record.judgments()]
-    return judgment_rows(record, [*held, *marked])
+    set_aside = {
+        e.delegated
+        for note in notes
+        for e in note.events
+        if e.delegated and e.set_aside
+    }
+    return judgment_rows(record, [*held, *marked], set_aside=set_aside)
 
 
 def render(

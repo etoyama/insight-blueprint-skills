@@ -237,9 +237,15 @@ def check_section(
     )
 
 
+def difference_line(item: CheckItem) -> str:
+    """*item* in the sentence the check wrote, named by its subject.
+
+    The one maker of the line: the design note, the JSON of ``design_io check``
+    and the refusal of a delegated conclusion (ADR-0103) say it alike.
+    """
+    return f"{CHECK_SUBJECT_WORDS[item.subject]}: {item.note}"
+
+
 def difference_lines(check: NoteCheck) -> list[Html]:
     """Each difference in the sentence the check wrote, named by its subject."""
-    return [
-        el("li", f"{CHECK_SUBJECT_WORDS[i.subject]}: {i.note}")
-        for i in check.of_result(CheckResult.differs)
-    ]
+    return [el("li", difference_line(i)) for i in check.of_result(CheckResult.differs)]

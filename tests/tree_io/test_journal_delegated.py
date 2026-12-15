@@ -15,7 +15,8 @@ from pathlib import Path
 import pytest
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
-from skills._shared import design_io, design_journal, design_run
+from insight_blueprint.models.check import CODE_SUBJECTS, required_subjects
+from skills._shared import design_check, design_io, design_journal, design_run
 from skills._shared._atomic import atomic_write_yaml
 from skills._shared.delegation_io import end_delegation
 from tests._runs import ran, record_run
@@ -461,6 +462,40 @@ class TestAConclusionRestsOnNumbersThatHeld:
         assert "数の確かめ: p 値の範囲: 合わなかった。" in said
         assert "0 から 1 の外の p 値 1 件" in said
 
+    def test_the_reason_is_the_line_the_check_writes_for_the_same_files(
+        self, awaiting: Path
+    ) -> None:
+        """ADR-0103 M2: the refusal and the check read the run one way."""
+        (awaiting / "notebooks" / "LIB-H01_verdict.json").write_text(
+            '{"conclusion": "減った", "metrics": {"Y": {"value": 1.0}}}', "utf-8"
+        )
+        record_run(awaiting, "LIB-H01", results=[_broke()])
+        reading = design_check.check_reading("LIB-H01", awaiting)
+        judges = design_io.load_design("LIB-H01", awaiting)["analysis_intent"] != (
+            "exploratory"
+        )
+        payload = {
+            "checked_by": "check_agent",
+            "verdict_digest": reading.verdict_digest,
+            "design_digest": reading.design_digest,
+            "notebook_digest": reading.notebook_digest,
+            "items": [
+                {"subject": s.value, "result": "agrees"}
+                for s in required_subjects(judges)
+                if s not in CODE_SUBJECTS
+            ],
+        }
+        checked = design_check.reading_json(
+            design_check.record_check("LIB-H01", payload, awaiting)
+        )
+        (line,) = [
+            d["line"] for d in checked["differences"] if d["subject"] == "invariants"
+        ]
+
+        said = self._refused(awaiting)
+
+        assert said.endswith(line)
+
     def test_a_result_no_run_is_on_record_for_concludes_nothing(
         self, awaiting: Path
     ) -> None:
@@ -640,3 +675,60 @@ class TestTheJournalWritesNoMarkUnchecked:
             design_journal.not_used_yet(
                 "LIB-H01", "分母に指摘", awaiting, delegated=judgment_id
             )
+
+
+class TestADelegatedComputeAgainKeepsTheBase:
+    """ADR-0103 4: a compute again on a delegated judgment writes no ``reflect``.
+
+    So the run after it keeps the base run of a break an agent fixed before.
+    What it then says comes from the record of runs, and a moved primary metric
+    still sets the analysis aside before a conclusion.
+    """
+
+    _SAID = [{"judgment": "supported", "sample_size": 840}]
+
+    def _fixed_then_computed_again(self, base: Path, primary: list[dict]) -> None:
+        verdict = base / "notebooks" / "LIB-H01_verdict.json"
+        verdict.write_text('{"conclusion": "減った"}', encoding="utf-8")
+        record_run(base, "LIB-H01", results=[_broke()], base_run=2, primary=self._SAID)
+        record_run(
+            base,
+            "LIB-H01",
+            results=[_HELD],
+            base_run=2,
+            diff_from_base=["F3"],
+            primary=self._SAID,
+        )
+        # The run after the compute again a delegated judgment asked for.
+        record_run(
+            base,
+            "LIB-H01",
+            results=[_HELD],
+            base_run=2,
+            diff_from_base=["F1", "F3"],
+            primary=primary,
+        )
+
+    def test_a_moved_primary_metric_stops_fixing_and_concludes_nothing(
+        self, awaiting: Path
+    ) -> None:
+        moved = [{"judgment": "rejected", "sample_size": 840}]
+        self._fixed_then_computed_again(awaiting, moved)
+        log = design_run.load_runs("LIB-H01", awaiting)
+        assert log is not None
+
+        assert design_run.stop_fixing(log) == [design_run.FixStop.primary_moved]
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+        with pytest.raises(ValueError, match="not-used-yet"):
+            _conclude(awaiting, judgment_id)
+
+    def test_an_unmoved_primary_metric_concludes_as_a_run_after_an_answer_would(
+        self, awaiting: Path
+    ) -> None:
+        self._fixed_then_computed_again(awaiting, self._SAID)
+        log = design_run.load_runs("LIB-H01", awaiting)
+        assert log is not None
+
+        assert design_run.stop_fixing(log) == []
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+        assert _conclude(awaiting, judgment_id)["metadata"]["delegated"] == judgment_id

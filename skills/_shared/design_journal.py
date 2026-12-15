@@ -376,7 +376,7 @@ def conclude_delegated(
     ``design_io transition`` then moves the design, as after any reflection.
     *resolves* names the questions of the journal the conclusion settles.
     It is written once *require_mark* passed the judgment:
-    ``design_io.conclude_delegated`` passes the check of ADR-0089.
+    ``design_io.conclude_delegated`` passes the checks of ADR-0089 and ADR-0103.
     """
     content = _required_text(content, "the conclusion")
     delegated = _required_text(delegated, "delegated (the id of the judgment)")

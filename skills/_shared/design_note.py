@@ -84,6 +84,8 @@ class NoteEvent:
     created_at: str  # as written in the journal; "" when absent
     # The id of the delegated judgment the event was written for (journal.delegated_of).
     delegated: str | None = None
+    # The event holds the mark not_used_yet: it set the analysis aside (ADR-0080).
+    set_aside: bool = False
 
 
 def contradicting_evidence(

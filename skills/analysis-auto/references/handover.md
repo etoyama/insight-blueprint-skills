@@ -269,15 +269,19 @@ echo '{"answers": "LIB-H04-E01", "content": "2025年10月以降の予約に絞�
    - A design the analyst answers 「分析設計どおりに計算し直させる」 for goes to a new execution
      agent, with the differences in its brief, each as written
      ([execution-brief.md](execution-brief.md)), and is not ended on this reply, whatever
-     else the reply says of it. Before you hand it over, write the answer as a `reflect`
-     event with `design_io journal-append`: the next run reads it, and does not take over
-     the run before a fix, so the same difference is not asked again (ADR-0102 7).
+     else the reply says of it. No premortem runs again: the extraction does not change. A
+     design that a review of its result holds cannot be computed again: say so, and write
+     nothing for it. Before you hand any other over, write the answer as a `reflect` event
+     with `design_io journal-append`: the next run reads it, and does not take over the run
+     before a fix, so the same difference is not asked again (ADR-0102 7). Write the
+     `reflect` only for a design the analyst answered in this reply: a compute again on a
+     delegated judgment writes no `reflect` (ADR-0103).
 
      ```bash
      echo '{"events": [{"type": "reflect", "content": "点検で見つかった所を、分析設計どおりに計算し直させる"}]}' | design_io journal-append --id LIB-H01
      ```
- No premortem runs again: the extraction does not change. A design that a review of its result holds cannot be computed again:
-     say so. When it returns, go through **return**, which starts its check again when the
+
+     When it returns, go through **return**, which starts its check again when the
      agent computed again, and come back to this item to ask how that analysis ends. The other designs go on with their
      answers meanwhile.
    - Then do what each answer chose, as `/analysis-reflection` says. A design that ends goes

@@ -330,10 +330,18 @@ class TestOnlyTheJudgmentsHeldBackAreReadFirst:
     def test_judgments_whose_checks_passed_are_folded(self, marked: Path) -> None:
         page = _page(marked)
 
-        for judgment_id in JUDGMENTS:
+        # GYM-J02 set GYM-H02 aside: it is read first (TestASetAsideIsReadFirst).
+        for judgment_id in ("GYM-J01", "GYM-J03", "GYM-J04"):
             assert judgment_id in _folded(page)
             assert judgment_id not in _read_first(page)
-        assert NONE_HELD in _read_first(page)
+
+    def test_without_a_judgment_held_or_set_aside_it_says_none_is(
+        self, marked: Path, tmp_path: Path
+    ) -> None:
+        base = _copied(marked, tmp_path)
+        _edit_record(base, _settled_later)
+
+        assert NONE_HELD in _read_first(_page(base))
 
     def test_a_judgment_whose_hunt_found_a_hole_is_read_first(
         self, marked: Path, tmp_path: Path
@@ -399,6 +407,64 @@ def _settled_later(judgments: list[dict]) -> None:
             "checks": [{"kind": "result_review", "target": "GYM-H02", "points": []}],
         }
     )
+
+
+class TestASetAsideIsReadFirst:
+    """Epic 41 US-2 AC 6, ADR-0089 5: an analysis set aside on a judgment is not missed on return.
+
+    The judgment is read from the record: the one a delegated not used yet of
+    the journal names, whatever its reason and whether its review passed.
+    """
+
+    def test_the_judgment_that_set_an_analysis_aside_is_read_first(
+        self, marked: Path
+    ) -> None:
+        page = _page(marked)
+
+        assert "GYM-J02" in _read_first(page)
+        assert "GYM-J02" not in _folded(page)
+
+    def test_a_later_ending_of_the_same_analysis_folds_it(
+        self, marked: Path, tmp_path: Path
+    ) -> None:
+        base = _copied(marked, tmp_path)
+
+        def ended_again(judgments: list[dict]) -> None:
+            (ending,) = [j for j in judgments if j["id"] == "GYM-J02"]
+            judgments.append(ending | {"id": "GYM-J06"})
+
+        _edit_record(base, ended_again)
+
+        page = _page(base)
+        assert "GYM-J02" in _folded(page)
+        assert "GYM-J02" not in _read_first(page)
+
+    def test_an_analysis_the_analyst_set_aside_reads_nothing_first(
+        self, unmarked: Path
+    ) -> None:
+        assert 'id="judgments"' not in _page(unmarked)
+
+    def test_the_lead_says_a_set_aside_is_read_first(self, marked: Path) -> None:
+        assert "任されて「まだ使わない」にした判断" in _read_first(_page(marked))
+
+
+class TestTheSectionSaysReviewNotCheck:
+    """Epic 41, Story 41.9: 「数の確かめ」 is an item of the check of the computation.
+
+    The same page shows it in the analysis notes, so the section of the
+    judgments calls what an agent that did not write it found a review.
+    """
+
+    def test_no_word_of_the_section_is_a_check(
+        self, marked: Path, tmp_path: Path
+    ) -> None:
+        base = _copied(marked, tmp_path)
+        _edit_record(base, _hole_in_the_strength)
+
+        section = _section(_page(base), "judgments")
+
+        assert "確かめ" not in section
+        assert "レビュー" in section
 
 
 class TestWhatALaterJudgmentSettledIsFolded:

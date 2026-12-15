@@ -606,7 +606,8 @@ def conclude_delegated(
     """Record the conclusion a delegated judgment came to (``design_journal.conclude_delegated``).
 
     The judgment is checked in the lock of the write: it holds a result
-    review that passed, and no result is newer than it (ADR-0089).
+    review that passed, and no result is newer than it (ADR-0089); and the
+    item of the invariants of the check does not differ now (ADR-0103).
     """
     return design_journal.conclude_delegated(
         design_id,

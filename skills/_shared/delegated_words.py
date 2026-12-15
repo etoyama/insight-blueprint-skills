@@ -45,19 +45,26 @@ NOTE_JUDGMENTS_POINTER = (
     f"この分析で任されて決めたことは、ページの「{JUDGMENTS_HEADING}」にある。"
 )
 JUDGMENT_HEADERS = ("判断", "何を決めたか", "課題", "比べた案", "決め手")
-# On return the analyst reads first what a check held back (US-5 AC 3, AC 4).
-CHECK_HEADER = "確かめ"
+# On return the analyst reads first what a check held back (US-5 AC 3, AC 4) and
+# what was set aside (ADR-0089 5). "Review", never "確かめ": the analysis notes
+# of the same page show the item 数の確かめ of the check (Epic 41, Story 41.9).
+CHECK_HEADER = "レビュー"
 NOTHING_FOUND = "見つからなかった"
 NOT_PASSED = "（通らなかった）"
 NARROWED_LEAD = "データに合わせて範囲を直して任せた分析設計と、直す前と後（判断、分析設計、欄の順）:"
 READ_FIRST_LEAD = (
     "データに合わせて範囲を直して任せた分析設計の判断を最初に並べ、直す前と後を出す。"
-    "次に、確かめが通らなかった判断と、理由が残っていない判断を並べ、その後に任されて任せた分析設計を並べる。"
-    "任されて任せた分析設計は、確かめが通っていても、分母と粒度を分析者がまだ読んでいないので先に並べる。"
-    "通らなかった判断も、後の判断で同じ対象の確かめが通ったものはたたむ。"
+    "次に、レビューが通らなかった判断と、任されて「まだ使わない」にした判断と、理由が残っていない判断を並べ、"
+    "その後に任されて任せた分析設計を並べる。"
+    "任されて任せた分析設計は、レビューが通っていても、分母と粒度を分析者がまだ読んでいないので先に並べる。"
+    "通らなかった判断も、後の判断で同じ対象のレビューが通ったものはたたむ。"
+    "「まだ使わない」にした判断も、後の判断で同じ分析の終え方を決め直したものはたたむ。"
 )
-NONE_HELD = "確かめが通らなかった判断も、任されて任せた分析設計も無い。"
-FOLDED_SUMMARY = "確かめが通った判断と、確かめの無い判断（{count} 件）"
+NONE_HELD = (
+    "レビューが通らなかった判断も、任されて「まだ使わない」にした判断も、"
+    "任されて任せた分析設計も無い。"
+)
+FOLDED_SUMMARY = "レビューが通った判断と、レビューの無い判断（{count} 件）"
 # A mark whose judgment the record does not hold: someone removed it by hand.
 NOT_IN_RECORD = "この判断の理由は残っていない"
 _DASH = "—"
@@ -103,6 +110,9 @@ class JudgmentRow:
     # check before the hand-over said it (tree_words.judgment_rows); a design its
     # review held back is not among them (ADR-0095 6).
     scope_changes: tuple[str, ...] = ()
+    # It set an analysis aside and no later judgment ended that analysis again
+    # (tree_words.judgment_rows): the analyst decides on it once back (ADR-0089 5).
+    set_aside: bool = False
 
 
 def row_cells(row: JudgmentRow) -> tuple[str, str, str, str, str]:
@@ -122,15 +132,16 @@ def row_cells(row: JudgmentRow) -> tuple[str, str, str, str, str]:
 
 def _held(row: JudgmentRow) -> bool:
     # A mark the record lost was never checked, so nothing says it passed.
-    return row.judgment is None or row.held
+    return row.judgment is None or row.held or row.set_aside
 
 
 def read_first(row: JudgmentRow) -> bool:
     """Whether the analyst reads *row* before the fold on return (US-5 AC 3, AC 4).
 
-    A check that failed and was not settled later holds it there, and so does
-    a hand-over: the analyst has not read the denominator or the grain of what
-    was handed over. Every other judgment is folded.
+    A check that failed and was not settled later holds it there, and so do an
+    analysis it set aside (ADR-0089 5) and a hand-over: the analyst has not
+    read the denominator or the grain of what was handed over. Every other
+    judgment is folded.
     """
     return _held(row) or (
         row.judgment is not None and row.judgment.gate is DelegatedGate.handover_check

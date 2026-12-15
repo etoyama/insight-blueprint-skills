@@ -359,6 +359,7 @@ class TestCheckWritesTheRecord:
             == {
                 "subject": "grain",
                 "label": "粒度",
+                "line": "粒度: per visit",
             }
             | grain
         )

@@ -38,6 +38,7 @@ from skills._shared.design_note_check import (
     CHECK_SUBJECT_WORDS,
     NoteCheck,
     check_summary,
+    difference_line,
 )
 from skills._shared.design_run import load_runs
 from skills._shared.ids import SAFE_ID_PATTERN
@@ -341,8 +342,12 @@ def _item(item: CheckItem) -> dict[str, Any]:
 
 
 def _shown(item: CheckItem) -> dict[str, Any]:
-    # The word of the subject the analysis note shows: the chat shows the same one.
-    return _item(item) | {"label": CHECK_SUBJECT_WORDS[item.subject]}
+    # The word of the subject the analysis note shows: the chat shows the same one,
+    # and ``line`` is the line the note shows for a difference (ADR-0103).
+    return _item(item) | {
+        "label": CHECK_SUBJECT_WORDS[item.subject],
+        "line": difference_line(item),
+    }
 
 
 def reading_json(reading: CheckReading) -> dict[str, Any]:

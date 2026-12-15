@@ -239,27 +239,32 @@ computation and the review. Its answer is one of three, and only these:
   `design_io conclude-delegated` refuses a design whose judgment holds no `result_review` of
   it, and one that `held_back` names
   ([ADR-0089](../../../docs/adr/0089-a-delegated-analysis-with-a-flagged-result-is-not-used-yet.md)).
-- Compute it again, for a design whose check found a difference, in a round of several
-  nodes only: write the answer as a `reflect` event with `design_io journal-append` before
-  you hand it over again, then hand it over as **endings** of Step 3H says. Nothing is marked: the
-  judgment keeps the reason, and how it then ends is a judgment of its own. A round of one
-  node has no execution agent to hand it to, so never compute again there: set it aside.
+  `design_io conclude-delegated` also refuses a design whose item `invariants` reads as a
+  difference now, as the check reads it, and its refusal ends with the reason to set it aside with: write a new judgment
+  and set the design aside with that reason, as it is
+  ([ADR-0103](../../../docs/adr/0103-a-delegated-conclusion-waits-for-numbers-that-held.md)).
+- Compute it again, for a design whose check found a difference other than the item
+  `invariants`, in a round of several nodes only: hand it over again as **endings** of
+  Step 3H says. A compute again on a delegated judgment writes nothing in the journal: a
+  `reflect` event is written only for a design the analyst answered, and the judgment keeps
+  the reason, told by its mark alone (ADR-0086 7). The next run then keeps the run before a
+  fix as its base, and `stop_fixing` and the item `invariants` read it: a run whose primary
+  metric moved is refused a conclusion and set aside
+  ([ADR-0103](../../../docs/adr/0103-a-delegated-conclusion-waits-for-numbers-that-held.md)).
+  How it then ends is a judgment of its own. A round of one node has no execution agent to
+  hand it to, so never compute again there: set it aside.
 - Set it aside with `design_io not-used-yet`, with the reason, when its result cannot carry
   the answers yet. A design that `held_back` of the judgment names is always set aside with
   `design_io not-used-yet`, with the `text` of each of its points as the reason, after
   結果のレビューの指摘:. It is not used until the analyst returns, and the walk goes on.
-
-A design whose `differences` of Step 2 hold the item `invariants` (数の確かめ) is never
-concluded and never computed again on a delegated judgment: set it aside with
-`design_io not-used-yet`. The execution agent already fixed what it may fix, a declaration
-that does not fit the data is fixed in the design, which is the analyst's (ADR-0064), and
-any other change of the notebook waits for the analyst's answer
-([ADR-0103](../../../docs/adr/0103-a-delegated-conclusion-waits-for-numbers-that-held.md)).
-The reason is `数の確かめ: {note}`, with its `note` as `differences` gives it: never reword
-the `note`, and add nothing to it. Write the judgment with that as its deciding criterion. `design_io conclude-delegated`
-refuses a design whose item `invariants` reads as a difference now, as the check reads it,
-and its refusal ends with that same reason: when it refuses one, write a new judgment and
-set the design aside with the reason it gave.
+  A design whose `differences` of Step 2 hold the item `invariants` (数の確かめ) is always set
+  aside with `design_io not-used-yet` too, never concluded and never computed again on a delegated judgment, with the
+  `line` of that item as the reason: never reword the `line`, and add nothing to it. Write
+  the judgment with it as its deciding criterion. The execution agent already fixed what it
+  may fix, a declaration that does not fit the data is fixed in the design, which is the
+  analyst's (ADR-0064), and any other change of the notebook waits for the analyst's answer.
+  When the `line` says that running the notebook again checks it, that run is the
+  analyst's to ask for once back, never yours on a delegated judgment.
 
 When `design_io conclude-delegated` refuses a design because a review of its result holds
 it, the review the analyst asked for has not passed: write a new judgment and set the design

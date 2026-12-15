@@ -10,26 +10,27 @@ so its next run does not take over the run before the fix (ADR-0102 7).
 
 from __future__ import annotations
 
-import io
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
-from insight_blueprint.models.check import CheckSubject
 from insight_blueprint.models.common import now_jst
-from skills._shared import design_io, design_run
-from skills._shared.design_note_check import CHECK_SUBJECT_WORDS
+from skills._shared import design_run
 from tests._runs import record_run
 from tests.skills._auto import handover_item_text, handover_part
 from tests.skills._markdown import said_together, section, unwrap
-from tests.skills._shown import DESIGN_PIPED
+from tests.skills._shown import run_shown_design_commands
 from tests.skills._skill_text import references
 
 ENDINGS = "#### How an analysis ends"
+_BROKE = {
+    "layer": "A",
+    "kind": "p_value_range",
+    "outcome": "broken",
+    "observed": {"p_values": 1, "p_out_of_range": 1},
+}
 ASKING = "### Asking what is delegated"
-# The reason the refusal gives, as tree_delegation builds it.
-REASON = f"{CHECK_SUBJECT_WORDS[CheckSubject.invariants]}: {{note}}"
 
 
 def _delegation() -> str:
@@ -54,8 +55,15 @@ class TestABreakIsSetAside:
     def test_the_reason_is_the_line_of_the_check_as_it_is(self) -> None:
         ending = handover_part(ENDINGS)
 
-        assert REASON in ending
-        assert said_together(ending, "`note`", "never", "reword")
+        assert said_together(ending, "`invariants`", "`line`", "reason")
+        assert said_together(ending, "never", "reword", "`line`")
+
+    def test_computing_again_is_for_a_difference_other_than_the_numbers(
+        self,
+    ) -> None:
+        ending = handover_part(ENDINGS)
+
+        assert said_together(ending, "compute it again", "other than", "`invariants`")
 
     def test_the_refusal_of_the_command_gives_the_same_reason(self) -> None:
         ending = handover_part(ENDINGS)
@@ -74,14 +82,12 @@ class TestABreakIsSetAside:
 
 
 class TestAnAnswerToComputeAgainIsWrittenFirst:
-    def test_the_delegated_answer_is_written_as_reflect_before_handing_over(
-        self,
-    ) -> None:
+    def test_a_delegated_compute_again_writes_no_reflect(self) -> None:
+        """ADR-0103 4: a delegated judgment is told by its mark alone (ADR-0086 7)."""
         ending = handover_part(ENDINGS)
 
-        assert said_together(
-            ending, "`reflect`", "`design_io journal-append`", "before"
-        )
+        assert said_together(ending, "`reflect`", "only", "the analyst answered")
+        assert said_together(ending, "delegated judgment", "writes nothing")
 
     def test_the_analysts_answer_is_written_as_reflect_before_handing_over(
         self,
@@ -91,28 +97,29 @@ class TestAnAnswerToComputeAgainIsWrittenFirst:
         assert said_together(
             endings, "`reflect`", "`design_io journal-append`", "before"
         )
+        assert said_together(endings, "`reflect`", "only", "the analyst answered")
 
     def test_the_command_shown_makes_the_next_run_one_after_the_answer(
         self,
         awaiting: Path,
         monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
     ) -> None:
-        (shown,) = [
-            m
-            for m in DESIGN_PIPED.finditer(handover_item_text("endings"))
-            if "journal-append" in m["args"]
-        ]
-        args = shown["args"].split()
-        design_id = args[args.index("--id") + 1]
+        # LIB-H01 broke in a run before the answer: that run is its base.
         record_run(
             awaiting,
-            design_id,
+            "LIB-H01",
+            results=[_BROKE],
+            base_run=2,
             created_at=(now_jst() - timedelta(minutes=1)).isoformat(),
         )
-        latest = design_run.load_runs(design_id, awaiting).latest()
-        assert not design_run._answered_since(design_id, awaiting, latest)
 
-        monkeypatch.setattr("sys.stdin", io.StringIO(shown["payload"]))
-        assert design_io._main([*args, "--base-dir", str(awaiting)]) == 0
+        ((written,),) = run_shown_design_commands(
+            handover_item_text("endings"), awaiting, monkeypatch, capsys
+        )
+        design_run.run_notebook("LIB-H01", awaiting)
 
-        assert design_run._answered_since(design_id, awaiting, latest)
+        assert written["type"] == "reflect"
+        latest = design_run.load_runs("LIB-H01", awaiting).latest()
+        assert latest.after_answer
+        assert latest.base_run is None
