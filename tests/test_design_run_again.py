@@ -115,7 +115,7 @@ class TestWhichDesignIsRunAgain:
         assert _d_of(_log(insight, design_id), 1) == [
             InvariantResult(
                 layer=InvariantLayer.D,
-                kind=invariants.NOT_LOCAL_KIND,
+                kind=invariants.AgainKind.source_not_local,
                 outcome=InvariantOutcome.not_checkable,
             )
         ]
@@ -127,7 +127,7 @@ class TestWhichDesignIsRunAgain:
         launched(insight, design_id, verdict=VERDICT)
         design_run.run_notebook(design_id, insight)
         assert [r.kind for r in _d_of(_log(insight, design_id), 1)] == [
-            invariants.NOT_LOCAL_KIND
+            invariants.AgainKind.source_not_local
         ]
 
     def test_a_source_missing_from_the_catalog_is_not_read_as_local(
@@ -138,7 +138,7 @@ class TestWhichDesignIsRunAgain:
         launched(insight, design_id, verdict=VERDICT)
         design_run.run_notebook(design_id, insight)
         assert [r.kind for r in _d_of(_log(insight, design_id), 1)] == [
-            invariants.NOT_LOCAL_KIND
+            invariants.AgainKind.source_not_local
         ]
 
     def test_a_run_of_a_local_design_says_it_is_not_run_again_yet(
@@ -150,7 +150,7 @@ class TestWhichDesignIsRunAgain:
         assert _d_of(_log(insight, design_id), 1) == [
             InvariantResult(
                 layer=InvariantLayer.D,
-                kind=invariants.NOT_YET_KIND,
+                kind=invariants.AgainKind.not_run_again_yet,
                 outcome=InvariantOutcome.not_checkable,
             )
         ]
@@ -163,7 +163,7 @@ class TestWhichDesignIsRunAgain:
         design_run.run_notebook(design_id, insight)
         design_run.run_again(design_id, insight)
         assert [r.kind for r in _d_of(_log(insight, design_id), 2)] == [
-            invariants.AGAIN_KIND
+            invariants.AgainKind.same_verdict_again
         ]
 
     def test_a_design_that_reads_a_costly_source_is_not_run_again(
@@ -196,7 +196,7 @@ class TestTheRunAgain:
         assert _d_of(log, 2) == [
             InvariantResult(
                 layer=InvariantLayer.D,
-                kind=invariants.AGAIN_KIND,
+                kind=invariants.AgainKind.same_verdict_again,
                 outcome=InvariantOutcome.held,
                 observed={"metrics_moved": 0, "parts_moved": 0, "verdict_unread": 0},
             )
@@ -228,12 +228,14 @@ class TestTheRunAgain:
         assert _d_of(log, 2) == [
             InvariantResult(
                 layer=InvariantLayer.D,
-                kind=invariants.AGAIN_KIND,
+                kind=invariants.AgainKind.same_verdict_again,
                 outcome=InvariantOutcome.broken,
                 observed={"metrics_moved": 1, "parts_moved": 1, "verdict_unread": 0},
             )
         ]
-        assert [b["kind"] for b in result["broken"]] == [invariants.AGAIN_KIND]
+        assert [b["kind"] for b in result["broken"]] == [
+            invariants.AgainKind.same_verdict_again
+        ]
         assert result["broken"][0]["fixable_by"] is None
         assert result["standing"] == "broken"
         # The verdict of the run again is the one on file, and the latest run names it.
@@ -271,7 +273,7 @@ class TestTheRunAgain:
         assert _d_of(_log(insight, design_id), 2) == [
             InvariantResult(
                 layer=InvariantLayer.D,
-                kind=invariants.AGAIN_KIND,
+                kind=invariants.AgainKind.same_verdict_again,
                 outcome=InvariantOutcome.broken,
                 observed={"metrics_moved": 0, "parts_moved": 0, "verdict_unread": 1},
             )
@@ -430,7 +432,7 @@ class TestWhenThereIsNothingToRunAgain:
         fake = launched(insight, design_id, verdict=VERDICT)
         design_run.run_notebook(design_id, insight)
         assert [r.kind for r in _d_of(_log(insight, design_id), 1)] == [
-            invariants.NOT_LOCAL_KIND
+            invariants.AgainKind.source_not_local
         ]
         result = design_run.run_again(design_id, insight)
         assert result["not_run_because"] == "not_local"
@@ -455,7 +457,9 @@ class TestARunAgainThatIsRefused:
         }
         log = _log(insight, design_id)
         assert len(log.runs) == 1
-        assert [r.kind for r in _d_of(log, 1)] == [invariants.NOT_YET_KIND]
+        assert [r.kind for r in _d_of(log, 1)] == [
+            invariants.AgainKind.not_run_again_yet
+        ]
 
     def test_the_command_exits_0_with_the_reason(
         self,

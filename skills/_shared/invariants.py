@@ -23,7 +23,7 @@ from collections.abc import Callable, Iterator, Mapping
 from enum import StrEnum
 from functools import partial
 from itertools import groupby, pairwise
-from typing import cast
+from typing import Literal, cast
 
 from insight_blueprint.models.design import AnalysisDesign, Metric, MetricTier
 from insight_blueprint.models.material import (
@@ -498,12 +498,7 @@ class AgainKind(StrEnum):
     source_not_local = "source_not_local"
 
 
-AGAIN_KIND = AgainKind.same_verdict_again.value
-NOT_YET_KIND = AgainKind.not_run_again_yet.value
-NOT_LOCAL_KIND = AgainKind.source_not_local.value
-
-
-def _moved(
+def _count_moved(
     before: Mapping[str, object], after: Mapping[str, object]
 ) -> tuple[int, int]:
     """The metrics, and the other keys of the verdict, whose value is not the same."""
@@ -532,15 +527,19 @@ def again_result(
     difference. *after* is None when the run again wrote no verdict that
     parses: the same input did not give the same verdict, so it breaks.
     """
-    metrics, parts = (0, 0) if after is None else _moved(before, after)
+    metrics, parts = (0, 0) if after is None else _count_moved(before, after)
     observed = {
         "metrics_moved": metrics,
         "parts_moved": parts,
         "verdict_unread": int(after is None),
     }
-    return counted(InvariantLayer.D, AGAIN_KIND, observed, tuple(observed))
+    return counted(
+        InvariantLayer.D, AgainKind.same_verdict_again.value, observed, tuple(observed)
+    )
 
 
-def not_run_again(kind: AgainKind) -> InvariantResult:
+def not_run_again(
+    kind: Literal[AgainKind.not_run_again_yet, AgainKind.source_not_local],
+) -> InvariantResult:
     """Layer D of a run that was not run again: not yet, or never for a source not local."""
     return counted(InvariantLayer.D, kind.value, None, ())

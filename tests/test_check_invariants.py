@@ -360,9 +360,9 @@ class TestTheWordsCoverWhatTheRunsHold:
             *(r.kind for r in given),
             *DECLARED_KINDS,
             "close_reads_the_notebook_tables",
-            invariants.AGAIN_KIND,
-            invariants.NOT_LOCAL_KIND,
-            invariants.NOT_YET_KIND,
+            invariants.AgainKind.same_verdict_again,
+            invariants.AgainKind.source_not_local,
+            invariants.AgainKind.not_run_again_yet,
         }
 
     def test_every_kind_the_code_gives_has_a_word(self) -> None:
@@ -387,7 +387,6 @@ class TestTheRunAgainOfLayerD:
                     "D", "same_verdict_again", "broken", metrics_moved=1, parts_moved=0
                 )
             ],
-            base_run=2,
         )
         item = _item(_log(_run(1), run))
         assert item.result is CheckResult.differs
@@ -411,7 +410,6 @@ class TestTheRunAgainOfLayerD:
                     verdict_unread=1,
                 )
             ],
-            base_run=2,
         )
         item = _item(_log(_run(1), run))
         assert item.result is CheckResult.differs

@@ -651,7 +651,7 @@ def _verdict_to_compare(run: _Prepared) -> dict[str, object] | NotRunBecause:
         or not log.is_current(verdict=raw, notebook=run.notebook, design=run.data)
     ):
         return NotRunBecause.not_current
-    if any(r.kind == invariants.AGAIN_KIND for r in latest.results):
+    if any(r.kind == invariants.AgainKind.same_verdict_again for r in latest.results):
         return NotRunBecause.ran_again
     try:
         return parse_verdict(raw, path.name)

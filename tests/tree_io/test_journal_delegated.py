@@ -576,7 +576,7 @@ class TestAConclusionRestsOnNumbersThatHeld:
             "outcome": "broken",
             "observed": {"metrics_moved": 1, "parts_moved": 0, "verdict_unread": 0},
         }
-        record_run(awaiting, "LIB-H01", results=[_HELD, moved], base_run=2)
+        record_run(awaiting, "LIB-H01", results=[_HELD, moved])
 
         said = self._refused(awaiting)
 

@@ -705,6 +705,7 @@ class TestALocalSource:
             _source(provider="duckdb", table="t"),
             {"type": "csv", "connection": {"file_path": "../elsewhere.csv"}},
             {"type": "csv", "connection": {"file_path": "data/missing.csv"}},
+            {"type": "csv", "connection": {"file_path": "data/a\x00.csv"}},
             _source(provider="bigquery", project="p", dataset="d", table="t"),
             {"type": "csv", "connection": {"url": "https://example.com/a.csv"}},
             _source(provider="duckdb"),

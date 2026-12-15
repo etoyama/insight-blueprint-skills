@@ -720,7 +720,8 @@ def is_local_source(source: Mapping[str, Any], root: Path) -> bool:
         return False
     try:
         _local_path(source, connection, root)
-    except (_Refused, OSError):
+    # ValueError: a path with a NUL character, which no file has.
+    except (_Refused, OSError, ValueError):
         return False
     return True
 

@@ -174,19 +174,9 @@ def invariants_now(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> CheckIt
     """The item of the invariants of *design_id*, for its files as they are now.
 
     What ``record_check`` would write for it at this moment, read the same way
-    (``check_invariants.invariants_item``): ``tree_delegation`` refuses a
-    delegated conclusion on it (US-2 AC 6), so the two never read a run apart.
-    Writes nothing.
+    (``check_invariants.invariants_item``). Writes nothing.
     """
-    data = load_design(design_id, base_dir)
-    if not data:
-        raise ValueError(f"Design '{design_id}' not found")
-    verdict = read_own_bytes(verdict_path(design_id, base_dir))
-    notebook = read_own_bytes(notebook_path(design_id, base_dir))
-    log, current, code_current = _runs_now(design_id, base_dir, verdict, data, notebook)
-    return invariants_item(
-        validate_schema(data), log, current=current, code_current=code_current
-    )
+    return _invariants_reading(design_id, base_dir)[0]
 
 
 def invariants_before_a_conclusion(
@@ -194,14 +184,32 @@ def invariants_before_a_conclusion(
 ) -> CheckItem:
     """``invariants_now``, or the run again a conclusion still waits on (ADR-0104).
 
-    A delegated conclusion is refused on it (``tree_delegation``): the check
-    runs the notebook again first, so a run of these files with layer D not
-    run again yet has had no check since.
+    A delegated conclusion is refused on it (``tree_delegation``, US-2 AC 6),
+    so the refusal and the check never read a run apart: the check runs the
+    notebook again first, so a run of these files with layer D not run again
+    yet has had no check since.
     """
-    item = invariants_now(design_id, base_dir)
+    item, log = _invariants_reading(design_id, base_dir)
     if item.result is CheckResult.differs:
         return item
-    return not_run_again_item(load_runs(design_id, base_dir)) or item
+    waits = not_run_again_item(log)
+    return item if waits is None else waits
+
+
+def _invariants_reading(
+    design_id: str, base_dir: Path
+) -> tuple[CheckItem, RunLog | None]:
+    """The item of the invariants, and the record of the runs it read once."""
+    data = load_design(design_id, base_dir)
+    if not data:
+        raise ValueError(f"Design '{design_id}' not found")
+    verdict = read_own_bytes(verdict_path(design_id, base_dir))
+    notebook = read_own_bytes(notebook_path(design_id, base_dir))
+    log, current, code_current = _runs_now(design_id, base_dir, verdict, data, notebook)
+    item = invariants_item(
+        validate_schema(data), log, current=current, code_current=code_current
+    )
+    return item, log
 
 
 def _latest_run(log: RunLog | None) -> int | None:
