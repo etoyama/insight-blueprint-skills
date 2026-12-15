@@ -1,0 +1,419 @@
+"""Layer C: the invariants a design declares, evaluated on the tables the notebook holds."""
+
+from __future__ import annotations
+
+import ast
+import inspect
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+import pytest
+
+pd = pytest.importorskip("pandas")
+
+from insight_blueprint.lineage import declared  # noqa: E402
+from insight_blueprint.lineage.declared import evaluate_declared  # noqa: E402
+from insight_blueprint.lineage.tracker import StepRecord  # noqa: E402
+from insight_blueprint.models.design import DataScope  # noqa: E402
+from insight_blueprint.models.run import (  # noqa: E402
+    DECLARED_KINDS,
+    InvariantLayer,
+    InvariantOutcome,
+    InvariantResult,
+)
+
+HELD = InvariantOutcome.held
+BROKEN = InvariantOutcome.broken
+NOT_CHECKABLE = InvariantOutcome.not_checkable
+
+
+def _scope(**more: object) -> DataScope:
+    base = {"population": "p", "grain": "g", "denominator": "d"}
+    return DataScope.model_validate(base | more)
+
+
+def _step(
+    before: int,
+    after: int,
+    *,
+    cell: str = "",
+    table: str = "",
+    mark: str = "",
+    number: int = 1,
+) -> StepRecord:
+    return StepRecord(
+        step_number=number,
+        reason="r",
+        rows_before=before,
+        rows_after=after,
+        rows_delta=after - before,
+        timestamp=datetime.now(UTC),
+        function_name="fn",
+        cell=cell,
+        table=table,
+        mark=mark,
+    )
+
+
+def _run(
+    scope: DataScope | None,
+    df: object = None,
+    *,
+    raw_rows: int | None = 10,
+    steps: tuple[StepRecord, ...] = (),
+    results: object = None,
+) -> dict[str, list[InvariantResult]]:
+    out = evaluate_declared(
+        scope, df_clean=df, raw_rows=raw_rows, steps=steps, results=results
+    )
+    by_kind: dict[str, list[InvariantResult]] = {}
+    for result in out:
+        assert result.layer is InvariantLayer.C
+        by_kind.setdefault(result.kind, []).append(result)
+    return by_kind
+
+
+def _only(by_kind: dict[str, list[InvariantResult]], kind: str) -> InvariantResult:
+    (one,) = by_kind[kind]
+    return one
+
+
+class TestNothingDeclared:
+    @pytest.mark.parametrize("scope", [None, _scope()])
+    def test_every_kind_is_not_checkable_and_nothing_breaks(
+        self, scope: DataScope | None
+    ) -> None:
+        out = evaluate_declared(
+            scope, df_clean=pd.DataFrame(), raw_rows=0, steps=(), results={}
+        )
+        assert [r.kind for r in out] == list(DECLARED_KINDS)
+        assert all(r.outcome is NOT_CHECKABLE for r in out)
+        assert all(r.label == "" and r.observed == {} for r in out)
+
+    def test_only_the_declared_kind_is_checked(self) -> None:
+        df = pd.DataFrame({"a": [1, 1]})
+        out = _run(_scope(grain_keys=["a"]), df)
+        assert _only(out, "grain_unique").outcome is BROKEN
+        assert _only(out, "value_range").outcome is NOT_CHECKABLE
+
+
+class TestGrain:
+    def test_unique_holds_when_no_key_repeats(self) -> None:
+        df = pd.DataFrame({"a": [1, 2], "b": [1, 1]})
+        result = _only(_run(_scope(grain_keys=["a", "b"]), df), "grain_unique")
+        assert result.outcome is HELD
+        assert result.label == ""
+        assert result.observed == {"rows": 2, "duplicated": 0}
+
+    def test_unique_counts_every_row_whose_key_another_row_has(self) -> None:
+        df = pd.DataFrame({"a": [1, 1, 1, 2]})
+        result = _only(_run(_scope(grain_keys=["a"]), df), "grain_unique")
+        assert result.outcome is BROKEN
+        assert result.observed == {"rows": 4, "duplicated": 3}
+
+    def test_unique_reads_the_key_as_a_tuple(self) -> None:
+        df = pd.DataFrame({"a": [1, 1], "b": [1, 2]})
+        assert (
+            _only(_run(_scope(grain_keys=["a", "b"]), df), "grain_unique").outcome
+            is HELD
+        )
+
+    def test_no_missing_is_one_result_per_key_labelled_by_the_key(self) -> None:
+        df = pd.DataFrame({"a": [1, None], "b": [1, 2]})
+        results = _run(_scope(grain_keys=["a", "b"]), df)["grain_no_missing"]
+        assert [(r.label, r.outcome) for r in results] == [("a", BROKEN), ("b", HELD)]
+        assert results[0].observed == {"rows": 2, "missing": 1}
+
+
+class TestPeriod:
+    def _scope(self, **more: object) -> DataScope:
+        return _scope(
+            period_column="t",
+            period_start=date(2026, 1, 1),
+            period_end=date(2026, 1, 31),
+            **more,
+        )
+
+    def _check(self, values: list[object]) -> InvariantResult:
+        return _only(_run(self._scope(), pd.DataFrame({"t": values})), "period_within")
+
+    def test_both_ends_are_inclusive(self) -> None:
+        result = self._check(
+            [datetime(2026, 1, 1), datetime(2026, 1, 31, 23, 59, 59, 999999)]
+        )
+        assert result.outcome is HELD
+        assert result.label == "t"
+        assert result.observed == {"rows": 2, "out_of_range": 0, "missing": 0}
+
+    def test_the_next_day_at_midnight_is_outside(self) -> None:
+        result = self._check([datetime(2026, 2, 1)])
+        assert result.outcome is BROKEN and result.observed["out_of_range"] == 1
+
+    def test_a_moment_before_the_start_is_outside(self) -> None:
+        result = self._check([datetime(2025, 12, 31, 23, 59, 59)])
+        assert result.outcome is BROKEN
+
+    def test_nulls_are_missing_and_do_not_break(self) -> None:
+        result = self._check([datetime(2026, 1, 5), None])
+        assert result.outcome is HELD
+        assert result.observed == {"rows": 2, "out_of_range": 0, "missing": 1}
+
+    def test_a_tz_aware_column_is_read_by_its_wall_clock(self) -> None:
+        # 23:59 on Jan 31 in +09:00 is Jan 31 14:59 UTC: the wall clock decides.
+        late = pd.Timestamp("2026-01-31 23:59:00+09:00")
+        early = pd.Timestamp("2026-01-01 00:00:00+09:00")
+        assert self._check([late, early]).outcome is HELD
+        assert (
+            self._check([pd.Timestamp("2026-02-01 00:30:00+09:00")]).outcome is BROKEN
+        )
+
+    def test_a_text_column_is_parsed(self) -> None:
+        assert self._check(["2026-01-15", "2026-01-31"]).outcome is HELD
+
+    def test_a_text_that_does_not_parse_is_out_of_range(self) -> None:
+        result = self._check(["2026-01-15", "not a date"])
+        assert result.outcome is BROKEN
+        assert result.observed == {"rows": 2, "out_of_range": 1, "missing": 0}
+
+    def test_an_open_end_bounds_one_side(self) -> None:
+        only_start = _scope(period_column="t", period_start=date(2026, 1, 1))
+        df = pd.DataFrame({"t": [datetime(2099, 1, 1)]})
+        assert _only(_run(only_start, df), "period_within").outcome is HELD
+        only_end = _scope(period_column="t", period_end=date(2026, 1, 31))
+        df = pd.DataFrame({"t": [datetime(1999, 1, 1)]})
+        assert _only(_run(only_end, df), "period_within").outcome is HELD
+        df = pd.DataFrame({"t": [datetime(2026, 2, 1)]})
+        assert _only(_run(only_end, df), "period_within").outcome is BROKEN
+
+
+class TestRange:
+    def _check(self, values: list[object], **bounds: float) -> InvariantResult:
+        scope = _scope(ranges={"x": bounds})
+        return _only(_run(scope, pd.DataFrame({"x": values})), "value_range")
+
+    def test_both_bounds_are_inclusive(self) -> None:
+        result = self._check([0, 10], min=0, max=10)
+        assert result.outcome is HELD
+        assert result.label == "x"
+        assert result.observed == {"rows": 2, "out_of_range": 0, "missing": 0}
+
+    def test_just_outside_breaks(self) -> None:
+        assert self._check([-0.001], min=0, max=10).outcome is BROKEN
+        assert self._check([10.001], min=0, max=10).outcome is BROKEN
+
+    def test_an_open_end_is_not_a_bound(self) -> None:
+        assert self._check([10**9], min=0).outcome is HELD
+        assert self._check([-(10**9)], max=0).outcome is HELD
+
+    def test_nan_is_missing_and_does_not_break(self) -> None:
+        result = self._check([1.0, float("nan")], min=0, max=10)
+        assert result.outcome is HELD and result.observed["missing"] == 1
+
+    def test_text_is_converted_and_what_does_not_convert_is_out_of_range(self) -> None:
+        assert self._check(["1", "2.5"], min=0, max=10).outcome is HELD
+        result = self._check(["1", "abc"], min=0, max=10)
+        assert result.outcome is BROKEN and result.observed["out_of_range"] == 1
+
+    def test_one_result_per_column_in_the_declared_order(self) -> None:
+        scope = _scope(ranges={"b": {"min": 0}, "a": {"max": 5}})
+        df = pd.DataFrame({"a": [1], "b": [-1]})
+        results = _run(scope, df)["value_range"]
+        assert [(r.label, r.outcome) for r in results] == [("b", BROKEN), ("a", HELD)]
+
+
+class TestDroppedShare:
+    def _check(
+        self, steps: tuple[StepRecord, ...], limit: float, raw_rows: int | None = 10
+    ) -> InvariantResult:
+        scope = _scope(max_dropped_share=limit)
+        return _only(
+            _run(scope, pd.DataFrame(), raw_rows=raw_rows, steps=steps),
+            "dropped_share",
+        )
+
+    def test_equal_to_the_limit_holds(self) -> None:
+        result = self._check((_step(10, 7),), 0.3)
+        assert result.outcome is HELD
+        assert result.observed == {"rows_before": 10, "dropped": 3, "share": 0.3}
+
+    def test_over_the_limit_breaks(self) -> None:
+        assert self._check((_step(10, 6),), 0.3).outcome is BROKEN
+
+    def test_steps_add_up_and_a_step_that_adds_rows_drops_none(self) -> None:
+        steps = (_step(10, 8), _step(8, 12, number=2), _step(12, 11, number=3))
+        assert self._check(steps, 1.0).observed["dropped"] == 3
+
+    def test_steps_of_another_table_or_the_analysis_cell_are_not_counted(self) -> None:
+        steps = (
+            _step(10, 9, cell="data_prep"),
+            _step(10, 1, table="orders"),
+            _step(9, 1, cell="analysis", number=2),
+            _step(9, 8, cell="", number=3),
+        )
+        assert self._check(steps, 1.0).observed["dropped"] == 2
+
+    def test_no_raw_rows_share_is_zero(self) -> None:
+        result = self._check((), 0.0, raw_rows=0)
+        assert result.outcome is HELD and result.observed["share"] == 0.0
+
+    def test_no_raw_rows_known_breaks(self) -> None:
+        result = self._check((), 0.5, raw_rows=None)
+        assert result.outcome is BROKEN and result.observed == {}
+
+
+class TestDenominator:
+    SCOPE = _scope(denominator_count={"expected": 1000, "tolerance": 0.05})
+
+    def _from_step(self, count: int) -> InvariantResult:
+        steps = (_step(5000, count, mark="denominator"),)
+        return _only(_run(self.SCOPE, pd.DataFrame(), steps=steps), "denominator_count")
+
+    @pytest.mark.parametrize("count", [950, 1000, 1050])
+    def test_the_edges_hold(self, count: int) -> None:
+        result = self._from_step(count)
+        assert result.outcome is HELD and result.observed == {"count": count}
+
+    @pytest.mark.parametrize("count", [949, 1051])
+    def test_just_outside_breaks(self, count: int) -> None:
+        assert self._from_step(count).outcome is BROKEN
+
+    def test_the_last_marked_step_counts(self) -> None:
+        steps = (
+            _step(10, 1, mark="denominator"),
+            _step(10, 1000, mark="denominator", number=2),
+            _step(1000, 5, number=3),
+        )
+        out = _run(self.SCOPE, pd.DataFrame(), steps=steps)
+        assert _only(out, "denominator_count").outcome is HELD
+
+    def _from_metrics(self, metrics: object) -> InvariantResult:
+        results = {"metrics": metrics}
+        return _only(
+            _run(self.SCOPE, pd.DataFrame(), results=results), "denominator_count"
+        )
+
+    def test_one_material_denominator_counts_when_no_step_is_marked(self) -> None:
+        metrics = {
+            "m": {
+                "material": {
+                    "aggregation": "ratio",
+                    "numerator": 1,
+                    "denominator": 1000,
+                }
+            },
+            "s": {"material": {"aggregation": "sum", "total": 7}},
+        }
+        result = self._from_metrics(metrics)
+        assert result.outcome is HELD and result.observed == {"count": 1000}
+
+    def test_mean_and_count_materials_give_their_count(self) -> None:
+        metrics = {
+            "a": {"material": {"aggregation": "mean", "total": 1, "count": 1000}},
+            "b": {"material": {"aggregation": "count", "count": 1000}},
+        }
+        assert self._from_metrics(metrics).outcome is HELD
+
+    def test_two_different_denominators_are_not_one_count(self) -> None:
+        metrics = {
+            "a": {"material": {"aggregation": "count", "count": 1000}},
+            "b": {"material": {"aggregation": "count", "count": 900}},
+        }
+        assert self._from_metrics(metrics).outcome is BROKEN
+
+    def test_an_invalid_material_is_ignored(self) -> None:
+        metrics = {
+            "a": {"material": {"aggregation": "ratio"}},
+            "b": {"material": {"aggregation": "count", "count": 1000}},
+            "c": "not a metric",
+        }
+        assert self._from_metrics(metrics).outcome is HELD
+
+    def test_a_marked_step_wins_over_materials(self) -> None:
+        steps = (_step(5, 1000, mark="denominator"),)
+        results = {"metrics": {"a": {"material": {"aggregation": "count", "count": 5}}}}
+        out = _run(self.SCOPE, pd.DataFrame(), steps=steps, results=results)
+        assert _only(out, "denominator_count").outcome is HELD
+
+    @pytest.mark.parametrize("results", [None, {}, {"metrics": []}, "text"])
+    def test_nothing_to_count_with_breaks(self, results: object) -> None:
+        out = _run(self.SCOPE, pd.DataFrame(), results=results)
+        result = _only(out, "denominator_count")
+        assert result.outcome is BROKEN and result.observed == {}
+
+
+class TestDeclaredButNothingToCheckItWith:
+    def test_a_missing_column_breaks_and_never_raises(self) -> None:
+        scope = _scope(
+            grain_keys=["gone"],
+            period_column="gone",
+            period_start=date(2026, 1, 1),
+            ranges={"gone": {"min": 0}},
+        )
+        out = _run(scope, pd.DataFrame({"a": [1]}))
+        assert [
+            r.outcome
+            for rs in out.values()
+            for r in rs
+            if r.kind
+            in {"grain_unique", "grain_no_missing", "period_within", "value_range"}
+        ] == [BROKEN] * 4
+        assert all(
+            r.observed == {} for rs in out.values() for r in rs if r.outcome is BROKEN
+        )
+        assert _only(out, "grain_no_missing").label == "gone"
+
+    def test_a_table_that_is_not_a_frame_breaks(self) -> None:
+        out = _run(_scope(grain_keys=["a"]), [1, 2, 3])
+        assert _only(out, "grain_unique").outcome is BROKEN
+        assert _only(out, "grain_no_missing").outcome is BROKEN
+
+    def test_a_check_that_raises_breaks(self) -> None:
+        # A duplicated column name makes df["a"] a frame, not a column.
+        df = pd.DataFrame([[1, 2]], columns=["a", "a"])
+        out = _run(_scope(ranges={"a": {"min": 0}}), df)
+        assert _only(out, "value_range").outcome is BROKEN
+
+
+class TestTheModule:
+    def test_every_label_is_a_declared_name_or_empty(self) -> None:
+        scope = _scope(
+            grain_keys=["a"],
+            period_column="t",
+            period_start=date(2026, 1, 1),
+            ranges={"x": {"min": 0}},
+        )
+        df = pd.DataFrame({"a": ["secret"], "t": ["secret"], "x": ["secret"]})
+        out = evaluate_declared(scope, df_clean=df, raw_rows=1, steps=(), results=None)
+        assert {r.label for r in out} <= {"", "a", "t", "x"}
+
+    def test_it_is_deterministic(self) -> None:
+        scope = _scope(grain_keys=["a"], ranges={"a": {"max": 1}})
+        df = pd.DataFrame({"a": [1, 1, 2]})
+        first = evaluate_declared(
+            scope, df_clean=df, raw_rows=3, steps=(), results=None
+        )
+        second = evaluate_declared(
+            scope, df_clean=df, raw_rows=3, steps=(), results=None
+        )
+        assert first == second
+
+    def test_it_reads_no_data_source(self) -> None:
+        tree = ast.parse(Path(inspect.getfile(declared)).read_text(encoding="utf-8"))
+        called = {
+            node.func.id if isinstance(node.func, ast.Name) else node.func.attr
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name | ast.Attribute)
+        }
+        assert not {
+            n for n in called if n in {"open", "connect"} or n.startswith("read_")
+        }
+
+    def test_it_loops_over_no_row(self) -> None:
+        tree = ast.parse(Path(inspect.getfile(declared)).read_text(encoding="utf-8"))
+        called = {
+            node.func.attr
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        }
+        assert not called & {"apply", "iterrows", "itertuples", "applymap", "map"}
