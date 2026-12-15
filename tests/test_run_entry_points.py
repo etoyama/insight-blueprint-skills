@@ -7,7 +7,7 @@ from skills._shared.invariants import evaluate
 from skills._shared.scan import scan_run
 
 
-def test_evaluate_checks_nothing_without_a_verdict_or_a_notebook() -> None:
+def test_evaluate_reads_the_verdict_and_then_the_code() -> None:
     design = AnalysisDesign.model_validate(
         {
             "id": "LIB-H01",
@@ -22,8 +22,11 @@ def test_evaluate_checks_nothing_without_a_verdict_or_a_notebook() -> None:
         }
     )
     results = evaluate(design, None, "", None)
-    assert results
-    assert {r.outcome.value for r in results} == {"not_checkable"}
+    assert [r.layer.value for r in results] == ["A"] * 6 + ["B"] * 4
+    # Without a verdict, no invariant of the verdict can be checked.
+    assert {r.outcome.value for r in results if r.layer.value == "A"} == {
+        "not_checkable"
+    }
 
 
 def test_scan_run_finds_nothing_yet() -> None:
