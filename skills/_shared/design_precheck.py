@@ -68,7 +68,7 @@ def _source_ids(design_id: str, base_dir: Path) -> list[str]:
     return ids
 
 
-def _catalog_source(source_id: str, base_dir: Path) -> dict:
+def catalog_source(source_id: str, base_dir: Path) -> dict:
     # Read from the file, not through catalog_io: catalog_io imports design_io,
     # which imports this module.
     if not SAFE_ID_PATTERN.fullmatch(source_id):
@@ -100,7 +100,7 @@ def record_probe(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> DesignPre
         raise ValueError(f"Invalid design_id '{design_id}': must match [a-zA-Z0-9_-]+")
     base = Path(base_dir)
     ids = _source_ids(design_id, base)
-    sources = {i: _catalog_source(i, base) for i in ids}
+    sources = {i: catalog_source(i, base) for i in ids}
     root = base.resolve().parent
     config = load_probe_config(base / "config.yaml")
     # No lock while the sources are read: a source may take a long time.
@@ -113,7 +113,7 @@ def record_probe(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> DesignPre
                 "probe again"
             )
         # The figures would be of the old place under the name of the new one.
-        if {i: _catalog_source(i, base) for i in ids} != sources:
+        if {i: catalog_source(i, base) for i in ids} != sources:
             raise ValueError(
                 f"{design_id}: a source in the catalog changed while the data was "
                 "read; probe again"

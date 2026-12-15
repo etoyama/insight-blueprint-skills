@@ -358,6 +358,7 @@ class TestTheWordsCoverWhatTheRunsHold:
             *(r.kind for r in given),
             *DECLARED_KINDS,
             "close_reads_the_notebook_tables",
+            invariants.AGAIN_KIND,
         }
 
     def test_every_kind_the_code_gives_has_a_word(self) -> None:

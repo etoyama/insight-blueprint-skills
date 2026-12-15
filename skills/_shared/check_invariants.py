@@ -66,6 +66,8 @@ KIND_WORDS: Mapping[str, str] = {
     "dropped_share": "落とした行の割合",
     "denominator_count": "分母の件数",
     "close_reads_the_notebook_tables": "最後に渡した表",
+    # Layer D: the same input run again (41.10).
+    "same_verdict_again": "同じ入力で実行し直した結果（手元のデータソースだけ）",
 }
 
 # What each count of ``OBSERVED_NAMES`` is called on the screens.
@@ -111,6 +113,8 @@ OBSERVED_WORDS: Mapping[str, str] = {
     "groups": "グループ",
     "sums_off": "グループの合計が全体と合わない数",
     "denominator_off": "印を付けた段の行数と合わない分母",
+    "metrics_moved": "実行し直して値が変わった指標",
+    "parts_moved": "実行し直して変わったほかの欄",
 }
 
 # What an agent changed, by the kind of difference the command told.

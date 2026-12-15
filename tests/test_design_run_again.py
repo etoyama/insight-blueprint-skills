@@ -1,0 +1,327 @@
+"""``design_io run-again``: the run again of layer D (Epic 41, Story 41.10, US-1 AC 6).
+
+A design whose sources are all local (CSV, DuckDB) runs its notebook once more
+on the same input, and the new run records whether its verdict is the one the
+run before wrote. A design that reads any other source is never run again: each
+of its runs records layer D as not checkable. The launch of the notebook is the
+fake of ``tests/test_design_run.py``; the real subprocess is run by
+``tests/integration/test_design_run_again.py``.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+from insight_blueprint.models.run import (
+    DiffKind,
+    InvariantLayer,
+    InvariantOutcome,
+    InvariantResult,
+    RunCapture,
+    RunLog,
+    RunStanding,
+)
+from skills._shared import catalog_io, design_io, design_run, invariants
+from tests import test_design_run as _run_tests
+from tests.test_design_run import BROKEN, VERDICT, Launch, _notebook
+
+# The fixtures of the run, shared by name so pytest finds them here.
+insight = _run_tests.insight
+launched = _run_tests.launched
+
+LOCAL = {"type": "csv", "connection": {"file_path": "data/loans.csv"}}
+COSTLY = {
+    "type": "sql",
+    "connection": {
+        "provider": "bigquery",
+        "project": "p",
+        "dataset": "d",
+        "table": "t",
+    },
+}
+OTHER_VERDICT = json.dumps(
+    {
+        "conclusion": "c",
+        "metrics": {"wait_days_gap": {"value": 2.7, "judgment": "supported"}},
+    }
+)
+
+
+def _design(insight: Path, *sources: dict) -> str:
+    for number, source in enumerate(sources):
+        catalog_io.create_source(
+            id=f"src{number}",
+            name=f"src{number}",
+            type=source["type"],
+            description="a synthetic source",
+            connection=source.get("connection", {}),
+            base_dir=insight,
+        )
+    design_id = design_io.create_design(
+        theme_id="LIB",
+        title="Holding books longer",
+        hypothesis_statement="A longer hold shortens the wait",
+        hypothesis_background="Seven days leave many unclaimed",
+        methodology={"method": "difference of means"},
+        metrics=[
+            {
+                "target": "wait_days_gap",
+                "tier": "primary",
+                "comparison": "supported at 2.0 days or more, rejected under 1.0 day",
+            }
+        ],
+        source_ids=[f"src{number}" for number in range(len(sources))],
+        base_dir=insight,
+    )["id"]
+    design_io.transition_status(design_id, "analyzing", insight)
+    _notebook(insight, design_id)
+    return design_id
+
+
+def _log(insight: Path, design_id: str) -> RunLog:
+    log = design_run.load_runs(design_id, insight)
+    assert log is not None
+    return log
+
+
+def _layer_d(result: InvariantResult) -> bool:
+    return result.layer is InvariantLayer.D
+
+
+def _d_of(log: RunLog, number: int) -> list[InvariantResult]:
+    return [r for r in log.run(number).results if _layer_d(r)]
+
+
+class TestWhichDesignIsRunAgain:
+    def test_a_run_of_a_design_that_reads_a_costly_source_says_layer_d_is_not_checkable(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight, LOCAL, COSTLY)
+        launched(insight, design_id, verdict=VERDICT)
+        design_run.run_notebook(design_id, insight)
+        assert _d_of(_log(insight, design_id), 1) == [
+            InvariantResult(
+                layer=InvariantLayer.D,
+                kind=invariants.AGAIN_KIND,
+                outcome=InvariantOutcome.not_checkable,
+            )
+        ]
+
+    def test_a_design_that_names_no_source_is_not_read_as_local(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight)
+        launched(insight, design_id, verdict=VERDICT)
+        design_run.run_notebook(design_id, insight)
+        assert [r.outcome for r in _d_of(_log(insight, design_id), 1)] == [
+            InvariantOutcome.not_checkable
+        ]
+
+    def test_a_source_missing_from_the_catalog_is_not_read_as_local(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight, LOCAL)
+        (insight / "catalog" / "sources" / "src0.yaml").unlink()
+        launched(insight, design_id, verdict=VERDICT)
+        design_run.run_notebook(design_id, insight)
+        assert [r.outcome for r in _d_of(_log(insight, design_id), 1)] == [
+            InvariantOutcome.not_checkable
+        ]
+
+    def test_a_run_of_a_local_design_leaves_layer_d_to_the_run_again(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight, LOCAL, LOCAL)
+        launched(insight, design_id, verdict=VERDICT)
+        design_run.run_notebook(design_id, insight)
+        assert _d_of(_log(insight, design_id), 1) == []
+
+    def test_a_design_that_reads_a_costly_source_is_not_run_again(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight, COSTLY)
+        fake = launched(insight, design_id, verdict=VERDICT)
+        design_run.run_notebook(design_id, insight)
+        result = design_run.run_again(design_id, insight)
+        assert result == {
+            "design_id": design_id,
+            "ran_again": False,
+            "not_run_because": "not_local",
+        }
+        assert len(fake.calls) == 1
+        assert len(_log(insight, design_id).runs) == 1
+
+
+class TestTheRunAgain:
+    def test_the_same_verdict_again_holds_in_a_new_run(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight, LOCAL)
+        fake = launched(insight, design_id, verdict=VERDICT)
+        design_run.run_notebook(design_id, insight)
+        result = design_run.run_again(design_id, insight)
+        assert result["ran_again"] is True and result["run"] == 2
+        assert len(fake.calls) == 2
+        log = _log(insight, design_id)
+        assert _d_of(log, 2) == [
+            InvariantResult(
+                layer=InvariantLayer.D,
+                kind=invariants.AGAIN_KIND,
+                outcome=InvariantOutcome.held,
+                observed={"metrics_moved": 0, "parts_moved": 0},
+            )
+        ]
+        assert log.standing() is RunStanding.untouched
+
+    def test_the_order_of_the_keys_is_no_difference(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight, LOCAL)
+        fake = launched(insight, design_id, verdict=VERDICT)
+        design_run.run_notebook(design_id, insight)
+        fake.verdict = json.dumps(dict(reversed(json.loads(VERDICT).items())))
+        design_run.run_again(design_id, insight)
+        assert [r.outcome for r in _d_of(_log(insight, design_id), 2)] == [
+            InvariantOutcome.held
+        ]
+
+    def test_another_verdict_breaks_and_counts_what_moved(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight, LOCAL)
+        fake = launched(insight, design_id, verdict=VERDICT)
+        design_run.run_notebook(design_id, insight)
+        moved = json.loads(OTHER_VERDICT) | {"conclusion": "another"}
+        fake.verdict = json.dumps(moved)
+        result = design_run.run_again(design_id, insight)
+        log = _log(insight, design_id)
+        assert _d_of(log, 2) == [
+            InvariantResult(
+                layer=InvariantLayer.D,
+                kind=invariants.AGAIN_KIND,
+                outcome=InvariantOutcome.broken,
+                observed={"metrics_moved": 1, "parts_moved": 1},
+            )
+        ]
+        assert [b["kind"] for b in result["broken"]] == [invariants.AGAIN_KIND]
+        assert result["broken"][0]["fixable_by"] is None
+        assert result["standing"] == "broken"
+        # The verdict of the run again is the one on file, and the latest run names it.
+        assert log.is_current(
+            verdict=(insight / "notebooks" / f"{design_id}_verdict.json").read_bytes(),
+            notebook=(insight / "notebooks" / f"{design_id}.py").read_bytes(),
+            design=design_io.load_design(design_id, insight),
+        )
+
+    def test_a_break_of_the_run_again_is_the_base_of_later_fixes(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight, LOCAL)
+        fake = launched(insight, design_id, verdict=VERDICT)
+        design_run.run_notebook(design_id, insight)
+        fake.verdict = OTHER_VERDICT
+        design_run.run_again(design_id, insight)
+        assert _log(insight, design_id).run(2).base_run == 2
+        assert design_run.base_notebook_path(design_id, insight).exists()
+
+    def test_a_run_again_that_writes_no_verdict_cannot_be_compared(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight, LOCAL)
+        fake = launched(insight, design_id, verdict=VERDICT)
+        design_run.run_notebook(design_id, insight)
+        fake.verdict, fake.code = None, 1
+        result = design_run.run_again(design_id, insight)
+        assert result["ran_again"] is True and result["exit_code"] == 1
+        assert [r.outcome for r in _d_of(_log(insight, design_id), 2)] == [
+            InvariantOutcome.not_checkable
+        ]
+
+    def test_a_fixed_run_run_again_keeps_its_base_and_its_kinds(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight, LOCAL)
+        fake = launched(
+            insight, design_id, verdict=VERDICT, capture=RunCapture(declared=[BROKEN])
+        )
+        design_run.run_notebook(design_id, insight)
+        _notebook(insight, design_id, "# %% imports\nprint('fixed')\n")
+        fake.capture = RunCapture()
+        design_run.run_notebook(design_id, insight)
+        before = _log(insight, design_id).run(2)
+        design_run.run_again(design_id, insight)
+        again = _log(insight, design_id).run(3)
+        assert (again.base_run, again.diff_from_base) == (
+            before.base_run,
+            before.diff_from_base,
+        )
+        assert DiffKind.outside in again.diff_from_base
+
+
+class TestWhenThereIsNothingToRunAgain:
+    def test_a_design_with_no_run_is_not_run_again(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight, LOCAL)
+        fake = launched(insight, design_id, verdict=VERDICT)
+        result = design_run.run_again(design_id, insight)
+        assert result["not_run_because"] == "not_current"
+        assert fake.calls == []
+
+    def test_a_notebook_changed_since_its_run_is_not_run_again(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight, LOCAL)
+        fake = launched(insight, design_id, verdict=VERDICT)
+        design_run.run_notebook(design_id, insight)
+        _notebook(insight, design_id, "# %% imports\nprint('changed')\n")
+        result = design_run.run_again(design_id, insight)
+        assert result["not_run_because"] == "not_current"
+        assert len(fake.calls) == 1
+
+    def test_a_run_that_wrote_no_verdict_is_not_run_again(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight, LOCAL)
+        fake = launched(insight, design_id, code=1)
+        design_run.run_notebook(design_id, insight)
+        result = design_run.run_again(design_id, insight)
+        assert result["not_run_because"] == "not_current"
+        assert len(fake.calls) == 1
+
+    def test_a_design_run_again_is_not_run_again_while_its_files_stay(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight, LOCAL)
+        fake = launched(insight, design_id, verdict=VERDICT)
+        design_run.run_notebook(design_id, insight)
+        design_run.run_again(design_id, insight)
+        result = design_run.run_again(design_id, insight)
+        assert result == {
+            "design_id": design_id,
+            "ran_again": False,
+            "not_run_because": "ran_again",
+        }
+        assert len(fake.calls) == 2
+
+
+class TestTheCommand:
+    def test_design_io_run_again_needs_the_id(
+        self, insight: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert design_io._main(["run-again", "--base-dir", str(insight)]) == 1
+        assert "run-again requires --id" in capsys.readouterr().err
+
+    @pytest.mark.parametrize("extra", [["--target", "x"], ["--status", "x"]])
+    def test_design_io_run_again_refuses_more_than_the_id(
+        self, insight: Path, extra: list[str], capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        code = design_io._main(
+            ["run-again", "--id", "LIB-H01", "--base-dir", str(insight), *extra]
+        )
+        assert code == 1
+        assert "run-again takes --id only" in capsys.readouterr().err

@@ -665,3 +665,35 @@ class TestACsvWithoutAHeader:
         probe = probe_source("s", source, tmp_path)
         assert probe.columns is not None
         assert (probe.rows, [c.name for c in probe.columns]) == (2, ["ward", "wait"])
+
+
+class TestALocalSource:
+    """Which sources the run again of layer D reads (Epic 41, Story 41.10).
+
+    The kinds are those ``probe_source`` reads as local: the same functions
+    tell them, so a new kind of source cannot be local in one place only.
+    """
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            {"type": "csv", "connection": {"file_path": "data/a.csv"}},
+            _source(provider="duckdb", table="t", database_path="d.duckdb"),
+            _source(provider="DuckDB", table="t", database_path_env="DB"),
+        ],
+    )
+    def test_a_csv_or_duckdb_source_is_local(self, source: dict) -> None:
+        assert source_probe.is_local_source(source)
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            _source(provider="bigquery", project="p", dataset="d", table="t"),
+            {"type": "csv", "connection": {"url": "https://example.com/a.csv"}},
+            _source(provider="duckdb"),
+            {"type": "csv"},
+            {"type": "api", "connection": {"endpoint": "x"}},
+        ],
+    )
+    def test_any_other_source_is_not_local(self, source: dict) -> None:
+        assert not source_probe.is_local_source(source)

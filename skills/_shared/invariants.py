@@ -22,6 +22,7 @@ import math
 from collections.abc import Callable, Iterator, Mapping
 from functools import partial
 from itertools import groupby, pairwise
+from typing import cast
 
 from insight_blueprint.models.design import AnalysisDesign, Metric, MetricTier
 from insight_blueprint.models.material import (
@@ -479,3 +480,51 @@ def material_results(
             for kind, breaking, check in checks
         ]
     return results
+
+
+# --- layer D: the same input run again ------------------------------------------
+
+AGAIN_KIND = "same_verdict_again"
+
+
+def _moved(
+    before: Mapping[str, object], after: Mapping[str, object]
+) -> tuple[int, int]:
+    """The metrics, and the other keys of the verdict, whose value is not the same."""
+    metrics = (before.get("metrics"), after.get("metrics"))
+    whole = [
+        key
+        for key in before.keys() | after.keys()
+        if key != "metrics" and before.get(key) != after.get(key)
+    ]
+    if not all(isinstance(m, dict) for m in metrics):
+        return 0, len(whole) + (metrics[0] != metrics[1])
+    first, second = cast(tuple[dict, dict], metrics)
+    return (
+        sum(first.get(n) != second.get(n) for n in first.keys() | second.keys()),
+        len(whole),
+    )
+
+
+def again_result(
+    before: Mapping[str, object] | None, after: Mapping[str, object] | None
+) -> InvariantResult:
+    """Layer D: whether the run again wrote the verdict the run before it wrote.
+
+    Both are what ``notebook_files.parse_verdict`` returns, so a number is
+    compared as the text the notebook wrote and the order of keys is no
+    difference. None, a verdict that is not there or does not parse, leaves
+    nothing to compare.
+    """
+    observed = None
+    if before is not None and after is not None:
+        metrics, parts = _moved(before, after)
+        observed = {"metrics_moved": metrics, "parts_moved": parts}
+    return counted(
+        InvariantLayer.D, AGAIN_KIND, observed, ("metrics_moved", "parts_moved")
+    )
+
+
+def not_run_again() -> InvariantResult:
+    """Layer D of a design that reads a source that is not local: never run again."""
+    return counted(InvariantLayer.D, AGAIN_KIND, None, ())

@@ -695,6 +695,20 @@ _READERS: tuple[
 )
 
 
+_LOCAL_KINDS = (_is_csv, _is_duckdb)
+
+
+def is_local_source(source: Mapping[str, Any]) -> bool:
+    """Whether *source* is a file on this machine (CSV, DuckDB), which costs nothing to read.
+
+    The run again of layer D reads only such sources (Epic 41, US-1 AC 6).
+    """
+    connection = source.get("connection")
+    return isinstance(connection, Mapping) and any(
+        is_kind(source, connection) for is_kind in _LOCAL_KINDS
+    )
+
+
 def probe_source(
     source_id: str,
     source: Mapping[str, Any],

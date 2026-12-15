@@ -164,6 +164,8 @@ def test_the_run_of_the_sample_notebook_holds_the_invariants_it_can_check(
         ("E", "material_value"): "not_checkable",
         ("E", "groups_add_up"): "not_checkable",
         ("E", "denominator_rows"): "not_checkable",
+        # The design names no source, so nothing tells that it reads a local one.
+        ("D", "same_verdict_again"): "not_checkable",
     }
 
 

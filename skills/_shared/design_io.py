@@ -660,6 +660,14 @@ def _run(args: argparse.Namespace, base: Path, payload: dict) -> Any:
     return design_run.run_notebook(args.id, base_dir=base)
 
 
+def _run_again(args: argparse.Namespace, base: Path, payload: dict) -> Any:
+    if not args.id:
+        raise ValueError("run-again requires --id")
+    if args.target is not None or args.status is not None:
+        raise ValueError("run-again takes --id only")
+    return design_run.run_again(args.id, base_dir=base)
+
+
 def _self_check(args: argparse.Namespace, base: Path, payload: dict) -> Any:
     if not args.id:
         raise ValueError("self-check requires --id")
@@ -731,6 +739,9 @@ _COMMANDS: dict[str, tuple[_Handler, bool]] = {
     # The run of the notebook (ADR-0100): the only writer of the record of the
     # runs. It reads no stdin.
     "run": (_run, False),
+    # The run again of layer D (Story 41.10): the same notebook once more, for
+    # a design that reads local sources only. It reads no stdin.
+    "run-again": (_run_again, False),
     # The self-check of the design against that record, and its fixes (ADR-0095 2):
     # the other writer of the record. It reads the items on stdin.
     "self-check": (_self_check, True),

@@ -148,6 +148,9 @@ OBSERVED_NAMES = frozenset(
         "groups",  # the groups whose figures add up to the whole
         "sums_off",  # the figures whose sum over the groups is not the whole's
         "denominator_off",  # 1 when the denominator is not the rows of the marked step
+        # Layer D counts the parts of the verdict a run again wrote otherwise (41.10).
+        "metrics_moved",  # the metrics of the verdict whose entry is not the same
+        "parts_moved",  # the other keys of the verdict whose value is not the same
     }
 )
 
