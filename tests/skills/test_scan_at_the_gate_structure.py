@@ -19,17 +19,17 @@ from tests.skills.test_skill_structure import _read_skill
 SKILLS = ["tree-upload", "report-export"]
 
 LEAD = (
-    "送る前に、送るファイルを機械で調べた。パスワードや API キー、"
-    "メールアドレス・電話番号・個人番号、利用者名を含むパスや社内のホスト名の形をした文字と、"
-    "人数の少ない群が、次の所にある。"
+    "送る前に、送るファイルを機械的に調べた。"
+    "外に出してはいけない値かもしれない文字と、人数の少ない群が、次の所にある。"
 )
 LIMITS = (
     "図の画像の中の文字と、日本語の氏名、社員番号、区切りの無い電話番号は調べていない。"
 )
 NONE_FOUND = (
-    "送る前に、送るファイルを機械で調べた。パスワードや API キー、"
-    "メールアドレス・電話番号・個人番号、利用者名を含むパスや社内のホスト名の形をした文字と、"
-    "人数の少ない群は見つからなかった。"
+    "送る前に、送るファイルを機械的に調べ、外に出してはいけない値かもしれない文字と、"
+    "人数の少ない群を探したが、見つからなかった。"
+    "文字として探したのは、パスワードや API キー、メールアドレス・電話番号・個人番号、"
+    "利用者名を含むパスや社内のホスト名の形をした文字だ。"
 )
 
 
@@ -79,11 +79,21 @@ class TestTheGateListsTheScan:
             in _scan_lines(skill)[2]
         )
 
-    def test_the_lead_names_what_each_kind_of_line_says(self, skill: str) -> None:
-        # The words of the lines come from scan._WORDS; the lead names the same things.
-        lead = _scan_lines(skill)[0]
+    def test_the_lead_says_how_to_find_a_place_without_a_line_number(
+        self, skill: str
+    ) -> None:
+        # A browser shows no line numbers of an HTML file.
+        assert (
+            "行番号が見えないとき（ブラウザで開いた HTML など）は、"
+            "先頭の文字で検索して探してほしい。" in _scan_lines(skill)[0]
+        )
+
+    def test_an_empty_scan_names_what_was_looked_for(self, skill: str) -> None:
+        # Each line names its kind with scan._WORDS, so the lead with lines names
+        # none; without lines, only this sentence says what was looked for.
         for word in _WORDS.values():
-            assert word.removesuffix("の形をした文字") in lead
+            assert word.removesuffix("の形をした文字") in NONE_FOUND
+        assert f"{NONE_FOUND}{LIMITS}" in _step(skill, 3)
 
     def test_the_lead_counts_nothing(self, skill: str) -> None:
         # A line holds one kind of one place: two kinds on one line are two lines.

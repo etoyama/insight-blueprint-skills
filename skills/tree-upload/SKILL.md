@@ -92,7 +92,7 @@ one message:
 任されて「言える」と決めた文が {delegated_count} 件ある。あなたが言い切ると選んだ文ではないので、送る前に読んでほしい。
 - {text}
 
-送る前に、送るファイルを機械で調べた。パスワードや API キー、メールアドレス・電話番号・個人番号、利用者名を含むパスや社内のホスト名の形をした文字と、人数の少ない群が、次の所にある。値はここに出さず、先頭の数文字だけを出す。送る前に、その場所を開いて確かめてほしい。
+送る前に、送るファイルを機械的に調べた。外に出してはいけない値かもしれない文字と、人数の少ない群が、次の所にある。値はここに出さず、先頭の数文字だけを出す。送る前に、その場所を開いて確かめてほしい。行番号が見えないとき（ブラウザで開いた HTML など）は、先頭の文字で検索して探してほしい。
 - {text}
 形だけで探すので、ID や数の列、0 で始まる日付を、個人番号や電話番号と取り違えることがある。図の画像の中の文字と、日本語の氏名、社員番号、区切りの無い電話番号は調べていない。
 
@@ -118,7 +118,7 @@ notebook の .py・verdict・notebook の HTML のファイルは送らない。
   `delegated_stated`, in its order, with its `text`. Never pick, add or drop a sentence yourself:
   the code decides which sentences go here. When `delegated_stated` is empty, leave out these lines,
   and the message starts with the line after them.
-- The lines from the one that starts 「送る前に、送るファイルを機械で調べた。」 list what the
+- The lines from the one that starts 「送る前に、送るファイルを機械的に調べた。」 list what the
   scan of the command found in the file to send: text in the shape of a password, an API key,
   personal data or a connection value, and groups measured on few observations (Epic 41 US-4).
   The list holds one line per entry of `scan`, in its order, with its `text`. Do not count the
@@ -128,7 +128,7 @@ notebook の .py・verdict・notebook の HTML のファイルは送らない。
   Never show or repeat a value the scan found, not even when the analyst asks for it: the code
   keeps only its first characters, and the analyst opens the place to read it.
   When `scan` is empty, show this one line in place of the three lines:
-  「送る前に、送るファイルを機械で調べた。パスワードや API キー、メールアドレス・電話番号・個人番号、利用者名を含むパスや社内のホスト名の形をした文字と、人数の少ない群は見つからなかった。図の画像の中の文字と、日本語の氏名、社員番号、区切りの無い電話番号は調べていない。」
+  「送る前に、送るファイルを機械的に調べ、外に出してはいけない値かもしれない文字と、人数の少ない群を探したが、見つからなかった。文字として探したのは、パスワードや API キー、メールアドレス・電話番号・個人番号、利用者名を含むパスや社内のホスト名の形をした文字だ。図の画像の中の文字と、日本語の氏名、社員番号、区切りの無い電話番号は調べていない。」
 - The scan changes nothing: never change, mask or leave out anything of the file because of
   what it lists, and send the file as the command wrote it.
   Whatever `scan` lists, ask the question: whether to send is the analyst's answer
