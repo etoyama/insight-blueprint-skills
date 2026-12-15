@@ -31,7 +31,7 @@ from insight_blueprint.models.design import TERMINAL_STATUSES, AnalysisDesign
 from insight_blueprint.models.run import RunLog
 from insight_blueprint.validate import validate_schema
 from skills._shared._atomic import atomic_write_yaml, write_lock
-from skills._shared.check_invariants import invariants_item
+from skills._shared.check_invariants import invariants_item, not_run_again_item
 from skills._shared.design_files import DEFAULT_BASE_DIR, load_design, read_yaml
 from skills._shared.design_note_check import (
     CHECK_SUBJECT_WORDS,
@@ -187,6 +187,21 @@ def invariants_now(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> CheckIt
     return invariants_item(
         validate_schema(data), log, current=current, code_current=code_current
     )
+
+
+def invariants_before_a_conclusion(
+    design_id: str, base_dir: Path = DEFAULT_BASE_DIR
+) -> CheckItem:
+    """``invariants_now``, or the run again a conclusion still waits on (ADR-0104).
+
+    A delegated conclusion is refused on it (``tree_delegation``): the check
+    runs the notebook again first, so a run of these files with layer D not
+    run again yet has had no check since.
+    """
+    item = invariants_now(design_id, base_dir)
+    if item.result is CheckResult.differs:
+        return item
+    return not_run_again_item(load_runs(design_id, base_dir)) or item
 
 
 def _latest_run(log: RunLog | None) -> int | None:

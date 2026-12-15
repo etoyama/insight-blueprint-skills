@@ -205,8 +205,8 @@ def test_a_number_that_moves_with_no_random_call_is_caught_by_the_run_again_alon
     again = design_run.run_again(DESIGN_ID, local)
 
     assert [b["kind"] for b in again["broken"]] == ["same_verdict_again"]
-    # The run again is the first run that broke, so later fixes are read against it.
-    assert again["base_run"] == 2
+    # No agent fixes layer D, so the run again is no base of later fixes.
+    assert again["base_run"] is None
 
 
 def test_a_design_that_reads_bigquery_is_never_run_again(tmp_path: Path) -> None:

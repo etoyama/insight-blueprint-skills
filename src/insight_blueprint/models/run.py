@@ -381,7 +381,12 @@ class RunLog(BaseModel):
         """
         number = len(self.runs) + 1
         latest = self.latest()
-        broke = any(r.outcome is InvariantOutcome.broken for r in results)
+        # A break of layer D is no base: no agent fixes it, and the run again
+        # of the next check finds it again (ADR-0104).
+        broke = any(
+            r.outcome is InvariantOutcome.broken and r.layer is not InvariantLayer.D
+            for r in results
+        )
         if latest is not None and latest.base_run is not None and not after_answer:
             base_run: int | None = latest.base_run
         else:

@@ -14,12 +14,21 @@ from pathlib import Path
 
 import pytest
 
+from insight_blueprint.lineage.channel import RunCapture
 from insight_blueprint.models.analysis_stage import AnalysisStage
 from insight_blueprint.models.check import CODE_SUBJECTS, required_subjects
-from skills._shared import design_check, design_io, design_journal, design_run
+from skills._shared import (
+    catalog_io,
+    design_check,
+    design_io,
+    design_journal,
+    design_run,
+)
 from skills._shared._atomic import atomic_write_yaml
 from skills._shared.delegation_io import end_delegation
 from tests._runs import ran, record_run
+from tests.test_design_run import VERDICT, Launch
+from tests.test_design_run_again import OTHER_VERDICT
 from tests.tree_io._support import _judged, _stamped
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -739,3 +748,68 @@ class TestAComputeAgainOnAKeptBaseRunConcludesNothing:
         judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
         with pytest.raises(ValueError, match="not-used-yet"):
             _conclude(awaiting, judgment_id)
+
+
+class TestAConclusionWaitsForTheRunAgain:
+    """US-1 AC 6 on a delegated conclusion: a design of local sources is run again first.
+
+    The refusal reads the kind of layer D the latest run holds, and says it
+    as the check names the item (ADR-0104).
+    """
+
+    @pytest.fixture
+    def launched(self, awaiting: Path, monkeypatch: pytest.MonkeyPatch) -> Launch:
+        # LIB-H01 reads the CSV of the project tree_io's precheck gave it.
+        fake = Launch(awaiting, "LIB-H01", verdict=VERDICT, capture=RunCapture())
+        monkeypatch.setattr(design_run, "_launch", fake)
+        return fake
+
+    def test_a_run_after_a_break_of_layer_d_concludes_nothing(
+        self, awaiting: Path, launched: Launch
+    ) -> None:
+        design_run.run_notebook("LIB-H01", awaiting)
+        launched.verdict = OTHER_VERDICT
+        design_run.run_again("LIB-H01", awaiting)
+        # The agent runs it once more without a check: layer D is not run again yet.
+        design_run.run_notebook("LIB-H01", awaiting)
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+
+        with pytest.raises(ValueError, match="not-used-yet") as refused:
+            _conclude(awaiting, judgment_id)
+
+        assert (
+            "数の確かめ: 同じ入力での実行し直し（最新の実行では、まだしていない）"
+            in str(refused.value)
+        )
+
+    def test_a_run_again_that_wrote_the_same_verdict_concludes(
+        self, awaiting: Path, launched: Launch
+    ) -> None:
+        design_run.run_notebook("LIB-H01", awaiting)
+        assert design_run.run_again("LIB-H01", awaiting)["ran_again"] is True
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+
+        assert _conclude(awaiting, judgment_id)["metadata"]["delegated"] == judgment_id
+
+    def test_a_design_that_reads_no_local_source_concludes_unrun_again(
+        self, awaiting: Path, launched: Launch
+    ) -> None:
+        catalog_io.create_source(
+            id="lib_remote",
+            name="lib_remote",
+            type="csv",
+            description="a synthetic source",
+            connection={"type": "csv", "file_path": "s3://bucket/holds.csv"},
+            base_dir=awaiting,
+        )
+        design_io.update_design("LIB-H01", {"source_ids": ["lib_remote"]}, awaiting)
+        design_run.run_notebook("LIB-H01", awaiting)
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+
+        assert _conclude(awaiting, judgment_id)["metadata"]["delegated"] == judgment_id
+
+    def test_a_record_with_no_layer_d_concludes_as_before(self, awaiting: Path) -> None:
+        # ``ran`` wrote a run as the record held it before Story 41.10.
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+
+        assert _conclude(awaiting, judgment_id)["metadata"]["delegated"] == judgment_id

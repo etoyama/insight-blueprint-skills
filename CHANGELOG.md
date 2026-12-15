@@ -22,7 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   local sources, and never for a design that reads any other source; the check names it among what it
   could not read. The first step of the check runs the command, on its own and from the endings of
   `/analysis-auto`, where the rest waits for that one run; the run that waits for the analyst on a
-  delegated judgment is still never made (#473).
+  delegated judgment is still never made. A delegated conclusion waits for that run too: it is refused
+  while the latest run of a design of local sources is not run again yet (#473).
 - **The analysis note and the check before a hand-over show what a design declares for the invariants.**
   The method section of the note lists each declared key of `data_scope` on a line, after the population,
   the grain and the denominator (「粒度のキー: hold_id」「分母の期待件数: 12,000件（許容幅 ±5%）」 and so

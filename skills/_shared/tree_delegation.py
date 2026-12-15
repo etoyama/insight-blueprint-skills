@@ -32,7 +32,7 @@ from insight_blueprint.models.delegation import (
 )
 from insight_blueprint.models.journal import RESULT_TYPES, delegated_of
 from insight_blueprint.models.tree import QuestionTree, TreeDecisionKind
-from skills._shared.design_check import invariants_now
+from skills._shared.design_check import invariants_before_a_conclusion
 from skills._shared.design_files import (
     DEFAULT_BASE_DIR,
     load_design,
@@ -207,11 +207,12 @@ def _require_numbers_that_held(design_id: str, base_dir: Path) -> None:
     """Raise unless the item of the invariants of *design_id* holds no difference (US-2 AC 6).
 
     The item the check of the computation would write now: a break left, no
-    run of these files, or a base the latest run reads otherwise. The reason
+    run of these files, or a base the latest run reads otherwise; and a run of
+    local sources not run again yet, which the check runs again first (ADR-0104 8). The reason
     to set the result aside with is the line the check shows for it, so the
     agent copies it and words nothing itself.
     """
-    item = invariants_now(design_id, base_dir)
+    item = invariants_before_a_conclusion(design_id, base_dir)
     if item.result is CheckResult.differs:
         reason = difference_line(item)
         raise ValueError(

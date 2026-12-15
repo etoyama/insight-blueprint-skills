@@ -243,16 +243,19 @@ class TestTheRunAgain:
             design=design_io.load_design(design_id, insight),
         )
 
-    def test_a_break_of_the_run_again_is_the_base_of_later_fixes(
+    def test_a_break_of_the_run_again_is_no_base_of_later_fixes(
         self, insight: Path, launched: Callable[..., Launch]
     ) -> None:
+        # No agent fixes layer D; the run again of the next check finds it again.
         design_id = _design(insight, LOCAL)
         fake = launched(insight, design_id, verdict=VERDICT)
         design_run.run_notebook(design_id, insight)
         fake.verdict = OTHER_VERDICT
         design_run.run_again(design_id, insight)
-        assert _log(insight, design_id).run(2).base_run == 2
-        assert design_run.base_notebook_path(design_id, insight).exists()
+        assert _log(insight, design_id).run(2).base_run is None
+        assert not design_run.base_notebook_path(design_id, insight).exists()
+        later = design_run.run_notebook(design_id, insight)
+        assert (later["standing"], later["broken"]) == ("untouched", [])
 
     @pytest.mark.parametrize("second", [None, "{not json"])
     def test_a_run_again_that_writes_no_verdict_it_can_read_breaks(

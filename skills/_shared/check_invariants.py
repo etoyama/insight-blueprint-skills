@@ -288,6 +288,24 @@ def _not_these(latest: RunRecord, *, code_current: bool) -> CheckItem:
     return _differs(said)
 
 
+def not_run_again_item(log: RunLog | None) -> CheckItem | None:
+    """The difference a conclusion waits on while layer D is not run again yet (US-1 AC 6).
+
+    Read from the kind the latest run holds: a design of local sources whose
+    latest run is no run again. None otherwise, a record older than layer D
+    included.
+    """
+    latest = None if log is None else log.latest()
+    if latest is None or not any(
+        r.kind == AgainKind.not_run_again_yet for r in latest.results
+    ):
+        return None
+    return _differs(
+        f"{KIND_WORDS[AgainKind.not_run_again_yet]}。"
+        "結論の前に、計算の点検の最初の段で実行し直す。"
+    )
+
+
 def _differs(note: str) -> CheckItem:
     return CheckItem(
         subject=CheckSubject.invariants, result=CheckResult.differs, note=note
