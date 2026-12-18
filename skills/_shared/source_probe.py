@@ -721,7 +721,8 @@ def is_local_source(source: Mapping[str, Any], root: Path) -> bool:
     try:
         _local_path(source, connection, root)
     # ValueError: a path with a NUL character, which no file has.
-    except (_Refused, OSError, ValueError):
+    # RuntimeError: a loop of links, as Path.resolve reports it before 3.13.
+    except (_Refused, OSError, ValueError, RuntimeError):
         return False
     return True
 

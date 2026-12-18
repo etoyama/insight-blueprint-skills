@@ -725,3 +725,19 @@ class TestALocalSource:
         monkeypatch.setattr(source_probe, "_local_path", unresolved)
         source = {"type": "csv", "connection": {"file_path": "data/a.csv"}}
         assert not source_probe.is_local_source(source, root)
+
+    def test_a_loop_of_links_is_not_local(self, root: Path) -> None:
+        (root / "data" / "loop.csv").symlink_to(root / "data" / "loop.csv")
+        source = {"type": "csv", "connection": {"file_path": "data/loop.csv"}}
+        assert not source_probe.is_local_source(source, root)
+
+    def test_a_loop_of_links_as_python_3_11_reports_it_is_not_local(
+        self, root: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Path.resolve raises RuntimeError for a loop before Python 3.13.
+        def looped(*_: object) -> Path:
+            raise RuntimeError("Symlink loop from 'data/loop.csv'")
+
+        monkeypatch.setattr(source_probe, "_local_path", looped)
+        source = {"type": "csv", "connection": {"file_path": "data/a.csv"}}
+        assert not source_probe.is_local_source(source, root)
