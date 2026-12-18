@@ -77,16 +77,30 @@ class TestABreakIsSetAside:
     def test_a_run_before_a_fix_kept_sets_it_aside_instead_of_computing_again(
         self,
     ) -> None:
-        """ADR-0103 6: the case is the field of the check, inside the compute again."""
+        """ADR-0103 6: each answer is read from a field of the check, and says what it does."""
         (compute_again,) = [
             item for item in _endings_answers() if item.startswith("- Compute it again")
         ]
+        (set_aside,) = [
+            item for item in _endings_answers() if item.startswith("- Set it aside")
+        ]
 
         assert said_together(compute_again, "`has_base_run`", "false")
+        assert "not-used-yet" not in compute_again
         assert said_together(
-            compute_again, "`has_base_run`", "true", "`design_io not-used-yet`"
+            set_aside, "`has_base_run`", "true", "other than", "`invariants`"
         )
-        assert said_together(compute_again, "`line`", "reason")
+        assert said_together(set_aside, "`line`", "each", "`differences`", "reason")
+
+    def test_a_reason_of_the_review_and_a_difference_in_the_numbers_are_both_written(
+        self,
+    ) -> None:
+        (set_aside,) = [
+            item for item in _endings_answers() if item.startswith("- Set it aside")
+        ]
+
+        assert said_together(set_aside, "both", "review", "`line`", "`invariants`")
+        assert said_together(set_aside, "never", "drop")
 
     def test_the_answers_are_three_items(self) -> None:
         assert len(_endings_answers()) == 3
@@ -101,9 +115,12 @@ class TestABreakIsSetAside:
     def test_the_analyst_is_told_before_delegating(self) -> None:
         asking = unwrap(section(_delegation(), ASKING))
 
-        assert (
-            "数の確かめで合わなかった所が残る分析も、結論を書かずに「まだ使わない」にします"
-            in (asking)
+        assert "数の確かめが合わなかった分析も、結論を書かずに「まだ使わない」にします" in (
+            asking
+        )
+        # The command refuses more than a break left (ADR-0103): the analyst is told so.
+        assert said_together(
+            asking, "合わなかった所が残る", "実行した記録が無い", "書き換わった"
         )
 
 

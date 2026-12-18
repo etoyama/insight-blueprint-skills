@@ -33,7 +33,7 @@ and in a round of several nodes alike.
   任せると答えると、選んだ判断では止まらずに私が決めて、巡回を続けます。選ばなかった判断では、今までどおり止まって聞きます。
   分析を任せる前の確認を任せると、分析設計を書いていない別のエージェントが、任せる分析設計を並べてレビューしてから任せます。分母・粒度・主指標に触れる指摘が出た分析設計は任せずに残すので、その回は終わらず、次の回へは進みません。
   データに合わせて分析の範囲を直すことを任せると、範囲を直した分析設計も、別のエージェントがレビューしてから任せます。直した分析設計が論点に答えなくなるという指摘が出たら、任せずに残します。任せないと、範囲を直した分析設計は必ず残して、戻ったときに聞きます。2 は、1 を任せたときだけ選べます。
-  分析の終え方を任せると、結果も書いていない別のエージェントがレビューしてから決めます。分母・粒度・主指標に触れる指摘が出た分析は、結論を書かずに「まだ使わない」にします。数の確かめで合わなかった所が残る分析も、結論を書かずに「まだ使わない」にします。外へ送ること、コストやリスクが高いときの判定、宣言したデータソースの外への通信、許可していないパッケージを使うこと、データソースの登録、論点を区切ること、主題そのものを見直すこと、任せた分析からの確認は、任せられないので、いつも止まって聞きます。
+  分析の終え方を任せると、結果も書いていない別のエージェントがレビューしてから決めます。分母・粒度・主指標に触れる指摘が出た分析は、結論を書かずに「まだ使わない」にします。数の確かめが合わなかった分析も、結論を書かずに「まだ使わない」にします。合わなかった所が残るときのほか、分析コードを実行した記録が無いときや、最後に実行した後に分析コードか結果か分析設計が書き換わったときも、合わなかったとします。外へ送ること、コストやリスクが高いときの判定、宣言したデータソースの外への通信、許可していないパッケージを使うこと、データソースの登録、論点を区切ること、主題そのものを見直すこと、任せた分析からの確認は、任せられないので、いつも止まって聞きます。
   任せるのは、いつでもやめられます。
   どの判断を任せますか。あわせて、どこまで任せるかを、次のどれかで答えてください。主題への答えに「まだ決められないこと」が無くなるまで、巡回を何回か終えるまで、決めた時刻まで。
   ```
@@ -244,17 +244,11 @@ computation and the review. Its answer is one of three, and only these:
   and set the design aside with that reason, as it is
   ([ADR-0103](../../../docs/adr/0103-a-delegated-conclusion-waits-for-numbers-that-held.md)).
 - Compute it again, for a design whose check found a difference other than the item
-  `invariants`, in a round of several nodes only: when `has_base_run` of Step 2 is false,
+  `invariants`, whose `has_base_run` of Step 2 is false, in a round of several nodes only:
   hand it over again as **endings** of Step 3H says. A compute again on a delegated
   judgment writes nothing in the journal: a `reflect` event is written only for a design the
   analyst answered, and the judgment keeps the reason, told by its mark alone (ADR-0086 7).
-  How it then ends is a judgment of its own. When `has_base_run` is true, set it aside with
-  `design_io not-used-yet` instead: its latest run keeps a run before a fix as its base, so
-  a new run would take the notebook back to that run, and the fix with it
-  ([ADR-0103](../../../docs/adr/0103-a-delegated-conclusion-waits-for-numbers-that-held.md)).
-  Its reason is then the `line` of each of its `differences`, one after another, as they
-  are. A round of one node has no execution agent to hand it to, so never compute again
-  there: set it aside.
+  How it then ends is a judgment of its own.
 - Set it aside with `design_io not-used-yet`, with the reason, when its result cannot carry
   the answers yet. A design that `held_back` of the judgment names is always set aside with
   `design_io not-used-yet`, with the `text` of each of its points as the reason, after
@@ -270,6 +264,17 @@ computation and the review. Its answer is one of three, and only these:
   first step of the check of the computation, is not the run the analyst asks for: it is
   run before the check, and the `line` says what the record holds after it, a run again
   that was refused included.
+  A design whose check found a difference other than the item `invariants` is set aside
+  too when its `has_base_run` of Step 2 is true, and in a round of one node, where you never
+  compute it again. With `has_base_run` true its latest run keeps a run before a fix as its
+  base, so a new run would take the notebook back to that run, and the fix with it
+  ([ADR-0103](../../../docs/adr/0103-a-delegated-conclusion-waits-for-numbers-that-held.md)); a
+  round of one node has no execution agent to hand it to. Its reason is the `line` of each of
+  its `differences`, one after another, as they are.
+  When a design has both, a reason of its review (the points `held_back` names, or a review the
+  analyst asked for that is not done) and a difference of the item `invariants`, write both in
+  one reason: the reason of the review first, as this section says it, then the `line` of the
+  item, as the check printed it. Never drop one for the other.
 
 When `design_io conclude-delegated` refuses a design because a review of its result holds
 it, the review the analyst asked for has not passed: write a new judgment and set the design
