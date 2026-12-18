@@ -112,6 +112,19 @@ class TestABreakIsSetAside:
             ending, "`design_io conclude-delegated`", "refuses", "`invariants`"
         )
 
+    def test_the_refusal_covers_a_run_not_run_again_with_no_difference_in_step_2(
+        self,
+    ) -> None:
+        """ADR-0104 8: the command waits on the run again, whatever Step 2 showed."""
+        (conclude,) = [
+            item for item in _endings_answers() if item.startswith("- End it on")
+        ]
+
+        assert said_together(
+            conclude, "refuses", "not run again", "`differences`", "`invariants`"
+        )
+        assert said_together(conclude, "refusal", "reason", "set it aside")
+
     def test_the_analyst_is_told_before_delegating(self) -> None:
         asking = unwrap(section(_delegation(), ASKING))
 

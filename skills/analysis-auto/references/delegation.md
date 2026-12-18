@@ -240,9 +240,14 @@ computation and the review. Its answer is one of three, and only these:
   it, and one that `held_back` names
   ([ADR-0089](../../../docs/adr/0089-a-delegated-analysis-with-a-flagged-result-is-not-used-yet.md)).
   `design_io conclude-delegated` also refuses a design whose item `invariants` reads as a
-  difference now, as the check reads it, and its refusal ends with the reason to set it aside with: write a new judgment
-  and set the design aside with that reason, as it is
+  difference now, as the check reads it
   ([ADR-0103](../../../docs/adr/0103-a-delegated-conclusion-waits-for-numbers-that-held.md)).
+  It refuses one of local sources whose latest run is not run again yet too, even when the
+  `differences` of Step 2 hold no item `invariants`, as after a run again refused by a lock
+  or one that ran nothing for `unreadable_verdict`
+  ([ADR-0104](../../../docs/adr/0104-the-check-runs-a-notebook-of-local-sources-again-first.md)).
+  Either refusal ends with the reason to set it aside with: write a new judgment and set the
+  design aside with that reason, as it is.
 - Compute it again, for a design whose check found a difference other than the item
   `invariants`, whose `has_base_run` of Step 2 is false, in a round of several nodes only:
   hand it over again as **endings** of Step 3H says. A compute again on a delegated
