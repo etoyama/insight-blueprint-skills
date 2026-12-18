@@ -186,7 +186,8 @@ class TestAFix:
             field="data_scope.grain_keys", before=None, after=["a", "b"]
         )
 
-        assert change_texts(change) == ((NOT_WRITTEN,), ("a、b",))
+        # A cell of the table of fixes: no full stop.
+        assert change_texts(change) == (("書かれていない",), ("a、b",))
 
     def test_a_field_without_a_word_is_named_as_written(self) -> None:
         assert change_label("methodology.window") == "methodology.window"

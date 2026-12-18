@@ -15,7 +15,6 @@ import pytest
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
 from insight_blueprint.models.design import AnalysisDesign
-from skills._shared.declared_words import NOT_WRITTEN
 from skills._shared.handover import HandoverDesign, HandoverRow
 from skills._shared.handover_words import HANDOVER_ROW_WORDS
 from skills._shared.tree_words import (
@@ -153,7 +152,8 @@ class TestTheSectionLaysTheDesignsSideBySide:
     def test_a_design_without_a_scope_says_it_is_not_written(self) -> None:
         root = _page(exploration("LIB-H05", data_scope=None), confirmation("LIB-H06"))
 
-        assert _texts(root, HandoverRow.grain)[0] == NOT_WRITTEN
+        # A cell of the table: no full stop (Epic 41 gate, Q7).
+        assert _texts(root, HandoverRow.grain)[0] == "書かれていない"
 
     def test_the_method_the_primary_metric_and_the_chart(self) -> None:
         root = _page()

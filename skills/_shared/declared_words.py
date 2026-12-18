@@ -23,10 +23,11 @@ DECLARED_WORDS = {
     "max_dropped_share": "落としてよい行の割合の上限",
 }
 DECLARED_LABEL = "数の確かめに使う値"
-# Every row of the check before a hand-over says a missing value so; the
-# declaration says it in the same words (handover_words reads it from here).
-NOT_WRITTEN = "書かれていない。"
-NOT_DECLARED = f"{DECLARED_LABEL}: {NOT_WRITTEN}"
+# A cell of a table says a missing value so, without a full stop: every row of
+# the check before a hand-over and the fixes of the re-read before sending. The
+# line of the analysis note is a sentence and keeps its full stop.
+NOT_WRITTEN = "書かれていない"
+NOT_DECLARED = f"{DECLARED_LABEL}: {NOT_WRITTEN}。"
 # A key the scope keeps but the machine does not read (ADR-0101 2): spelt
 # wrongly, a sentence such as ``period``, or one a newer plugin knows.
 _UNREAD_LABEL = "数の確かめに使わないキー"
