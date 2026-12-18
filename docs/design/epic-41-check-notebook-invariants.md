@@ -986,12 +986,12 @@ Story 41.6 が「この Story で決めること」として決めた、不変�
 
 ### Decision: a-metric-measured-per-group-holds-the-whole-material-without-a-value
 
-- What: 群で測った指標（`groups` を持つ指標）は、全体の `material` を `value` 無しで `groups` の横に持ってよい。層 E の `material_value` は、その全体の `material` を値と照らさない（`invariants.py::_whole_of_groups`）。`groups_add_up` と `denominator_rows` は、その全体の `material` を読む。
+- What: 群で測った指標（`groups` を持つ指標）は、全体の `material` を `value` 無しで `groups` の横に持ってよい。層 E の `material_value` はその全体の `material` を読み、集約の種類を設計と照らすが、値とは照らさない（`invariants.py::_measured_per_group`）。`groups_add_up` と `denominator_rows` はその全体の `material` を読む。
 - Why: ゲートで AC を照らしたとき、US-5 AC 2・3 が契約どおりの verdict では働かないと分かった。契約は「1つの指標は `value` か `groups` のどちらかを持ち、両方は持たない」と決めているのに、`_groups_add_up` は `value` のある entry の `material` を全体として読んでいた。全体に `material` だけを書くと `material_value` が破れ、書かなければ `groups_add_up` と `denominator_rows` は `not_checkable` になった。テストは契約に反する形（`value` と `groups` を両方持つ）でしか、この確かめを通していなかった。
 - Criteria: AC が約束した確かめが、契約どおりに書く分析者に働くこと（US-5 AC 2・3）。契約の「`value` か `groups` のどちらか」を変えないこと。Eiji が PM セッションで案 A（Epic の中で契約とコードを直す）を選んだ。
 - Affected modules: `skills/_shared/invariants.py`、`skills/analysis-notebook/references/notebook-contract.md`
-- Alternatives considered: AC 2・3 を一部のまま出し、#490 に回す（出した版では、層 E の群の確かめが一度も働かない）。契約を変えて `value` と `groups` を両方持たせる（分析ノートとレポートが群の行を並べる規則を変えることになる）。
-- Consequences: 判定を持つ主指標は契約上 `groups` を持てないので、群の合計の確かめが働くのは、判定を持たない主指標（探索の分析など）だけになる。判定を持つ分析の群は、主指標でない指標に置かれ、層 E は照らさない（#490 に残る）。
+- Alternatives considered: AC 2・3 を一部のまま出し、#490 に回す（出した版では、層 E が群を一度も確かめない）。契約を変えて `value` と `groups` を両方持たせる（分析ノートとレポートが群の行を並べる規則を変えることになる）。
+- Consequences: 判定を持つ主指標は契約上 `groups` を持てないので、層 E が群の合計を確かめるのは、判定を持たない主指標（探索の分析など）だけになる。判定を持つ分析の群は主指標でない指標に置かれ、層 E は照らさない（#490 と #496 に残る）。
 
 ### Cross-epic decisions (links to ADR)
 
@@ -1080,3 +1080,4 @@ Story 41.6 が「この Story で決めること」として決めた、不変�
 - 2026-12-18 — Epic のゲート: dc607df の契約の表の構造テストの Red を、写しの文を壊して失敗することで確かめた
 - 2026-12-18 — Epic のゲート: ブランチ全体への `pstack:thermos`（レビュー2本）が「マージ可」を返した。yomiyasu の推敲も済んだ（b344c15）
 - 2026-12-18 — 実データで使ってみた（civic-insight の議会の採決、テーマ VOTE、分析設計3つ）: findings 17 件。Epic で直したのは1件で、`design_run.with_packages` が allowlist の標準ライブラリ（`os`）を `uv run --with` に渡し、notebook が走らなかった（6bb292f、直した版で VOTE-H01 が閉じることを写しで確かめた）。issue にしたのは #487〜#494。2件（`dropped_share` の破れの扱い、書き戻した後の `stop_fixing`）は決めたとおりの動きだった。通らなかった道: 層 C の `denominator_count` と `value_range` の破れ、層 D の破れと `source_not_local`、F1〜F3 に分類される直しと `same_kind_twice`、ADR-0089 と ADR-0103 による任された結論の拒否、送る前の調べが何かを拾う道、論点を複数まとめて任せる道。層 E は `material_value` だけが通り、`groups_add_up` と `denominator_rows` は確かめられなかった（#490）
+- 2026-12-19 — Epic PR #495 のゲートのレビューを2巡回した: 1巡目で直したのは、群で測った指標の全体の `material` を層 E が読まなくなっていた回帰（07bfff6）、リンクの輪を `unreadable` にする場所（53a37f3）、ARCHITECTURE の実行の経路と送る前の走査（be4a19c）。issue にしたのは #496〜#499。2巡目の指摘は 5d0134b で直し、2観点とも「マージ可」の条件を満たした
