@@ -390,6 +390,7 @@ def _material_value(entry: Entry, metric: Metric) -> Observed | None:
     rows = [row for row in _all_rows(entry) if "material" in row]
     if not rows:
         return None
+    whole_has_no_value = _measured_per_group(entry)
     unreadable = mismatched = differs = unchecked = 0
     for row in rows:
         material = _material(row)
@@ -400,7 +401,7 @@ def _material_value(entry: Entry, metric: Metric) -> Observed | None:
         differs += designed is not None and designed is not material.aggregation
         # The whole of a metric measured per group has no value to compute again,
         # but its material is still read and its kind still compared.
-        if not (row is entry and _measured_per_group(entry)):
+        if not (row is entry and whole_has_no_value):
             mismatched += not _agree(
                 finite_number(row.get("value")), recomputed(material)
             )

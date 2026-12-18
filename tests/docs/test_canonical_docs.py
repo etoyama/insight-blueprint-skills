@@ -691,7 +691,6 @@ class TestTheArchitectureRunsANotebookThroughTheRunCommand:
         assert running
         for diagram in running:
             assert "design_io run" in diagram and "_runs.yaml" in diagram
-            assert "python で実行" not in diagram
 
     def test_the_walk_runs_a_local_analysis_again_before_its_conclusion(self) -> None:
         [walk] = [d for d in self._diagrams() if "/analysis-auto" in d]

@@ -5,8 +5,8 @@ description: |
   Uploads the HTML view of a theme's question tree to the host's Artifact as a new page that only you can see until you share it.
   The page carries the analysis note of every design of the theme under the tree, as one file.
   Makes the view with `tree_io render`, lists the file it would send beside what a scan of it
-  finds (credentials, personal data, small groups), and sends it only after you approve. Needs the host's Artifact feature; without it nothing is sent and the HTML stays on
-  this machine.
+  finds (credentials, personal data, small groups), and sends it only after you approve. Needs
+  the host's Artifact feature; without it nothing is sent and the HTML stays on this machine.
   Triggers: "ツリーをアップロード", "論点ツリーを Artifact で", "ツリーの図を渡したい",
   "upload the tree", "tree upload".
 disable-model-invocation: true

@@ -115,7 +115,7 @@ flowchart TD
   **`/analysis-notebook` skill が分析設計の `methodology` から、`# %% <名前>` で区切る7つの cell の契約に沿って生成し、実行の命令 `design_io run` で1段で実行**する
   （`skills/analysis-notebook/references/notebook-contract.md`、[ADR-0045](adr/0045-notebook-is-plain-python-with-percent-cells.md)）。
   `design_io run`（`skills/_shared/design_run.py`）は notebook を `uv run` で走らせ、実行のたびに数の不変条件（層 A〜E）を確かめ、
-  実行の記録 `designs/{id}_runs.yaml` に1件足す。実行の記録を書くのはこの命令だけで、手書きは pre-write hook が止める（[ADR-0100](adr/0100-the-run-command-alone-writes-the-record-of-the-runs.md)）。`lineage`（`tracked_pipe` / Mermaid export）は
+  実行の記録 `designs/{id}_runs.yaml` に1件足す。実行の記録を書くのは `design_io run` と `design_io run-again` だけで、手書きは pre-write hook が止める（[ADR-0100](adr/0100-the-run-command-alone-writes-the-record-of-the-runs.md)）。`lineage`（`tracked_pipe` / Mermaid export）は
   plugin の env の中で動き（`--extra notebook`）、notebook 内の加工を追跡・可視化する。
 
 ### Skill invocation model
@@ -343,7 +343,7 @@ sequenceDiagram
         U->>CC: /data-lineage（Mermaid export）
     end
     U->>CC: /analysis-reflection（結論 → status 遷移）
-    CC->>IO: design_io run-again（手元のデータソースだけ。点検の最初の段、層 D）
+    CC->>IO: design_io run-again（点検の最初の段、層 D。命令が走らせ直すのは手元のデータソースの分析だけ）
     CC->>IO: transition（探索は explored、検証は supported / rejected / inconclusive）
     opt テーマを横断した振り返り（論点ツリーがあるとき）
         U->>CC: /analysis-reflection {theme_id}
@@ -500,7 +500,7 @@ sequenceDiagram
             D->>U: 【KEEP】実行前に承認要求
         end
 
-        D->>IO: design_io run-again（手元のデータソースだけ。結論を聞く前の点検の最初の段、層 D）
+        D->>IO: design_io run-again（結論を聞く前の点検の最初の段、層 D。命令が走らせ直すのは手元のデータソースの分析だけ）
         D->>U: 【KEEP】/analysis-reflection {design_id} で結論（検証の分析と、計算の点検に食い違いがある分析だけ。検証は判定で終える。検証仮説を直すときは派生の分析設計を作る。ほかの探索は終え方を聞かず、確定の後に `explored` で終える）+ terminal 遷移
         Note over D,FS: /analysis-reflection {theme_id}（テーマを横断した振り返り。tree_io position の screen が true のとき）
         D->>IO: tree_io propose（この回の案。検査を通るまで書かない）→ render（強さを選ぶ節）
