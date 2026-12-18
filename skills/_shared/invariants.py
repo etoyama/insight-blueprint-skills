@@ -368,13 +368,18 @@ def _agree(stated: float | None, computed: float | None) -> bool:
     return math.isclose(stated, computed, rel_tol=1e-9, abs_tol=1e-12)
 
 
-def _whole_of_groups(row: Entry, entry: Entry) -> bool:
-    """Whether *row* is the whole of a metric measured per group.
+def _groups(entry: Entry) -> list[Entry]:
+    """The rows of the groups of *entry*, without the metric itself."""
+    return [row for row in _all_rows(entry) if row is not entry]
+
+
+def _measured_per_group(entry: Entry) -> bool:
+    """Whether *entry* is a metric measured per group, in the contract's shape.
 
     The contract gives such a metric `groups` and no `value`: its `material`
     holds the figures the groups add up to, and no value to compute again.
     """
-    return row is entry and "value" not in entry and "groups" in entry
+    return "value" not in entry and bool(_groups(entry))
 
 
 def _material_value(entry: Entry, metric: Metric) -> Observed | None:
@@ -382,11 +387,7 @@ def _material_value(entry: Entry, metric: Metric) -> Observed | None:
         designed: Aggregation | None = Aggregation(metric.aggregation)
     except ValueError:  # free text: the material's own kind is computed
         designed = None
-    rows = [
-        row
-        for row in _all_rows(entry)
-        if "material" in row and not _whole_of_groups(row, entry)
-    ]
+    rows = [row for row in _all_rows(entry) if "material" in row]
     if not rows:
         return None
     unreadable = mismatched = differs = unchecked = 0
@@ -397,7 +398,12 @@ def _material_value(entry: Entry, metric: Metric) -> Observed | None:
             continue
         unchecked += designed is None
         differs += designed is not None and designed is not material.aggregation
-        mismatched += not _agree(finite_number(row.get("value")), recomputed(material))
+        # The whole of a metric measured per group has no value to compute again,
+        # but its material is still read and its kind still compared.
+        if not (row is entry and _measured_per_group(entry)):
+            mismatched += not _agree(
+                finite_number(row.get("value")), recomputed(material)
+            )
     return {
         "materials": len(rows),
         "unreadable": unreadable,
@@ -410,7 +416,7 @@ def _material_value(entry: Entry, metric: Metric) -> Observed | None:
 def _groups_add_up(entry: Entry) -> Observed | None:
     # Groups split the whole when each holds a material of the whole's kind;
     # the contract asks groups that overlap to write none (notebook-contract).
-    groups = [row for row in _all_rows(entry) if row is not entry]
+    groups = _groups(entry)
     whole = _material(entry)
     parts = [_material(group) for group in groups]
     if not groups or whole is None:

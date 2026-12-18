@@ -372,7 +372,9 @@ class TestAMetricMeasuredPerGroup:
     def test_the_whole_material_is_not_computed_into_a_value(self) -> None:
         result = _one(_layer_e({"rate": self._split()}), "material_value")
         assert result.outcome is held
-        assert result.observed["materials"] == 2
+        # The whole's material is read and its kind compared; only no value is
+        # computed again from it.
+        assert result.observed["materials"] == 3
         assert result.observed["mismatched"] == 0
 
     def test_groups_that_add_up_to_the_whole_hold(self) -> None:
@@ -391,6 +393,28 @@ class TestAMetricMeasuredPerGroup:
     ) -> None:
         results = _layer_e({"rate": self._split()}, capture=_capture(marked))
         assert _one(results, "denominator_rows").outcome is outcome
+
+    @pytest.mark.parametrize(
+        ("whole", "count"),
+        [
+            ({"aggregation": "ratio", "numerator": "x"}, "unreadable"),
+            ({"aggregation": "mean", "total": 60, "count": 300}, "aggregation_differs"),
+        ],
+    )
+    def test_a_whole_material_written_wrong_still_breaks(
+        self, whole: dict, count: str
+    ) -> None:
+        metric = {**self._split(), "material": whole}
+        result = _one(_layer_e({"rate": metric}), "material_value")
+        assert result.outcome is broken
+        assert result.observed[count] == 1
+
+    @pytest.mark.parametrize("groups", [[], "x"])
+    def test_a_metric_without_a_list_of_groups_still_needs_its_value(
+        self, groups: object
+    ) -> None:
+        metric = {"material": _ratio(60, 300), "groups": groups}
+        assert _one(_layer_e({"rate": metric}), "material_value").outcome is broken
 
     def test_a_metric_without_groups_still_needs_its_value(self) -> None:
         metric = {"material": _ratio(60, 300)}
