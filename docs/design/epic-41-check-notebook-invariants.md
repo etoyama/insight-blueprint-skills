@@ -40,7 +40,7 @@ Epic issue（[#462](https://github.com/etoyama/insight-blueprint-skills/issues/4
 
 ### 起票の経緯
 
-起票前に設計案（[Artifact](https://claude.ai/artifact/QHVwXCLXkKWBB3rPw9M7e5)）を書き、書いていない目による敵対的なレビューを2本通した。
+起票前に設計案（[Artifact](https://claude.ai/artifact/QHVwXCLXkKWBB3rPw9M7e5)）を書き、書き手とは別の読み手による敵対的なレビューを2本通した。
 人間は 2026-12-15 に、設計案の判断1〜8を推奨どおりに決めた。決めた中身は次のとおりで、本書の AC と Architecture はこれに従う。
 
 | 判断 | 決めたこと |
