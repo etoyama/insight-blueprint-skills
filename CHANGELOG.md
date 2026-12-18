@@ -17,7 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   itself. It adds a run as `design_io run` does. When it runs nothing, a refusal of `design_io run`
   included, it prints why and leaves the record as it is. A verdict whose metrics or other keys come out
   otherwise, or that is not written again, breaks the invariant, which the check then reads as a
-  difference that says 「実行するたびに数が変わる」, and which a delegated conclusion is refused on.
+  difference that says 「実行するたびに数が変わる」 and names unseeded draws, the order of the rows and
+  today's date or time as what may cause it, and which a delegated conclusion is refused on.
   Each `design_io run` records layer D as not checked, and says why: not run again yet for a design of
   local sources, and never for a design that reads any other source; the check names it among what it
   could not read. The first step of the check runs the command, on its own and from the endings of
@@ -31,11 +32,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without its keys shows they are gone. A key the machine does not read, such as a misspelt `grain_key` or a
   `period` sentence, is named as 「数の確かめに使わないキー」. The check before a hand-over gains the row
   「数の確かめに使う値」 with the same lines; it is not compared between the designs. A fix of a declared key
-  in 「出す前の読み直し」 and in `tree_io handover` is said in the same words. The note of a broken
+  in 「出す前の読み直し」 and in `tree_io handover` is said in the same words. A cell of a table says a missing
+  value as 「書かれていない」, without the full stop the line of the note keeps. The note of a broken
   declaration now says to fix it with `/analysis-design` and that running again after the fix checks the
   fixed values; only when every break of the latest run is such a break and no declared key lacks its
   result, it adds that 「このまま読む」 is a fine answer until then if the design's values are what is
-  wrong (#474).
+  wrong; the table of the check in the analysis note leaves that sentence out once the design has a
+  conclusion (#474).
 - **The check of the computation now holds a tenth subject, the invariants of the runs (数の確かめ).**
   `design_io check` reads the record of the runs and decides it itself; a check agent never answers it. It
   differs when no run on record ran the verdict, the notebook and the design as they are now, when the
