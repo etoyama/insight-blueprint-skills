@@ -157,6 +157,17 @@ _READ_AS_IT_IS = (
     "数の確かめで合わなかったのは、分析設計に書いた値だけである。"
     "分析設計の値のほうが違うなら、直すまでは「このまま読む」と答えてよい。"
 )
+
+
+def note_after_a_conclusion(note: str) -> str:
+    """*note* as the analysis note shows it once the design has a conclusion.
+
+    The answer ``_READ_AS_IT_IS`` allows is one to the question before the
+    conclusion; the check keeps the note it wrote, so the note drops it here.
+    """
+    return note.replace(_READ_AS_IT_IS, "")
+
+
 # What a break of layer D comes of (the table of the layers of the DesignDoc).
 _EVERY_RUN_OTHERWISE = (
     "種を渡していない乱数や、行の並び順、今日の日付や時刻に頼った計算があると、"

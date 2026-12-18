@@ -240,6 +240,23 @@ class TestTheRowOfTheInvariants:
         [row] = [r for r in _rows(_section(_note(check))) if r[0] == "数の確かめ"]
         assert row[1:3] == ["合っている", fixed]
 
+    @pytest.mark.parametrize(("ended", "said"), [(False, True), (True, False)])
+    def test_the_answer_it_allows_is_said_only_before_a_conclusion(
+        self, ended: bool, said: bool
+    ) -> None:
+        # Epic 41 gate (Q8): the sentence is aimed at the question before the
+        # conclusion; once the design has one (``ended``, from its status),
+        # nothing is left to answer.
+        broke = "分母の期待件数: 合わなかった。"
+        allows = (
+            "数の確かめで合わなかったのは、分析設計に書いた値だけである。"
+            "分析設計の値のほうが違うなら、直すまでは「このまま読む」と答えてよい。"
+        )
+        item = _item("invariants", "differs", note=broke + allows)
+        check = replace(_check(*_all_agree(invariants=item)), ended=ended)
+        [row] = [r for r in _rows(_section(_note(check))) if r[0] == "数の確かめ"]
+        assert row[2] == (broke + allows if said else broke)
+
     def test_it_names_no_cell(self) -> None:
         check = _check(*_all_agree(invariants=_item("invariants", "differs", note="x")))
         [row] = [r for r in _rows(_section(_note(check))) if r[0] == "数の確かめ"]

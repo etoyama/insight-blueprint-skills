@@ -24,6 +24,7 @@ from insight_blueprint.models.check import (
     CheckSubject,
 )
 from skills._shared._html import Html, el, join, table
+from skills._shared.check_invariants import note_after_a_conclusion
 from skills._shared.notebook_files import DATA_LOAD_CELL
 
 if TYPE_CHECKING:  # only the type: this module reads no file
@@ -189,6 +190,13 @@ def _cell(
     return f"{cell}（{why}。{_IN_THE_FILE}）"
 
 
+def _said(item: CheckItem, *, ended: bool) -> str:
+    # The status of the design says whether it has a conclusion (FLOW-0027).
+    if ended and item.subject is CheckSubject.invariants:
+        return note_after_a_conclusion(item.note)
+    return item.note
+
+
 _ROW_ORDER = (CheckResult.differs, CheckResult.not_checkable, CheckResult.agrees)
 
 
@@ -222,7 +230,7 @@ def check_section(
                     (
                         CHECK_SUBJECT_WORDS[i.subject],
                         result_word(i),
-                        i.note or _DASH,
+                        _said(i, ended=check.ended) or _DASH,
                         _cell(i, note_anchor, shown_cells),
                     )
                     for i in rows
