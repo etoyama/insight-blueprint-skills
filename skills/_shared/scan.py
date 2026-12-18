@@ -244,18 +244,23 @@ def scan_sent(
 
 
 def _texts(value: object) -> Iterator[str]:
-    """Every string in *value*, keys included; a number of the verdict is not text."""
-    if isinstance(value, Number):
-        return
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, Mapping):
-        for key, item in value.items():
-            yield from _texts(key)
-            yield from _texts(item)
-    elif isinstance(value, list | tuple):
-        for item in value:
-            yield from _texts(item)
+    """Every string in *value*, keys included; a number of the verdict is not text.
+
+    A stack, not recursion: a verdict nested deeper than the recursion limit
+    still parses, and the run must still be recorded.
+    """
+    pending: list[object] = [value]
+    while pending:
+        current = pending.pop()
+        if isinstance(current, Number):
+            continue
+        if isinstance(current, str):
+            yield current
+        elif isinstance(current, Mapping):
+            pairs = [part for pair in current.items() for part in pair]
+            pending.extend(reversed(pairs))
+        elif isinstance(current, list | tuple):
+            pending.extend(reversed(current))
 
 
 def _fits_names(value: object, count: int | None = None) -> bool:

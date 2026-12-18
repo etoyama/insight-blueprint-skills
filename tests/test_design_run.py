@@ -274,6 +274,24 @@ class TestTheRecord:
         assert result["primary"] == []
         assert _log(insight, design_id).run(1).verdict_digest
 
+    def test_a_verdict_nested_deep_enough_to_parse_is_still_recorded(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        # Deep enough for a recursive walk to fail, not for the JSON decoder.
+        design_id = _design(insight)
+        _notebook(insight, design_id)
+        nested = '{"a": ' * 1200 + '"x"' + "}" * 1200
+        deep = (
+            '{"metrics": {"m": {"note": ' + nested + "}}, " + '"extra": ' + nested + "}"
+        )
+        launched(insight, design_id, verdict=deep)
+        result = design_run.run_notebook(design_id, insight)
+        assert result["wrote_verdict"] is True
+        assert _log(insight, design_id).run(1).verdict_digest
+        launched(insight, design_id, verdict=deep)
+        design_run.run_notebook(design_id, insight)
+        assert len(_log(insight, design_id).runs) == 2
+
     def test_a_run_that_fails_is_still_recorded(
         self, insight: Path, launched: Callable[..., Launch]
     ) -> None:
