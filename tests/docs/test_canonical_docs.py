@@ -673,6 +673,38 @@ class TestTheReadmeSaysHowANotebookRunsAndWhatSendingScans:
         assert "`design_io run`" in text and "_runs.yaml" in text
 
 
+class TestTheArchitectureRunsANotebookThroughTheRunCommand:
+    """Epic 41 (#462): ARCHITECTURE says how a notebook runs and what sending scans.
+
+    The gate of Epic 41 found its text and sequence diagrams still running the
+    notebook with `python`, so a review of the diff alone missed them.
+    """
+
+    def _diagrams(self) -> list[str]:
+        text = _read("docs/ARCHITECTURE.md")
+        return re.findall(r"```mermaid\n(sequenceDiagram.*?)```", text, re.S)
+
+    def test_every_sequence_diagram_that_runs_a_notebook_runs_the_command(
+        self,
+    ) -> None:
+        running = [d for d in self._diagrams() if "/analysis-notebook" in d]
+        assert running
+        for diagram in running:
+            assert "design_io run" in diagram and "_runs.yaml" in diagram
+            assert "python で実行" not in diagram
+
+    def test_the_walk_runs_a_local_analysis_again_before_its_conclusion(self) -> None:
+        [walk] = [d for d in self._diagrams() if "/analysis-auto" in d]
+        assert "design_io run-again" in walk
+
+    def test_the_gate_before_sending_lists_what_the_scan_found(self) -> None:
+        text = _read("docs/ARCHITECTURE.md")
+        [line] = [
+            line for line in text.splitlines() if "外部へ送る前の KEEP ゲート" in line
+        ]
+        assert "走査" in line and "書き換え" in line and "止めない" in line
+
+
 class TestReportAndUploadDocs:
     """Epic 12 US-5 AC 3, AC 4: the documents carry the report and the upload."""
 

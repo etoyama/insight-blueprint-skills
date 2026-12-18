@@ -112,8 +112,10 @@ flowchart TD
   論点ツリー（`themes/{theme_id}_tree.yaml`）は `tree_io` を通して書く。
   表示（`themes/{theme_id}_tree.html`）は `tree_io render` が正本から作る生成物で、手では書かない。script を持たず、外部を読まない。
 - **notebook + lineage（`src/insight_blueprint/lineage/`）** — 分析 notebook は同梱テンプレートでなく、
-  **`/analysis-notebook` skill が分析設計の `methodology` から、`# %% <名前>` で区切る7つの cell の契約に沿って生成し、`python` で1段で実行**する
-  （`skills/analysis-notebook/references/notebook-contract.md`、[ADR-0045](adr/0045-notebook-is-plain-python-with-percent-cells.md)）。`lineage`（`tracked_pipe` / Mermaid export）は
+  **`/analysis-notebook` skill が分析設計の `methodology` から、`# %% <名前>` で区切る7つの cell の契約に沿って生成し、実行の命令 `design_io run` で1段で実行**する
+  （`skills/analysis-notebook/references/notebook-contract.md`、[ADR-0045](adr/0045-notebook-is-plain-python-with-percent-cells.md)）。
+  `design_io run`（`skills/_shared/design_run.py`）は notebook を `uv run` で走らせ、実行のたびに数の不変条件（層 A〜E）を確かめ、
+  実行の記録 `designs/{id}_runs.yaml` に1件足す。実行の記録を書くのはこの命令だけで、手書きは pre-write hook が止める（[ADR-0100](adr/0100-the-run-command-alone-writes-the-record-of-the-runs.md)）。`lineage`（`tracked_pipe` / Mermaid export）は
   plugin の env の中で動き（`--extra notebook`）、notebook 内の加工を追跡・可視化する。
 
 ### Skill invocation model
@@ -143,7 +145,7 @@ notebook の auto 実行は premortem 通過 + allowlist + 宣言 source 限定�
 [ADR-0007](adr/0007-upstream-judgment-gates.md)（上流の判断ゲートを design ビートに分割 + data-extraction 新設）。
 **「auto mode」は無人ではなく guided autopilot**（対話型・オプトイン）である。
 
-**外部へ送る前の KEEP ゲート**: skill が `.insight/` の中身を外部へ送るときは、送るファイルを列挙して KEEP ゲートで承認を待つ。
+**外部へ送る前の KEEP ゲート**: skill が `.insight/` の中身を外部へ送るときは、送るファイルを列挙して KEEP ゲートで承認を待つ。承認を聞く前に、送るファイルを走査し、認証情報と個人情報の候補と人数の少ない群を承認と同じ画面に並べる。走査は送るものを書き換えず、送るのを止めない。
 `/analysis-auto` の中でも自動にしない。承認は1回の実行に限り、覚えない
 （[ADR-0016](adr/0016-approval-before-external-send.md)）。今これに当たる skill は `/report-export` と `/tree-upload` である。
 
@@ -217,7 +219,7 @@ insight-blueprint-skills/          ← リポジトリルート（＝ plugin 配
 │   ├── sources/{id}.yaml           # /catalog-register
 │   └── knowledge/{id}.yaml         # /knowledge-extract
 ├── notebooks/
-│   ├── {id}.py                     # /analysis-notebook が生成する notebook（`# %%` で区切る7つの cell の素の Python。そのまま python で走る）
+│   ├── {id}.py                     # /analysis-notebook が生成する notebook（`# %%` で区切る7つの cell の素の Python。`design_io run` が走らせる）
 │   ├── {id}_verdict.json           # verdict 副作用（figures[] 含む; skill が読み戻す）
 │   └── {id}_fig{NN}.png            # viz cell が保存する図（分析ノートとレポートが載せる）
 ├── reports/
@@ -327,8 +329,12 @@ sequenceDiagram
 
     Note over U,MO: 分析実行: /analysis-notebook が methodology から<br/>7つの cell の notebook を生成・実行（tracked_pipe で lineage 追跡）
     U->>CC: /analysis-notebook
-    CC->>MO: notebook 生成 → python で実行 → verdict.json / lineage.mmd
-    MO-->>CC: 結果・図表
+    CC->>MO: notebook 生成 → design_io run で実行 → verdict.json / lineage.mmd
+    MO->>FS: designs/{id}_runs.yaml に1件足す（不変条件の層 A〜E の結果）
+    MO-->>CC: 結果・図表・破れ（fixable_by）
+    opt 破れに直してよい種類（F1〜F3）がある
+        CC->>MO: その種類の直しだけを当てて design_io run で走らせ直す
+    end
     CC->>IO: verdict を journal に追記（observe/evidence/question）
 
     U->>CC: /analysis-journal（観察・証拠・決定を記録）
@@ -337,6 +343,7 @@ sequenceDiagram
         U->>CC: /data-lineage（Mermaid export）
     end
     U->>CC: /analysis-reflection（結論 → status 遷移）
+    CC->>IO: design_io run-again（手元のデータソースだけ。点検の最初の段、層 D）
     CC->>IO: transition（探索は explored、検証は supported / rejected / inconclusive）
     opt テーマを横断した振り返り（論点ツリーがあるとき）
         U->>CC: /analysis-reflection {theme_id}
@@ -353,7 +360,7 @@ sequenceDiagram
         CC->>IO: tree_io report --theme（論点ツリーと分析設計の記録から Markdown を書く。書けなければ理由を返す）
         IO->>FS: .insight/reports/{theme_id}.md を atomic write
         opt Claude Docs のコネクタがあるとき
-            CC->>U: 【KEEP】送るファイル（レポートと図）を列挙して承認を待つ
+            CC->>U: 【KEEP】送るファイル（レポートと図）を列挙し、走査の候補を並べて承認を待つ
             U-->>CC: 承認
             CC->>DC: 新しい Doc を作り、本文と図を送る
             DC-->>CC: Doc の URL
@@ -380,7 +387,7 @@ sequenceDiagram
     participant IO as design_io / catalog_io / tree_io
     participant H as pre-write hook + validate.py
     participant PM as /premortem
-    participant NB as /analysis-notebook + python
+    participant NB as /analysis-notebook + design_io run
     participant W as 実行エージェント（分析設計ごと）
     participant RV as 書いていないエージェント（任せる前のレビュー）
     participant TU as /tree-upload
@@ -486,13 +493,14 @@ sequenceDiagram
         D->>IO: design_io transition（in_review→analyzing, AUTO）
         D->>NB: 7つの cell の notebook 生成（.insight/notebooks/{id}.py）
         alt 宣言 source + allowlist + ローカル計算
-            D->>NB: python で実行（AUTO 実行）
-            NB->>FS: verdict.json / lineage/{id}.mmd
+            D->>NB: design_io run で実行（AUTO 実行。不変条件を確かめ、F1〜F3 の破れだけを直して走らせ直す）
+            NB->>FS: verdict.json / lineage/{id}.mmd / designs/{id}_runs.yaml
             D->>FS: verdict→journal（observe/evidence/question, AUTO 記録）
         else 非allowlist / 宣言 source 以外の外部通信 / 副作用
             D->>U: 【KEEP】実行前に承認要求
         end
 
+        D->>IO: design_io run-again（手元のデータソースだけ。結論を聞く前の点検の最初の段、層 D）
         D->>U: 【KEEP】/analysis-reflection {design_id} で結論（検証の分析と、計算の点検に食い違いがある分析だけ。検証は判定で終える。検証仮説を直すときは派生の分析設計を作る。ほかの探索は終え方を聞かず、確定の後に `explored` で終える）+ terminal 遷移
         Note over D,FS: /analysis-reflection {theme_id}（テーマを横断した振り返り。tree_io position の screen が true のとき）
         D->>IO: tree_io propose（この回の案。検査を通るまで書かない）→ render（強さを選ぶ節）
@@ -512,7 +520,7 @@ sequenceDiagram
             alt 論点ツリーの HTML が Artifact の上限（16MB）を超える
                 TU-->>U: 上限を超えるので送れない。何も送っていない（承認は聞かない）
             else 上限に収まる
-                TU->>U: 【KEEP】Artifact で送るファイル（分析ノートを含む論点ツリーの HTML）と、ページに載る中身を示して承認を待つ
+                TU->>U: 【KEEP】Artifact で送るファイル（分析ノートを含む論点ツリーの HTML）と、ページに載る中身と、走査の候補を示して承認を待つ
                 TU->>DC: 承認の後に、同じ1ファイルで新しい Artifact を作る（添えるファイルは送らない）
             end
         end

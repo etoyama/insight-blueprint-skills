@@ -4,7 +4,8 @@ version: "1.0.0"
 description: |
   Exports the final report of a theme to Claude Docs as a new Doc that only you can see until you share it.
   Has `tree_io report` write the report from the theme's question tree, lists the files it would
-  send, and sends them only after you approve. Stops with the reasons, and sends nothing, when
+  send beside what a scan of them finds (credentials, personal data, small groups), and sends
+  them only after you approve. Stops with the reasons, and sends nothing, when
   the report cannot be written yet. Needs the Claude Docs connector of the host; without it
   nothing is sent and the Markdown report stays on this machine.
   Triggers: "レポートを export", "Claude Docs へ export", "最終報告を Docs にして",

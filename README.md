@@ -159,7 +159,7 @@ need out-of-allowlist packages or external communication beyond the declared sou
 conclusion, and the tree decision (deepen, return or close) that ends each round. When the
 walk stops, it names `/report-export` for the theme's final report and leaves it to you to start
 once you judge the theme ready to report. `/report-export` lists the files it would send to
-Claude Docs and waits for your approval; nothing leaves your machine without it. It is
+Claude Docs, with what a scan of them finds, and waits for your approval; nothing leaves your machine without it. It is
 opt-in and still interactive — not an unattended pipeline. The individual
 skills stay explicit everywhere else. See
 [ADR-0005](docs/adr/0005-selective-autonomous-chaining.md).

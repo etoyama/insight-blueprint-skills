@@ -2,8 +2,9 @@
 name: analysis-notebook
 version: "1.1.0"
 description: |
-  Generates a notebook (a plain Python script) from an analysis design's methodology, runs it,
-  and records the results to the Insight Journal. Turns a reviewed/approved design into an
+  Generates a notebook (a plain Python script) from an analysis design's methodology, runs it
+  with `design_io run`, which checks the invariants of its numbers on every run, and records the
+  results to the Insight Journal. Turns a reviewed/approved design into an
   executed, lineage-tracked analysis. Fills the design→analysis step (successor to the
   removed batch-analysis, now interactive).
   Triggers: "notebook を作って分析", "分析を実行", "ノートブック生成", "run analysis",
