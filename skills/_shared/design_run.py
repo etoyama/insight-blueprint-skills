@@ -15,6 +15,7 @@ import ast
 import os
 import re
 import subprocess
+import sys
 import tempfile
 from collections.abc import Callable, Generator, Iterable, Sequence
 from contextlib import contextmanager
@@ -157,13 +158,19 @@ def with_packages(notebook: str, base_dir: Path) -> list[str]:
 
     Those of the project's allowlist the notebook imports. The packages the
     plugin env ships are never passed: ``--with insight-blueprint-lineage``
-    would layer a published copy over the plugin's own source.
+    would layer a published copy over the plugin's own source. Nor is a
+    standard-library module: the contract asks the allowlist to list one the
+    notebook imports, and uv finds no package of that name.
     """
     allowed = _allowed_packages(base_dir)
     passed: set[str] = set()
     for name in sorted(_imported(notebook) & allowed.keys()):
         pip = allowed[name]
-        if name in DEFAULT_ALLOWLIST or pip in DEFAULT_ALLOWLIST.values():
+        if (
+            name in DEFAULT_ALLOWLIST
+            or pip in DEFAULT_ALLOWLIST.values()
+            or name in sys.stdlib_module_names
+        ):
             continue
         if (
             not isinstance(pip, str)

@@ -773,6 +773,16 @@ class TestWithPackages:
         text = "import insight_blueprint\nimport np\nimport pandas\n"
         assert design_run.with_packages(text, insight) == []
 
+    @pytest.mark.parametrize("name", ["os", "re", "math", "socket"])
+    def test_a_standard_library_module_listed_is_never_passed(
+        self, insight: Path, name: str
+    ) -> None:
+        # notebook-contract.md asks the allowlist to list these, and uv cannot
+        # install them: passing one stops the notebook before its first cell.
+        _allowlist(insight, _listed(**{name: name}, sklearn="scikit-learn"))
+        text = f"import {name}\nimport sklearn\n"
+        assert design_run.with_packages(text, insight) == ["scikit-learn"]
+
     def test_a_name_listed_twice_is_passed_once_and_sorted(self, insight: Path) -> None:
         _allowlist(insight, _listed(a="same", b="same", c="alpha"))
         assert design_run.with_packages("import a, b, c\n", insight) == [
