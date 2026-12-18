@@ -115,8 +115,9 @@ class TestABreakIsSetAside:
     def test_the_analyst_is_told_before_delegating(self) -> None:
         asking = unwrap(section(_delegation(), ASKING))
 
-        assert "数の確かめが合わなかった分析も、結論を書かずに「まだ使わない」にします" in (
-            asking
+        assert (
+            "数の確かめが合わなかった分析も、結論を書かずに「まだ使わない」にします"
+            in (asking)
         )
         # The command refuses more than a break left (ADR-0103): the analyst is told so.
         assert said_together(
