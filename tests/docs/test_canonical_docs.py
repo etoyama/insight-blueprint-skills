@@ -643,6 +643,38 @@ def _first_cells(table_section: str) -> list[str]:
     return rows[2:]
 
 
+class TestTheReadmeSaysWhatEpic41Changed:
+    """Epic 41 (#462): the README tells what running a notebook and sending now do.
+
+    The gate of Epic 41 found the README still saying the notebook runs with
+    `python`, so a review of the diff alone missed it.
+    """
+
+    def _skill_line(self, skill: str) -> str:
+        listed = words.section(_read("README.md"), "Skills")
+        [line] = [line for line in listed.splitlines() if f"`/{skill}`" in line]
+        return line
+
+    def test_the_notebook_runs_through_the_run_command_and_checks_invariants(
+        self,
+    ) -> None:
+        line = self._skill_line("analysis-notebook")
+        assert "`design_io run`" in line
+        assert "invariant" in line
+        assert "run it with `python`" not in line
+
+    @pytest.mark.parametrize("skill", ["tree-upload", "report-export"])
+    def test_sending_lists_what_the_scan_found_at_the_approval(
+        self, skill: str
+    ) -> None:
+        line = self._skill_line(skill)
+        assert "scan" in line and "approve" in line
+
+    def test_how_it_works_says_the_run_command_alone_writes_the_record(self) -> None:
+        text = words.section(_read("README.md"), "How it works")
+        assert "`design_io run`" in text and "_runs.yaml" in text
+
+
 class TestReportAndUploadDocs:
     """Epic 12 US-5 AC 3, AC 4: the documents carry the report and the upload."""
 
