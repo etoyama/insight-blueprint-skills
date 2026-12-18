@@ -1070,3 +1070,4 @@ Story 41.6 が「この Story で決めること」として決めた、不変�
 - 2026-12-18 — Epic のゲート: `tests/test_metric_material.py` の Red を、写しの実装を壊して失敗することで確かめた
 - 2026-12-18 — Epic のゲート: dc607df の契約の表の構造テストの Red を、写しの文を壊して失敗することで確かめた
 - 2026-12-18 — Epic のゲート: ブランチ全体への `pstack:thermos`（レビュー2本）が「マージ可」を返した。yomiyasu の推敲も済んだ（b344c15）
+- 2026-12-18 — 実データで使ってみた（civic-insight の議会の採決、テーマ VOTE、分析設計3つ）: findings 17 件。Epic で直したのは1件で、`design_run.with_packages` が allowlist の標準ライブラリ（`os`）を `uv run --with` に渡し、notebook が走らなかった（6bb292f、直した版で VOTE-H01 が閉じることを写しで確かめた）。issue にしたのは #487〜#494。2件（`dropped_share` の破れの扱い、書き戻した後の `stop_fixing`）は決めたとおりの動きだった。通らなかった道: 層 C の `denominator_count` と `value_range` の破れ、層 D の破れと `source_not_local`、F1〜F3 に分類される直しと `same_kind_twice`、ADR-0089 と ADR-0103 による任された結論の拒否、送る前の調べが何かを拾う道、論点を複数まとめて任せる道。層 E は `material_value` だけが通り、`groups_add_up` と `denominator_rows` は確かめられなかった（#490）
