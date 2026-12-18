@@ -1062,3 +1062,11 @@ Story 41.6 が「この Story で決めること」として決めた、不変�
 - 2026-12-16 — Story 41.10: 見本を省いた（画面に出る言葉は、点検の数の確かめの破れの文1つと、確かめるものが無かった種類の名前1つで、共有ノートの `473-41.10-screen-words.md` に並べた。人間が画面を読む段はゲートでまとめて行う）
 - 2026-12-18 — Epic のゲート: Story をまたぐ流れの通しテスト（`tests/tree_io/test_invariants_flow.py`、ADR-0090）を足した。任された合成の主題で、手元の CSV を読む notebook を `design_io run`・`check`・`run-again`・`conclude-delegated`、`tree_io render`（`--upload` と分析ノート）でつないで通す。届かなかった道は F1・F3 の直し、F の種類の直しだけで主指標が変わる道、`after_answer`、層 D の破れ（41.10 の結合テストにある）
 - 2026-12-18 — Epic のゲート: Eiji が PM セッションで承認した言い回しの直し3件（Q6 層 D の破れの原因の例に日付と時刻、Q7 表のセルの「書かれていない」から句点を外す、Q8 結論が書かれた分析設計の点検の表に「このまま読む」と答えてよいの文を出さない。分けるのは分析設計の status）
+- 2026-12-18 — Epic のゲートの直し A: `data_scope` の更新は、渡さなかった宣言のキーを今の値のまま残し、`null` で消す（ADR-0101 の 7）
+- 2026-12-18 — Epic のゲートの直し B: `/analysis-notebook` の Step 5 の場合5から、直しを足せない破れを残す文を消した（ADR-0102 の 8）
+- 2026-12-18 — Epic のゲートの直し C: 深く入れ子にした verdict で `parse_verdict` が `RecursionError` を出さず、読めない verdict として扱う
+- 2026-12-18 — Epic のゲートの直し D: `delegation.md` の任せた終え方の文4か所を、`design_io conclude-delegated` が断る範囲と出力の欄に合わせた
+- 2026-12-18 — Epic のゲートの直し（2束目）: 1200 段の入れ子の verdict でも実行を記録する（`scan._texts` を再帰からスタックにした）。リンクの輪を指す元データを手元のものと読まない（Python 3.11–3.12 の `RuntimeError`）。`delegation.md` に、走らせ直していない回でも任せた結論は断られると書いた（ADR-0104 の 8）。ADR-0100・0102 の Negative と CHANGELOG に1行ずつ足した
+- 2026-12-18 — Epic のゲート: `tests/test_metric_material.py` の Red を、写しの実装を壊して失敗することで確かめた
+- 2026-12-18 — Epic のゲート: dc607df の契約の表の構造テストの Red を、写しの文を壊して失敗することで確かめた
+- 2026-12-18 — Epic のゲート: ブランチ全体への `pstack:thermos`（レビュー2本）が「マージ可」を返した。yomiyasu の推敲も済んだ（b344c15）
