@@ -1216,3 +1216,20 @@ class TestTheScopeMarkOfTheDeclaredKeys:
         new = {**SCOPE, "max_dropped_share": 0.1}
         _self_check(insight, design_id, _payload(grain=_fixed(data_scope=new)))
         assert _scope_marked(insight, design_id)
+
+    def test_a_fix_of_the_three_sentences_keeps_the_declared_keys(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        # ADR-0101 7: the self-check writes through the same merge as update.
+        design_id = _probed(insight, data_dir)
+        design_io.update_design(
+            design_id, {"data_scope": {**SCOPE, "grain_keys": ["loan_id"]}}, insight
+        )
+        design_precheck.record_probe(design_id, insight)
+        new = {**SCOPE, "population": "loans of fiscal 2026"}
+        _self_check(insight, design_id, _payload(data_fit=_fixed(data_scope=new)))
+        on_file = design_io.load_design(design_id, insight)["data_scope"]
+        assert on_file == {**new, "grain_keys": ["loan_id"]}
+        assert [c.field for c in _changes(insight, design_id, "data_fit")] == [
+            "data_scope.population"
+        ]

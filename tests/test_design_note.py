@@ -591,8 +591,7 @@ class TestTheDeclarationInTheMethod:
         assert method.index("分母: 取り置きの件数") < method.index("粒度のキー")
 
     def test_a_scope_without_a_declaration_says_none_is_written(self) -> None:
-        # A scope passed whole without its keys loses them (DesignDoc Decisions
-        # a-fix-of-the-data-scope-passes-the-whole-scope): the note says so.
+        # A scope that declares no key: the note says so rather than nothing.
         method = self._method(self.SCOPE)
 
         assert "数の確かめに使う値: 書かれていない。" in method

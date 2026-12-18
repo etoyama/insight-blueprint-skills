@@ -1117,3 +1117,62 @@ class TestDataScope:
         design_io.update_design("FP-H01", {"data_scope": self.SCOPE}, insight)
 
         assert design_io.load_design("FP-H01", insight)["data_scope"] == self.SCOPE
+
+
+class TestAnUpdateOfTheScopeKeepsTheDeclaration:
+    """ADR-0101 7: a change of data_scope keeps each declared key it does not pass."""
+
+    SCOPE = TestDataScope.SCOPE
+    DECLARED = {
+        "grain_keys": ["hold_id"],
+        "denominator_count": {"expected": 800, "tolerance": 0.1},
+    }
+
+    def _declared(self, insight: Path) -> str:
+        data = _explore(insight, data_scope=self.SCOPE | self.DECLARED)
+        return data["id"]
+
+    def test_the_three_sentences_alone_keep_the_declared_keys(
+        self, insight: Path
+    ) -> None:
+        design_id = self._declared(insight)
+        narrowed = self.SCOPE | {"population": "2026年5月に取り置きされた本"}
+
+        design_io.update_design(design_id, {"data_scope": narrowed}, insight)
+
+        on_file = design_io.load_design(design_id, insight)["data_scope"]
+        assert on_file == narrowed | self.DECLARED
+
+    def test_a_declared_key_passed_takes_its_new_value(self, insight: Path) -> None:
+        design_id = self._declared(insight)
+
+        design_io.update_design(
+            design_id, {"data_scope": self.SCOPE | {"grain_keys": ["book_id"]}}, insight
+        )
+
+        on_file = design_io.load_design(design_id, insight)["data_scope"]
+        assert on_file["grain_keys"] == ["book_id"]
+        assert on_file["denominator_count"] == self.DECLARED["denominator_count"]
+
+    def test_a_declared_key_passed_as_null_is_removed(self, insight: Path) -> None:
+        design_id = self._declared(insight)
+
+        design_io.update_design(
+            design_id, {"data_scope": self.SCOPE | {"grain_keys": None}}, insight
+        )
+
+        on_file = design_io.load_design(design_id, insight)["data_scope"]
+        assert "grain_keys" not in on_file
+        assert on_file["denominator_count"] == self.DECLARED["denominator_count"]
+
+    def test_a_key_the_machine_does_not_read_is_replaced_with_the_rest(
+        self, insight: Path
+    ) -> None:
+        # Only the declared keys are kept: any other key goes as the scope passed says.
+        design_id = _explore(insight, data_scope=self.SCOPE | {"period": "2026年4月"})[
+            "id"
+        ]
+
+        design_io.update_design(design_id, {"data_scope": self.SCOPE}, insight)
+
+        assert design_io.load_design(design_id, insight)["data_scope"] == self.SCOPE

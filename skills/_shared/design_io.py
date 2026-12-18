@@ -31,6 +31,7 @@ from ruamel.yaml import YAMLError
 
 from insight_blueprint.models.common import THEME_ID_PATTERN, now_jst
 from insight_blueprint.models.design import (
+    DECLARED_KEYS,
     AnalysisDesign,
     DesignStatus,
 )
@@ -274,6 +275,17 @@ def update_design(
         )
 
 
+def _keeping_the_declaration(was: dict, now: dict) -> dict:
+    """*now*, with each declared key of *was* it does not pass (ADR-0101 7).
+
+    A scope rewritten in its three sentences alone keeps what it declares; a
+    declared key passed as null is removed (the dump drops a None declaration).
+    Any other key goes as *now* says.
+    """
+    kept = {k: was[k] for k in DECLARED_KEYS if k in was and k not in now}
+    return {**now, **kept}
+
+
 def _updated(design_id: str, current: dict, changes: dict) -> dict:
     """*current*, the file of *design_id*, with *changes* merged, validated and ready to write.
 
@@ -286,6 +298,10 @@ def _updated(design_id: str, current: dict, changes: dict) -> dict:
             dict(current.get("referenced_knowledge", {})),
             changes["referenced_knowledge"],
         )
+
+    was, now = current.get("data_scope"), changes.get("data_scope")
+    if isinstance(was, dict) and isinstance(now, dict):
+        changes["data_scope"] = _keeping_the_declaration(was, now)
 
     merged = {**current, **changes, "updated_at": now_jst().isoformat()}
 
