@@ -209,8 +209,7 @@ own"). Read the JSON and take the first case that fits:
 5. A break of `broken` has a `fixable_by` that is not null: in one change, fix every such break
    with only the change of its kind, run the command again, and read the new output from case 1
    down: the command tells a difference from the base run, so a second notebook that leaves a
-   break shows as `same_kind_twice`. When the notebook already holds every change of its kind you
-   can make for a break, leave the break as it is, as in case 6.
+   break shows as `same_kind_twice`.
 6. Every break of `broken` has a `fixable_by` that is null (in short, `fixable_by` is null): leave
    them as they are and go on to Step 6; the check shows them as differences. Never change a
    `data_scope` declaration that does not fit the data (ADR-0064), nor `judgment`.

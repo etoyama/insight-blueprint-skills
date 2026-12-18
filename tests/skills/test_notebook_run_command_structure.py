@@ -191,14 +191,6 @@ class TestStepFiveIsTheFixLoop:
             _step(5),
         )
 
-    def test_a_break_no_further_change_of_its_kind_fixes_is_left(self) -> None:
-        # The same notebook run again prints the same output: without this
-        # rule the case of a fixable break would fit without end.
-        assert re.search(
-            r"already holds every change of (that|its) kind[^.]*leave the break",
-            _step(5),
-        )
-
     def test_a_declaration_that_does_not_fit_the_data_is_never_changed(self) -> None:
         step = _step(5)
         assert re.search(
