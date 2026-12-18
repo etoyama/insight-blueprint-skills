@@ -262,6 +262,18 @@ class TestTheRecord:
         assert result["primary"] == []
         assert _log(insight, design_id).run(1).verdict_digest
 
+    def test_a_verdict_nested_too_deep_to_parse_still_counts_as_written(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        design_id = _design(insight)
+        _notebook(insight, design_id)
+        deep = '{"metrics": ' + '{"a": ' * 100_000 + "1" + "}" * 100_001
+        launched(insight, design_id, verdict=deep)
+        result = design_run.run_notebook(design_id, insight)
+        assert result["wrote_verdict"] is True
+        assert result["primary"] == []
+        assert _log(insight, design_id).run(1).verdict_digest
+
     def test_a_run_that_fails_is_still_recorded(
         self, insight: Path, launched: Callable[..., Launch]
     ) -> None:
@@ -1352,3 +1364,9 @@ def test_the_record_and_the_verdict_table_spell_the_same_judgments() -> None:
     from skills._shared.verdict_table import MetricJudgment
 
     assert set(get_args(Judgment)) == {word.value for word in MetricJudgment}
+
+
+def test_a_verdict_nested_too_deep_is_refused_as_one_that_does_not_parse() -> None:
+    deep = ("[" * 100_000 + "]" * 100_000).encode()
+    with pytest.raises(ValueError, match="v.json is not valid JSON"):
+        parse_verdict(deep, "v.json")

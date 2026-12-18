@@ -145,7 +145,8 @@ def parse_verdict(raw: bytes, name: str) -> dict:
             parse_int=Number,
             parse_constant=Number,
         )
-    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+    # A notebook can nest deeper than the decoder recurses: no verdict either.
+    except (json.JSONDecodeError, UnicodeDecodeError, RecursionError) as exc:
         raise ValueError(f"{name} is not valid JSON: {exc}") from None
     if not isinstance(verdict, dict):
         raise ValueError(f"{name} must hold a JSON object")

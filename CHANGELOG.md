@@ -148,6 +148,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `python -m skills._shared.tree_io` and what they print stay the same. A test now keeps each Python module of
   `skills`, `src` and `hooks` at or under 1000 lines (ADR-0099).
 
+### Fixed
+
+- **A verdict nested deeper than the JSON reader recurses reads as a verdict that does not parse.** `design_io run`
+  records the run with the verdict as written and no metric read, as for any verdict that is not JSON, where it
+  stopped with a `RecursionError` before.
+
 ## [0.27.0] - 2026-12-13
 
 ### Added
