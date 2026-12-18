@@ -984,6 +984,15 @@ Story 41.6 が「この Story で決めること」として決めた、不変�
 - Alternatives considered: 問いに3つ目の答え「分析設計を直す」を足す（問いの段の数と答えの2択を変えない、と DesignDoc の Scope が決めている）。「このまま読む」を条件なしで言う（最初の実装。レビューの指摘で、分析コードを直すべき層 A・B の破れが同じ文に並ぶときにも勧めてしまい、FLOW-0027 に反した）。
 - Consequences: 文は点検の記録に残るので、結論を書いた後の分析ノートの点検の表にも「このまま読む」と答えてよい、が出る（問いが開いているかはコードの出力に無い。レビューで見つけ、残した）。ほかの点検の項目（分母など）に食い違いがあるときは、計算し直させる方が合うが、数の確かめの項目はそれを知らない。「このまま読む」と答えて結論を書いた後に宣言を直すと、分析設計の digest が変わり、次の点検で数の確かめは「実行し直すと確かめられる」と出る。
 
+### Decision: a-metric-measured-per-group-holds-the-whole-material-without-a-value
+
+- What: 群で測った指標（`groups` を持つ指標）は、全体の `material` を `value` 無しで `groups` の横に持ってよい。層 E の `material_value` は、その全体の `material` を値と照らさない（`invariants.py::_whole_of_groups`）。`groups_add_up` と `denominator_rows` は、その全体の `material` を読む。
+- Why: ゲートで AC を照らしたとき、US-5 AC 2・3 が契約どおりの verdict では働かないと分かった。契約は「1つの指標は `value` か `groups` のどちらかを持ち、両方は持たない」と決めているのに、`_groups_add_up` は `value` のある entry の `material` を全体として読んでいた。全体に `material` だけを書くと `material_value` が破れ、書かなければ `groups_add_up` と `denominator_rows` は `not_checkable` になった。テストは契約に反する形（`value` と `groups` を両方持つ）でしか、この確かめを通していなかった。
+- Criteria: AC が約束した確かめが、契約どおりに書く分析者に働くこと（US-5 AC 2・3）。契約の「`value` か `groups` のどちらか」を変えないこと。Eiji が PM セッションで案 A（Epic の中で契約とコードを直す）を選んだ。
+- Affected modules: `skills/_shared/invariants.py`、`skills/analysis-notebook/references/notebook-contract.md`
+- Alternatives considered: AC 2・3 を一部のまま出し、#490 に回す（出した版では、層 E の群の確かめが一度も働かない）。契約を変えて `value` と `groups` を両方持たせる（分析ノートとレポートが群の行を並べる規則を変えることになる）。
+- Consequences: 判定を持つ主指標は契約上 `groups` を持てないので、群の合計の確かめが働くのは、判定を持たない主指標（探索の分析など）だけになる。判定を持つ分析の群は、主指標でない指標に置かれ、層 E は照らさない（#490 に残る）。
+
 ### Cross-epic decisions (links to ADR)
 
 - [ADR-0100: notebook の実行は実行の命令を通り、実行の記録は命令だけが足す](../adr/0100-the-run-command-alone-writes-the-record-of-the-runs.md):

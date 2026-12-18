@@ -251,3 +251,30 @@ def test_a_metric_with_no_material_is_not_checkable(insight: Path) -> None:
     assert {rows[("E", kind)]["outcome"] for _, kind in _STEPS_AND_MATERIAL[3:]} == {
         "not_checkable"
     }
+
+
+# The contract's shape for a metric measured per group: `by`, `groups` and the
+# whole's `material`, and no `value` or line of the whole (notebook-contract).
+_PER_GROUP = (
+    '            "value": value,\n'
+    '            "support_line": 0.5,\n'
+    '            "reject_line": 0.2,\n'
+    '            "judgment": judgment,\n',
+    '            "by": ["group"],\n',
+)
+
+
+def test_a_metric_measured_per_group_in_the_contract_shape_is_checked(
+    insight: Path,
+) -> None:
+    rows = _run(insight, _EVERY_GROUP, _PER_GROUP)
+    assert {key: rows[key]["outcome"] for key in _STEPS_AND_MATERIAL[3:]} == {
+        ("E", "material_value"): "held",
+        ("E", "groups_add_up"): "held",
+        ("E", "denominator_rows"): "held",
+    }
+
+
+def test_a_group_dropped_unseen_breaks_in_the_contract_shape(insight: Path) -> None:
+    rows = _run(insight, _PER_GROUP)
+    assert rows[("E", "groups_add_up")]["outcome"] == "broken"

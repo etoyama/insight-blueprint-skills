@@ -322,6 +322,7 @@ compute a missing one ([ADR-0013](../../../docs/adr/0013-verdict-metric-optional
   overlap, or that leave rows of the whole out, write no `material`: their figures do not add up to
   the whole's. When the whole or any group has no `material` of the whole's kind, the sums are not
   checked.
+- A metric measured per group holds `groups` and no `value` of the whole, so it writes the whole's `material` beside its `groups` with no `value`: its figures are the ones the groups add up to, and the denominator compared with the step. The whole's `material` is not computed again into a value.
 - The denominator of the primary metric's `material` (`denominator` of a `ratio`, `count` of a
   `mean` or a `count`) is the rows of the last step marked `"denominator"`: narrow the rows in
   that step, not after it. A `sum` has no denominator, so its `material` is not compared with

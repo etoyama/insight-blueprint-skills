@@ -145,6 +145,17 @@ class TestTheContractAsksForTheMaterial:
         assert said_together(text, "groups", "split", "add up")
         assert said_together(text, "overlap", "no `material`")
 
+    def test_a_metric_measured_per_group_holds_the_whole_material_without_a_value(
+        self,
+    ) -> None:
+        # A metric holds `value` or `groups`, never both: the whole's figures the
+        # groups add up to stand in its `material`, and no value is computed again.
+        text = self._items()
+        assert said_together(
+            text, "measured per group", "whole's `material`", "no `value`"
+        )
+        assert said_together(text, "whole's `material`", "not computed again")
+
     def test_a_group_without_material_or_size_leaves_the_sum_unchecked(self) -> None:
         text = self._items()
         assert said_together(text, "group", "no `material`", "not checked")

@@ -91,7 +91,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   adds rows said `expands=True`, and whether the keys of a `1:1` or `m:1` join repeat where `expect` forbids. For
   each primary metric and each of its groups that writes a `material`, it holds whether the `value` is the one the
   material gives (up to the error of a float, so the contract now asks for an unrounded `value`), whether the
-  material's kind is the design's `aggregation`, whether groups that each write a material add up to the whole, and
+  material's kind is the design's `aggregation`, whether groups that each write a material add up to the whole (a metric measured per group writes the whole's
+  `material` beside its `groups`, with no `value`), and
   whether the denominator the metrics share is the rows of the last step marked `"denominator"` (metrics of
   two denominators are not compared). A run with no closing call, and a
   metric with no `material`, say `not_checkable`; a `material` that does not read is a break (#468).

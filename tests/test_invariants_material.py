@@ -292,7 +292,9 @@ class TestTheGroupsAddUpToTheWhole:
     """US-5 AC 2: groups that split the whole add up to it."""
 
     def _metric(self, *groups: dict, **whole: Any) -> dict:
-        return _row(0.2, 60, 300, groups=list(groups), **whole)
+        # The contract's shape: a metric holds `groups`, never a `value` beside
+        # them, and the whole's figures stand in its `material`.
+        return {"material": _ratio(60, 300), "groups": list(groups), **whole}
 
     def test_groups_that_add_up_hold(self) -> None:
         metric = self._metric(_row(0.5, 50, 100), _row(0.05, 10, 200))
@@ -353,6 +355,46 @@ class TestTheGroupsAddUpToTheWhole:
         assert (
             _one(_layer_e({"rate": metric}), "groups_add_up").outcome is not_checkable
         )
+
+
+class TestAMetricMeasuredPerGroup:
+    """US-5 AC 2 and 3 in the shape the contract allows: `groups` and the whole's
+    `material`, and no `value` of the whole (notebook-contract)."""
+
+    def _metric(self, *groups: dict) -> dict:
+        return {"by": ["branch"], "material": _ratio(60, 300), "groups": list(groups)}
+
+    def _split(self) -> dict:
+        return self._metric(
+            _row(0.5, 50, 100, group=["a"]), _row(0.05, 10, 200, group=["b"])
+        )
+
+    def test_the_whole_material_is_not_computed_into_a_value(self) -> None:
+        result = _one(_layer_e({"rate": self._split()}), "material_value")
+        assert result.outcome is held
+        assert result.observed["materials"] == 2
+        assert result.observed["mismatched"] == 0
+
+    def test_groups_that_add_up_to_the_whole_hold(self) -> None:
+        result = _one(_layer_e({"rate": self._split()}), "groups_add_up")
+        assert result.outcome is held
+        assert result.observed == {"groups": 2, "sums_off": 0}
+
+    def test_a_group_dropped_unseen_breaks(self) -> None:
+        metric = self._metric(_row(0.5, 50, 100, group=["a"]))
+        result = _one(_layer_e({"rate": metric}), "groups_add_up")
+        assert result.outcome is broken
+
+    @pytest.mark.parametrize(("marked", "outcome"), [(300, held), (320, broken)])
+    def test_the_denominator_of_the_whole_is_the_marked_step(
+        self, marked: int, outcome: InvariantOutcome
+    ) -> None:
+        results = _layer_e({"rate": self._split()}, capture=_capture(marked))
+        assert _one(results, "denominator_rows").outcome is outcome
+
+    def test_a_metric_without_groups_still_needs_its_value(self) -> None:
+        metric = {"material": _ratio(60, 300)}
+        assert _one(_layer_e({"rate": metric}), "material_value").outcome is broken
 
 
 class TestTheDenominatorIsTheMarkedStep:

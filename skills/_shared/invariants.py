@@ -368,12 +368,25 @@ def _agree(stated: float | None, computed: float | None) -> bool:
     return math.isclose(stated, computed, rel_tol=1e-9, abs_tol=1e-12)
 
 
+def _whole_of_groups(row: Entry, entry: Entry) -> bool:
+    """Whether *row* is the whole of a metric measured per group.
+
+    The contract gives such a metric `groups` and no `value`: its `material`
+    holds the figures the groups add up to, and no value to compute again.
+    """
+    return row is entry and "value" not in entry and "groups" in entry
+
+
 def _material_value(entry: Entry, metric: Metric) -> Observed | None:
     try:
         designed: Aggregation | None = Aggregation(metric.aggregation)
     except ValueError:  # free text: the material's own kind is computed
         designed = None
-    rows = [row for row in _all_rows(entry) if "material" in row]
+    rows = [
+        row
+        for row in _all_rows(entry)
+        if "material" in row and not _whole_of_groups(row, entry)
+    ]
     if not rows:
         return None
     unreadable = mismatched = differs = unchecked = 0
