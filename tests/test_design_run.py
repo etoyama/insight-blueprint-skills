@@ -161,6 +161,21 @@ def _log(insight: Path, design_id: str) -> RunLog:
     return log
 
 
+_DEEP = '{"metrics": ' + '{"a": ' * 100_000 + "1" + "}" * 100_001
+
+
+def _decoder_stops_at_depth(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Have ``json.loads`` raise RecursionError on ``_DEEP``, as a decoder may."""
+    loads = json.loads
+
+    def stops(text: str | bytes, **kwargs: Any) -> Any:
+        if text == _DEEP:
+            raise RecursionError("maximum recursion depth exceeded")
+        return loads(text, **kwargs)
+
+    monkeypatch.setattr(json, "loads", stops)
+
+
 class TestTheRecord:
     def test_a_first_run_adds_run_one_with_the_three_digests(
         self, insight: Path, launched: Callable[..., Launch]
@@ -263,15 +278,31 @@ class TestTheRecord:
         assert _log(insight, design_id).run(1).verdict_digest
 
     def test_a_verdict_nested_too_deep_to_parse_still_counts_as_written(
-        self, insight: Path, launched: Callable[..., Launch]
+        self,
+        insight: Path,
+        launched: Callable[..., Launch],
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
+        # How deep the decoder reads depends on the interpreter's stack (3.14.0
+        # stops at 100 000 levels, 3.14.11 reads them), so it is made to stop.
+        _decoder_stops_at_depth(monkeypatch)
         design_id = _design(insight)
         _notebook(insight, design_id)
-        deep = '{"metrics": ' + '{"a": ' * 100_000 + "1" + "}" * 100_001
-        launched(insight, design_id, verdict=deep)
+        launched(insight, design_id, verdict=_DEEP)
         result = design_run.run_notebook(design_id, insight)
         assert result["wrote_verdict"] is True
         assert result["primary"] == []
+        assert _log(insight, design_id).run(1).verdict_digest
+
+    def test_a_verdict_nested_as_deep_as_any_decoder_stops_is_recorded(
+        self, insight: Path, launched: Callable[..., Launch]
+    ) -> None:
+        # Whether this interpreter reads it or not, the run is recorded.
+        design_id = _design(insight)
+        _notebook(insight, design_id)
+        launched(insight, design_id, verdict=_DEEP)
+        result = design_run.run_notebook(design_id, insight)
+        assert result["wrote_verdict"] is True
         assert _log(insight, design_id).run(1).verdict_digest
 
     def test_a_verdict_nested_deep_enough_to_parse_is_still_recorded(
@@ -1394,7 +1425,9 @@ def test_the_record_and_the_verdict_table_spell_the_same_judgments() -> None:
     assert set(get_args(Judgment)) == {word.value for word in MetricJudgment}
 
 
-def test_a_verdict_nested_too_deep_is_refused_as_one_that_does_not_parse() -> None:
-    deep = ("[" * 100_000 + "]" * 100_000).encode()
+def test_a_verdict_nested_too_deep_is_refused_as_one_that_does_not_parse(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _decoder_stops_at_depth(monkeypatch)
     with pytest.raises(ValueError, match="v.json is not valid JSON"):
-        parse_verdict(deep, "v.json")
+        parse_verdict(_DEEP.encode(), "v.json")
