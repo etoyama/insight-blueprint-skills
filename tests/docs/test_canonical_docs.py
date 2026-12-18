@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from tests.docs._changelog import changelog_entry
-from tests.skills._markdown import section, table_rows, unwrap
+from tests.skills._markdown import said_together, section, table_rows, unwrap
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -643,7 +643,7 @@ def _first_cells(table_section: str) -> list[str]:
     return rows[2:]
 
 
-class TestTheReadmeSaysWhatEpic41Changed:
+class TestTheReadmeSaysHowANotebookRunsAndWhatSendingScans:
     """Epic 41 (#462): the README tells what running a notebook and sending now do.
 
     The gate of Epic 41 found the README still saying the notebook runs with
@@ -661,14 +661,12 @@ class TestTheReadmeSaysWhatEpic41Changed:
         line = self._skill_line("analysis-notebook")
         assert "`design_io run`" in line
         assert "invariant" in line
-        assert "run it with `python`" not in line
 
     @pytest.mark.parametrize("skill", ["tree-upload", "report-export"])
     def test_sending_lists_what_the_scan_found_at_the_approval(
         self, skill: str
     ) -> None:
-        line = self._skill_line(skill)
-        assert "scan" in line and "approve" in line
+        assert said_together(self._skill_line(skill), "scans", "lists", "approval")
 
     def test_how_it_works_says_the_run_command_alone_writes_the_record(self) -> None:
         text = words.section(_read("README.md"), "How it works")

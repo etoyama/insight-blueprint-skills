@@ -731,13 +731,23 @@ class TestALocalSource:
         source = {"type": "csv", "connection": {"file_path": "data/loop.csv"}}
         assert not source_probe.is_local_source(source, root)
 
-    def test_a_loop_of_links_as_python_3_11_reports_it_is_not_local(
+    def test_a_loop_of_links_as_python_3_11_reports_it_is_unreadable(
         self, root: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         # Path.resolve raises RuntimeError for a loop before Python 3.13.
-        def looped(*_: object) -> Path:
-            raise RuntimeError("Symlink loop from 'data/loop.csv'")
+        resolve = Path.resolve
 
-        monkeypatch.setattr(source_probe, "_local_path", looped)
-        source = {"type": "csv", "connection": {"file_path": "data/a.csv"}}
+        def looped(self: Path, strict: bool = False) -> Path:
+            if self.name == "loop.csv":
+                raise RuntimeError(f"Symlink loop from '{self}'")
+            return resolve(self, strict=strict)
+
+        # The file is there, so only the loop can make it unreadable.
+        (root / "data" / "loop.csv").write_text("a\n1\n", encoding="utf-8")
+        source = {"type": "csv", "connection": {"file_path": "data/loop.csv"}}
+        assert source_probe.is_local_source(source, root)
+        monkeypatch.setattr(Path, "resolve", looped)
         assert not source_probe.is_local_source(source, root)
+        probe = probe_source("s", source, root)
+        assert probe.not_probed is not None
+        assert probe.not_probed.reason is NotProbedReason.unreadable

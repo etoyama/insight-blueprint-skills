@@ -307,7 +307,11 @@ def _local_file(written: object, root: Path, *, from_catalog: bool = True) -> Pa
     if not isinstance(written, str) or not written:
         raise _Refused(NotProbedReason.unsupported)
     # No expansion of "~": a catalog names a file of the project, not of a home.
-    path = (root / written).resolve()
+    try:
+        path = (root / written).resolve()
+    # A loop of links: Path.resolve raises RuntimeError for one before 3.13.
+    except RuntimeError as error:
+        raise _Refused(NotProbedReason.unreadable) from error
     if from_catalog:
         inside = root.resolve()
         if not path.is_relative_to(inside):
@@ -721,8 +725,7 @@ def is_local_source(source: Mapping[str, Any], root: Path) -> bool:
     try:
         _local_path(source, connection, root)
     # ValueError: a path with a NUL character, which no file has.
-    # RuntimeError: a loop of links, as Path.resolve reports it before 3.13.
-    except (_Refused, OSError, ValueError, RuntimeError):
+    except (_Refused, OSError, ValueError):
         return False
     return True
 
