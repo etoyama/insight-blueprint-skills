@@ -192,9 +192,9 @@ data_scope:
   max_dropped_share: 0.1
 ```
 
-`design_io update` replaces `data_scope` whole, so a change to any key of it passes the whole
-`data_scope`, with every key that stays, the declared keys too: a key left out is removed from the
-design.
+A change of `data_scope` passes the three sentences and any key it changes: `design_io update` keeps
+each declared key the change does not pass, at its value on file. To remove a declared key, pass it as
+`null`: `null` removes it from the design. Any other key of `data_scope` goes as the change passes it.
 
 Changing the declaration, by adding a key or changing a value, changes the design, so the
 computation check and the precheck read as not done after it. Run them again; do not report them as

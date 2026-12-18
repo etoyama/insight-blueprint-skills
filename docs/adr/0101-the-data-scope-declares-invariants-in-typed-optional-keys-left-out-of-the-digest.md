@@ -155,6 +155,9 @@ Story 41.2（[#465](https://github.com/etoyama/insight-blueprint-skills/issues/4
 5. 層 E が計算し直せる集約の種類は `ratio`（分子 ÷ 分母）・`mean`（合計 ÷ 件数）・`sum`（合計）・`count`（件数）の4つである（`Aggregation`）。
    分析設計の `Metric.aggregation` は自由な文字のままで、この4つのどれかと同じ文字のときだけ、verdict の材料の種類と照らす。
 6. 値の材料（`MetricMaterial`）は、verdict の指標と群の行が `material` に任意で持つ。集約の種類と、その種類に要る数（`ratio` は `numerator` と `denominator`、`mean` は `total` と `count`、`sum` は `total`、`count` は `count`）を持つ。
+7. `design_io update` と `design_io self-check` は、変更の `data_scope` が渡さなかった宣言のキー（`DECLARED_KEYS`）を、今の値のまま残す（`skills/_shared/design_io.py::_keeping_the_declaration`）。
+   宣言のキーを消すときは `null` で渡す。宣言のキー以外（3つの文、機械が読まないキー）は、今までどおり渡した値で置き換える。
+   Epic 41 のゲートで改めた（2026-12-18 Eiji が PM セッションで承認）。改める前は `data_scope` を丸ごと置き換え、3つの文だけを渡すと宣言が消えた。
 
 ## Consequences
 
@@ -171,7 +174,9 @@ Story 41.2（[#465](https://github.com/etoyama/insight-blueprint-skills/issues/4
 - `Metric.aggregation` の綴りの揺れ（大文字、空白、`average`）は照らされない。
 - 中央値、分位点、回帰の係数のように材料で書けない指標は、層 E の外に残る。
 - 保存済みの分析設計が、足したキーに明示の `null` を書いていると（`period_start: null` など）、digest が変わる。足す前は知らないキーの `null` が hash に入っていて、今は落ちるためである。変更前と変更後のコードで比べて確かめた。キーを書いていない分析設計（US-3 AC 4）には当たらない。
-- `design_io update` と `design_io self-check` は `data_scope` を丸ごと置き換える。3つの文だけを渡すと、宣言のキーは分析設計から消える。直しの記録には残るが、`grain_keys` と `denominator_count` だけを宣言した分析設計では、範囲を変えた印が付かない。Story 41.2 のレビューが、実際に流して見つけた。この決定では、`skills/analysis-auto/references/handover.md` と `skills/analysis-design/SKILL.md` に「丸ごと渡す」と書いて抑えるだけで、命令は変えない。キーごとに合わせて置き換える形にするかは、宣言を画面に出す Story 41.11 の後に決める。
+- 宣言のキーは、`null` で渡さない限り消えない（7）。宣言を消したいエージェントが、キーを省くだけで消えたと思うと、宣言は残る。分析ノートの手法の節に残った宣言が出るので、読めば気づける。
+  機械が読まないキー（綴りの違うキー、文で書いた `period`）は今も丸ごと置き換えなので、3つの文だけを渡すと消える。直しの記録には残る。
+  改める前（Story 41.2 のレビューが見つけた、3つの文だけを渡すと宣言が消え、`grain_keys` と `denominator_count` だけを宣言した分析設計では範囲を変えた印も付かない形）は、7 で塞いだ。
 - 日付の欄は、整数の unix 時刻（`1743465600`）も日付として受ける。pydantic の日付の読み方による。YAML で書く形では起きにくいので、拒まない。
 - 分析者に見せる言葉で、宣言のキーの直しを呼ぶ語（`precheck_words.py` の `_CHANGE_LABELS`）は、この決定では足さない。Story 41.11 が足すまで、キーの名前がそのまま出る。
 

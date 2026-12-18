@@ -796,6 +796,7 @@ Story の実装に合わせて書く。
 - Affected modules: `skills/analysis-auto/references/handover.md`、`skills/analysis-design/SKILL.md`、`tests/skills/test_data_scope_declaration_structure.py`
 - Alternatives considered: `design_io update` が `data_scope` をキーごとに合わせる（更新の決まりを変えるので ADR が要る。`design_io.py` を 41.1 と同じ波で触ることになる）。消えた宣言のキーに範囲を変えた印を付ける（判断D と US-3 AC 5 に反する）。
 - Consequences: 文を読まずに3つの文だけを渡したエージェントは、今も宣言を消せる。消えたことは直しの記録に残る。宣言を画面に出す 41.11 の後に、分析ノートで宣言が消えたことが見えるかを確かめ、足りなければ命令を変える。
+- 改めた（2026-12-18、Epic のゲート。Eiji が PM セッションで承認）: 命令を変えた。`design_io update` と `design_io self-check` は、変更の `data_scope` が渡さなかった宣言のキーを今の値のまま残し、`null` で渡したキーを消す（ADR-0101 の 7）。skill の文書は「丸ごと渡す」をやめ、宣言のキーを消すときは `null` で渡すと書く。宣言のキー以外は今までどおり丸ごと置き換える。
 
 ### Decision: layer-a-gives-one-result-per-metric-of-the-design
 

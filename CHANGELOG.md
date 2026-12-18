@@ -101,7 +101,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it is saved; a key the plugin does not know is kept as before, and `period` stays a sentence. A design that
   writes none of the keys keeps its digest, so a saved computation check and precheck still read as done. A
   fix of `grain_keys` or `denominator_count` under a lens other than `data_fit` leaves no `scope_changed`
-  mark. Nothing evaluates the declarations yet (ADR-0101).
+  mark. A change of `data_scope` through `design_io update` or `design_io self-check` keeps each declared key
+  it does not pass; a declared key passed as `null` is removed. Nothing evaluates the declarations yet
+  (ADR-0101).
 - **A metric of a verdict may hold the `material` of its value.** `material` names the `aggregation`
   (`ratio`, `mean`, `sum` or `count`) and the figures that kind needs. A metric of a design names the same
   word in `aggregation` when its value can be computed again. Nothing computes it again yet (ADR-0101).

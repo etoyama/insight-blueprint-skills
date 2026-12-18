@@ -98,8 +98,8 @@ echo '{"data_scope": {"population": "2025年度に取り置いた本", "grain": 
 design_io transition --id LIB-H03 --target in_review
 ```
 
-`design_io update` replaces `data_scope` whole. For a design that declares keys beyond the three
-sentences, put every key that stays in the value: a key left out is removed from the design.
+`design_io update` keeps each declared key of `data_scope` that the change does not pass, at its
+value on file. To remove a declared key, pass it as `null`: `null` removes it from the design.
 
      `/analysis-design` Step 3b says how a field is changed: a change a comment asks for is
      written with `design_io update`. When a comment does not say what
@@ -310,7 +310,7 @@ design_io probe --id LIB-H04
 echo '{"items": [{"lens": "denominator", "result": "agrees"}, {"lens": "grain", "result": "agrees"}, {"lens": "primary_metric", "result": "agrees"}, {"lens": "data_fit", "result": "fixed", "note": "lib_holds の ready_on は 2025-10-01 から 2026-03-31 までしか無いので、対象をその期間に直した", "changes": {"data_scope": {"population": "2025年10月から2026年3月までに取り置いた予約", "grain": "本1冊", "denominator": "予約が2件以上ついた本"}}}, {"lens": "census_inference", "result": "agrees"}]}' | design_io self-check --id LIB-H04
 ```
 
-The `data_scope` of this example is the whole of it: the design declares no key beyond the three sentences.
+The example passes the three sentences only: a declared key the design holds stays as it is.
 
 - Run `design_io probe --id {design_id}`. It reads every source of the design in its own
   process and returns, for each, the row count and, column by column, the range of its
@@ -357,9 +357,9 @@ The `data_scope` of this example is the whole of it: the design declares no key 
   and after. Never write such a fix with `design_io update`: the record would keep nothing of it,
   and no mark would show that the scope changed. Never write a value before or after, or a
   mark, yourself.
-- A fix of `data_scope` is written as the whole `data_scope`: put in every key that stays, the
-  declared keys (`grain_keys`, `period_column`, `ranges` and the others) too, because a key left
-  out is removed from the design and recorded as a fix.
+- A fix of `data_scope` passes the three sentences and the keys it changes: the command keeps each
+  declared key (`grain_keys`, `period_column`, `ranges` and the others) it does not pass. To remove
+  a declared key, pass it as `null`: `null` removes it from the design, recorded as a fix.
 - A period, a population or a column the data does not hold is fixed under `data_fit`:
   narrow the design to what the data holds. The command marks such a design, and a design
   whose sources or `data_scope` a fix changed (any key but the four that say how a row is

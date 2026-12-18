@@ -59,15 +59,15 @@ class TestTheDesignSkillSaysHowToDeclare:
         assert said_together(text, "`grain_key`", "declares nothing")
         assert "grain_key" not in DECLARED_KEYS
 
-    def test_a_change_of_the_scope_passes_every_key_that_stays(self) -> None:
+    def test_a_change_of_the_scope_keeps_the_declared_keys_it_does_not_pass(
+        self,
+    ) -> None:
+        # ADR-0101 7: the command keeps them; null removes one.
+        text = unwrap(_declaration())
         assert said_together(
-            _declaration(),
-            "`design_io update`",
-            "whole",
-            "every key",
-            "left out",
-            "removed",
+            text, "`design_io update`", "keeps", "declared key", "does not pass"
         )
+        assert said_together(text, "`null`", "removes")
 
     def test_a_changed_declaration_reads_as_not_done(self) -> None:
         assert said_together(
@@ -179,15 +179,12 @@ class TestTheHandoverNamesTheFourCountingKeys:
     def _procedure(self) -> str:
         return unwrap(HANDOVER.read_text(encoding="utf-8"))
 
-    def test_a_fix_of_the_scope_passes_every_key_that_stays(self) -> None:
-        assert said_together(
-            self._procedure(),
-            "`data_scope`",
-            "whole",
-            "every key",
-            "left out",
-            "removed",
-        )
+    def test_a_fix_of_the_scope_keeps_the_declared_keys_it_does_not_pass(
+        self,
+    ) -> None:
+        text = self._procedure()
+        assert said_together(text, "`data_scope`", "keeps", "declared key")
+        assert said_together(text, "`null`", "removes")
 
     def test_the_four_keys_are_named(self) -> None:
         assert said_together(
