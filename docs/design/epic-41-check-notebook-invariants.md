@@ -360,6 +360,7 @@ flowchart TD
   対話エージェントが任せる前に答えを計算しない（[ADR-0093](../adr/0093-the-dialogue-agent-may-see-the-data-before-the-check-but-not-the-answer.md)）ことにも触れない。
   回帰の係数のように材料で書けない指標は、層 E の外に置く。
 - 同じエージェントにもう1本の式を書かせても、検算にならない。仕様の読み違えは両方の式に同じく入る。
+- 手元の DuckDB のファイルでも、中のビューが外の場所を読むなら、層 D の走らせ直しはそこを読む。残る穴として [ADR-0104 の Negative](../adr/0104-the-check-runs-a-notebook-of-local-sources-again-first.md#negative) に書いた。
 
 ### 失敗の扱い
 

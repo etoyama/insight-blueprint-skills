@@ -187,6 +187,7 @@ notebook を走らせる手順（skill の文）を命令に切り替えるこ�
 - Bash からの書き込みは止めない。エージェントが今のファイルの digest を計算して実行の記録を作ると、見つけられない。
   実行の記録を消すことも止めない。消すと、直す前の実行が無くなる。verdict があるのに記録が無い分析は、点検が食い違いにする（Story 41.6）。
 - notebook のコードが `capture.json` を直接書ける。層 C の結果と段の記録は、notebook の申告である。
+  notebook は `channel.hand_over` か `capture.json` で、層 C の不変条件を成り立ったと書ける。この危険は受け入れる。
   層 A・E と、層 B のうち notebook のコードを読む部分は命令の側で評価するので、ここには入らない。
 - 許可リストに無いパッケージでも、dev の dependency group にあるもの（scikit-learn、statsmodels）は import できる。
   この ADR は塞がない。許可リストの外の import を止めるのは、今までどおり `/premortem` の確認とエージェントの手順である。

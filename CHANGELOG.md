@@ -132,6 +132,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keeps a run before a fix as its base; while it is true, a delegated judgment sets the analysis aside with the
   `line` of each difference instead of computing it again, so the notebook stays as fixed
   ([ADR-0103](docs/adr/0103-a-delegated-conclusion-waits-for-numbers-that-held.md), #472).
+- **After an upgrade from v0.27, a delegated analysis whose notebook ran before it holds no run on record.**
+  Its notebook ran before the record of the runs existed, so its check reads 「数の確かめ」 as a difference, a
+  delegated conclusion is refused, and a delegated `endings` sets it aside as 「まだ使わない」. It stays so until
+  the notebook is run again with `design_io run` (#462).
 - **The section 「任されて決めたこと」 of the issue tree page says レビュー and reads a set-aside judgment first.**
   Its column and its lines say 「レビュー」 where they said 「確かめ」, so the page keeps 「数の確かめ」 for the
   invariants alone. A judgment that set an analysis aside under a delegated `endings` is listed with the judgments
