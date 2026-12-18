@@ -12,18 +12,17 @@ from __future__ import annotations
 
 import pytest
 
+from insight_blueprint.models.design import DECLARED_KEYS
 from insight_blueprint.models.precheck import (
     FieldChange,
     NotProbed,
     NotProbedReason,
     SelfCheckLens,
 )
+from skills._shared.declared_words import DECLARED_WORDS, NOT_WRITTEN
 from skills._shared.design_precheck import FIXABLE_FIELDS
 from skills._shared.handover import HandoverRow
-from skills._shared.handover_words import (
-    HANDOVER_ROW_WORDS,
-    NOT_WRITTEN,
-)
+from skills._shared.handover_words import HANDOVER_ROW_WORDS
 from skills._shared.precheck_words import (
     LENS_WORDS,
     RESULT_WORDS,
@@ -123,6 +122,72 @@ class TestAFix:
         self, field: str
     ) -> None:
         assert change_label(field) != field
+
+    @pytest.mark.parametrize("key", DECLARED_KEYS)
+    def test_a_declared_key_is_named_as_the_note_names_it(self, key: str) -> None:
+        # Epic 41 US-3 AC 6: a data_fit fix of a key reads as the note says it.
+        assert change_label(f"data_scope.{key}") == DECLARED_WORDS[key]
+
+    def test_a_fix_of_a_declared_key_says_its_values_as_the_note_does(self) -> None:
+        change = FieldChange(
+            field="data_scope.denominator_count",
+            before={"expected": 12000, "tolerance": 0.05},
+            after={"expected": 9000, "tolerance": 0.05},
+        )
+
+        assert change_texts(change) == (
+            ("12,000件（許容幅 ±5%）",),
+            ("9,000件（許容幅 ±5%）",),
+        )
+
+    def test_a_fix_of_the_whole_scope_names_each_key_a_sentence_apart(
+        self,
+    ) -> None:
+        # A value holds 「、」 itself (two grain keys), so the keys part by 「。」.
+        change = FieldChange(
+            field="data_scope",
+            before={"population": "p", "grain_keys": ["a", "b"], "period": "2024"},
+            after={"population": "p", "ranges": {"days": {"min": 0}}},
+        )
+
+        assert change_texts(change) == (
+            ("対象: p。粒度のキー: a、b。period: 2024",),
+            ("対象: p。値域: days は 0 以上",),
+        )
+
+    def test_a_sentence_that_ends_its_own_way_is_not_parted_twice(self) -> None:
+        change = FieldChange(
+            field="data_scope",
+            before={"population": "p。", "extra": {"a": 1}},
+            after={"population": "q"},
+        )
+
+        assert change_texts(change) == (
+            ('対象: p。extra: {"a": 1}',),
+            ("対象: q",),
+        )
+
+    def test_a_key_the_scope_keeps_unread_is_named_as_the_note_names_it(
+        self,
+    ) -> None:
+        assert change_label("data_scope.period") == "period"
+
+    def test_a_fix_of_the_grain_keys_says_them_whole_as_the_note_does(
+        self,
+    ) -> None:
+        change = FieldChange(
+            field="data_scope.grain_keys", before=["a"], after=["a", "b"]
+        )
+
+        assert change_texts(change) == (("a",), ("a、b",))
+
+    def test_grain_keys_written_first_say_none_were_before(self) -> None:
+        change = FieldChange(
+            field="data_scope.grain_keys", before=None, after=["a", "b"]
+        )
+
+        # A cell of the table of fixes: no full stop.
+        assert change_texts(change) == (("書かれていない",), ("a、b",))
 
     def test_a_field_without_a_word_is_named_as_written(self) -> None:
         assert change_label("methodology.window") == "methodology.window"

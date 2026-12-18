@@ -28,6 +28,7 @@ from skills._shared.design_note_check import (
     NoteCheck,
     check_summary,
 )
+from tests._runs import record_run as _record_run
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 NOTEBOOK = (
@@ -103,8 +104,13 @@ def _save_result(
     notebook: str = NOTEBOOK,
     *,
     not_saved: tuple[str, ...] = (),
+    run: bool = True,
 ) -> Path:
-    """Write the notebook, the verdict and each figure it lists but *not_saved*."""
+    """Write the notebook, the verdict and each figure it lists but *not_saved*.
+
+    With *run*, the record of the runs holds one run of these very files, as
+    ``design_io run`` leaves it.
+    """
     notebooks = insight / "notebooks"
     (notebooks / f"{design_id}.py").write_text(notebook, encoding="utf-8")
     verdict = VERDICT if verdict is None else verdict
@@ -113,6 +119,8 @@ def _save_result(
             (notebooks / figure["file"]).write_bytes(PNG)
     path = notebooks / f"{design_id}_verdict.json"
     path.write_text(json.dumps(verdict), "utf-8")
+    if run:
+        _record_run(insight, design_id)
     return path
 
 
@@ -142,7 +150,15 @@ def _code_items(
     # The figures the verdict lists are on file, as a notebook that ran leaves them.
     _save_result(insight, design_id, verdict)
     notebooks = insight / "notebooks"
-    items = design_check.code_items(design, verdict, notebook, notebooks)
+    items = design_check.code_items(
+        design,
+        verdict,
+        notebook,
+        notebooks,
+        log=None,
+        current=False,
+        code_current=False,
+    )
     return {item.subject: item for item in items}
 
 
@@ -153,6 +169,31 @@ def _json(reading: design_check.CheckReading) -> dict:
 
 def _record_path(insight: Path, design_id: str) -> Path:
     return insight / "designs" / f"{design_id}_check.yaml"
+
+
+class TestTheMaterialOfAValueIsNotRead:
+    """A metric may hold the material of its value (Epic 41); this check reads names."""
+
+    def test_a_verdict_with_material_gives_the_items_of_one_without(
+        self, tmp_path: Path
+    ) -> None:
+        material = {"aggregation": "mean", "total": 4.2, "count": 2}
+        metrics = {
+            name: {**metric, "material": material}
+            for name, metric in VERDICT["metrics"].items()
+        }
+        bases = []
+        for name in ("a", "b"):
+            base = tmp_path / name / ".insight"
+            (base / "designs").mkdir(parents=True)
+            (base / "notebooks").mkdir()
+            bases.append(base)
+        with_material = _code_items(bases[0], VERDICT | {"metrics": metrics})
+        without = _code_items(bases[1], VERDICT)
+        assert {k: v.model_dump() for k, v in with_material.items()} == {
+            k: v.model_dump() for k, v in without.items()
+        }
+        assert with_material[CheckSubject.metrics].result is CheckResult.agrees
 
 
 class TestTheCodeLooksAtTheMetrics:
@@ -243,13 +284,12 @@ class TestTheCodeLooksAtTheOrderOfTheCells:
         assert item.result is CheckResult.not_checkable
         assert item.note
 
-    def test_the_code_gives_its_three_subjects_and_no_other(
-        self, insight: Path
-    ) -> None:
+    def test_the_code_gives_its_four_subjects_and_no_other(self, insight: Path) -> None:
         assert set(_code_items(insight, VERDICT)) == {
             CheckSubject.metrics,
             CheckSubject.figures,
             CheckSubject.cells,
+            CheckSubject.invariants,
         }
 
 
@@ -284,7 +324,7 @@ class TestTheCodeReadsTheResultAsTheNoteShowsIt:
 class TestCheckWritesTheRecord:
     """US-4 AC 1: one record per design, one result per subject."""
 
-    def test_a_confirmation_gets_all_nine_subjects(self, insight: Path) -> None:
+    def test_a_confirmation_gets_all_ten_subjects(self, insight: Path) -> None:
         design_id = _confirmation(insight)
         _save_result(insight, design_id)
         design_check.record_check(design_id, _payload(insight, design_id), insight)
@@ -304,7 +344,7 @@ class TestCheckWritesTheRecord:
         design_check.record_check(design_id, payload, insight)
         record = design_io.read_yaml(_record_path(insight, design_id))
         assert "criterion" not in [i["subject"] for i in record["items"]]
-        assert len(record["items"]) == 8
+        assert len(record["items"]) == 9
 
     def test_the_differences_come_back(self, insight: Path) -> None:
         design_id = _confirmation(insight)
@@ -325,6 +365,7 @@ class TestCheckWritesTheRecord:
             == {
                 "subject": "grain",
                 "label": "粒度",
+                "line": "粒度: per visit",
             }
             | grain
         )
@@ -359,7 +400,7 @@ class TestCheckRefusesWhatItCannotRecord:
             design_check.record_check(design_id, payload, insight)
         assert not _record_path(insight, design_id).exists()
 
-    @pytest.mark.parametrize("subject", ["metrics", "figures", "cells"])
+    @pytest.mark.parametrize("subject", ["metrics", "figures", "cells", "invariants"])
     def test_the_reader_cannot_answer_what_the_code_looks_at(
         self, insight: Path, subject: str
     ) -> None:
@@ -476,6 +517,124 @@ class TestCheckRefusesWhatItCannotRecord:
             design_check.record_check("LIB-H09", _payload(insight, "LIB-H09"), insight)
 
 
+class TestTheCheckReadsTheRecordOfTheRuns:
+    """Epic 41 US-1 AC 2, US-3 AC 4: the item of the invariants comes from the runs."""
+
+    def test_a_run_of_these_files_that_held_agrees(self, insight: Path) -> None:
+        design_id = _confirmation(insight)
+        _save_result(insight, design_id)
+        reading = design_check.record_check(
+            design_id, _payload(insight, design_id), insight
+        )
+        items = {i["subject"]: i for i in _json(reading)["items"]}
+        assert items["invariants"]["result"] == "agrees"
+        assert items["invariants"]["label"] == "数の確かめ"
+
+    def test_a_verdict_without_a_run_on_record_differs(self, insight: Path) -> None:
+        design_id = _confirmation(insight)
+        _save_result(insight, design_id, run=False)
+        reading = design_check.record_check(
+            design_id, _payload(insight, design_id), insight
+        )
+        [difference] = _json(reading)["differences"]
+        assert difference["subject"] == "invariants"
+        assert "実行し直すと確かめられる" in difference["note"]
+        assert "cell" not in difference
+
+    def test_a_run_of_other_files_differs(self, insight: Path) -> None:
+        design_id = _confirmation(insight)
+        path = _save_result(insight, design_id)
+        path.write_text(json.dumps(VERDICT | {"conclusion": "by hand"}), "utf-8")
+        reading = design_check.record_check(
+            design_id, _payload(insight, design_id), insight
+        )
+        assert [d["subject"] for d in _json(reading)["differences"]] == ["invariants"]
+
+    def test_a_run_added_after_the_check_leaves_it_not_done(
+        self, insight: Path
+    ) -> None:
+        # The run may leave the verdict byte for byte as it was: the item read
+        # then would say there is no run.
+        design_id = _confirmation(insight)
+        _save_result(insight, design_id, run=False)
+        design_check.record_check(design_id, _payload(insight, design_id), insight)
+        _record_run(insight, design_id)
+        assert design_check.check_reading(design_id, insight).checked is False
+
+    def test_any_run_added_after_the_check_leaves_it_not_done(
+        self, insight: Path
+    ) -> None:
+        # The check names the latest run it read by its number, not by the
+        # words of its item: a plugin that words the item otherwise leaves the
+        # checks on record done.
+        design_id = _confirmation(insight)
+        _save_result(insight, design_id)
+        design_check.record_check(design_id, _payload(insight, design_id), insight)
+        assert design_check.check_reading(design_id, insight).checked is True
+        _record_run(insight, design_id)
+        assert design_check.check_reading(design_id, insight).checked is False
+
+    def test_the_words_of_the_item_on_record_do_not_decide_whether_it_is_done(
+        self, insight: Path
+    ) -> None:
+        design_id = _confirmation(insight)
+        _save_result(insight, design_id)
+        design_check.record_check(design_id, _payload(insight, design_id), insight)
+        record = design_io.read_yaml(_record_path(insight, design_id))
+        for item in record["items"]:
+            if item["subject"] == "invariants":
+                item["note"] = "worded by an earlier plugin"
+        atomic_write_yaml(_record_path(insight, design_id), record)
+        assert design_check.check_reading(design_id, insight).checked is True
+
+    def test_a_record_saved_before_the_invariants_stays_done(
+        self, insight: Path
+    ) -> None:
+        design_id = _confirmation(insight)
+        _save_result(insight, design_id, run=False)
+        design_check.record_check(design_id, _payload(insight, design_id), insight)
+        record = design_io.read_yaml(_record_path(insight, design_id))
+        record["items"] = [i for i in record["items"] if i["subject"] != "invariants"]
+        atomic_write_yaml(_record_path(insight, design_id), record)
+        reading = design_check.check_reading(design_id, insight)
+        assert reading.checked is True
+        assert len(_json(reading)["items"]) == 9
+
+
+class TestTheReadingSaysWhetherTheLatestRunHasABaseRun:
+    """ADR-0103 6: a delegated compute again waits while a run before a fix is kept.
+
+    ``has_base_run`` reads the base run ``design_io run`` prints for the latest
+    run, so the dialogue agent reads the case from the output (FLOW-0027).
+    """
+
+    def test_a_latest_run_with_a_base_run_has_one(self, insight: Path) -> None:
+        design_id = _confirmation(insight)
+        _save_result(insight, design_id, run=False)
+        _record_run(insight, design_id, base_run=1)
+
+        assert _json(design_check.check_reading(design_id, insight))["has_base_run"]
+
+    def test_a_latest_run_without_a_base_run_has_none(self, insight: Path) -> None:
+        design_id = _confirmation(insight)
+        _save_result(insight, design_id)
+
+        reading = design_check.record_check(
+            design_id, _payload(insight, design_id), insight
+        )
+
+        assert _json(reading)["has_base_run"] is False
+
+    def test_no_run_on_record_has_none(self, insight: Path) -> None:
+        design_id = _confirmation(insight)
+        _save_result(insight, design_id, run=False)
+
+        assert (
+            _json(design_check.check_reading(design_id, insight))["has_base_run"]
+            is False
+        )
+
+
 class TestTheReaderTellsWhetherTheCheckIsDone:
     """US-4 AC 5: done only for the verdict that is there now."""
 
@@ -493,6 +652,7 @@ class TestTheReaderTellsWhetherTheCheckIsDone:
             "checked_by": None,
             "items": [],
             "differences": [],
+            "has_base_run": False,
         }
 
     def test_a_verdict_not_yet_checked(self, insight: Path) -> None:
@@ -520,7 +680,7 @@ class TestTheReaderTellsWhetherTheCheckIsDone:
         reading = design_check.check_reading(design_id, insight)
         assert _json(reading) == _json(written)
         assert _json(reading)["checked"] is True
-        assert len(_json(reading)["items"]) == 9
+        assert len(_json(reading)["items"]) == 10
 
     def test_a_changed_verdict_reads_as_not_checked(self, insight: Path) -> None:
         design_id = _confirmation(insight)
@@ -631,6 +791,9 @@ class TestTheReaderTellsWhetherTheCheckIsDone:
         assert (
             _json(reading)["checked"] is False and _json(reading)["differences"] == []
         )
+        # The design changed, so the notebook runs again before it is checked
+        # again (Epic 41 US-3 AC 3).
+        _record_run(insight, design_id)
         again = design_check.record_check(
             design_id, _payload(insight, design_id), insight
         )

@@ -4,9 +4,9 @@ version: "1.0.0"
 description: |
   Uploads the HTML view of a theme's question tree to the host's Artifact as a new page that only you can see until you share it.
   The page carries the analysis note of every design of the theme under the tree, as one file.
-  Makes the view with `tree_io render`, lists the file it would send, and sends it only after you
-  approve. Needs the host's Artifact feature; without it nothing is sent and the HTML stays on
-  this machine.
+  Makes the view with `tree_io render`, lists the file it would send beside what a scan of it
+  finds (credentials, personal data, small groups), and sends it only after you approve. Needs
+  the host's Artifact feature; without it nothing is sent and the HTML stays on this machine.
   Triggers: "ツリーをアップロード", "論点ツリーを Artifact で", "ツリーの図を渡したい",
   "upload the tree", "tree upload".
 disable-model-invocation: true
@@ -52,8 +52,8 @@ The skill never updates an existing Artifact and never shares one.
    "このテーマには論点ツリーがない。/analysis-framing {theme_id} で作ろう" → exit.
 3. Run `tree_io render --theme {theme_id} --upload`. It writes the HTML to send from the
    canonical tree (`.insight/themes/{theme_id}_tree_upload.html`) and prints its `path`;
-   that path is the only file this skill sends. Keep `delegated_stated` from the same JSON for
-   the gate in Step 3. The page holds no line said to the customer,
+   that path is the only file this skill sends. Keep `delegated_stated` and `scan` from the same
+   JSON for the gate in Step 3. The page holds no line said to the customer,
    no question the customer may ask and no warning: code leaves them out (ADR-0081 7), so
    take nothing out yourself. The page on this machine (`{theme_id}_tree.html`) keeps them. If it exits
    non-zero (for example, a linked design is gone, or a note cannot be built), show stderr,
@@ -92,6 +92,10 @@ one message:
 任されて「言える」と決めた文が {delegated_count} 件ある。あなたが言い切ると選んだ文ではないので、送る前に読んでほしい。
 - {text}
 
+送る前に、送るファイルを機械的に調べた。外に出してはいけない値かもしれない文字と、人数の少ない群が、次の所にある。値はここに出さず、先頭の数文字だけを出す。送る前に、その場所を開いて確かめてほしい。行番号が見えないとき（ブラウザで開いた HTML など）は、先頭の文字で検索して探してほしい。
+- {text}
+形だけで探すので、ID や数の列、0 で始まる日付を、個人番号や電話番号と取り違えることがある。図の画像の中の文字と、日本語の氏名、社員番号、区切りの無い電話番号は調べていない。
+
 Artifact にアップロードする。送るファイルは次のとおり。
 
 - 論点ツリーの HTML（分析ノートを含む）: {path}
@@ -114,6 +118,21 @@ notebook の .py・verdict・notebook の HTML のファイルは送らない。
   `delegated_stated`, in its order, with its `text`. Never pick, add or drop a sentence yourself:
   the code decides which sentences go here. When `delegated_stated` is empty, leave out these lines,
   and the message starts with the line after them.
+- The lines from the one that starts 「送る前に、送るファイルを機械的に調べた。」 list what the
+  scan of the command found in the file to send: text in the shape of a password, an API key,
+  personal data or a connection value, and groups measured on few observations (Epic 41 US-4).
+  The list holds one line per entry of `scan`, in its order, with its `text`. Do not count the
+  lines in the lead: one place can hold two kinds, which are two lines.
+  Never pick, add or drop a line of the scan yourself, and never scan or count anything
+  yourself: the code decides which lines go here.
+  Never show or repeat a value the scan found, not even when the analyst asks for it: the code
+  keeps only its first characters, and the analyst opens the place to read it.
+  When `scan` is empty, show this one line in place of the three lines:
+  「送る前に、送るファイルを機械的に調べ、外に出してはいけない値かもしれない文字と、人数の少ない群を探したが、見つからなかった。文字として探したのは、パスワードや API キー、メールアドレス・電話番号・個人番号、利用者名を含むパスや社内のホスト名の形をした文字だ。図の画像の中の文字と、日本語の氏名、社員番号、区切りの無い電話番号は調べていない。」
+- The scan changes nothing: never change, mask or leave out anything of the file because of
+  what it lists, and send the file as the command wrote it.
+  Whatever `scan` lists, ask the question: whether to send is the analyst's answer
+  ([ADR-0016](../../docs/adr/0016-approval-before-external-send.md)).
 
 Then wait for the analyst's answer. Until the analyst approves, make no call that publishes or
 writes an Artifact. Reading the tool's own guidance is fine.

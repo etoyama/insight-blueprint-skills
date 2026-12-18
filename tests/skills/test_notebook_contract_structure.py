@@ -15,7 +15,7 @@ import pytest
 
 from tests.docs._changelog import changelog_entry
 from tests.skills._markdown import section, table_rows, unwrap
-from tests.skills._notebook_run import RUN, WITH_EXCLUSION, WITH_SCOPE, commands
+from tests.skills._notebook_run import RUN, commands
 from tests.skills.test_skill_structure import SKILLS_DIR, _read_skill
 
 CONTRACT = SKILLS_DIR / "analysis-notebook" / "references" / "notebook-contract.md"
@@ -122,18 +122,18 @@ class TestTheContractLaysOutSevenPercentCells:
 class TestTheRunIsOneStep:
     """US-1 AC 3: the contract and the SKILL.md run the notebook with one command."""
 
-    def test_the_contract_runs_the_notebook_with_python(self) -> None:
+    def test_the_contract_runs_the_notebook_with_the_command(self) -> None:
         assert commands(section(_contract(), "## Execution")) == [RUN]
 
-    def test_the_skill_runs_the_notebook_with_python(self) -> None:
+    def test_the_skill_runs_the_notebook_with_the_command(self) -> None:
         step = section(_read_skill("analysis-notebook"), "### Step 4: ")
         assert commands(step) == [RUN.replace("{id}", "{design_id}")]
 
-    def test_supplying_a_package_layers_it_onto_the_same_command(self) -> None:
+    def test_supplying_a_package_is_the_commands_work_not_a_second_command(
+        self,
+    ) -> None:
         supplying = section(_contract(), "### Supplying an allowlisted package")
-        assert commands(supplying) == [
-            RUN.replace("--extra notebook", "--extra notebook --with scikit-learn")
-        ]
+        assert commands(supplying) == []
 
     @pytest.mark.parametrize(
         "text",
@@ -143,10 +143,22 @@ class TestTheRunIsOneStep:
         ],
         ids=["contract", "skill"],
     )
-    def test_with_supplies_only_packages_outside_the_plugin_env(self, text) -> None:
+    def test_the_command_passes_with_for_the_allowlisted_packages_itself(
+        self, text
+    ) -> None:
         rule = unwrap(text())
-        assert WITH_SCOPE in rule
-        assert WITH_EXCLUSION in rule
+        assert re.search(
+            r"`design_io run` reads `\.insight/rules/package_allowlist\.yaml` and passes "
+            r"`--with <pip-name>` itself",
+            rule,
+        )
+        assert re.search(
+            r"never passes a default-allowlist package such as `insight_blueprint`",
+            rule,
+        )
+        assert re.search(
+            r"[Yy]our (part|job) is only to have the package in the file", rule
+        )
 
     @pytest.mark.parametrize("word", TWO_STEP_WORDS)
     def test_the_two_step_run_is_gone(self, word: str) -> None:

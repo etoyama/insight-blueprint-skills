@@ -28,7 +28,12 @@ from skills._shared.verdict_table import (
     ValueInterval,
     VerdictMetric,
 )
-from tests._saved_verdicts import OPTIONAL_ITEMS, SAVED_VERDICTS
+from tests._saved_verdicts import (
+    OPTIONAL_ITEMS,
+    SAVED_VERDICTS,
+    WITH_MATERIAL,
+    without_material,
+)
 
 CONNECTION = "/Users/secret-analyst/data/reservations.csv"
 
@@ -874,6 +879,14 @@ class TestASavedVerdictReadsAsBefore:
             assert metric.judgment is None
             assert (metric.by, metric.groups) == ((), ())
             assert metric.interval is None or metric.interval.kind == CONFIDENCE
+
+    def test_the_material_of_a_value_changes_nothing_the_note_reads(
+        self, tmp_path: Path
+    ) -> None:
+        with_material = _metrics_of(tmp_path / "a", WITH_MATERIAL)
+        without = _metrics_of(tmp_path / "b", without_material(WITH_MATERIAL))
+        assert with_material == without
+        assert len(with_material) == 3
 
     def test_its_items_keep_the_text_the_notebook_wrote(self, tmp_path: Path) -> None:
         plain, partial, full = _metrics_of(tmp_path, OPTIONAL_ITEMS)

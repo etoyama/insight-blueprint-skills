@@ -9,10 +9,27 @@ handed-over analysis comes back with a result.
 The check tells whether the notebook computed what its design says: one result for each
 subject, `agrees`, `differs` or `not_checkable`
 ([ADR-0070](../../../docs/adr/0070-the-computation-is-checked-against-the-design-before-the-analyst-reads.md)).
-It asks the analyst nothing, touches no data and changes neither the design nor its status.
+It asks the analyst nothing and changes neither the design nor its status. Who reads it touches
+no data: only its first step runs the notebook once more through the run command, for a design
+that reads local sources alone
+([ADR-0104](../../../docs/adr/0104-the-check-runs-a-notebook-of-local-sources-again-first.md)).
 What a difference leads to is asked later, where the design's ending is asked.
 
-1. Read the files the check is for, and keep their `verdict_digest`, `design_digest` and
+1. Run the notebook once more on the same input, so that the check reads whether it
+   writes the same verdict again (数の確かめ, layer D):
+
+```bash
+design_io run-again --id {design_id}
+```
+
+   The command runs it only for a design that reads local sources alone (DuckDB, CSV), and
+   only when its latest run points at the files as they are and is no run again. Every other
+   case runs nothing and leaves the record as it is: the latest run of a design of local
+   sources that is no run again says it was not run again yet, and a design that reads any
+   other source is recorded as not checked on every run. Go on to step 2 whatever
+   `design_io run-again` prints, a refusal included: the check reads what it found from the
+   record of the runs.
+2. Read the files the check is for, and keep their `verdict_digest`, `design_digest` and
    `notebook_digest`:
 
 ```bash
@@ -23,14 +40,14 @@ design_io checked --id {design_id}
    the design and the notebook it checked, so when any of them changed since, `checked` is
    false, and a notebook computed again is checked again even when its verdict stayed as it
    was.
-2. Have the subjects of the brief below read. Start a check agent: a subagent of this
+3. Have the subjects of the brief below read. Start a check agent: a subagent of this
    conversation that did not write the notebook. Give it the brief below, and start it in
    the background when the host lets you. Then `checked_by` is `check_agent`.
    When the host cannot start a subagent, read the three files yourself as the brief says
    and answer in the same form: then `checked_by` is `same_session`, whoever wrote the
    notebook, and the record says that no other agent read it. (`/analysis-notebook` Step 7
    does not read in the agent's place: it leaves the check to Step 2 of this skill.)
-3. Record the reply as *Record the check* says.
+4. Record the reply as *Record the check* says.
 
 #### The brief of a check agent
 
@@ -70,8 +87,10 @@ A check agent knows nothing of this conversation. Write its brief from these lin
 - A design that states no `data_scope` gets `population`, `grain` and `denominator` as
   `not_checkable`, with a `note` that the design states none: never work the scope out of
   the other fields.
-- The metrics, the figures and the order of the cells (`metrics`, `figures`, `cells`) are
-  decided by `design_io check` itself: leave them out of the reply.
+- The metrics, the figures, the order of the cells and the invariants (`metrics`, `figures`,
+  `cells`, `invariants`) are decided by `design_io check` itself, the invariants from the
+  record of the runs: leave them out of the reply. The agent never reads the record of the
+  runs, and never says whether the numbers are right.
 - What it never does. It writes no file. It runs no query, reads no file of a source and
   never runs the notebook. It never computes a number again: it reads the code, not the
   values. It never says whether the design is sound, or whether the result is read

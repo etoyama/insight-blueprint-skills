@@ -26,6 +26,7 @@ from insight_blueprint.models.design import (
     DesignStatus,
 )
 from skills._shared._html import BASE_CSS, Html, el, join, page, table
+from skills._shared.declared_words import NOT_DECLARED, declaration
 from skills._shared.delegated_words import (
     JUDGMENTS_ANCHOR,
     NOTE_JUDGMENTS_POINTER,
@@ -83,6 +84,8 @@ class NoteEvent:
     created_at: str  # as written in the journal; "" when absent
     # The id of the delegated judgment the event was written for (journal.delegated_of).
     delegated: str | None = None
+    # The event holds the mark not_used_yet: it set the analysis aside (ADR-0080).
+    set_aside: bool = False
 
 
 def contradicting_evidence(
@@ -360,9 +363,15 @@ def _data_scope(design: AnalysisDesign) -> list[Html]:
     scope = design.data_scope
     if scope is None:
         return []
+    # The declaration follows (Epic 41 US-3 AC 6). Its absence is said, so a
+    # scope passed whole without its keys shows the keys are gone.
+    declared = declaration(scope) or (NOT_DECLARED,)
     return [
-        el("p", f"{SCOPE_WORDS[field]}: {getattr(scope, field)}")
-        for field in SCOPE_WORDS
+        *(
+            el("p", f"{SCOPE_WORDS[field]}: {getattr(scope, field)}")
+            for field in SCOPE_WORDS
+        ),
+        *(el("p", line) for line in declared),
     ]
 
 

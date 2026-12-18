@@ -103,6 +103,49 @@ class TestWhatEachRowHolds:
             Absent.not_written
         }
 
+    def test_the_declaration_holds_a_line_each_declared_key(self) -> None:
+        scope = {
+            "population": "2025年度に予約した本",
+            "grain": "予約1件",
+            "denominator": "取り置いた予約の全件",
+            "grain_keys": ["hold_id"],
+            "max_dropped_share": 0.05,
+            "grain_key": ["x"],
+        }
+        values = HandoverDesign.of(exploration("LIB-H05", data_scope=scope)).values
+
+        assert values[HandoverRow.declared] == (
+            "粒度のキー: hold_id",
+            "落としてよい行の割合の上限: 5%",
+            "数の確かめに使わないキー: grain_key",
+        )
+
+    def test_a_scope_without_a_declaration_does_not_write_it(self) -> None:
+        values = HandoverDesign.of(exploration("LIB-H05")).values
+
+        assert values[HandoverRow.declared] is Absent.not_written
+
+    def test_a_scope_with_only_a_key_spelt_wrongly_writes_no_declaration(
+        self,
+    ) -> None:
+        scope = {
+            "population": "p",
+            "grain": "g",
+            "denominator": "d",
+            "grain_key": ["hold_id"],
+        }
+        values = HandoverDesign.of(exploration("LIB-H05", data_scope=scope)).values
+
+        assert values[HandoverRow.declared] == (
+            "数の確かめに使う値: 書かれていない。",
+            "数の確かめに使わないキー: grain_key",
+        )
+
+    def test_a_design_without_a_scope_does_not_write_a_declaration(self) -> None:
+        values = HandoverDesign.of(exploration("LIB-H05", data_scope=None)).values
+
+        assert values[HandoverRow.declared] is Absent.not_written
+
     def test_the_extraction_holds_each_step_in_full(self) -> None:
         design = exploration(
             "LIB-H05",
@@ -154,6 +197,23 @@ class TestTheRowsThatDiffer:
 
         # The intent, the question, the method and the metric differ too.
         assert differing_rows(designs) == (HandoverRow.grain, HandoverRow.sources)
+
+    def test_declarations_that_differ_are_not_compared(self) -> None:
+        # ADR-0063 4 compares what is counted and from what; how each design
+        # is checked differs by nature from one design to the next.
+        scope = {
+            "population": "2025年度に予約した本",
+            "grain": "予約1件",
+            "denominator": "取り置いた予約の全件",
+        }
+        designs = [
+            HandoverDesign.of(exploration("LIB-H05", data_scope=scope)),
+            HandoverDesign.of(
+                exploration("LIB-H06", data_scope={**scope, "grain_keys": ["hold_id"]})
+            ),
+        ]
+
+        assert differing_rows(designs) == ()
 
     def test_one_design_differs_from_nothing(self) -> None:
         assert differing_rows([HandoverDesign.of(exploration("LIB-H05"))]) == ()

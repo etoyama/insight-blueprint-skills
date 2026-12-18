@@ -25,6 +25,8 @@ NO_PAYLOAD = [
     ("design_io", "stage", "--id", "FP-H01"),
     ("design_io", "checked", "--id", "FP-H01"),
     ("design_io", "probe", "--id", "FP-H01"),
+    ("design_io", "run", "--id", "FP-H01"),
+    ("design_io", "run-again", "--id", "FP-H01"),
     ("catalog_io", "get", "--id", "src"),
     ("catalog_io", "list"),
     ("catalog_io", "describe", "--ids", "src"),

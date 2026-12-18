@@ -62,7 +62,7 @@ flowchart TD
     skills -->|read/write| yaml
     cc -->|Write/Edit/MultiEdit| hook
     hook -->|検証| validate
-    hook -->|"対象: *_hypothesis.yaml、*_tree.yaml、*_journal.yaml の印、*_check.yaml"| yaml
+    hook -->|"対象: *_hypothesis.yaml、*_tree.yaml、*_journal.yaml の印、*_check.yaml、*_runs.yaml"| yaml
     skills --> notebook
 ```
 
@@ -92,6 +92,8 @@ flowchart TD
   引用していない下の結果は前の回の一覧にもあったか（`shown_before`）も持つ。`tree_io changes --with-answers` は、標準入力の答えを書いた後の論点ツリーとして同じ値を導き、何も書かない（[ADR-0069](adr/0069-evidence-is-recommended-and-results-shown-before-are-folded.md)）。
   計算の点検の記録（`.insight/designs/{id}_check.yaml`）は `design_io check` だけが書く。指標・図・cell の並びは、命令が書くときに分析設計・verdict・notebook を照らして決める。標準入力では、ほかの項目と、読み手が読んだ verdict・分析設計・notebook の名前（`verdict_digest`・`design_digest`・`notebook_digest`）を受け取り、書くときのものと違えば断る。点検が済んでいるかは項目に無く、保存しない。`design_check.check_reading` が、記録が覚えた verdict・分析設計・notebook と、いまのものを比べて導き、`design_io checked` が同じ値を JSON で返す。分析設計の状態も journal も書かない（[ADR-0070](adr/0070-the-computation-is-checked-against-the-design-before-the-analyst-reads.md)）。
   設計の事前確認の記録（`.insight/designs/{id}_precheck.yaml`）は `design_io probe` と `design_io self-check` だけが書く。`design_io probe` は分析設計の id だけを受け取り、標準入力を読まない。分析設計の `source_ids` のデータソースを1つずつ `source_probe.probe_source` に渡し、返った行数と列の集計、または流さなかった理由を、`design_precheck.record_probe` が記録に書いて同じ内容を JSON で返す。`connection` を読むのは `source_probe` だけで、ドライバの例外の文は捨てる。catalog に書かれたパスは、リンクをたどった先が分析のリポジトリの中にあるときだけ読み、外のファイルは環境変数が指すときだけ読む。隠しファイルと、CSV の名前でないファイルは読まない（[ADR-0096](adr/0096-the-data-probe-reads-local-sources-with-duckdb-as-a-dependency-of-the-plugin.md)）。BigQuery のデータソースは、`config.yaml` の `probe.bigquery_projects` に分析者が書いた project のものだけを読む（一覧に無ければ `bq` を呼ばず、理由 `project_not_listed` を残す）。読むときは分析者の環境の `bq` で、全部の列の集計を1つの問い合わせにまとめ、dry run の読む量（見積もり）が `config.yaml` の `probe.max_bytes_processed` より下のときだけ流す。流すときは同じ値を `--maximum_bytes_billed` にも渡す。上限が無ければ0とみなし、流さない。上限以上なら見積もりと上限を、見積もりを取れなければ理由だけを記録に残す。読み取りには時間の上限があり、手元のデータソースは1つあたり300秒で読み取りを止め、BigQuery の本番の問い合わせは900秒で `bq` を待つのをやめ（job は BigQuery の側で `--maximum_bytes_billed` の上限まで走りうる）、理由 `timed_out` を残す。上限は設定で変えられない（[ADR-0098](adr/0098-the-data-probe-reads-bigquery-through-the-analysts-bq-below-a-limit-of-bytes.md)）。データソースを読む間は `.insight/` の書き込みロックを持たず、書く前に分析設計を読み直す。分析を始めた分析設計には書かない（[ADR-0094](adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md)）。流し直すとデータの確かめだけを置き換え、自己点検と直しは残す。
+  実行の記録（`.insight/designs/{id}_runs.yaml`）は `design_io run` と `design_io run-again` だけが書く。命令は分析設計の id だけを受け取り、標準入力を読まない。分析設計の `data_scope` を一時フォルダの `declared.json` に書き、環境変数 `INSIGHT_RUN_DIR` でその場所を渡して、notebook をサブプロセスで走らせる（`uv run --project <plugin> --extra notebook`。notebook が import する名前のうち `rules/package_allowlist.yaml` にあるものの pip 名を `--with` で足す）。notebook の締めの呼び出しは同じフォルダの `capture.json` に段の記録と層 C の結果を返す（`insight_blueprint.lineage.channel`）。実行が終わると、`invariants.evaluate` と `scan.scan_run` を呼び、実行を1件足す。走らせた notebook・書かれた verdict・宣言を読んだ分析設計の名前（digest）、結果、主指標の値を持ち、前の実行は書き換えない。破れが最初に出て、verdict を書いた実行（直す前の実行）の notebook の本文は `{id}_runs_base.py` に写し、後の実行はそれと今の本文を比べて差分の種類を決める。写しの digest が記録と合わなければ、差分は直してよい種類の外と読む。notebook を走らせる間は `.insight/` の書き込みロックを持たない。データソースには問い合わせず、`connection` を読まない（[ADR-0100](adr/0100-the-run-command-alone-writes-the-record-of-the-runs.md)）。
+  `design_io run-again` は、分析設計の `source_ids` が全部カタログの CSV か DuckDB で、分析のリポジトリの中のファイルを指す（DuckDB を環境変数 `database_path_env` で指すときは、分析者が指すファイルなのでリポジトリの外でもよい）（`source_probe.is_local_source`。データの確かめと同じ判定）ときだけ、同じ道で notebook をもう1回走らせ、実行を1件足す。今のファイルの verdict と走らせ直した後の verdict を比べた結果を、その実行の層 D の結果にする。最新の実行が読める verdict を書いて今のファイルを指し、走らせ直した実行でないときだけ走らせる。走らせないときは記録を変えず、理由（`not_run_because`。`design_io run` なら止まる場合も `refused`）を終了コード0で出す。`design_io run` の実行は層 D を、手元の分析なら「まだ走らせ直していない」（`not_run_again_yet`）、ほかは「走らせ直さない」（`source_not_local`）と記録する。計算の点検の最初の段がこの命令を呼ぶ（[ADR-0104](adr/0104-the-check-runs-a-notebook-of-local-sources-again-first.md)）。
   `design_io self-check` は、標準入力で5つの観点ごとの結果（`agrees`・`fixed`・`not_checkable`）と、直した観点の文と直し（分析設計の欄と新しい値の対応）を受け取る。直しを `design_io update` と同じ検証に通して分析設計に書き、直す前と後の値を分析設計から読んで、欄ごとに同じ記録に書く。前と後の値、範囲を変えた印は標準入力で受け取らない。前の自己点検の直しは消さずに、観点ごとに足す。データの確かめの記録が無いとき、記録のデータソースが分析設計の今の `source_ids` と違うとき、分析を始めた分析設計には書かない。済んだか・古いか（`state`）と範囲を変えた印（`scope_changed`）は保存しない。`design_precheck.precheck_reading` が、記録と今の分析設計から導く。古いと読むのは、記録のデータソースが分析設計の今の `source_ids` と違うとき（自己点検が無くても古いと読み、先にデータの確かめが要る）、分析設計の `source_ids`・`data_scope`・`metrics`・`methodology` のどれかが自己点検の後に変わったとき、自己点検の後にデータの確かめを流し直したときである。読めない記録は記録が無いと読み、`design_io probe` が置き換える（[ADR-0095](adr/0095-the-dialogue-agent-fixes-a-mismatch-with-the-data-and-a-design-whose-scope-changed-stays-with-the-analyst.md)）。
 - **pre-write hook（`hooks/validate-design.py`, plugin 同梱 `hooks/hooks.json`）** —
   `.insight/designs/*_hypothesis.yaml` と `.insight/themes/*_tree.yaml` への Write/Edit/MultiEdit を plugin の uv 環境で `validate.py`
@@ -104,13 +106,16 @@ flowchart TD
   `.insight/themes/*_delegation.yaml`（任せた記録）への Write/Edit/MultiEdit も、中身を読まずにすべて止める。記録は `tree_io delegate`・`tree_io end-delegation`・`tree_io judge` だけが Python から書く（[ADR-0086](adr/0086-delegation-and-reasons-are-kept-in-one-file-per-theme.md)）。
   `.insight/designs/*_check.yaml`（計算の点検の記録）への Write/Edit/MultiEdit は、中身を読まずにすべて止める。記録は `design_io check` だけが Python から書く（[ADR-0070](adr/0070-the-computation-is-checked-against-the-design-before-the-analyst-reads.md)）。利用者の install 先プロジェクトでも効く
   `.insight/designs/*_precheck.yaml`（設計の事前確認の記録）への Write/Edit/MultiEdit も、中身を読まずにすべて止める。記録は `design_io probe` と `design_io self-check` だけが Python から書く（[ADR-0094](adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md)）。
+  `.insight/designs/*_runs.yaml`（実行の記録）への Write/Edit/MultiEdit も、中身を読まずにすべて止める。記録は `design_io run` と `design_io run-again` だけが Python から書く。Bash からの書き込みは hook に届かないので止めない。守りの主は、記録が持つ notebook・verdict・分析設計の digest の組である（[ADR-0100](adr/0100-the-run-command-alone-writes-the-record-of-the-runs.md)）。
   （この repo の `.claude/settings.json` は dev 用に同スクリプトを配線）。
 - **Skill-managed YAML（`.insight/`）** — designs / journals / themes / catalog / knowledge。skill が直接管理する。
   論点ツリー（`themes/{theme_id}_tree.yaml`）は `tree_io` を通して書く。
   表示（`themes/{theme_id}_tree.html`）は `tree_io render` が正本から作る生成物で、手では書かない。script を持たず、外部を読まない。
 - **notebook + lineage（`src/insight_blueprint/lineage/`）** — 分析 notebook は同梱テンプレートでなく、
-  **`/analysis-notebook` skill が分析設計の `methodology` から、`# %% <名前>` で区切る7つの cell の契約に沿って生成し、`python` で1段で実行**する
-  （`skills/analysis-notebook/references/notebook-contract.md`、[ADR-0045](adr/0045-notebook-is-plain-python-with-percent-cells.md)）。`lineage`（`tracked_pipe` / Mermaid export）は
+  **`/analysis-notebook` skill が分析設計の `methodology` から、`# %% <名前>` で区切る7つの cell の契約に沿って生成し、実行の命令 `design_io run` で1段で実行**する
+  （`skills/analysis-notebook/references/notebook-contract.md`、[ADR-0045](adr/0045-notebook-is-plain-python-with-percent-cells.md)）。
+  `design_io run`（`skills/_shared/design_run.py`）は notebook を `uv run` で走らせ、実行のたびに数の不変条件（層 A〜E）を確かめ、
+  実行の記録 `designs/{id}_runs.yaml` に1件足す。実行の記録を書くのは `design_io run` と `design_io run-again` だけで、手書きは pre-write hook が止める（[ADR-0100](adr/0100-the-run-command-alone-writes-the-record-of-the-runs.md)）。`lineage`（`tracked_pipe` / Mermaid export）は
   plugin の env の中で動き（`--extra notebook`）、notebook 内の加工を追跡・可視化する。
 
 ### Skill invocation model
@@ -140,7 +145,7 @@ notebook の auto 実行は premortem 通過 + allowlist + 宣言 source 限定�
 [ADR-0007](adr/0007-upstream-judgment-gates.md)（上流の判断ゲートを design ビートに分割 + data-extraction 新設）。
 **「auto mode」は無人ではなく guided autopilot**（対話型・オプトイン）である。
 
-**外部へ送る前の KEEP ゲート**: skill が `.insight/` の中身を外部へ送るときは、送るファイルを列挙して KEEP ゲートで承認を待つ。
+**外部へ送る前の KEEP ゲート**: skill が `.insight/` の中身を外部へ送るときは、送るファイルを列挙して KEEP ゲートで承認を待つ。承認を聞く前に、送るファイルを走査し、認証情報と個人情報の候補と人数の少ない群を承認と同じ画面に並べる。走査は送るものを書き換えず、送るのを止めない。
 `/analysis-auto` の中でも自動にしない。承認は1回の実行に限り、覚えない
 （[ADR-0016](adr/0016-approval-before-external-send.md)）。今これに当たる skill は `/report-export` と `/tree-upload` である。
 
@@ -199,6 +204,8 @@ insight-blueprint-skills/          ← リポジトリルート（＝ plugin 配
 │   ├── {id}_reviews.yaml           # review バッチ
 │   ├── {id}_check.yaml             # 計算の点検の記録。design_io check だけが書く（pre-write hook が手の書き込みを止める）
 │   ├── {id}_precheck.yaml          # 設計の事前確認の記録。design_io probe と design_io self-check だけが書く（pre-write hook が手の書き込みを止める）
+│   ├── {id}_runs.yaml              # 実行の記録。design_io run と run-again だけが実行を1件ずつ足す（pre-write hook が手の書き込みを止める）
+│   ├── {id}_runs_base.py           # 直す前の実行の notebook の写し。design_io run が書く（data_load の cell を含むので、notebook と同じ扱い）
 │   └── {id}_revision.yaml          # /analysis-revision の修正追跡
 ├── themes/
 │   ├── {theme_id}_tree.yaml        # 論点ツリーの正本。tree_io が書く（pre-write hook が検証）
@@ -212,7 +219,7 @@ insight-blueprint-skills/          ← リポジトリルート（＝ plugin 配
 │   ├── sources/{id}.yaml           # /catalog-register
 │   └── knowledge/{id}.yaml         # /knowledge-extract
 ├── notebooks/
-│   ├── {id}.py                     # /analysis-notebook が生成する notebook（`# %%` で区切る7つの cell の素の Python。そのまま python で走る）
+│   ├── {id}.py                     # /analysis-notebook が生成する notebook（`# %%` で区切る7つの cell の素の Python。`design_io run` が走らせる）
 │   ├── {id}_verdict.json           # verdict 副作用（figures[] 含む; skill が読み戻す）
 │   └── {id}_fig{NN}.png            # viz cell が保存する図（分析ノートとレポートが載せる）
 ├── reports/
@@ -322,8 +329,12 @@ sequenceDiagram
 
     Note over U,MO: 分析実行: /analysis-notebook が methodology から<br/>7つの cell の notebook を生成・実行（tracked_pipe で lineage 追跡）
     U->>CC: /analysis-notebook
-    CC->>MO: notebook 生成 → python で実行 → verdict.json / lineage.mmd
-    MO-->>CC: 結果・図表
+    CC->>MO: notebook 生成 → design_io run で実行 → verdict.json / lineage.mmd
+    MO->>FS: designs/{id}_runs.yaml に1件足す（不変条件の層 A〜E の結果）
+    MO-->>CC: 結果・図表・破れ（fixable_by）
+    opt 破れに直してよい種類（F1〜F3）がある
+        CC->>MO: その種類の直しだけを当てて design_io run で走らせ直す
+    end
     CC->>IO: verdict を journal に追記（observe/evidence/question）
 
     U->>CC: /analysis-journal（観察・証拠・決定を記録）
@@ -332,6 +343,7 @@ sequenceDiagram
         U->>CC: /data-lineage（Mermaid export）
     end
     U->>CC: /analysis-reflection（結論 → status 遷移）
+    CC->>IO: design_io run-again（点検の最初の段、層 D。命令が走らせ直すのは手元のデータソースの分析だけ）
     CC->>IO: transition（探索は explored、検証は supported / rejected / inconclusive）
     opt テーマを横断した振り返り（論点ツリーがあるとき）
         U->>CC: /analysis-reflection {theme_id}
@@ -348,7 +360,7 @@ sequenceDiagram
         CC->>IO: tree_io report --theme（論点ツリーと分析設計の記録から Markdown を書く。書けなければ理由を返す）
         IO->>FS: .insight/reports/{theme_id}.md を atomic write
         opt Claude Docs のコネクタがあるとき
-            CC->>U: 【KEEP】送るファイル（レポートと図）を列挙して承認を待つ
+            CC->>U: 【KEEP】送るファイル（レポートと図）を列挙し、走査の候補を並べて承認を待つ
             U-->>CC: 承認
             CC->>DC: 新しい Doc を作り、本文と図を送る
             DC-->>CC: Doc の URL
@@ -375,7 +387,7 @@ sequenceDiagram
     participant IO as design_io / catalog_io / tree_io
     participant H as pre-write hook + validate.py
     participant PM as /premortem
-    participant NB as /analysis-notebook + python
+    participant NB as /analysis-notebook + design_io run
     participant W as 実行エージェント（分析設計ごと）
     participant RV as 書いていないエージェント（任せる前のレビュー）
     participant TU as /tree-upload
@@ -481,13 +493,14 @@ sequenceDiagram
         D->>IO: design_io transition（in_review→analyzing, AUTO）
         D->>NB: 7つの cell の notebook 生成（.insight/notebooks/{id}.py）
         alt 宣言 source + allowlist + ローカル計算
-            D->>NB: python で実行（AUTO 実行）
-            NB->>FS: verdict.json / lineage/{id}.mmd
+            D->>NB: design_io run で実行（AUTO 実行。不変条件を確かめ、F1〜F3 の破れだけを直して走らせ直す）
+            NB->>FS: verdict.json / lineage/{id}.mmd / designs/{id}_runs.yaml
             D->>FS: verdict→journal（observe/evidence/question, AUTO 記録）
         else 非allowlist / 宣言 source 以外の外部通信 / 副作用
             D->>U: 【KEEP】実行前に承認要求
         end
 
+        D->>IO: design_io run-again（結論を聞く前の点検の最初の段、層 D。命令が走らせ直すのは手元のデータソースの分析だけ）
         D->>U: 【KEEP】/analysis-reflection {design_id} で結論（検証の分析と、計算の点検に食い違いがある分析だけ。検証は判定で終える。検証仮説を直すときは派生の分析設計を作る。ほかの探索は終え方を聞かず、確定の後に `explored` で終える）+ terminal 遷移
         Note over D,FS: /analysis-reflection {theme_id}（テーマを横断した振り返り。tree_io position の screen が true のとき）
         D->>IO: tree_io propose（この回の案。検査を通るまで書かない）→ render（強さを選ぶ節）
@@ -507,7 +520,7 @@ sequenceDiagram
             alt 論点ツリーの HTML が Artifact の上限（16MB）を超える
                 TU-->>U: 上限を超えるので送れない。何も送っていない（承認は聞かない）
             else 上限に収まる
-                TU->>U: 【KEEP】Artifact で送るファイル（分析ノートを含む論点ツリーの HTML）と、ページに載る中身を示して承認を待つ
+                TU->>U: 【KEEP】Artifact で送るファイル（分析ノートを含む論点ツリーの HTML）と、ページに載る中身と、走査の候補を示して承認を待つ
                 TU->>DC: 承認の後に、同じ1ファイルで新しい Artifact を作る（添えるファイルは送らない）
             end
         end
@@ -568,6 +581,38 @@ classDiagram
         population
         grain
         denominator
+        grain_keys
+        denominator_count
+        period_column
+        period_start
+        period_end
+        ranges
+        max_dropped_share
+    }
+    class ExpectedCount {
+        <<Value Object>>
+        expected
+        tolerance
+    }
+    class ValueRange {
+        <<Value Object>>
+        min
+        max
+    }
+    class MetricMaterial {
+        <<Value Object>>
+        aggregation
+        numerator
+        denominator
+        total
+        count
+    }
+    class Aggregation {
+        <<enumeration>>
+        ratio
+        mean
+        sum
+        count
     }
     class Metric {
         <<Value Object>>
@@ -649,7 +694,9 @@ classDiagram
         design_digest
         notebook_digest
         checked_by
+        run_number
         is_current(verdict, design, notebook)
+        ran_as_now(latest_run)
         differences()
     }
     class CheckItem {
@@ -670,6 +717,7 @@ classDiagram
         figures
         criterion
         cells
+        invariants
     }
     class CheckResult {
         <<enumeration>>
@@ -681,6 +729,116 @@ classDiagram
         <<enumeration>>
         check_agent
         same_session
+    }
+    class RunLog {
+        <<Aggregate Root>>
+        design_id
+        runs
+        latest()
+        run(number)
+        is_current(verdict, notebook, design)
+        broken()
+        standing()
+        appended(...)
+    }
+    class RunRecord {
+        <<Entity>>
+        number
+        notebook_digest
+        verdict_digest
+        design_digest
+        closed
+        results
+        base_run
+        diff_from_base
+        after_answer
+        created_at
+        primary
+        scan
+        broken()
+    }
+    class InvariantResult {
+        <<Value Object>>
+        layer
+        kind
+        label
+        outcome
+        observed
+    }
+    class InvariantLayer {
+        <<enumeration>>
+        A
+        B
+        C
+        D
+        E
+    }
+    class InvariantOutcome {
+        <<enumeration>>
+        held
+        broken
+        not_checkable
+    }
+    class DiffKind {
+        <<enumeration>>
+        F1
+        F2
+        F3
+        outside
+    }
+    class RunStanding {
+        <<enumeration>>
+        broken
+        untouched
+        outside
+        unexplained
+        primary_moved
+        fixed
+    }
+    class PrimarySnapshot {
+        <<Value Object>>
+        value
+        judgment
+        sample_size
+    }
+    class ScanCount {
+        <<Value Object>>
+        kind
+        count
+    }
+    class ScanKind {
+        <<enumeration>>
+        secret
+        personal
+        connection
+        small_group
+    }
+    class RunCapture {
+        <<Value Object>>
+        steps
+        joins
+        declared
+        raw_rows
+        clean_rows
+        hypothesis_direction
+    }
+    class CapturedStep {
+        <<Value Object>>
+        rows_before
+        rows_after
+        function_name
+        cell
+        table
+        expands
+        mark
+    }
+    class JoinRecord {
+        <<Value Object>>
+        expect
+        rows_left
+        rows_after
+        duplicated_left_keys
+        duplicated_right_keys
     }
     class DesignPrecheck {
         <<Entity>>
@@ -1125,6 +1283,9 @@ classDiagram
     AnalysisDesign "1" *-- "0..1" Methodology
     AnalysisDesign "1" *-- "0..1" DecisionContext
     AnalysisDesign "1" *-- "0..1" DataScope
+    DataScope *-- ExpectedCount
+    DataScope *-- ValueRange
+    MetricMaterial --> Aggregation
     AnalysisDesign "1" *-- "*" Metric
     AnalysisDesign "1" *-- "*" ExplanatoryVariable
     AnalysisDesign "1" *-- "*" ChartSpec
@@ -1140,11 +1301,25 @@ classDiagram
     ReviewBatch ..> AnalysisDesign : design_id
     ReviewBatch --> DesignStatus : status_after
     ReviewComment ..> AnalysisDesign : design_id
-    DesignCheck "1" *-- "8..9" CheckItem
+    DesignCheck "1" *-- "8..10" CheckItem
     DesignCheck ..> AnalysisDesign : design_id（分析設計ごとに0か1つ）
     DesignCheck --> CheckedBy
     CheckItem --> CheckSubject
     CheckItem --> CheckResult
+    RunLog "1" *-- "0..*" RunRecord : 足すだけ
+    RunLog ..> AnalysisDesign : design_id（分析設計ごとに0か1つ）
+    RunLog ..> RunStanding : standing() が最新の実行と直す前の実行から導く（保存しない）
+    RunRecord "1" *-- "0..*" InvariantResult
+    RunRecord "1" *-- "0..*" PrimarySnapshot : 分析設計の主指標の順
+    RunRecord "1" *-- "0..*" ScanCount
+    RunRecord --> DiffKind : diff_from_base
+    InvariantResult --> InvariantLayer
+    InvariantResult --> InvariantOutcome
+    ScanCount --> ScanKind
+    RunCapture "1" *-- "0..*" InvariantResult : declared（層 C の結果）
+    RunCapture "1" *-- "0..*" CapturedStep : steps（lineage の段。理由は持たない）
+    RunCapture "1" *-- "0..*" JoinRecord : joins
+    RunCapture ..> RunRecord : design_io run が results に写す（保存しない）
     DesignPrecheck "1" *-- "1" DataProbe
     DesignPrecheck "1" *-- "0..1" SelfCheck
     SelfCheck "1" *-- "5" SelfCheckItem
@@ -1233,9 +1408,18 @@ classDiagram
 |---|---|---|
 | `AnalysisDesign` | 集約ルート | `status` は `VALID_TRANSITIONS` の遷移でだけ変わる。`methodology` があれば `method` は空でない。`decision_context` があれば `decision_maker` と `decision` はどちらも空でない（[ADR-0014](adr/0014-analysis-design-decision-context.md)）。探索の問いと検証仮説のどちらか一方だけを持ち、形が1つに決まる。探索は `explored` でだけ終わり、検証と旧形式の探索は判定の3つでだけ終わる（[ADR-0048](adr/0048-intent-decides-the-form-and-the-end-of-a-design.md)、[ADR-0049](adr/0049-legacy-exploration-stays-readable-and-is-marked.md)） |
 | `ReviewBatch` | 集約ルート | `comments` は1件以上。1つのバッチは `status_after` への遷移を1回だけ起こす |
-| `DesignCheck` | エンティティ | 分析設計ごとに0か1つ。`design_io check` だけが書き、書き直すと前の記録を置き換える。点検の項目は、判定の基準を除く8つをちょうど1つずつ持ち、判定の基準は検証の分析設計のときだけ持つ。点検した verdict をファイルの中身のハッシュ（`verdict_digest`）で、点検した分析設計を、点検の項目が読む欄のハッシュ（`design_digest`）で、点検した notebook を `{id}.py` の中身のハッシュ（`notebook_digest`）で覚え、どれかがいまのものと違えば済んでいないと読む。分析設計の状態を変えない（[ADR-0070](adr/0070-the-computation-is-checked-against-the-design-before-the-analyst-reads.md)） |
-| `DesignPrecheck` | エンティティ | 分析設計ごとに0か1つ。`design_io probe` と `design_io self-check` だけが書く。データの確かめを流し直すと、前のデータの確かめだけを置き換える（読めない記録は丸ごと置き換える）。自己点検（`SelfCheck`）は、5つの観点（`SelfCheckLens`）の項目をちょうど1つずつ、決まった順で持つ。項目（`SelfCheckItem`）の結果は `agrees`・`fixed`・`not_checkable` のどれかで、`fixed` は文（`note`）と直し（`FieldChange`）を1つ以上持つ。`not_checkable` を持てるのは `data_fit` と `census_inference` だけで、自己点検がそのデータの確かめを読んだものなら、全部のデータソースを流したときは持てず、1つも流さなかったときは2つとも `not_checkable` である。直しは前と後の値が違い、自己点検をやり直しても、データの確かめを流し直しても消えない（読めない記録を置き換えるときを除く）。範囲を変えた印は保存せず、`data_fit` の直しか、`source_ids`・`data_scope` の直しか、`data_scope.grain`・`data_scope.denominator` を除く `data_scope` のキー（`population`、期間など）の直しがあれば、変えたと読む（[ADR-0095](adr/0095-the-dialogue-agent-fixes-a-mismatch-with-the-data-and-a-design-whose-scope-changed-stays-with-the-analyst.md)）。データの確かめ（`DataProbe`）は、流したときの分析設計のデータソースごとに `SourceProbe` をちょうど1つ、同じ順で持つ。`SourceProbe` は、行数と列の集計を持つか、流さなかった理由（`NotProbed`）を持つか、どちらか一方。列の集計（`ColumnProfile`）は列1つだけから計算した値で、四分位（数の列）と値の一覧（数でない列で、種類が12以下。文字の列でも、値の半分以上が数に読めれば持たない）を両方は持たない。列の名前と文字の値は40字で切る。どの型も知らない項目を拒むので、`connection` の値を持てない。分析を始めた分析設計には書かない（[ADR-0094](adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md)） |
-| `CheckItem` | 値オブジェクト | 合っている以外の結果は、文（`note`）を持つ。食い違う項目は、根拠にした cell の名前も持つ（cell の並びの項目は除く）。指標・図・cell の並びの項目はコードが決め、標準入力では受け取らない |
+| `DesignCheck` | エンティティ | 分析設計ごとに0か1つ。`design_io check` だけが書き、書き直すと前の記録を置き換える。点検の項目は、判定の基準と不変条件を除く8つをちょうど1つずつ持ち、判定の基準は検証の分析設計のときだけ持つ。新しく書く記録は不変条件の項目を必ず持ち、Epic 41 より前に保存した、不変条件の項目の無い記録はそのまま読む。点検した verdict をファイルの中身のハッシュ（`verdict_digest`）で、点検した分析設計を、点検の項目が読む欄のハッシュ（`design_digest`）で、点検した notebook を `{id}.py` の中身のハッシュ（`notebook_digest`）で覚え、どれかがいまのものと違えば済んでいないと読む。不変条件の項目を持つ記録は、点検したときの最新の実行の番号（`run_number`）も覚え、いまの最新の実行の番号と違えば済んでいないと読む。分析設計の状態を変えない（[ADR-0070](adr/0070-the-computation-is-checked-against-the-design-before-the-analyst-reads.md)） |
+| `DesignPrecheck` | エンティティ | 分析設計ごとに0か1つ。`design_io probe` と `design_io self-check` だけが書く。データの確かめを流し直すと、前のデータの確かめだけを置き換える（読めない記録は丸ごと置き換える）。自己点検（`SelfCheck`）は、5つの観点（`SelfCheckLens`）の項目をちょうど1つずつ、決まった順で持つ。項目（`SelfCheckItem`）の結果は `agrees`・`fixed`・`not_checkable` のどれかで、`fixed` は文（`note`）と直し（`FieldChange`）を1つ以上持つ。`not_checkable` を持てるのは `data_fit` と `census_inference` だけで、自己点検がそのデータの確かめを読んだものなら、全部のデータソースを流したときは持てず、1つも流さなかったときは2つとも `not_checkable` である。直しは前と後の値が違い、自己点検をやり直しても、データの確かめを流し直しても消えない（読めない記録を置き換えるときを除く）。範囲を変えた印は保存せず、`data_fit` の直しか、`source_ids`・`data_scope` の直しか、数え方のキー（`data_scope.grain`・`data_scope.denominator`・`data_scope.grain_keys`・`data_scope.denominator_count`）を除く `data_scope` のキー（`population`、期間など）の直しがあれば、変えたと読む（[ADR-0095](adr/0095-the-dialogue-agent-fixes-a-mismatch-with-the-data-and-a-design-whose-scope-changed-stays-with-the-analyst.md)、[ADR-0101](adr/0101-the-data-scope-declares-invariants-in-typed-optional-keys-left-out-of-the-digest.md)）。データの確かめ（`DataProbe`）は、流したときの分析設計のデータソースごとに `SourceProbe` をちょうど1つ、同じ順で持つ。`SourceProbe` は、行数と列の集計を持つか、流さなかった理由（`NotProbed`）を持つか、どちらか一方。列の集計（`ColumnProfile`）は列1つだけから計算した値で、四分位（数の列）と値の一覧（数でない列で、種類が12以下。文字の列でも、値の半分以上が数に読めれば持たない）を両方は持たない。列の名前と文字の値は40字で切る。どの型も知らない項目を拒むので、`connection` の値を持てない。分析を始めた分析設計には書かない（[ADR-0094](adr/0094-the-data-probe-reads-the-connection-inside-a-command-and-returns-column-aggregates.md)） |
+| `CheckItem` | 値オブジェクト | 合っている以外の結果は、文（`note`）を持つ。食い違う項目は、根拠にした cell の名前も持つ（cell の並びと不変条件の項目は除く）。指標・図・cell の並び・不変条件の項目はコードが決め、標準入力では受け取らない。不変条件の項目は実行の記録（`RunLog`）から読み、エージェントが直して通ったときは、合っている項目の文に直した中身を書く |
+| `RunLog` | 集約ルート | 分析設計ごとに0か1つ。`design_io run` と `design_io run-again` だけが書く。実行（`RunRecord`）は足すだけで、番号は1から続き、前の実行を書き換えない。`appended` が直す前の実行の番号（`base_run`）と差分の種類（`diff_from_base`）を決める。直す前の実行になるのは、層 D の外に破れがあり、verdict を書いた実行だけである（層 D の破れはエージェントが直す種類でないので数えない。ADR-0104）。直前の実行が直す前の実行を持てば引き継ぎ、分析者が食い違いに答えた後の最初の実行（`after_answer`）は引き継がない。実行は時刻（`created_at`）を持ち、実行の命令は、最新の実行の時刻と同じかそれより後に journal の `reflect` の出来事があれば答えた後と読む（[ADR-0102](adr/0102-the-run-command-tells-the-kinds-an-agent-may-fix.md)）。引き継ぐものが無く、この実行に破れがあれば、この実行が直す前の実行になる。`is_current` は、最新の実行の3つの digest が今の verdict・notebook・分析設計と同じかを答える。`runs_code` は、そのうち notebook と分析設計の2つだけを答える（走らせ直しが verdict を書かなかったときに、点検がファイルの書き換えと分けて言うため。ADR-0104）。`standing` は最新の実行と、その直す前の実行の2件だけを読み、`RunStanding` を返す（[ADR-0100](adr/0100-the-run-command-alone-writes-the-record-of-the-runs.md)） |
+| `RunRecord` | エンティティ | 実行の通し番号（`number`）で区別する。`verdict_digest` は、実行が verdict を書かなかったら無い。`design_digest` は `DesignCheck` と同じ関数（`design_digest`）で作る。`closed` は、notebook の締めの呼び出しが `RunCapture` を渡したかである。`base_run` は自分の番号以下で、`diff_from_base` は直す前の実行が自分でないときだけ持ち、同じ種類を2回持たない。`primary` は分析設計の primary の指標ごとに1つ、分析設計の順に持ち、verdict を書かなかった実行では空である。知らない項目を拒む |
+| `InvariantResult` | 値オブジェクト | `observed` は名前と有限の数の組だけを持つ。`label` は空か、決めた文字の型（文字・数字・`_`・`.`・`:`・`-` で64字まで）に合うものだけである。知らない項目を拒むので、行の値と lineage の段の理由を持てない。`not_checkable` は破れに数えない |
+| `RunStanding` | 列挙 | 保存しない。上から順に当てる。最新の実行に破れが残る（`broken`）。直す前の実行が無い（`untouched`）。差分の種類に `outside` がある（`outside`）。差分の種類が空（`unexplained`）。主指標が直す前の実行と違う（`primary_moved`。比べる規則は同じ名前の関数 `primary_moved`）。どれでもない（`fixed`） |
+| `PrimarySnapshot` | 値オブジェクト | 主指標1つの値・判定・標本サイズ。値は有限の数、判定は `supported`・`rejected`・`inconclusive` のどれか、標本サイズは整数で、読めないものと verdict に無いものは持たない |
+| `ScanCount` | 値オブジェクト | 走査の候補の種類と件数だけを持つ。場所と値は持たない |
+| `RunCapture` | 値オブジェクト | 保存しない。notebook の締めの呼び出し（`LineageSession.close`）が `design_io run` に渡す。層 C の結果（`declared`）は `InvariantResult` の規則を満たす。満たさない capture は、渡されなかったものと読む。`raw_rows` と `clean_rows` は、締めの呼び出しが受けた `raw_df` と `df_clean` の行数 |
+| `CapturedStep` | 値オブジェクト | lineage の段1つの、命令に渡す形。行数、段の関数の名前、cell の名前、表の名前、行が増えると宣言したか、段の名前を持つ。段の理由（`reason`）と時刻は持たない。段の名前は `STEP_MARKS` の語（今は `denominator` だけ）か空 |
+| `JoinRecord` | 値オブジェクト | `LineageSession.merge` を通った結合1つの件数。期待するカーディナリティ（`1:1`・`m:1`・`m:m`）、左の表の行数、結合の後の行数、左右それぞれでキーがほかの行と重なる行の数を持つ。キーの値は持たない |
 | `DataSource` | 集約ルート | `type` は空でない open string（[ADR-0004](adr/0004-open-string-catalog-taxonomy.md)） |
 | `DomainKnowledge` | 集約ルート | 1つの `source_id` に属する。`category` は空でない open string |
 | `QuestionTree` | 集約ルート | 1テーマに1つ。主題（親を持たない論点）はちょうど1つで、その文は今の主題の版の問いと同じ。論点の親は同じツリーにあり、循環しない。主題の版は1から1ずつ増え、今の版より前の版は書き換えも削除もできない。結ぶ分析設計と発見元は同じテーマのもの。論点ツリーの決定は追記だけで、最初の決定は `start`。決定は次に調べる論点（`node_id`）に加えて、一緒に任せた論点（`with_node_ids`）を持てる。一緒に任せた論点はツリーにあり、互いにも `node_id` とも重ならず、`close` は持てない。種類は直前の決定が指した全部の論点を基準にし、`deepen` はそのどれかの中、`return` はそのどれの外、`close` はそのどれかを指す（[ADR-0061](adr/0061-a-tree-decision-may-hand-over-several-questions-and-the-stage-is-derived.md)）。論点ツリーの決定の引用（`cites`）は0個以上で、id の形は `{theme}-H{nn}-E{nn}`。引用を持たない保存済みの決定は空として読む（[ADR-0058](adr/0058-a-tree-decision-may-cite-the-events-behind-its-reason.md)）。モデルに無い項目を持てない（[epic-18](design/epic-18-question-tree.md)） |
@@ -1304,6 +1488,7 @@ Epic の一覧と DesignDoc へのリンクは [PRD のロードマップ](PRD.m
 | Epic 38 | Question tree（答えの文の強さの印、この回の案、強さを選ぶ節、アップロード用のページ、レポートの強さの印）+ 分析の段階（「まだ使わない」）+ Skill layer（`/analysis-reflection` のテーマの振り返りの順と問い、`/analysis-auto` の巡回、`/tree-upload` が送るページ） |
 | Epic 39 | YAML I/O（テーマの任せた記録、journal・答えの文・論点ツリーの決定の任された印）+ 検証 hook（印と任せた記録を手で書くのを止める）+ Skill layer（`/analysis-auto` の巡回が任せた範囲で止まらない、結果のレビューと下書きの穴探しをエージェントが回す） |
 | Epic 40 | YAML I/O（分析設計ごとの設計の事前確認の記録）+ 検証 hook（記録を手で書くのを止める）+ Skill layer（`/analysis-auto` のまとめて任せる流れが、任せる前の確認の前にデータの確かめと自己点検を回す。`design_io` の命令がデータソースの列ごとの集計を読む） |
+| Epic 41 | YAML I/O（分析設計ごとの実行の記録）+ 検証 hook（記録を手で書くのを止める）+ notebook 契約 & lineage（結合の件数と段の名前を記録し、不変条件の宣言を照らす）+ Skill layer（`design_io` の実行の命令が notebook を走らせ、不変条件と検算を評価する。計算の点検が不変条件を項目に持つ。外へ送る命令が承認の前に走査する） |
 
 
 ## 参照

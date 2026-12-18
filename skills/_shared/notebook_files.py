@@ -14,13 +14,18 @@ import ast
 import codecs
 import io
 import json
+import math
 import re
 import tokenize
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
-from typing import cast
+from typing import cast, get_args
 
+from insight_blueprint.models.run import Judgment
+
+# The words a judgment of the verdict may be.
+_JUDGMENTS = frozenset(get_args(Judgment))
 # A figure is a bare file name: it becomes a path under notebooks/.
 _FIGURE_FILE = re.compile(r"[A-Za-z0-9_.-]+")
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -92,6 +97,41 @@ class Number(str):
     """A JSON number or constant of the verdict, kept as the text the notebook wrote."""
 
 
+def finite_number(value: object) -> float | None:
+    """The finite number the notebook wrote; None for NaN, infinity or no number."""
+    if not isinstance(value, Number):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
+
+
+def judgment_word(value: object) -> Judgment | None:
+    """The judgment the notebook wrote, when it is one of the three words.
+
+    A verdict is JSON the notebook wrote: a judgment may be a list or a dict.
+    """
+    return (
+        cast(Judgment, value)
+        if isinstance(value, str) and value in _JUDGMENTS
+        else None
+    )
+
+
+def whole_count(value: object) -> int | None:
+    """The whole number of 0 or more the notebook wrote, as written; else None.
+
+    ``1200.0`` is none: a count is written as a count.
+    """
+    if not isinstance(value, Number):
+        return None
+    try:
+        whole = int(value)
+    # More digits than int() reads, or a number with a point or an exponent.
+    except ValueError:
+        return None
+    return whole if whole >= 0 and str(whole) == value else None
+
+
 def parse_verdict(raw: bytes, name: str) -> dict:
     """The verdict in *raw*, the bytes of the file *name*.
 
@@ -105,7 +145,8 @@ def parse_verdict(raw: bytes, name: str) -> dict:
             parse_int=Number,
             parse_constant=Number,
         )
-    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+    # A notebook can nest deeper than the decoder recurses: no verdict either.
+    except (json.JSONDecodeError, UnicodeDecodeError, RecursionError) as exc:
         raise ValueError(f"{name} is not valid JSON: {exc}") from None
     if not isinstance(verdict, dict):
         raise ValueError(f"{name} must hold a JSON object")

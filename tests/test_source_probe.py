@@ -665,3 +665,89 @@ class TestACsvWithoutAHeader:
         probe = probe_source("s", source, tmp_path)
         assert probe.columns is not None
         assert (probe.rows, [c.name for c in probe.columns]) == (2, ["ward", "wait"])
+
+
+class TestALocalSource:
+    """Which sources the run again of layer D reads (Epic 41, Story 41.10).
+
+    A source is local when ``probe_source`` would read a file of the project
+    for it: the same function tells both, so a URL, a remote database or a file
+    outside the project is never run again (US-1 AC 6).
+    """
+
+    @pytest.fixture
+    def root(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        (tmp_path / "data").mkdir()
+        (tmp_path / "data" / "a.csv").write_text("x\n1\n", encoding="utf-8")
+        (tmp_path / "d.duckdb").write_bytes(b"")
+        monkeypatch.setenv("DB", str(tmp_path / "d.duckdb"))
+        return tmp_path
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            {"type": "csv", "connection": {"file_path": "data/a.csv"}},
+            _source(provider="duckdb", table="t", database_path="d.duckdb"),
+            _source(provider="DuckDB", table="t", database_path_env="DB"),
+        ],
+    )
+    def test_a_csv_or_duckdb_file_of_the_project_is_local(
+        self, root: Path, source: dict
+    ) -> None:
+        assert source_probe.is_local_source(source, root)
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            {"type": "csv", "connection": {"file_path": "s3://bucket/big.csv"}},
+            {"type": "csv", "connection": {"file_path": "https://example.com/a.csv"}},
+            _source(provider="duckdb", table="t", database_path="md:prod"),
+            _source(provider="duckdb", table="t"),
+            {"type": "csv", "connection": {"file_path": "../elsewhere.csv"}},
+            {"type": "csv", "connection": {"file_path": "data/missing.csv"}},
+            {"type": "csv", "connection": {"file_path": "data/a\x00.csv"}},
+            _source(provider="bigquery", project="p", dataset="d", table="t"),
+            {"type": "csv", "connection": {"url": "https://example.com/a.csv"}},
+            _source(provider="duckdb"),
+            {"type": "csv"},
+            {"type": "api", "connection": {"endpoint": "x"}},
+        ],
+    )
+    def test_any_other_source_is_not_local(self, root: Path, source: dict) -> None:
+        assert not source_probe.is_local_source(source, root)
+
+    def test_a_path_that_cannot_be_resolved_is_not_local(
+        self, root: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def unresolved(*_: object) -> Path:
+            raise OSError("a loop of links")
+
+        monkeypatch.setattr(source_probe, "_local_path", unresolved)
+        source = {"type": "csv", "connection": {"file_path": "data/a.csv"}}
+        assert not source_probe.is_local_source(source, root)
+
+    def test_a_loop_of_links_is_not_local(self, root: Path) -> None:
+        (root / "data" / "loop.csv").symlink_to(root / "data" / "loop.csv")
+        source = {"type": "csv", "connection": {"file_path": "data/loop.csv"}}
+        assert not source_probe.is_local_source(source, root)
+
+    def test_a_loop_of_links_as_python_3_11_reports_it_is_unreadable(
+        self, root: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Path.resolve raises RuntimeError for a loop before Python 3.13.
+        resolve = Path.resolve
+
+        def looped(self: Path, strict: bool = False) -> Path:
+            if self.name == "loop.csv":
+                raise RuntimeError(f"Symlink loop from '{self}'")
+            return resolve(self, strict=strict)
+
+        # The file is there, so only the loop can make it unreadable.
+        (root / "data" / "loop.csv").write_text("a\n1\n", encoding="utf-8")
+        source = {"type": "csv", "connection": {"file_path": "data/loop.csv"}}
+        assert source_probe.is_local_source(source, root)
+        monkeypatch.setattr(Path, "resolve", looped)
+        assert not source_probe.is_local_source(source, root)
+        probe = probe_source("s", source, root)
+        assert probe.not_probed is not None
+        assert probe.not_probed.reason is NotProbedReason.unreadable

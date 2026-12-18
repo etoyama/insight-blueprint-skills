@@ -388,6 +388,50 @@ class TestTheScopeMark:
     ) -> None:
         assert not self._marked(lens, field)
 
+    @pytest.mark.parametrize(
+        ("lens", "field"),
+        [
+            (SelfCheckLens.grain, "data_scope.grain_keys"),
+            (SelfCheckLens.denominator, "data_scope.denominator_count"),
+            (SelfCheckLens.primary_metric, "data_scope.grain_keys"),
+        ],
+    )
+    def test_a_fix_of_a_declared_counting_key_is_not_marked(
+        self, lens: SelfCheckLens, field: str
+    ) -> None:
+        assert not self._marked(lens, field)
+
+    @pytest.mark.parametrize(
+        "field", ["data_scope.grain_keys", "data_scope.denominator_count"]
+    )
+    def test_a_fix_of_a_declared_counting_key_under_data_fit_is_marked(
+        self, field: str
+    ) -> None:
+        assert self._marked(SelfCheckLens.data_fit, field)
+
+    @pytest.mark.parametrize(
+        "field",
+        [
+            "data_scope.period_column",
+            "data_scope.period_start",
+            "data_scope.period_end",
+            "data_scope.ranges",
+            "data_scope.max_dropped_share",
+        ],
+    )
+    @pytest.mark.parametrize(
+        "lens",
+        [
+            SelfCheckLens.denominator,
+            SelfCheckLens.grain,
+            SelfCheckLens.primary_metric,
+        ],
+    )
+    def test_a_fix_of_a_declared_key_that_selects_rows_is_marked_under_a_lens_that_reads_no_data(
+        self, lens: SelfCheckLens, field: str
+    ) -> None:
+        assert self._marked(lens, field)
+
     def test_a_change_kept_under_an_item_that_agrees_still_marks(self) -> None:
         kept = SelfCheckItem(
             lens=SelfCheckLens.data_fit,

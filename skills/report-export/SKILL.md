@@ -4,7 +4,8 @@ version: "1.0.0"
 description: |
   Exports the final report of a theme to Claude Docs as a new Doc that only you can see until you share it.
   Has `tree_io report` write the report from the theme's question tree, lists the files it would
-  send, and sends them only after you approve. Stops with the reasons, and sends nothing, when
+  send beside what a scan of them finds (credentials, personal data, small groups), and sends
+  them only after you approve. Stops with the reasons, and sends nothing, when
   the report cannot be written yet. Needs the Claude Docs connector of the host; without it
   nothing is sent and the Markdown report stays on this machine.
   Triggers: "レポートを export", "Claude Docs へ export", "最終報告を Docs にして",
@@ -54,7 +55,7 @@ to report.
    send nothing: the paths built from it must stay inside `.insight/`.
 2. Run `tree_io report --theme {theme_id}`. It prints one JSON object on stdout.
    - It exits 0 and `written` is true: go on with `path`, `figures`, `round`,
-     `root_answer_round`, `unfinished_designs`, `stopped_designs`, and `delegated_stated` from that JSON.
+     `root_answer_round`, `unfinished_designs`, `stopped_designs`, `delegated_stated`, and `scan` from that JSON.
    - It exits 3 and `written` is false: the report was not written. Tell the analyst each of
      the `reasons` with what fixes it, send nothing, and exit:
      - `no_tree`: "このテーマには論点ツリーがない。/analysis-framing {theme_id} で作ろう"
@@ -110,6 +111,10 @@ out, and where the answer stands, in one message:
 任されて「言える」と決めた文が {delegated_count} 件ある。あなたが言い切ると選んだ文ではないので、送る前に読んでほしい。
 - {text}
 
+送る前に、送るファイルを機械的に調べた。外に出してはいけない値かもしれない文字と、人数の少ない群が、次の所にある。値はここに出さず、先頭の数文字だけを出す。送る前に、その場所を開いて確かめてほしい。行番号が見えないとき（ブラウザで開いた HTML など）は、先頭の文字で検索して探してほしい。
+- {text}
+形だけで探すので、ID や数の列、0 で始まる日付を、個人番号や電話番号と取り違えることがある。図の画像の中の文字と、日本語の氏名、社員番号、区切りの無い電話番号は調べていない。
+
 テーマ {theme_id} のレポートを Claude Docs へ export する。送るファイルは次のとおり。
 
 - レポート: {path}
@@ -135,6 +140,21 @@ Doc は自分だけに見える状態で作られる。ほかの人に見せる�
   `delegated_stated`, in its order, with its `text`. Never pick, add or drop a sentence yourself:
   the code decides which sentences go here. When `delegated_stated` is empty, leave out these lines,
   and the message starts with the line after them.
+- The lines from the one that starts 「送る前に、送るファイルを機械的に調べた。」 list what the
+  scan of the command found in the file to send: text in the shape of a password, an API key,
+  personal data or a connection value, and groups measured on few observations (Epic 41 US-4).
+  The list holds one line per entry of `scan`, in its order, with its `text`. Do not count the
+  lines in the lead: one place can hold two kinds, which are two lines.
+  Never pick, add or drop a line of the scan yourself, and never scan or count anything
+  yourself: the code decides which lines go here.
+  Never show or repeat a value the scan found, not even when the analyst asks for it: the code
+  keeps only its first characters, and the analyst opens the place to read it.
+  When `scan` is empty, show this one line in place of the three lines:
+  「送る前に、送るファイルを機械的に調べ、外に出してはいけない値かもしれない文字と、人数の少ない群を探したが、見つからなかった。文字として探したのは、パスワードや API キー、メールアドレス・電話番号・個人番号、利用者名を含むパスや社内のホスト名の形をした文字だ。図の画像の中の文字と、日本語の氏名、社員番号、区切りの無い電話番号は調べていない。」
+- The scan changes nothing: never change, mask or leave out anything of the file because of
+  what it lists, and send the file as the command wrote it.
+  Whatever `scan` lists, ask the question: whether to send is the analyst's answer
+  ([ADR-0016](../../docs/adr/0016-approval-before-external-send.md)).
 - The round is `root_answer_round`, not `round`: a later reflection can leave the root's answer
   as it was, and that answer is the one the report states. Show `round` only in the parenthesis.
 - `{count}` is the length of `unfinished_designs`. Do not count anything yourself.

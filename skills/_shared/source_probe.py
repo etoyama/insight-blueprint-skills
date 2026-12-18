@@ -307,7 +307,11 @@ def _local_file(written: object, root: Path, *, from_catalog: bool = True) -> Pa
     if not isinstance(written, str) or not written:
         raise _Refused(NotProbedReason.unsupported)
     # No expansion of "~": a catalog names a file of the project, not of a home.
-    path = (root / written).resolve()
+    try:
+        path = (root / written).resolve()
+    # A loop of links: Path.resolve raises RuntimeError for one before 3.13.
+    except RuntimeError as error:
+        raise _Refused(NotProbedReason.unreadable) from error
     if from_catalog:
         inside = root.resolve()
         if not path.is_relative_to(inside):
@@ -351,7 +355,7 @@ def _read_duckdb(
     root: Path,
     config: ProbeConfig,
 ) -> tuple[int, list[ColumnProfile]]:
-    path = _duckdb_path(connection, root)
+    path = _local_path(source, connection, root)
     # Read-only, so no statement can change the file (ADR-0094 4).
     with _connected(str(path), _deadline(), read_only=True) as con:
         # Without external access, a view in the file cannot reach a URL or
@@ -409,7 +413,7 @@ def _read_csv(
     root: Path,
     config: ProbeConfig,
 ) -> tuple[int, list[ColumnProfile]]:
-    path = _local_file(connection.get("file_path"), root)
+    path = _local_path(source, connection, root)
     if path.suffix.lower() not in _CSV_SUFFIXES:
         raise _Refused(NotProbedReason.not_a_data_file)
     encoding = connection.get("encoding", "utf-8")
@@ -693,6 +697,37 @@ _READERS: tuple[
     (_is_duckdb, _read_duckdb),
     (_is_bigquery, _read_bigquery),
 )
+
+
+def _local_path(
+    source: Mapping[str, Any], connection: Mapping[str, Any], root: Path
+) -> Path:
+    """The file of the project a CSV or DuckDB source reads; refused otherwise.
+
+    A URL or a remote database (``md:``) is no file below *root*.
+    """
+    if _is_csv(source, connection):
+        return _local_file(connection.get("file_path"), root)
+    if _is_duckdb(source, connection):
+        return _duckdb_path(connection, root)
+    raise _Refused(NotProbedReason.unsupported)
+
+
+def is_local_source(source: Mapping[str, Any], root: Path) -> bool:
+    """Whether *source* reads a file of the project, which costs nothing to read.
+
+    It is the file ``probe_source`` would read. The run again of layer D reads
+    only such sources (Epic 41, US-1 AC 6).
+    """
+    connection = source.get("connection")
+    if not isinstance(connection, Mapping):
+        return False
+    try:
+        _local_path(source, connection, root)
+    # ValueError: a path with a NUL character, which no file has.
+    except (_Refused, OSError, ValueError):
+        return False
+    return True
 
 
 def probe_source(

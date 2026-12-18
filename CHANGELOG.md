@@ -7,11 +7,157 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The check of the computation first runs a notebook that reads only local sources once more on the
+  same input, and holds whether it wrote the same verdict (数の確かめ, layer D).** The new
+  `design_io run-again --id <id>` runs the notebook again only when every source of the design is a CSV or
+  DuckDB file of the project, as the data probe reads it (no URL, no `md:` database), and only when the
+  latest run wrote a verdict that parses, points at the files as they are now, and is no run again
+  itself. It adds a run as `design_io run` does. When it runs nothing, a refusal of `design_io run`
+  included, it prints why and leaves the record as it is. A verdict whose metrics or other keys come out
+  otherwise, or that is not written again, breaks the invariant, which the check then reads as a
+  difference that says 「実行するたびに数が変わる」 and names unseeded draws, the order of the rows and
+  today's date or time as what may cause it, and which a delegated conclusion is refused on.
+  Each `design_io run` records layer D as not checked, and says why: not run again yet for a design of
+  local sources, and never for a design that reads any other source; the check names it among what it
+  could not read. The first step of the check runs the command, on its own and from the endings of
+  `/analysis-auto`, where the rest waits for that one run; the run that waits for the analyst on a
+  delegated judgment is still never made. A delegated conclusion waits for that run too: it is refused
+  while the latest run of a design of local sources is not run again yet (#473).
+- **The analysis note and the check before a hand-over show what a design declares for the invariants.**
+  The method section of the note lists each declared key of `data_scope` on a line, after the population,
+  the grain and the denominator (「粒度のキー: hold_id」「分母の期待件数: 12,000件（許容幅 ±5%）」 and so
+  on), and says 「数の確かめに使う値: 書かれていない。」 when the design declares none, so a scope rewritten
+  without its keys shows they are gone. A key the machine does not read, such as a misspelt `grain_key` or a
+  `period` sentence, is named as 「数の確かめに使わないキー」. The check before a hand-over gains the row
+  「数の確かめに使う値」 with the same lines; it is not compared between the designs. A fix of a declared key
+  in 「出す前の読み直し」 and in `tree_io handover` is said in the same words. A cell of a table says a missing
+  value as 「書かれていない」, without the full stop the line of the note keeps. The note of a broken
+  declaration now says to fix it with `/analysis-design` and that running again after the fix checks the
+  fixed values; only when every break of the latest run is such a break and no declared key lacks its
+  result, it adds that 「このまま読む」 is a fine answer until then if the design's values are what is
+  wrong; the table of the check in the analysis note leaves that sentence out once the design has a
+  conclusion (#474).
+- **The check of the computation now holds a tenth subject, the invariants of the runs (数の確かめ).**
+  `design_io check` reads the record of the runs and decides it itself; a check agent never answers it. It
+  differs when no run on record ran the verdict, the notebook and the design as they are now, when the
+  latest run leaves an invariant broken (named with its counts), when the design declares a key whose result
+  the run does not hold, or when, against the run the first break showed in, the notebook or the design changed
+  outside the fixes an agent may make, a break went away with nothing changed, or the primary metric moved. A run that did not reach its closing call and declares nothing is `not_checkable`. When an agent
+  fixed a break, the item agrees and its note says what was fixed. The note says what running again or a fix
+  of the design does, and the question before the three questions shows it as it is, under the heading
+  「点検で見つかった所」. A check whose runs now read otherwise reads as not done. A check saved before holds
+  nine subjects and still reads as done (#469).
+- **`/tree-upload` and `/report-export` list, before asking to send, what in the file looks like a password,
+  an API key, personal data or a connection value, and the groups measured on fewer than 5 observations.**
+  `tree_io render --upload` and `tree_io report` scan the file they wrote and return each candidate as `scan`:
+  its place, its kind, its count and at most its first four characters, never the value. The gate shows the
+  lines beside the approval; it changes nothing in the file and stops nothing. `design_io run` scans each run
+  too and keeps only the count of each kind in the record of the runs (#471).
+- **An execution agent fixes a broken invariant on its own only in three kinds, and `design_io run` tells
+  the kind.** The command reads the notebook of the base run (the first run that showed a break and wrote its verdict;
+  a notebook that stops before its verdict has no base run yet) and the notebook as it is
+  now with `ast`, and records the kinds of difference in `diff_from_base`: `F1` (a join says `1:1` or
+  `m:1`, or becomes `session.merge`), `F2` (a seed is added to a draw that had none), `F3` (`lower`,
+  `upper`, `p_value` or `level` of `results` or the verdict is put right), `outside` for anything else.
+  A fix that moves the `judgment` or the written `sample_size` of a primary metric is no fix. The JSON
+  gains `stop_fixing`, the reasons to put the notebook back as it was (`outside`, `primary_moved`,
+  `newly_broken`, `same_kind_twice`), which stay once it is put back, `notebook_is_base`, whether the
+  notebook is the one of the base run, and each break of `broken` gains
+  `fixable_by`, the kind that fixes it or null. The first run after the analyst answered (a `reflect` event no
+  earlier than the latest run) starts without a base run; each run now keeps its time
+  ([ADR-0102](docs/adr/0102-the-run-command-tells-the-kinds-an-agent-may-fix.md), #470).
+- **`design_io run` runs the notebook of a design and keeps a record of each run.** Given only the id of a
+  design, the command runs `.insight/notebooks/{id}.py` in the plugin env from the project directory, adds
+  `--with` for each package the notebook imports that `.insight/rules/package_allowlist.yaml` lists, and
+  appends one run to `.insight/designs/{id}_runs.yaml`: the digests of the notebook it ran, of the verdict that
+  run wrote and of the design, and the values of the primary metrics. It prints the run as JSON, with the exit
+  code of the notebook. Only this command writes the record; the pre-write hook refuses a Write or an Edit to
+  it. The skills still run the notebook as before, and nothing reads the record yet: the checks of the numbers
+  that fill it come with the rest of Epic 41 (#464, ADR-0100).
+- **Each run of `design_io run` checks the verdict and the code of the notebook.** The record of the run now
+  holds, for each metric of the design, whether its numbers are finite, its interval is in order, its p-value is
+  from 0 to 1, a value between the two lines is judged `inconclusive`, the `hypothesis_direction` the closing call
+  hands over agrees with the judgment, and its sample size is a whole number.
+  For the notebook it holds whether each merge validates one side (many to many only in a step declared with
+  `expands=True`, which must join, explode or concat), the cells from `data_prep` to `verdict` hold no `try`,
+  `data_prep` drops no row outside `tracked_pipe`, and each random draw passes a seed. The code is read, never
+  run. An invariant with nothing to read says `not_checkable`; a broken one does not stop the run. The
+  `primary` of a run no longer records a negative `sample_size` (#467).
+- **Each run of `design_io run` checks the steps and joins the closing call hands over, and computes the primary
+  metric again from its `material`.** The record of a closed run holds whether the rows of each step follow from
+  the rows before it, from `raw_df` to `df_clean` (a filter at load is not a step on `raw_df`), whether a step that
+  adds rows said `expands=True`, and whether the keys of a `1:1` or `m:1` join repeat where `expect` forbids. For
+  each primary metric and each of its groups that writes a `material`, it holds whether the `value` is the one the
+  material gives (up to the error of a float, so the contract now asks for an unrounded `value`), whether the
+  material's kind is the design's `aggregation`, whether groups that each write a material add up to the whole (a metric measured per group writes the whole's
+  `material` beside its `groups`, with no `value`), and
+  whether the denominator the metrics share is the rows of the last step marked `"denominator"` (metrics of
+  two denominators are not compared). A run with no closing call, and a
+  metric with no `material`, say `not_checkable`; a `material` that does not read is a break (#468).
+- **A design may declare, in `data_scope`, what a machine can hold the data to.** Seven optional keys sit
+  beside the three sentences: `grain_keys`, `denominator_count` (`expected` and `tolerance`), `period_column`,
+  `period_start`, `period_end`, `ranges` and `max_dropped_share`. A value of the wrong type is refused before
+  it is saved; a key the plugin does not know is kept as before, and `period` stays a sentence. A design that
+  writes none of the keys keeps its digest, so a saved computation check and precheck still read as done. A
+  fix of `grain_keys` or `denominator_count` under a lens other than `data_fit` leaves no `scope_changed`
+  mark. A change of `data_scope` through `design_io update` or `design_io self-check` keeps each declared key
+  it does not pass; a declared key passed as `null` is removed. Nothing evaluates the declarations yet
+  (ADR-0101).
+- **A metric of a verdict may hold the `material` of its value.** `material` names the `aggregation`
+  (`ratio`, `mean`, `sum` or `count`) and the figures that kind needs. A metric of a design names the same
+  word in `aggregation` when its value can be computed again. Nothing computes it again yet (ADR-0101).
+- **A notebook closes its lineage session, and the run checks what the design declares.** `LineageSession`
+  gains three calls: `merge` (a join that counts its rows and the rows whose key repeats, and never raises a
+  `MergeError`), `mark("denominator")` (names the step whose rows are the denominator) and
+  `close(raw_df=..., df_clean=..., results=...)`. The closing call holds `df_clean` to the keys the design
+  declares in `data_scope`: the grain keys are unique and not missing, the period column and each range stay
+  inside their bounds, the steps dropped no more than `max_dropped_share`, and the denominator is within
+  `denominator_count`. It reads no data source and stops the run for no break; `design_io run` writes each
+  result to the record of the runs. A check the design does not declare is recorded as not checkable.
+  `tracked_pipe` takes `table=` and `expands=`, and the lineage diagram draws the steps of a second table as
+  their own chain. A result of a check holds counts only: a name outside a closed list is refused (#466).
+
 ### Changed
 
+- **A delegated conclusion is not written for an analysis whose numbers did not hold.** `design_io
+  conclude-delegated` reads the item of the invariants (数の確かめ) of the check as it would be written now, and
+  refuses the conclusion when it differs: no run of the files as they are, a break left, a declaration with no
+  result, or a base run the latest run reads otherwise. Its refusal ends with the reason to set the analysis
+  aside with, `数の確かめ: ` followed by the line of the check as it is. Under a delegated `endings`, such an
+  analysis is set aside with `design_io not-used-yet`, never concluded and never computed again. An analysis
+  the analyst answered 「分析設計どおりに計算し直させる」 has the answer written as a `reflect` event before it is
+  handed over again, so its next run starts without the base run; a compute again on a delegated judgment
+  writes nothing in the journal. `design_io check` and `checked` print `has_base_run`, whether the latest run
+  keeps a run before a fix as its base; while it is true, a delegated judgment sets the analysis aside with the
+  `line` of each difference instead of computing it again, so the notebook stays as fixed
+  ([ADR-0103](docs/adr/0103-a-delegated-conclusion-waits-for-numbers-that-held.md), #472).
+- **After an upgrade from v0.27, a delegated analysis whose notebook ran before it holds no run on record.**
+  Its notebook ran before the record of the runs existed, so its check reads 「数の確かめ」 as a difference, a
+  delegated conclusion is refused, and a delegated `endings` sets it aside as 「まだ使わない」. It stays so until
+  the notebook is run again with `design_io run` (#462).
+- **The section 「任されて決めたこと」 of the issue tree page says レビュー and reads a set-aside judgment first.**
+  Its column and its lines say 「レビュー」 where they said 「確かめ」, so the page keeps 「数の確かめ」 for the
+  invariants alone. A judgment that set an analysis aside under a delegated `endings` is listed with the judgments
+  whose review did not pass, and folds only when a later judgment on the ending names the same analysis
+  ([ADR-0103](docs/adr/0103-a-delegated-conclusion-waits-for-numbers-that-held.md), #472).
+
+- **Every procedure that runs the analysis notebook runs it through `design_io run --id <id>`.**
+  `/analysis-notebook` (Step 4 and 5), `/data-lineage` and the brief of an execution agent no longer call
+  `uv run ... python .insight/notebooks/{id}.py`, and the agent no longer passes `--with`: the command adds
+  it for the allowlisted packages the notebook imports. Step 5 of `/analysis-notebook` reads the JSON of
+  the command (`stop_fixing`, `notebook_is_base`, `base_run`, `exit_code`, `wrote_verdict`, `broken`) and fixes only the three kinds; a notebook run
+  another way leaves no run on record, and the check of the computation shows that as a difference (#470).
 - **`tree_io` is split into `tree_round` and `tree_write`, with no change in behaviour.** The commands of
   `python -m skills._shared.tree_io` and what they print stay the same. A test now keeps each Python module of
   `skills`, `src` and `hooks` at or under 1000 lines (ADR-0099).
+
+### Fixed
+
+- **A verdict nested deeper than the JSON reader recurses reads as a verdict that does not parse.** `design_io run`
+  records the run with the verdict as written and no metric read, as for any verdict that is not JSON, where it
+  stopped with a `RecursionError` before.
 
 ## [0.27.0] - 2026-12-13
 

@@ -93,6 +93,44 @@ PRIMARY_AND_GUARDRAIL = """{
   }
 }"""
 
+# A verdict whose metrics and group rows hold the material their values were
+# computed from (Epic 41, Story 41.2). Every reader reads it as it reads the same
+# verdict without the material.
+WITH_MATERIAL = """{
+  "conclusion": "差は2日",
+  "metrics": {
+    "待ち日数の差": {
+      "value": 2.1,
+      "p_value": 0.03,
+      "sample_size": 840,
+      "material": {"aggregation": "mean", "total": 1764.0, "count": 840}
+    },
+    "延滞率": {
+      "value": 0.25,
+      "threshold": 0.30,
+      "pass": true,
+      "material": {"aggregation": "ratio", "numerator": 5, "denominator": 20}
+    },
+    "館ごとの件数": {
+      "by": ["branch"],
+      "groups": [
+        {"group": ["main"], "value": 3, "material": {"aggregation": "count", "count": 3}},
+        {"group": ["annex"], "value": 4, "sample_size": 4}
+      ]
+    }
+  }
+}"""
+
+
+def without_material(verdict: str) -> str:
+    """*verdict* with every ``material`` cut out of the text, the rest as written.
+
+    The text is cut, not parsed and dumped again: ``json.dumps`` would drop the
+    trailing zeros the notebook wrote.
+    """
+    return re.sub(r',\s*"material":\s*\{[^{}]*\}', "", verdict)
+
+
 SAVED_VERDICTS: dict[str, tuple[str | None, str]] = {
     "no_metrics": ("confirmatory", NO_METRICS),
     "p_and_p_value": ("confirmatory", P_AND_P_VALUE),

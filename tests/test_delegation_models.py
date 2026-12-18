@@ -394,6 +394,34 @@ def _review(target: str, *touches: str) -> dict:
     return {"kind": "result_review", "target": target, "points": points}
 
 
+class TestASetAsideIsAnsweredByALaterJudgmentOfTheSameDesign:
+    """ADR-0103 5: a set-aside is read first until the same analysis is ended again."""
+
+    def test_a_later_judgment_of_its_gate_on_the_design_ends_it_again(self) -> None:
+        record = _judged(
+            _judgment(checks=[_review("LIB-H01")]),
+            _judgment(id="LIB-J02", checks=[_review("LIB-H01")]),
+        )
+
+        assert record.ended_again(record.judgments()[0], "LIB-H01")
+
+    def test_a_later_judgment_on_another_target_of_a_bundle_does_not(self) -> None:
+        record = _judged(
+            _judgment(
+                targets=["LIB-H01", "LIB-H02"],
+                checks=[_review("LIB-H01"), _review("LIB-H02")],
+            ),
+            _judgment(id="LIB-J02", checks=[_review("LIB-H01")]),
+        )
+
+        assert not record.ended_again(record.judgments()[0], "LIB-H02")
+
+    def test_the_last_judgment_is_not_ended_again(self) -> None:
+        record = _judged(_judgment(checks=[_review("LIB-H01")]))
+
+        assert not record.ended_again(record.judgments()[0], "LIB-H01")
+
+
 class TestAJudgmentStaysHeldUntilALaterOneOfItsGatePassed:
     """US-5 AC 3: what a later judgment settled is no longer read first."""
 

@@ -248,6 +248,7 @@ class TestEachPhrasingIsSpelledOnce:
                     "対象",
                     "粒度",
                     "分母",
+                    "数の確かめに使う値",
                     "データソース",
                     "手法",
                     "主指標",

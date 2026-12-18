@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from enum import StrEnum
 
 from insight_blueprint.models.analysis_stage import AnalysisStage
@@ -40,6 +40,7 @@ from insight_blueprint.models.tree import (
     TreeDecisionKind,
 )
 from skills._shared._html import Html, el, join
+from skills._shared.declared_words import NOT_WRITTEN
 from skills._shared.delegated_words import (
     NOT_IN_RECORD,
     NOT_PASSED,
@@ -65,7 +66,7 @@ from skills._shared.handover import (
     Absent,
     ChartPlan,
 )
-from skills._shared.handover_words import HANDOVER_ROW_WORDS, NOT_WRITTEN
+from skills._shared.handover_words import HANDOVER_ROW_WORDS
 from skills._shared.precheck_words import (
     PROBE_ROW,
     SCOPE_CHANGED_MARK,
@@ -536,12 +537,17 @@ def _scope_change_lines(judgment: DelegatedJudgment) -> tuple[str, ...]:
 
 
 def judgment_rows(
-    record: Delegation | None, ids: Iterable[str]
+    record: Delegation | None,
+    ids: Iterable[str],
+    *,
+    set_aside: Collection[tuple[str, str]] = (),
 ) -> tuple[JudgmentRow, ...]:
     """A row for each id of *ids*, once, in the order first named.
 
     An id the record does not hold is a mark whose judgment was removed by
     hand: it is listed and says so, as ``tree_check.check_marks`` reports it.
+    *set_aside* pairs each judgment a delegated not used yet of the journal
+    names with the design it set aside (ADR-0089 5, ADR-0103).
     """
     rows: list[JudgmentRow] = []
     for judgment_id in dict.fromkeys(ids):
@@ -559,6 +565,12 @@ def judgment_rows(
                 checks,
                 held,
                 _scope_change_lines(judgment),
+                set_aside=record is not None
+                and any(
+                    not record.ended_again(judgment, design_id)
+                    for marked, design_id in set_aside
+                    if marked == judgment_id
+                ),
             )
         )
     return tuple(rows)
@@ -750,7 +762,7 @@ def legend() -> Html:
         el(
             "p",
             f"分析設計のカードには、「{CHECK_HEADING}」がどうなったかを1行で出す。"
-            f"{CHECK_WHAT}{CHECK_LEAVES}分析設計と違う点があれば、点検が書いた文のまま"
+            f"{CHECK_WHAT}{CHECK_LEAVES}点検で見つかった所があれば、点検が書いた文のまま"
             "その下に並べる。notebook をまだ実行していない分析設計には出さない。",
         ),
         el("p", "論点の親子と分析設計の派生は別の構造なので、2つの節に分けて並べる。"),

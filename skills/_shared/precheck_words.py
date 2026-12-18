@@ -20,11 +20,12 @@ from insight_blueprint.models.precheck import (
     NotProbedReason,
     SelfCheckLens,
 )
+from skills._shared.declared_words import DECLARED_WORDS, NOT_WRITTEN, declared_value
 from skills._shared.design_note import SECTION_WORDS
 from skills._shared.design_note_check import CHECK_SUBJECT_WORDS
 from skills._shared.design_note_words import step_text
 from skills._shared.handover import AskWhy, HandoverRow
-from skills._shared.handover_words import HANDOVER_ROW_WORDS, NOT_WRITTEN
+from skills._shared.handover_words import HANDOVER_ROW_WORDS
 
 PROBE_ROW = "データの確かめ"
 SELF_CHECK_ROW = "出す前の読み直し"
@@ -189,22 +190,46 @@ _CHANGE_LABELS = {
     "data_scope.population": HANDOVER_ROW_WORDS[HandoverRow.population],
     "data_scope.grain": HANDOVER_ROW_WORDS[HandoverRow.grain],
     "data_scope.denominator": HANDOVER_ROW_WORDS[HandoverRow.denominator],
+    # A data_fit fix of a declared key (Epic 41 US-3 AC 6), as the note names it.
+    **{f"data_scope.{key}": word for key, word in DECLARED_WORDS.items()},
 }
 
 
 def change_label(field: str) -> str:
-    """The field a fix moved, in the analyst's word; a field without one, as written."""
-    return _CHANGE_LABELS.get(field, field)
+    """The field a fix moved, in the analyst's word; a field without one, as written.
+
+    A key the scope keeps but the machine does not read is named by itself, as
+    the analysis note lists it (declared_words).
+    """
+    if field in _CHANGE_LABELS:
+        return _CHANGE_LABELS[field]
+    return field.removeprefix("data_scope.")
+
+
+def _declared_key(field: str) -> str | None:
+    """The declared key a fix of *field* moved, or None for any other field."""
+    key = field.removeprefix("data_scope.")
+    return key if key != field and key in DECLARED_WORDS else None
+
+
+def _scope_part(key: str, value: object) -> str:
+    # A declared key as the note says it; a sentence as written, without the
+    # full stop that parts the keys; anything else as JSON, as the fix rows say it.
+    if key in DECLARED_WORDS:
+        said = declared_value(key, value)
+    elif isinstance(value, str):
+        said = value.rstrip("。")
+    else:
+        said = json.dumps(value, ensure_ascii=False)
+    return f"{change_label(f'data_scope.{key}')}: {said}"
 
 
 def _item_text(field: str, item: object) -> str:
     if field == "methodology.steps":
         return step_text(item)
     if field == "data_scope" and isinstance(item, dict):
-        return "、".join(
-            f"{change_label(f'data_scope.{key}')}: {value}"
-            for key, value in item.items()
-        )
+        # A value may hold 「、」 itself (two grain keys), so keys part by 「。」.
+        return "。".join(_scope_part(key, value) for key, value in item.items())
     if isinstance(item, dict | list):
         return json.dumps(item, ensure_ascii=False)
     return str(item)
@@ -217,6 +242,13 @@ def change_texts(change: FieldChange) -> tuple[tuple[str, ...], tuple[str, ...]]
     that came in, so a metric whose filter narrowed is not lost among the others.
     """
     was, now = change.before, change.after
+    key = _declared_key(change.field)
+    if key is not None:
+        # Said whole, as the note says it: the grain keys are one value.
+        def whole(value: object) -> tuple[str, ...]:
+            return (NOT_WRITTEN,) if value is None else (declared_value(key, value),)
+
+        return whole(was), whole(now)
     cut = False
     if isinstance(was, list) and isinstance(now, list):
         gone = [i for i in was if i not in now]

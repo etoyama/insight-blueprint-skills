@@ -7,6 +7,7 @@ columns are those ADR-0052 8 keeps (Story 33.2).
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -17,8 +18,10 @@ from skills._shared.design_note_read import load_design_note
 from tests._saved_verdicts import (
     NOTE_TABLES,
     SAVED_VERDICTS,
+    WITH_MATERIAL,
     save_design_with_verdict,
     table_rows,
+    without_material,
 )
 
 
@@ -37,3 +40,31 @@ def test_the_note_tabulates_a_saved_verdict_with_the_values_it_had(
     design_id = save_design_with_verdict(insight, *SAVED_VERDICTS[name])
 
     assert _metric_table(insight, design_id) == NOTE_TABLES[name]
+
+
+def test_the_note_tabulates_a_verdict_with_material_as_one_without(
+    tmp_path: Path,
+) -> None:
+    tables = []
+    for name, verdict in (
+        ("with", WITH_MATERIAL),
+        ("without", without_material(WITH_MATERIAL)),
+    ):
+        insight = tmp_path / name / ".insight"
+        design_id = save_design_with_verdict(insight, "confirmatory", verdict)
+        tables.append(_metric_table(insight, design_id))
+    with_material, without = tables
+    assert with_material == without
+    assert with_material is not None and len(with_material) > 1
+
+
+def test_the_twin_without_material_is_the_same_json_less_the_material() -> None:
+    twin = json.loads(without_material(WITH_MATERIAL))
+    full = json.loads(WITH_MATERIAL)
+    assert full["metrics"]["延滞率"]["material"]["aggregation"] == "ratio"
+    assert "material" not in without_material(WITH_MATERIAL)
+    assert twin["metrics"]["延滞率"] == {"value": 0.25, "threshold": 0.30, "pass": True}
+    assert twin["metrics"]["館ごとの件数"]["groups"][0] == {
+        "group": ["main"],
+        "value": 3,
+    }

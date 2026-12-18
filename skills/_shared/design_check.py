@@ -1,9 +1,10 @@
 """The check of the computation: what the code looks at, the record, its reader (ADR-0070).
 
 A check tells whether the notebook computed what its design says. The code
-decides three subjects here, from the design, the verdict and the notebook: the
-metrics, the figures and the order of the cells. A reader (a check agent, or the
-same session) answers the others and ``record_check`` takes them as given.
+decides four subjects here: the metrics, the figures and the order of the cells
+from the design, the verdict and the notebook, and the invariants from the
+record of the runs (Epic 41, ``check_invariants``). A reader (a check agent, or
+the same session) answers the others and ``record_check`` takes them as given.
 
 ``check_reading`` is the one place that tells whether the check of a design is
 done: the analysis note, the tree page and the skills all read it from here.
@@ -27,14 +28,18 @@ from insight_blueprint.models.check import (
     file_digest,
 )
 from insight_blueprint.models.design import TERMINAL_STATUSES, AnalysisDesign
+from insight_blueprint.models.run import RunLog
 from insight_blueprint.validate import validate_schema
 from skills._shared._atomic import atomic_write_yaml, write_lock
+from skills._shared.check_invariants import invariants_item, not_run_again_item
 from skills._shared.design_files import DEFAULT_BASE_DIR, load_design, read_yaml
 from skills._shared.design_note_check import (
     CHECK_SUBJECT_WORDS,
     NoteCheck,
     check_summary,
+    difference_line,
 )
+from skills._shared.design_run import base_run_now, load_runs
 from skills._shared.ids import SAFE_ID_PATTERN
 from skills._shared.notebook_files import (
     CONTRACT_CELLS,
@@ -121,19 +126,90 @@ def _cells_item(notebook: str | None) -> CheckItem:
 
 
 def code_items(
-    design: AnalysisDesign, verdict: dict, notebook: str | None, notebooks: Path
+    design: AnalysisDesign,
+    verdict: dict,
+    notebook: str | None,
+    notebooks: Path,
+    *,
+    log: RunLog | None,
+    current: bool,
+    code_current: bool,
 ) -> list[CheckItem]:
     """The subjects the code decides (``CODE_SUBJECTS``), from what is on file.
 
     *notebook* is the text of the notebook, or None when there is none to read;
     *notebooks* is the folder that holds the figures the verdict lists. The
     metrics and the figures are those the analysis note shows (``notebook_files``).
+    *log* is the record of the runs, and *current* whether its latest run ran
+    the files as they are now (``RunLog.is_current``); *code_current* whether
+    it ran the notebook and the design as they are now (``RunLog.runs_code``).
     """
     return [
         _metrics_item(design, verdict),
         _figures_item(design, verdict, notebooks),
         _cells_item(notebook),
+        invariants_item(design, log, current=current, code_current=code_current),
     ]
+
+
+def _runs_now(
+    design_id: str,
+    base_dir: Path,
+    verdict: bytes | None,
+    design: dict,
+    notebook: bytes | None,
+) -> tuple[RunLog | None, bool, bool]:
+    """The record of the runs, whether its latest run ran these files, and these code files."""
+    log = load_runs(design_id, base_dir)
+    if log is None:
+        return None, False, False
+    return (
+        log,
+        log.is_current(verdict=verdict, notebook=notebook, design=design),
+        log.runs_code(notebook=notebook, design=design),
+    )
+
+
+def invariants_before_a_conclusion(
+    design_id: str, base_dir: Path = DEFAULT_BASE_DIR
+) -> CheckItem:
+    """The item of the invariants for the files as they are now, or the run again a conclusion waits on.
+
+    The item is what ``record_check`` would write for it at this moment, read
+    the same way (``check_invariants.invariants_item``); it writes nothing.
+
+    A delegated conclusion is refused on it (``tree_delegation``, US-2 AC 6),
+    so the refusal and the check never read a run apart: the check runs the
+    notebook again first, so a run of these files with layer D not run again
+    yet has had no check since.
+    """
+    item, log = _invariants_reading(design_id, base_dir)
+    if item.result is CheckResult.differs:
+        return item
+    waits = not_run_again_item(log)
+    return item if waits is None else waits
+
+
+def _invariants_reading(
+    design_id: str, base_dir: Path
+) -> tuple[CheckItem, RunLog | None]:
+    """The item of the invariants, and the record of the runs it read once."""
+    data = load_design(design_id, base_dir)
+    if not data:
+        raise ValueError(f"Design '{design_id}' not found")
+    verdict = read_own_bytes(verdict_path(design_id, base_dir))
+    notebook = read_own_bytes(notebook_path(design_id, base_dir))
+    log, current, code_current = _runs_now(design_id, base_dir, verdict, data, notebook)
+    item = invariants_item(
+        validate_schema(data), log, current=current, code_current=code_current
+    )
+    return item, log
+
+
+def _latest_run(log: RunLog | None) -> int | None:
+    """The number of the latest run on record; None without one."""
+    latest = None if log is None else log.latest()
+    return None if latest is None else latest.number
 
 
 @dataclass(frozen=True)
@@ -156,6 +232,8 @@ class CheckReading:
     # A design that ended is not checked (/analysis-reflection Step 2): the
     # screens leave out a check that will never come.
     ended: bool = False
+    # The latest run keeps a run before a fix as its base (``design_io run``).
+    has_base_run: bool = False
 
     @property
     def checked(self) -> bool:
@@ -249,6 +327,10 @@ def record_check(
         # the notebook may be written meanwhile too, so the reader may have read
         # earlier ones: its answers are taken only for the files as they are now.
         _refuse_what_was_not_read(design_id, payload, now)
+        log, current, code_current = _runs_now(
+            design_id, base_dir, verdict_bytes, data, notebook_bytes
+        )
+        latest_run = _latest_run(log)
         items = [
             *_reader_items(payload),
             *code_items(
@@ -256,6 +338,9 @@ def record_check(
                 verdict,
                 None if notebook_bytes is None else text_of(notebook_bytes),
                 notebooks_dir(base_dir),
+                log=log,
+                current=current,
+                code_current=code_current,
             ),
         ]
         order = list(CheckSubject)
@@ -266,13 +351,14 @@ def record_check(
                 "checked_by": payload.get("checked_by"),
                 "items": sorted(items, key=lambda item: order.index(item.subject)),
                 "judges": design.form().judges,
+                "run_number": latest_run,
             }
         )
         record = check.model_dump(mode="json") | {
             "items": [_item(item) for item in check.items]
         }
         atomic_write_yaml(_record_path(design_id, base_dir), record)
-        return _reading(design_id, verdict_bytes, data, notebook_bytes, check)
+        return _reading(design_id, verdict_bytes, data, notebook_bytes, check, log)
 
 
 def _item(item: CheckItem) -> dict[str, Any]:
@@ -280,8 +366,12 @@ def _item(item: CheckItem) -> dict[str, Any]:
 
 
 def _shown(item: CheckItem) -> dict[str, Any]:
-    # The word of the subject the analysis note shows: the chat shows the same one.
-    return _item(item) | {"label": CHECK_SUBJECT_WORDS[item.subject]}
+    # The word of the subject the analysis note shows: the chat shows the same one,
+    # and ``line`` is the line the note shows for a difference (ADR-0103).
+    return _item(item) | {
+        "label": CHECK_SUBJECT_WORDS[item.subject],
+        "line": difference_line(item),
+    }
 
 
 def reading_json(reading: CheckReading) -> dict[str, Any]:
@@ -303,6 +393,7 @@ def reading_json(reading: CheckReading) -> dict[str, Any]:
         "checked_by": check.checked_by.value if check else None,
         "items": [_shown(i) for i in check.items] if check else [],
         "differences": [_shown(i) for i in check.differences()] if check else [],
+        "has_base_run": reading.has_base_run,
     }
 
 
@@ -312,13 +403,18 @@ def _reading(
     design: dict | None,
     notebook: bytes | None,
     check: DesignCheck | None,
+    log: RunLog | None,
 ) -> CheckReading:
-    """*design* is the file of the design as read; None when it does not read."""
+    """*design* is the file of the design as read; None when it does not read.
+
+    *log* is the record of the runs as it is now.
+    """
     done = (
         check is not None
         and verdict is not None
         and design is not None
         and check.is_current(verdict, design, notebook)
+        and (not check.reads_the_runs or check.ran_as_now(_latest_run(log)))
     )
     return CheckReading(
         design_id=design_id,
@@ -329,6 +425,7 @@ def _reading(
         # A check of other files says nothing of these, so none of it is shown.
         check=check if done else None,
         ended=_ended(design),
+        has_base_run=base_run_now(log) is not None,
     )
 
 
@@ -377,4 +474,11 @@ def check_reading(design_id: str, base_dir: Path = DEFAULT_BASE_DIR) -> CheckRea
     # A notebook that does not read cannot be told from the one checked.
     except OSError:
         notebook, check = None, None
-    return _reading(design_id, verdict, design, notebook, check)
+    return _reading(
+        design_id,
+        verdict,
+        design,
+        notebook,
+        check,
+        load_runs(design_id, base_dir),
+    )

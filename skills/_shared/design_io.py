@@ -31,6 +31,7 @@ from ruamel.yaml import YAMLError
 
 from insight_blueprint.models.common import THEME_ID_PATTERN, now_jst
 from insight_blueprint.models.design import (
+    DECLARED_KEYS,
     AnalysisDesign,
     DesignStatus,
 )
@@ -57,6 +58,7 @@ from skills._shared import (
     design_check,
     design_journal,
     design_precheck,
+    design_run,
     tree_delegation,
 )
 from skills._shared._atomic import as_written, atomic_write_yaml, write_lock
@@ -273,6 +275,17 @@ def update_design(
         )
 
 
+def _keeping_the_declaration(was: dict, now: dict) -> dict:
+    """*now*, with each declared key of *was* it does not pass (ADR-0101 7).
+
+    A scope rewritten in its three sentences alone keeps what it declares; a
+    declared key passed as null is removed (the dump drops a None declaration).
+    Any other key goes as *now* says.
+    """
+    kept = {k: was[k] for k in DECLARED_KEYS if k in was and k not in now}
+    return {**now, **kept}
+
+
 def _updated(design_id: str, current: dict, changes: dict) -> dict:
     """*current*, the file of *design_id*, with *changes* merged, validated and ready to write.
 
@@ -285,6 +298,10 @@ def _updated(design_id: str, current: dict, changes: dict) -> dict:
             dict(current.get("referenced_knowledge", {})),
             changes["referenced_knowledge"],
         )
+
+    was, now = current.get("data_scope"), changes.get("data_scope")
+    if isinstance(was, dict) and isinstance(now, dict):
+        changes["data_scope"] = _keeping_the_declaration(was, now)
 
     merged = {**current, **changes, "updated_at": now_jst().isoformat()}
 
@@ -605,7 +622,8 @@ def conclude_delegated(
     """Record the conclusion a delegated judgment came to (``design_journal.conclude_delegated``).
 
     The judgment is checked in the lock of the write: it holds a result
-    review that passed, and no result is newer than it (ADR-0089).
+    review that passed, and no result is newer than it (ADR-0089); and the
+    item of the invariants of the check does not differ now (ADR-0103).
     """
     return design_journal.conclude_delegated(
         design_id,
@@ -648,6 +666,22 @@ def _probe(args: argparse.Namespace, base: Path, payload: dict) -> Any:
     if args.target is not None or args.status is not None:
         raise ValueError("probe takes --id only")
     return precheck_json(design_precheck.record_probe(args.id, base))
+
+
+def _run(args: argparse.Namespace, base: Path, payload: dict) -> Any:
+    if not args.id:
+        raise ValueError("run requires --id")
+    if args.target is not None or args.status is not None:
+        raise ValueError("run takes --id only")
+    return design_run.run_notebook(args.id, base_dir=base)
+
+
+def _run_again(args: argparse.Namespace, base: Path, payload: dict) -> Any:
+    if not args.id:
+        raise ValueError("run-again requires --id")
+    if args.target is not None or args.status is not None:
+        raise ValueError("run-again takes --id only")
+    return design_run.run_again(args.id, base_dir=base)
 
 
 def _self_check(args: argparse.Namespace, base: Path, payload: dict) -> Any:
@@ -718,6 +752,12 @@ _COMMANDS: dict[str, tuple[_Handler, bool]] = {
     # The precheck of the data (ADR-0094): reads the sources of the design, and
     # writes its record. It reads no stdin.
     "probe": (_probe, False),
+    # The run of the notebook (ADR-0100): the only writer of the record of the
+    # runs. It reads no stdin.
+    "run": (_run, False),
+    # The run again of layer D (Story 41.10): the same notebook once more, for
+    # a design that reads local sources only. It reads no stdin.
+    "run-again": (_run_again, False),
     # The self-check of the design against that record, and its fixes (ADR-0095 2):
     # the other writer of the record. It reads the items on stdin.
     "self-check": (_self_check, True),

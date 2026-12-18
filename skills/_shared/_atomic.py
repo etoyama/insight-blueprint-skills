@@ -66,6 +66,11 @@ def atomic_write_yaml(path: Path, data: Any) -> None:
 
 def atomic_write_text(path: Path, text: str) -> None:
     """Write *text* to *path* atomically (same guarantees as YAML variant)."""
+    atomic_write_bytes(path, text.encode("utf-8"))
+
+
+def atomic_write_bytes(path: Path, content: bytes) -> None:
+    """Write *content* to *path* atomically (same guarantees as YAML variant)."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -73,10 +78,11 @@ def atomic_write_text(path: Path, text: str) -> None:
     with lock:
         fd, tmp_path = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                f.write(text)
+            with os.fdopen(fd, "wb") as f:
+                f.write(content)
             os.replace(tmp_path, path)
-        except Exception:
+        # BaseException: an interrupt leaves no temp file beside a notebook copy.
+        except BaseException:
             try:
                 os.unlink(tmp_path)
             except OSError:

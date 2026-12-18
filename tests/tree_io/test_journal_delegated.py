@@ -14,10 +14,21 @@ from pathlib import Path
 
 import pytest
 
+from insight_blueprint.lineage.channel import RunCapture
 from insight_blueprint.models.analysis_stage import AnalysisStage
-from skills._shared import design_io, design_journal
+from insight_blueprint.models.check import CODE_SUBJECTS, required_subjects
+from skills._shared import (
+    catalog_io,
+    design_check,
+    design_io,
+    design_journal,
+    design_run,
+)
 from skills._shared._atomic import atomic_write_yaml
 from skills._shared.delegation_io import end_delegation
+from tests._runs import ran, record_run
+from tests.test_design_run import VERDICT, Launch
+from tests.test_design_run_again import OTHER_VERDICT
 from tests.tree_io._support import _judged, _stamped
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -29,6 +40,8 @@ def awaiting(delegated: Path) -> Path:
     for design_id in ("LIB-H01", "LIB-H02"):
         design_io.transition_status(design_id, "analyzing", delegated)
     _stamped(delegated, ["LIB-H01", "LIB-H02"])
+    # Each ran through design_io run and broke nothing (ADR-0100).
+    ran(delegated, ["LIB-H01", "LIB-H02"])
     return delegated
 
 
@@ -419,6 +432,193 @@ class TestAConclusionRestsOnAReviewThatPassed:
         assert reading.stage is AnalysisStage.not_used_yet
 
 
+def _broke(kind: str = "p_value_range", **observed: int) -> dict:
+    observed = observed or {"p_values": 1, "p_out_of_range": 1}
+    return {"layer": "A", "kind": kind, "outcome": "broken", "observed": observed}
+
+
+_HELD = {
+    "layer": "A",
+    "kind": "finite_values",
+    "outcome": "held",
+    "observed": {"numbers": 3, "non_finite": 0},
+}
+
+
+class TestAConclusionRestsOnNumbersThatHeld:
+    """US-2 AC 6: a break left in the numbers of the result concludes nothing.
+
+    The refusal reads what the item of the invariants of the check reads
+    (``check_invariants.invariants_item``), and gives the reason to set the
+    result aside with, as the check says it.
+    """
+
+    def _refused(self, base: Path) -> str:
+        judgment_id = _judged(base, "endings", ["LIB-H01"])
+        before = _events(base)
+        with pytest.raises(ValueError, match="not-used-yet") as refused:
+            _conclude(base, judgment_id)
+        assert _events(base) == before
+        return str(refused.value)
+
+    def test_a_break_left_in_the_latest_run_concludes_nothing(
+        self, awaiting: Path
+    ) -> None:
+        record_run(awaiting, "LIB-H01", results=[_broke()])
+
+        said = self._refused(awaiting)
+
+        assert "数の確かめ: p 値の範囲: 合わなかった。" in said
+        assert "0 から 1 の外の p 値 1 件" in said
+
+    def test_the_reason_is_the_line_the_check_writes_for_the_same_files(
+        self, awaiting: Path
+    ) -> None:
+        """ADR-0103 M2: the refusal and the check read the run one way."""
+        (awaiting / "notebooks" / "LIB-H01_verdict.json").write_text(
+            '{"conclusion": "減った", "metrics": {"Y": {"value": 1.0}}}', "utf-8"
+        )
+        record_run(awaiting, "LIB-H01", results=[_broke()])
+        reading = design_check.check_reading("LIB-H01", awaiting)
+        judges = design_io.load_design("LIB-H01", awaiting)["analysis_intent"] != (
+            "exploratory"
+        )
+        payload = {
+            "checked_by": "check_agent",
+            "verdict_digest": reading.verdict_digest,
+            "design_digest": reading.design_digest,
+            "notebook_digest": reading.notebook_digest,
+            "items": [
+                {"subject": s.value, "result": "agrees"}
+                for s in required_subjects(judges)
+                if s not in CODE_SUBJECTS
+            ],
+        }
+        checked = design_check.reading_json(
+            design_check.record_check("LIB-H01", payload, awaiting)
+        )
+        (line,) = [
+            d["line"] for d in checked["differences"] if d["subject"] == "invariants"
+        ]
+
+        said = self._refused(awaiting)
+
+        assert said.endswith(line)
+
+    def test_a_result_no_run_is_on_record_for_concludes_nothing(
+        self, awaiting: Path
+    ) -> None:
+        design_run.record_path("LIB-H01", awaiting).unlink()
+
+        said = self._refused(awaiting)
+
+        assert (
+            "数の確かめ: 今の分析コード・結果・分析設計で、分析コードを実行した記録が無い。"
+            in said
+        )
+
+    def test_a_notebook_written_after_its_run_concludes_nothing(
+        self, awaiting: Path
+    ) -> None:
+        (awaiting / "notebooks" / "LIB-H01.py").write_text("# 書き換えた\n", "utf-8")
+
+        said = self._refused(awaiting)
+
+        assert "最後に実行した後に" in said
+
+    def test_a_break_gone_by_a_change_outside_the_fixes_concludes_nothing(
+        self, awaiting: Path
+    ) -> None:
+        record_run(awaiting, "LIB-H01", results=[_broke()], base_run=2)
+        record_run(
+            awaiting, "LIB-H01", results=[_HELD], base_run=2, diff_from_base=["outside"]
+        )
+
+        said = self._refused(awaiting)
+
+        assert "直してよい種類の外の書き換えがある" in said
+
+    def test_a_break_an_agent_fixed_lets_it_conclude(self, awaiting: Path) -> None:
+        # Both runs wrote a verdict that says the same of the primary metric.
+        verdict = awaiting / "notebooks" / "LIB-H01_verdict.json"
+        verdict.write_text('{"conclusion": "減った"}', encoding="utf-8")
+        primary = [{"judgment": "supported", "sample_size": 840}]
+        record_run(awaiting, "LIB-H01", results=[_broke()], base_run=2, primary=primary)
+        record_run(
+            awaiting,
+            "LIB-H01",
+            results=[_HELD],
+            base_run=2,
+            diff_from_base=["F3"],
+            primary=primary,
+        )
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+
+        assert _conclude(awaiting, judgment_id)["metadata"]["delegated"] == judgment_id
+
+    def test_a_run_that_did_not_reach_its_close_with_nothing_declared_concludes(
+        self, awaiting: Path
+    ) -> None:
+        # Nothing broke and nothing was declared: the check says not_checkable,
+        # which is no break left.
+        record_run(awaiting, "LIB-H01", results=[_HELD], closed=False)
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+
+        assert _conclude(awaiting, judgment_id)["metadata"]["delegated"] == judgment_id
+
+    def test_a_verdict_that_moved_when_run_again_concludes_nothing(
+        self, awaiting: Path
+    ) -> None:
+        """Story 41.10: layer D reaches the refusal through the record alone."""
+        moved = {
+            "layer": "D",
+            "kind": "same_verdict_again",
+            "outcome": "broken",
+            "observed": {"metrics_moved": 1, "parts_moved": 0, "verdict_unread": 0},
+        }
+        record_run(awaiting, "LIB-H01", results=[_HELD, moved])
+
+        said = self._refused(awaiting)
+
+        assert (
+            "数の確かめ: 同じ入力で実行し直した結果（手元のデータソースだけ）: 合わなかった。"
+            in said
+        )
+
+    def test_a_broken_result_is_set_aside_with_the_reason_it_was_refused_with(
+        self, awaiting: Path
+    ) -> None:
+        record_run(awaiting, "LIB-H01", results=[_broke()])
+        said = self._refused(awaiting)
+        reason = said[said.index("数の確かめ: ") :]
+
+        design_io.not_used_yet(
+            "LIB-H01",
+            reason,
+            awaiting,
+            delegated=_judged(awaiting, "endings", ["LIB-H01"]),
+        )
+
+        reading = design_journal.stage_reading("LIB-H01", awaiting)
+        assert reading.stage is AnalysisStage.not_used_yet
+        assert _events(awaiting)[-1]["content"] == reason
+
+    def test_the_command_prints_the_refusal_on_stderr_and_exits_1(
+        self, awaiting: Path
+    ) -> None:
+        record_run(awaiting, "LIB-H01", results=[_broke()])
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+
+        done = _cli(
+            awaiting,
+            "conclude-delegated",
+            {"content": "延長を支持する", "delegated": judgment_id},
+        )
+
+        assert done.returncode == 1
+        assert "数の確かめ: p 値の範囲: 合わなかった。" in done.stderr
+
+
 class TestAReviewCoversOnlyTheResultItRead:
     """A result written after the judgment was never reviewed (computed again)."""
 
@@ -503,3 +703,113 @@ class TestTheJournalWritesNoMarkUnchecked:
             design_journal.not_used_yet(
                 "LIB-H01", "分母に指摘", awaiting, delegated=judgment_id
             )
+
+
+class TestAComputeAgainOnAKeptBaseRunConcludesNothing:
+    """ADR-0103 6: why a delegated compute again waits while ``has_base_run`` is true.
+
+    Computing as the design says changes the extraction, a filter or a value,
+    which is ``outside`` the kinds of fix (notebook-contract.md). On a run
+    before a fix kept as the base, the agent is told to put that run back,
+    and no conclusion is written on what it computed.
+    """
+
+    _SAID = [{"judgment": "supported", "sample_size": 840}]
+
+    def test_the_run_after_it_reads_outside_and_concludes_nothing(
+        self, awaiting: Path
+    ) -> None:
+        verdict = awaiting / "notebooks" / "LIB-H01_verdict.json"
+        verdict.write_text('{"conclusion": "減った"}', encoding="utf-8")
+        record_run(
+            awaiting, "LIB-H01", results=[_broke()], base_run=2, primary=self._SAID
+        )
+        record_run(
+            awaiting,
+            "LIB-H01",
+            results=[_HELD],
+            base_run=2,
+            diff_from_base=["F1"],
+            primary=self._SAID,
+        )
+        # Computed again without an answer: the base run is kept.
+        record_run(
+            awaiting,
+            "LIB-H01",
+            results=[_HELD],
+            base_run=2,
+            diff_from_base=["outside"],
+            primary=self._SAID,
+        )
+        log = design_run.load_runs("LIB-H01", awaiting)
+        assert log is not None
+
+        assert design_run.stop_fixing(log) == [design_run.FixStop.outside]
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+        with pytest.raises(ValueError, match="not-used-yet"):
+            _conclude(awaiting, judgment_id)
+
+
+class TestAConclusionWaitsForTheRunAgain:
+    """US-1 AC 6 on a delegated conclusion: a design of local sources is run again first.
+
+    The refusal reads the kind of layer D the latest run holds, and says it
+    as the check names the item (ADR-0104).
+    """
+
+    @pytest.fixture
+    def launched(self, awaiting: Path, monkeypatch: pytest.MonkeyPatch) -> Launch:
+        # LIB-H01 reads the CSV of the project tree_io's precheck gave it.
+        fake = Launch(awaiting, "LIB-H01", verdict=VERDICT, capture=RunCapture())
+        monkeypatch.setattr(design_run, "_launch", fake)
+        return fake
+
+    def test_a_run_after_a_break_of_layer_d_concludes_nothing(
+        self, awaiting: Path, launched: Launch
+    ) -> None:
+        design_run.run_notebook("LIB-H01", awaiting)
+        launched.verdict = OTHER_VERDICT
+        design_run.run_again("LIB-H01", awaiting)
+        # The agent runs it once more without a check: layer D is not run again yet.
+        design_run.run_notebook("LIB-H01", awaiting)
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+
+        with pytest.raises(ValueError, match="not-used-yet") as refused:
+            _conclude(awaiting, judgment_id)
+
+        assert (
+            "数の確かめ: 同じ入力での実行し直し（最新の実行では、まだしていない）"
+            in str(refused.value)
+        )
+
+    def test_a_run_again_that_wrote_the_same_verdict_concludes(
+        self, awaiting: Path, launched: Launch
+    ) -> None:
+        design_run.run_notebook("LIB-H01", awaiting)
+        assert design_run.run_again("LIB-H01", awaiting)["ran_again"] is True
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+
+        assert _conclude(awaiting, judgment_id)["metadata"]["delegated"] == judgment_id
+
+    def test_a_design_that_reads_no_local_source_concludes_unrun_again(
+        self, awaiting: Path, launched: Launch
+    ) -> None:
+        catalog_io.create_source(
+            id="lib_remote",
+            name="lib_remote",
+            type="csv",
+            description="a synthetic source",
+            connection={"type": "csv", "file_path": "s3://bucket/holds.csv"},
+            base_dir=awaiting,
+        )
+        design_io.update_design("LIB-H01", {"source_ids": ["lib_remote"]}, awaiting)
+        design_run.run_notebook("LIB-H01", awaiting)
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+
+        assert _conclude(awaiting, judgment_id)["metadata"]["delegated"] == judgment_id
+
+    def test_a_record_with_no_layer_d_concludes_as_before(self, awaiting: Path) -> None:
+        # ``ran`` wrote a run as the record held it before Story 41.10.
+        judgment_id = _judged(awaiting, "endings", ["LIB-H01"])
+
+        assert _conclude(awaiting, judgment_id)["metadata"]["delegated"] == judgment_id

@@ -57,21 +57,22 @@ Run from the project directory (so `.insight/…` resolves there) with the same 
 `/analysis-notebook`:
 
 ```bash
-uv run --project "${CLAUDE_PLUGIN_ROOT}" --extra notebook \
-  python .insight/notebooks/{id}.py
+design_io run --id {id}
 ```
 
-A package of `.insight/rules/package_allowlist.yaml` that is in neither the `notebook` extra nor
-the default allowlist is supplied with `--with <pip-name>`; never pass a default-allowlist package
-such as `insight_blueprint` to `--with`, since the plugin env already ships it. Procedure:
-`${CLAUDE_PLUGIN_ROOT}/skills/analysis-notebook/references/notebook-contract.md`
-("Package allowlist — format & supplying packages").
+The command runs the cells in the plugin env and appends one run to the record
+`.insight/designs/{id}_runs.yaml`. `design_io run` passes `--with` itself for the packages of
+`.insight/rules/package_allowlist.yaml` that the notebook imports, so this skill passes none.
+Procedure: `${CLAUDE_PLUGIN_ROOT}/skills/analysis-notebook/references/notebook-contract.md`
+("Package allowlist — format & supplying packages"). This skill fixes nothing in the notebook: it
+reads only `exit_code` of the output.
 
 A run executes every cell. It loads the data again and also rewrites
 `.insight/notebooks/{id}_verdict.json` and the figure PNGs, as `/analysis-notebook` Step 4 does.
 Tell the user this before the run. The journal events already recorded from the old verdict stay
 as they are; to record the new verdict, use `/analysis-notebook {id}`.
-If the run fails, show the traceback and hand off to `/analysis-notebook {id}` to fix the notebook.
+When `exit_code` is not 0, show the traceback (on stderr) and hand off to `/analysis-notebook {id}`
+to fix the notebook.
 
 ## Workflow
 
@@ -96,7 +97,9 @@ Analyze the lineage and suggest pipeline improvements.
 2. Run the notebook (see "Running the notebook"). The step records live only in the run, so the
    existing `.mmd` may not match the current code or data. Re-run it to get the current rows.
 3. Read `.insight/lineage/{id}.mmd` (each step's `reason`, rows after the step and row delta)
-   with the `tracked_pipe` calls in the `data_prep` and `analysis` cells
+   with the `tracked_pipe` calls in the `data_prep` and `analysis` cells.
+   The steps of a second table (`table=` of `tracked_pipe`) form their own chain, from a node named
+   after that table; read each chain on its own.
 4. Analyze patterns and report findings:
 
 **Improvement patterns to check:**

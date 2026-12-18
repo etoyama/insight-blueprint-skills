@@ -100,6 +100,9 @@ before 0.17.0 until you run `/analysis-notebook` again.
   the same library to block invalid writes to `*_hypothesis.yaml` and `*_tree.yaml`.
 - **Lineage** (`src/insight_blueprint/lineage/`) records DataFrame transformations and
   exports Mermaid diagrams.
+- **Runs**: `design_io run` (`skills/_shared/design_run.py`) runs a notebook, checks its
+  invariants, and alone writes the record of the runs (`.insight/designs/*_runs.yaml`); the
+  pre-write hook blocks writing that record by hand.
 
 ## Skills
 
@@ -107,11 +110,11 @@ before 0.17.0 until you run `/analysis-notebook` again.
 - `/analysis-framing` — Explore available data and existing analyses to frame a direction
 - `/analysis-design` — Guided creation of hypothesis design documents
 - `/analysis-review` — Produce a structured review of a design and record it as a review batch
-- `/analysis-notebook` — Generate a plain Python notebook (seven `# %% <name>` cells) from the design's methodology, run it with `python`, and record results to the journal
+- `/analysis-notebook` — Generate a plain Python notebook (seven `# %% <name>` cells) from the design's methodology, run it with `design_io run`, and record results to the journal. Each run checks the numbers against invariants (the verdict, the code, the steps of the lineage, what the design declares in `data_scope`, and the value computed again from its material). The agent fixes three kinds of code bug on its own and reruns; any other break is left for you to read at the check of the computation
 - `/analysis-journal` — Record reasoning steps during analysis (observations, evidence, decisions, questions)
 - `/analysis-reflection` — Structured reflection to draw conclusions or branch hypotheses
-- `/report-export` — Export the final report of a theme to Claude Docs as a new Doc, after you approve the files to send. `tree_io report` writes the report from the question tree; when it cannot (no tree, no answer to the root question, or a violation of the tree check), nothing is sent (needs the host's Claude Docs connector; without it nothing is sent)
-- `/tree-upload` — Upload the HTML view of a theme's question tree, with the analysis note of every design under it in the same file, to the host's Artifact as a new page, after you approve the file to send (needs the host's Artifact feature; without it, or when the page is over the 16MB limit, nothing is sent)
+- `/report-export` — Export the final report of a theme to Claude Docs as a new Doc, after you approve the files to send. Before it asks, it scans them and lists what may be a credential or personal data, and groups measured on fewer than 5 observations, beside the approval; it changes nothing and sends only if you approve. `tree_io report` writes the report from the question tree; when it cannot (no tree, no answer to the root question, or a violation of the tree check), nothing is sent (needs the host's Claude Docs connector; without it nothing is sent)
+- `/tree-upload` — Upload the HTML view of a theme's question tree, with the analysis note of every design under it in the same file, to the host's Artifact as a new page, after you approve the file to send. Before it asks, it scans the file and lists what may be a credential or personal data, and groups measured on fewer than 5 observations, beside the approval; it changes nothing and sends only if you approve (needs the host's Artifact feature; without it, or when the page is over the 16MB limit, nothing is sent)
 - `/analysis-revision` — Guided revision workflow for addressing review comments
 - `/catalog-register` — Step-by-step data source registration
 - `/knowledge-extract` — Extract reusable, source-scoped domain knowledge from a concluded analysis
@@ -156,7 +159,7 @@ need out-of-allowlist packages or external communication beyond the declared sou
 conclusion, and the tree decision (deepen, return or close) that ends each round. When the
 walk stops, it names `/report-export` for the theme's final report and leaves it to you to start
 once you judge the theme ready to report. `/report-export` lists the files it would send to
-Claude Docs and waits for your approval; nothing leaves your machine without it. It is
+Claude Docs, with what a scan of them finds, and waits for your approval; nothing leaves your machine without it. It is
 opt-in and still interactive — not an unattended pipeline. The individual
 skills stay explicit everywhere else. See
 [ADR-0005](docs/adr/0005-selective-autonomous-chaining.md).

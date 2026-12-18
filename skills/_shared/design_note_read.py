@@ -27,7 +27,12 @@ from insight_blueprint.models.design import (
     AnalysisDesign,
     DesignStatus,
 )
-from insight_blueprint.models.journal import CONCLUDE, QUESTION, delegated_of
+from insight_blueprint.models.journal import (
+    CONCLUDE,
+    QUESTION,
+    delegated_of,
+    marks_held,
+)
 from skills._shared._atomic import atomic_write_text
 from skills._shared.catalog_io import describe
 from skills._shared.design_check import check_reading
@@ -132,6 +137,7 @@ def _note_event(event: dict) -> NoteEvent:
         content="" if content is None else str(content),
         created_at="" if created_at is None else str(created_at),
         delegated=delegated_of(event),
+        set_aside="not_used_yet" in marks_held(event),
     )
 
 

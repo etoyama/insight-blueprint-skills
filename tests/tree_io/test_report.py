@@ -64,6 +64,7 @@ class TestReportWritten:
             "unfinished_designs": ["LIB-H01", "LIB-H02"],
             "stopped_designs": [],
             "delegated_stated": [],
+            "scan": [],
         }
         text = _report_path(answered).read_text("utf-8")
         assert text.startswith("# 取り置き期限を延ばす試行をするか\n")

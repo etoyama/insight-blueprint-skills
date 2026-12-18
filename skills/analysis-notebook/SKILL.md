@@ -2,8 +2,9 @@
 name: analysis-notebook
 version: "1.1.0"
 description: |
-  Generates a notebook (a plain Python script) from an analysis design's methodology, runs it,
-  and records the results to the Insight Journal. Turns a reviewed/approved design into an
+  Generates a notebook (a plain Python script) from an analysis design's methodology, runs it
+  with `design_io run`, which checks the invariants of its numbers on every run, and records the
+  results to the Insight Journal. Turns a reviewed/approved design into an
   executed, lineage-tracked analysis. Fills the design→analysis step (successor to the
   removed batch-analysis, now interactive).
   Triggers: "notebook を作って分析", "分析を実行", "ノートブック生成", "run analysis",
@@ -38,9 +39,9 @@ in **[references/notebook-contract.md](references/notebook-contract.md)** — re
 
 The notebook (pandas / matplotlib / numpy + `insight_blueprint.lineage`, run with `python`) uses
 the **plugin's own environment** via the `notebook` extra — the user does not install anything.
-All notebook commands run **from your project directory** (so `.insight/…` and the notebook's
-relative outputs land there) but use the plugin's env with `uv run --project "${CLAUDE_PLUGIN_ROOT}"
---extra notebook …`. Sanity-check once:
+The notebook runs **from your project directory** (so `.insight/…` and the notebook's relative
+outputs land there) in the plugin's env; `design_io run` (Step 4) sets that up. Sanity-check the env
+once:
 
 ```bash
 uv run --project "${CLAUDE_PLUGIN_ROOT}" --extra notebook \
@@ -48,12 +49,11 @@ uv run --project "${CLAUDE_PLUGIN_ROOT}" --extra notebook \
 ```
 
 Methodology-specific libraries (scikit-learn, statsmodels, …) are declared in
-`.insight/rules/package_allowlist.yaml`; one that is in neither the `notebook` extra nor the default
-allowlist is supplied to a run ephemerally with `--with <pip-name>` (e.g.
-`… --extra notebook --with scikit-learn …`), and never pass a default-allowlist package such as
-`insight_blueprint` to `--with`, since the plugin env already ships it — the allowlist declares
-the boundary, `--with` supplies the package without mutating the read-only plugin env. Format and
-procedure: `references/notebook-contract.md` ("Package allowlist — format & supplying packages").
+`.insight/rules/package_allowlist.yaml`. `design_io run` reads `.insight/rules/package_allowlist.yaml`
+and passes `--with <pip-name>` itself for each package of it that the notebook imports; it never passes
+a default-allowlist package such as `insight_blueprint`, since the plugin env already ships it. Your
+part is only to have the package in the file. Format and procedure: `references/notebook-contract.md`
+("Package allowlist — format & supplying packages").
 The design's data sources (`source_ids`) must be registered in the catalog (else -> /catalog-register).
 
 ## Workflow
@@ -160,7 +160,8 @@ A notebook with any other cell shows no code in the analysis note. Drive the con
   figure section
 - `# %% verdict`: build `verdict` (include `metrics` from `results` and `figures=figure_manifest`)
   and persist `.insight/notebooks/{design_id}_verdict.json`
-- `# %% lineage`: `export_lineage_as_mermaid(session, project_path=".")`
+- `# %% lineage`: `export_lineage_as_mermaid(session, project_path=".")`, then
+  `session.close(raw_df=raw_df, df_clean=df_clean, results=results)` as the last line of that cell
 
 Assign each contract variable (`raw_df`, `session`, `df_clean`, `results`, `figure_manifest`,
 `verdict`) only in its own cell.
@@ -170,20 +171,56 @@ shows none of them.
 
 ### Step 4: Run it
 
-Run from your project directory (relative paths resolve there); the plugin env supplies the packages:
+Run from your project directory (relative paths resolve there):
 
 ```bash
-uv run --project "${CLAUDE_PLUGIN_ROOT}" --extra notebook \
-  python .insight/notebooks/{design_id}.py
+design_io run --id {design_id}
 ```
 
-This runs the cells from top to bottom, writing `{design_id}_verdict.json`, the figure PNGs and
-`.insight/lineage/{design_id}.mmd`.
+The command runs the cells from top to bottom in the plugin env, writing `{design_id}_verdict.json`,
+the figure PNGs and `.insight/lineage/{design_id}.mmd`. The notebook's prints go to stderr, and stdout
+is one JSON object. The command appends one run to the record `.insight/designs/{design_id}_runs.yaml`;
+no one writes that file by hand. Step 5 reads these keys of the JSON: `exit_code`, `wrote_verdict`,
+`broken` (each break with `fixable_by`, the kind that fixes it or null), `base_run`,
+`notebook_is_base` (whether the notebook is the one of the base run), `diff_from_base` and
+`stop_fixing`.
 
-### Step 5: Fix-and-rerun on failure
+### Step 5: Fix and rerun
 
-If execution errors, read the traceback, fix the offending cell in `{design_id}.py`, and
-re-run Step 4. Keep it interactive — resolve with the user rather than looping blindly.
+The command, not you, tells the kind of a difference between the notebook and the one of the base run
+(`base_run`, the first run that showed a break and wrote its verdict): `diff_from_base` lists `F1`, `F2`, `F3` or `outside`.
+You fix only F1 to F3; the exact conditions of each are in
+[references/notebook-contract.md](references/notebook-contract.md) ("What an agent may fix on its
+own"). Read the JSON and take the first case that fits:
+
+1. `stop_fixing` is not empty (it holds `outside`, `primary_moved`, `newly_broken` or
+   `same_kind_twice`; a fix that ended without its verdict shows as `primary_moved`) and
+   `notebook_is_base` is false: copy
+   `.insight/designs/{design_id}_runs_base.py` over `.insight/notebooks/{design_id}.py`, run the
+   command once more, and fix nothing further. When `notebook_is_base` is still false after
+   that run, stop without Step 6 and say that the base notebook could not be put back.
+2. `stop_fixing` is not empty and `notebook_is_base` is true: fix nothing. The check shows the
+   break as a difference. Go on to Step 6.
+3. `base_run` is null, and `exit_code` is not 0 or `wrote_verdict` is false (the notebook stopped
+   on an exception, or ended without its verdict): read the traceback, or find why the `verdict`
+   cell wrote nothing, fix the cell, and run the command again. Never wrap code in `try`, and never drop rows outside `tracked_pipe` to get past
+   an error. Once `base_run` is not null, the command reads the fix of an error as `outside`: leave
+   the error and take the cases below.
+4. `broken` is empty: go on to Step 6.
+5. A break of `broken` has a `fixable_by` that is not null: in one change, fix every such break
+   with only the change of its kind, run the command again, and read the new output from case 1
+   down: the command tells a difference from the base run, so a second notebook that leaves a
+   break shows as `same_kind_twice`.
+6. Every break of `broken` has a `fixable_by` that is null (in short, `fixable_by` is null): leave
+   them as they are and go on to Step 6; the check shows them as differences. Never change a
+   `data_scope` declaration that does not fit the data (ADR-0064), nor `judgment`.
+
+Whichever case goes on to Step 6, when `wrote_verdict` is false, skip Step 6: the verdict file is
+then the one an earlier run wrote. When the last run has an `exit_code` that is not 0 or wrote no
+verdict, say that the notebook stopped and why.
+
+Never wait for the analyst because of an invariant: the break goes on in the result, and the
+analyst reads it at the check.
 
 ### Step 6: Record to the journal
 

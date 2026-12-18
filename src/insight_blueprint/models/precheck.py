@@ -192,8 +192,14 @@ SelfCheckResult = Literal["agrees", "fixed", "not_checkable"]
 
 # The keys of the data scope that say how a row is counted, not which rows: a
 # fix of one under any lens but data_fit is a mismatch inside the design
-# (ADR-0095 3).
-COUNTING_KEYS = ("data_scope.grain", "data_scope.denominator")
+# (ADR-0095 3). The declared keys that say the same in a form a machine reads
+# count with them (ADR-0101).
+COUNTING_KEYS = (
+    "data_scope.grain",
+    "data_scope.denominator",
+    "data_scope.grain_keys",
+    "data_scope.denominator_count",
+)
 
 # The fields of a design its digest remembers: what a self-check reads.
 PRECHECKED_FIELDS = ("source_ids", "data_scope", "metrics", "methodology")

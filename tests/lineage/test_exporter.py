@@ -22,6 +22,7 @@ def _add_step(
     reason: str = "step",
     rows_before: int = 100,
     rows_after: int = 90,
+    table: str = "",
 ) -> None:
     rec = StepRecord(
         step_number=session.next_step_number(),
@@ -31,6 +32,7 @@ def _add_step(
         rows_delta=rows_after - rows_before,
         timestamp=datetime.now(UTC),
         function_name="fn",
+        table=table,
     )
     session.record(rec)
 
@@ -182,3 +184,52 @@ class TestFileOutput:
         result = export_lineage_as_mermaid(session)
         assert result != ""
         # No file written, just string returned
+
+
+# ---------------------------------------------------------------------------
+# Steps of another table (Epic 41, Story 41.3)
+# ---------------------------------------------------------------------------
+
+
+class TestOtherTables:
+    def test_steps_of_a_table_chain_from_their_own_start_node(self) -> None:
+        session = _make_session(name="main")
+        _add_step(session, reason="a", rows_before=100, rows_after=90)
+        _add_step(session, reason="t1", rows_before=50, rows_after=40, table="orders")
+        _add_step(session, reason="b", rows_before=90, rows_after=80)
+        _add_step(session, reason="t2", rows_before=40, rows_after=30, table="orders")
+        lines = export_lineage_as_mermaid(session).strip().split("\n")
+        assert lines == [
+            "graph LR",
+            '    Step0["main<br/>100 rows"]',
+            '    Step1["Step 1<br/>90 rows"]',
+            '    Step0 -->|"a<br/>-10 rows"| Step1',
+            '    Table1["orders<br/>50 rows"]',
+            '    Step2["Step 2<br/>40 rows"]',
+            '    Table1 -->|"t1<br/>-10 rows"| Step2',
+            '    Step3["Step 3<br/>80 rows"]',
+            '    Step1 -->|"b<br/>-10 rows"| Step3',
+            '    Step4["Step 4<br/>30 rows"]',
+            '    Step2 -->|"t2<br/>-10 rows"| Step4',
+        ]
+
+    def test_each_table_has_its_own_start_node(self) -> None:
+        session = _make_session()
+        _add_step(session, table="a")
+        _add_step(session, table="b")
+        result = export_lineage_as_mermaid(session)
+        assert "Table1[" in result and "Table2[" in result
+        assert "Step0[" not in result
+
+    def test_a_session_of_the_main_table_only_exports_as_before(self) -> None:
+        session = _make_session(name="m")
+        _add_step(session, reason="a", rows_before=10, rows_after=5)
+        _add_step(session, reason="b", rows_before=5, rows_after=5)
+        assert export_lineage_as_mermaid(session) == (
+            "graph LR\n"
+            '    Step0["m<br/>10 rows"]\n'
+            '    Step1["Step 1<br/>5 rows"]\n'
+            '    Step0 -->|"a<br/>-5 rows"| Step1\n'
+            '    Step2["Step 2<br/>5 rows"]\n'
+            '    Step1 -->|"b<br/>+0 rows"| Step2\n'
+        )

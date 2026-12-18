@@ -1177,3 +1177,59 @@ class TestTheSelfCheckCommand:
         assert run.returncode == 0, run.stderr
         written = _record(insight, design_id).read_text(encoding="utf-8")
         assert MARK not in (run.stdout + run.stderr + written).lower()
+
+
+class TestTheScopeMarkOfTheDeclaredKeys:
+    """A fix of a key that says how a row is counted is not a change of the scope,
+    unless it is made under data_fit (ADR-0101)."""
+
+    @pytest.mark.parametrize(
+        ("lens", "key", "value"),
+        [
+            ("grain", "grain_keys", ["loan_id"]),
+            ("denominator", "denominator_count", {"expected": 10, "tolerance": 0.1}),
+        ],
+    )
+    def test_a_counting_key_added_under_its_own_lens_does_not_mark(
+        self, insight: Path, data_dir: Path, lens: str, key: str, value: object
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        new = {**SCOPE, key: value}
+        _self_check(insight, design_id, _payload(**{lens: _fixed(data_scope=new)}))
+        assert [c.field for c in _changes(insight, design_id, lens)] == [
+            f"data_scope.{key}"
+        ]
+        assert not _scope_marked(insight, design_id)
+
+    def test_a_counting_key_added_under_data_fit_marks(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        new = {**SCOPE, "grain_keys": ["loan_id"]}
+        _self_check(insight, design_id, _payload(data_fit=_fixed(data_scope=new)))
+        assert _scope_marked(insight, design_id)
+
+    def test_a_key_that_selects_rows_marks_under_any_lens(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        design_id = _probed(insight, data_dir)
+        new = {**SCOPE, "max_dropped_share": 0.1}
+        _self_check(insight, design_id, _payload(grain=_fixed(data_scope=new)))
+        assert _scope_marked(insight, design_id)
+
+    def test_a_fix_of_the_three_sentences_keeps_the_declared_keys(
+        self, insight: Path, data_dir: Path
+    ) -> None:
+        # ADR-0101 7: the self-check writes through the same merge as update.
+        design_id = _probed(insight, data_dir)
+        design_io.update_design(
+            design_id, {"data_scope": {**SCOPE, "grain_keys": ["loan_id"]}}, insight
+        )
+        design_precheck.record_probe(design_id, insight)
+        new = {**SCOPE, "population": "loans of fiscal 2026"}
+        _self_check(insight, design_id, _payload(data_fit=_fixed(data_scope=new)))
+        on_file = design_io.load_design(design_id, insight)["data_scope"]
+        assert on_file == {**new, "grain_keys": ["loan_id"]}
+        assert [c.field for c in _changes(insight, design_id, "data_fit")] == [
+            "data_scope.population"
+        ]

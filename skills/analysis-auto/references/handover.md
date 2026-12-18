@@ -98,6 +98,9 @@ echo '{"data_scope": {"population": "2025年度に取り置いた本", "grain": 
 design_io transition --id LIB-H03 --target in_review
 ```
 
+`design_io update` keeps each declared key of `data_scope` that the change does not pass, at its
+value on file. To remove a declared key, pass it as `null`: `null` removes it from the design.
+
      `/analysis-design` Step 3b says how a field is changed: a change a comment asks for is
      written with `design_io update`. When a comment does not say what
      to change, ask the analyst before you change anything. A mismatch with the data you find
@@ -159,7 +162,10 @@ tree_io position --theme LIB
      [Run the check of the computation](../../analysis-reflection/references/computation-check.md)
      says, with one check agent for each design, started in the background when the host
      lets you, and never hold back an execution agent, a confirmation or another check for
-     a check. When its reply arrives, record it. You alone record it with
+     a check, except while `design_io run-again`, the first step of the check, runs here:
+     everything else waits for it, once for each design that comes back
+     ([ADR-0104](../../../docs/adr/0104-the-check-runs-a-notebook-of-local-sources-again-first.md)).
+     When its reply arrives, record it. You alone record it with
      `design_io check`: neither a check agent nor an execution agent does.
    - A design handed over again at **endings** stays `awaiting_reflection` whatever its
      agent did, so go by what the agent returned. When it computed again, start its check as
@@ -266,8 +272,18 @@ echo '{"answers": "LIB-H04-E01", "content": "2025年10月以降の予約に絞�
    - A design the analyst answers 「分析設計どおりに計算し直させる」 for goes to a new execution
      agent, with the differences in its brief, each as written
      ([execution-brief.md](execution-brief.md)), and is not ended on this reply, whatever
-     else the reply says of it. No premortem runs again: the extraction does not change. A design that a review of its result holds cannot be computed again:
-     say so. When it returns, go through **return**, which starts its check again when the
+     else the reply says of it. No premortem runs again: the extraction does not change. A
+     design that a review of its result holds cannot be computed again: say so, and write
+     nothing for it. Before you hand any other over, write the answer as a `reflect` event
+     with `design_io journal-append`: the next run reads it, and does not take over the run
+     before a fix, so the same difference is not asked again (ADR-0102 7). Write the
+     `reflect` only for a design the analyst answered in this reply.
+
+     ```bash
+     echo '{"events": [{"type": "reflect", "content": "点検で見つかった所を、分析設計どおりに計算し直させる"}]}' | design_io journal-append --id LIB-H01
+     ```
+
+     When it returns, go through **return**, which starts its check again when the
      agent computed again, and come back to this item to ask how that analysis ends. The other designs go on with their
      answers meanwhile.
    - Then do what each answer chose, as `/analysis-reflection` says. A design that ends goes
@@ -293,6 +309,8 @@ Only a round of several nodes runs it.
 design_io probe --id LIB-H04
 echo '{"items": [{"lens": "denominator", "result": "agrees"}, {"lens": "grain", "result": "agrees"}, {"lens": "primary_metric", "result": "agrees"}, {"lens": "data_fit", "result": "fixed", "note": "lib_holds の ready_on は 2025-10-01 から 2026-03-31 までしか無いので、対象をその期間に直した", "changes": {"data_scope": {"population": "2025年10月から2026年3月までに取り置いた予約", "grain": "本1冊", "denominator": "予約が2件以上ついた本"}}}, {"lens": "census_inference", "result": "agrees"}]}' | design_io self-check --id LIB-H04
 ```
+
+The example passes the three sentences only: a declared key the design holds stays as it is.
 
 - Run `design_io probe --id {design_id}`. It reads every source of the design in its own
   process and returns, for each, the row count and, column by column, the range of its
@@ -339,10 +357,14 @@ echo '{"items": [{"lens": "denominator", "result": "agrees"}, {"lens": "grain", 
   and after. Never write such a fix with `design_io update`: the record would keep nothing of it,
   and no mark would show that the scope changed. Never write a value before or after, or a
   mark, yourself.
+- A fix of `data_scope` passes the three sentences and the keys it changes: the command keeps each
+  declared key (`grain_keys`, `period_column`, `ranges` and the others) it does not pass. To remove
+  a declared key, pass it as `null`: `null` removes it from the design, recorded as a fix.
 - A period, a population or a column the data does not hold is fixed under `data_fit`:
   narrow the design to what the data holds. The command marks such a design, and a design
-  whose sources or `data_scope` a fix changed (any key but `grain` and `denominator`, a
-  period too), as `scope_changed`, and the mark stays when the self-check runs again. The analyst reads a design of `scope_changed` before it runs,
+  whose sources or `data_scope` a fix changed (any key but the four that say how a row is
+  counted: `grain`, `denominator`, `grain_keys` and `denominator_count`; a period too), as
+  `scope_changed`, and the mark stays when the self-check runs again. The analyst reads a design of `scope_changed` before it runs,
   unless `scope_fix` is in `delegation.gates`: then a delegated check has it reviewed and
   judges it with the others, as [delegation.md](delegation.md) says. Which designs wait is
   read from `ask_analyst` of `tree_io handover`, never worked out from the two.

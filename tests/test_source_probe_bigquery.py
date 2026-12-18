@@ -562,7 +562,7 @@ class TestTheCommandPassesTheLimit:
 
         monkeypatch.setattr(design_precheck, "probe_source", probe)
         monkeypatch.setattr(design_precheck, "_source_ids", lambda d, b: ["s"])
-        monkeypatch.setattr(design_precheck, "_catalog_source", lambda s, b: {"id": s})
+        monkeypatch.setattr(design_precheck, "catalog_source", lambda s, b: {"id": s})
         design_precheck.record_probe("D1", base)
         assert seen == [ProbeConfig(1234, frozenset({"p-1"}))]
 

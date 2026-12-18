@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from tests.docs._changelog import changelog_entry
-from tests.skills._markdown import section, table_rows, unwrap
+from tests.skills._markdown import said_together, section, table_rows, unwrap
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -641,6 +641,67 @@ def _first_cells(table_section: str) -> list[str]:
         if line.startswith("|")
     ]
     return rows[2:]
+
+
+class TestTheReadmeSaysHowANotebookRunsAndWhatSendingScans:
+    """Epic 41 (#462): the README tells what running a notebook and sending now do.
+
+    The gate of Epic 41 found the README still saying the notebook runs with
+    `python`, so a review of the diff alone missed it.
+    """
+
+    def _skill_line(self, skill: str) -> str:
+        listed = words.section(_read("README.md"), "Skills")
+        [line] = [line for line in listed.splitlines() if f"`/{skill}`" in line]
+        return line
+
+    def test_the_notebook_runs_through_the_run_command_and_checks_invariants(
+        self,
+    ) -> None:
+        line = self._skill_line("analysis-notebook")
+        assert "`design_io run`" in line
+        assert "invariant" in line
+
+    @pytest.mark.parametrize("skill", ["tree-upload", "report-export"])
+    def test_sending_lists_what_the_scan_found_at_the_approval(
+        self, skill: str
+    ) -> None:
+        assert said_together(self._skill_line(skill), "scans", "lists", "approval")
+
+    def test_how_it_works_says_the_run_command_alone_writes_the_record(self) -> None:
+        text = words.section(_read("README.md"), "How it works")
+        assert "`design_io run`" in text and "_runs.yaml" in text
+
+
+class TestTheArchitectureRunsANotebookThroughTheRunCommand:
+    """Epic 41 (#462): ARCHITECTURE says how a notebook runs and what sending scans.
+
+    The gate of Epic 41 found its text and sequence diagrams still running the
+    notebook with `python`, so a review of the diff alone missed them.
+    """
+
+    def _diagrams(self) -> list[str]:
+        text = _read("docs/ARCHITECTURE.md")
+        return re.findall(r"```mermaid\n(sequenceDiagram.*?)```", text, re.S)
+
+    def test_every_sequence_diagram_that_runs_a_notebook_runs_the_command(
+        self,
+    ) -> None:
+        running = [d for d in self._diagrams() if "/analysis-notebook" in d]
+        assert running
+        for diagram in running:
+            assert "design_io run" in diagram and "_runs.yaml" in diagram
+
+    def test_the_walk_runs_a_local_analysis_again_before_its_conclusion(self) -> None:
+        [walk] = [d for d in self._diagrams() if "/analysis-auto" in d]
+        assert "design_io run-again" in walk
+
+    def test_the_gate_before_sending_lists_what_the_scan_found(self) -> None:
+        text = _read("docs/ARCHITECTURE.md")
+        [line] = [
+            line for line in text.splitlines() if "外部へ送る前の KEEP ゲート" in line
+        ]
+        assert "走査" in line and "書き換え" in line and "止めない" in line
 
 
 class TestReportAndUploadDocs:
@@ -2186,3 +2247,74 @@ class TestReviewFixesAreReviewedAgain:
     def test_code_review_points_at_the_rule_for_fixes_and_single_prs(self) -> None:
         review = section(_read("CLAUDE.md"), "## 9.")
         assert "](docs/adr/0091-review-again-after-fixing-findings.md)" in review
+
+
+class TestRunRecordDocs:
+    """Epic 41, Story 41.1 (ADR-0100): the run command and the record only it writes."""
+
+    def test_architecture_names_the_record_of_the_runs_and_who_writes_it(self) -> None:
+        architecture = _read("docs/ARCHITECTURE.md")
+        layout = next(
+            line for line in architecture.splitlines() if "{id}_runs.yaml" in line
+        )
+        assert "design_io run" in layout
+        hook = next(
+            line
+            for line in architecture.splitlines()
+            if "`.insight/designs/*_runs.yaml`" in line
+        )
+        assert "design_io run" in hook
+        assert "ADR-0100" in hook
+
+    def test_architecture_says_the_hook_does_not_see_a_write_from_bash(self) -> None:
+        """ADR-0100 2: the hole is stated where the guard is, not only in the ADR."""
+        architecture = _read("docs/ARCHITECTURE.md")
+        hook = next(
+            line
+            for line in architecture.splitlines()
+            if "`.insight/designs/*_runs.yaml`" in line
+        )
+        assert "Bash" in hook
+
+    def test_architecture_names_where_the_notebook_of_the_base_run_is_kept(
+        self,
+    ) -> None:
+        architecture = _read("docs/ARCHITECTURE.md")
+        layout = next(
+            line for line in architecture.splitlines() if "{id}_runs_base.py" in line
+        )
+        assert "design_io run" in layout
+
+    @pytest.mark.parametrize(
+        ("term", "code_name"),
+        [
+            ("実行の命令", "design_io run"),
+            ("実行の記録", "RunLog"),
+            ("実行の記録", "RunRecord"),
+            ("実行の記録", "{id}_runs.yaml"),
+            ("不変条件", "InvariantResult"),
+            ("不変条件の層", "InvariantLayer"),
+            ("破れ", "broken"),
+            ("直してよい種類", "DiffKind"),
+            ("直す前の実行", "base_run"),
+        ],
+    )
+    def test_a_term_of_story_41_1_names_what_holds_it(
+        self, term: str, code_name: str
+    ) -> None:
+        rows = {
+            r[words.TERM]: r
+            for r in words.terms_rows(_read("docs/UBIQUITOUS_LANGUAGE.md"))
+        }
+        assert f"`{code_name}`" in rows[term][words.CODE_NAME]
+
+    def test_the_design_doc_links_the_adr_of_the_run_record(self) -> None:
+        doc = _read("docs/design/epic-41-check-notebook-invariants.md")
+        links = doc.split("### Cross-epic decisions (links to ADR)", 1)[1]
+        assert "ADR-0100" in links.split("\n## ", 1)[0]
+
+    def test_the_changelog_names_the_run_command(self) -> None:
+        entry = changelog_entry(
+            _read("CHANGELOG.md"), "`design_io run` runs the notebook"
+        )
+        assert "{id}_runs.yaml" in entry

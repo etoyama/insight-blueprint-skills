@@ -1,20 +1,22 @@
 """Pydantic data models for analysis designs."""
 
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
-from typing import Any, Self
+from typing import Annotated, Any, Self
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
     SerializerFunctionWrapHandler,
+    StrictStr,
     field_validator,
     model_serializer,
     model_validator,
 )
 
-from insight_blueprint.models.common import now_jst
+from insight_blueprint.models.common import Count, FiniteNumber, now_jst
 
 
 class DesignStatus(StrEnum):
@@ -195,12 +197,84 @@ class DecisionContext(BaseModel):
     decision: str = Field(min_length=1)
 
 
+_Share = Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)]
+
+
+class ExpectedCount(BaseModel):
+    """How many rows the denominator should hold, and how far off is allowed.
+
+    *tolerance* is a share of *expected* and has no default: a count with no
+    stated slack would be read as either exact or loose, and the analyst
+    should say which (ADR-0101).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    expected: Count
+    tolerance: _Share
+
+
+class ValueRange(BaseModel):
+    """The values a column may take; an open end is left out."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    min: FiniteNumber | None = None
+    max: FiniteNumber | None = None
+
+    @model_validator(mode="after")
+    def _bounds_something_in_order(self) -> Self:
+        if self.min is None and self.max is None:
+            raise ValueError("a range needs min or max, or both")
+        if self.min is not None and self.max is not None and self.min > self.max:
+            raise ValueError(f"min {self.min} is above max {self.max}")
+        return self
+
+    @model_serializer(mode="wrap")
+    def _leave_out_the_open_end(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, Any]:
+        return _without_none(handler(self), ("min", "max"))
+
+
+def _without_none(data: dict[str, Any], names: tuple[str, ...]) -> dict[str, Any]:
+    """*data* without the *names* that hold None, so a record written before a
+    field existed is written back as it was (ADR-0048, ADR-0066, ADR-0101)."""
+    return {k: v for k, v in data.items() if k not in names or v is not None}
+
+
+def _named(column: str) -> str:
+    if not column.strip():
+        raise ValueError("a column is named by a non-blank text")
+    return column
+
+
+# The name of a column: a text with something in it.
+_Column = Annotated[StrictStr, AfterValidator(_named)]
+
+# The keys a machine reads, beyond the three sentences. A design that leaves
+# one out is written back without it, so the digests of a saved design stay
+# what they were (ADR-0101).
+DECLARED_KEYS = (
+    "grain_keys",
+    "denominator_count",
+    "period_column",
+    "period_start",
+    "period_end",
+    "ranges",
+    "max_dropped_share",
+)
+
+
 class DataScope(BaseModel):
     """What one analysis counts: its population, grain and denominator (ADR-0066).
 
     All three are written as sentences and none is blank, so a design never
     names a population without the unit it counts it in. An analysis that
     measures no share says in its denominator that it has none.
+
+    The keys of ``DECLARED_KEYS`` are optional and say the same things in a
+    form a machine reads: ``period`` stays a sentence (ADR-0101).
     """
 
     # Like the other parts of a design, a field this plugin does not know yet
@@ -210,6 +284,13 @@ class DataScope(BaseModel):
     population: str
     grain: str
     denominator: str
+    grain_keys: list[_Column] | None = None
+    denominator_count: ExpectedCount | None = None
+    period_column: _Column | None = None
+    period_start: date | None = None
+    period_end: date | None = None
+    ranges: dict[_Column, ValueRange] | None = None
+    max_dropped_share: _Share | None = None
 
     @field_validator("population", "grain", "denominator")
     @classmethod
@@ -217,6 +298,49 @@ class DataScope(BaseModel):
         if not value.strip():
             raise ValueError("a data scope needs it written")
         return value
+
+    @field_validator("grain_keys")
+    @classmethod
+    def _keys_are_named_once(cls, keys: list[str] | None) -> list[str] | None:
+        if keys is None:
+            return keys
+        if not keys:
+            raise ValueError("grain_keys: name at least one column")
+        if len(set(keys)) != len(keys):
+            raise ValueError("grain_keys: a column is named once")
+        return keys
+
+    @field_validator("ranges")
+    @classmethod
+    def _ranges_name_their_columns(
+        cls, ranges: dict[str, ValueRange] | None
+    ) -> dict[str, ValueRange] | None:
+        if ranges is None:
+            return ranges
+        if not ranges:
+            raise ValueError("ranges: give at least one column")
+        return ranges
+
+    @model_validator(mode="after")
+    def _period_has_a_column_and_an_end(self) -> Self:
+        bounded = self.period_start is not None or self.period_end is not None
+        if bounded and self.period_column is None:
+            raise ValueError("period_column: period_start and period_end need it")
+        if self.period_column is not None and not bounded:
+            raise ValueError("period_start or period_end: period_column needs one")
+        if (
+            self.period_start is not None
+            and self.period_end is not None
+            and self.period_start > self.period_end
+        ):
+            raise ValueError("period_start: it is after period_end")
+        return self
+
+    @model_serializer(mode="wrap")
+    def _leave_out_the_keys_not_declared(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, Any]:
+        return _without_none(handler(self), DECLARED_KEYS)
 
 
 class AnalysisDesign(BaseModel):
@@ -330,11 +454,7 @@ class AnalysisDesign(BaseModel):
     def _leave_out_the_fields_of_the_other_form(
         self, handler: SerializerFunctionWrapHandler
     ) -> dict[str, Any]:
-        data = handler(self)
-        for name in _LEFT_OUT_WHEN_NONE:
-            if data.get(name, "") is None:
-                del data[name]
-        return data
+        return _without_none(handler(self), _LEFT_OUT_WHEN_NONE)
 
     def form(self) -> DesignForm:
         """The form this design takes (ADR-0048, ADR-0049)."""

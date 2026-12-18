@@ -8,7 +8,9 @@ through these functions, so every one of them says the same of it.
 The checks that a mark may be written sit here too (``require_*``): each
 writer of a mark runs its check in its lock, before it writes. The journal
 marks are written by ``design_journal``, under this module, so ``design_io``
-runs their checks first: design_io -> tree_delegation -> design_journal.
+runs their checks first: design_io -> tree_delegation -> design_journal. A
+delegated conclusion also reads the item of the invariants of the check
+(``design_check``, which reads nothing of this module; ADR-0103).
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from insight_blueprint.models.check import CheckResult
 from insight_blueprint.models.common import THEME_ID_PATTERN, now_jst
 from insight_blueprint.models.delegation import (
     DelegatedGate,
@@ -29,6 +32,7 @@ from insight_blueprint.models.delegation import (
 )
 from insight_blueprint.models.journal import RESULT_TYPES, delegated_of
 from insight_blueprint.models.tree import QuestionTree, TreeDecisionKind
+from skills._shared.design_check import invariants_before_a_conclusion
 from skills._shared.design_files import (
     DEFAULT_BASE_DIR,
     load_design,
@@ -37,6 +41,7 @@ from skills._shared.design_files import (
     validate_id,
 )
 from skills._shared.design_journal import journal_events
+from skills._shared.design_note_check import difference_line
 from skills._shared.tree_files import load_tree_model
 
 
@@ -194,7 +199,28 @@ def require_conclusion_mark(
             "which its result_review never read: have it reviewed and write "
             "a new judgment"
         )
+    _require_numbers_that_held(design_id, base_dir)
     return judgment
+
+
+def _require_numbers_that_held(design_id: str, base_dir: Path) -> None:
+    """Raise unless the item of the invariants of *design_id* holds no difference (US-2 AC 6).
+
+    The item the check of the computation would write now: a break left, no
+    run of these files, or a base the latest run reads otherwise; and a run of
+    local sources not run again yet, which the check runs again first (ADR-0104 8). The reason
+    to set the result aside with is the line the check shows for it, so the
+    agent copies it and words nothing itself.
+    """
+    item = invariants_before_a_conclusion(design_id, base_dir)
+    if item.result is CheckResult.differs:
+        reason = difference_line(item)
+        raise ValueError(
+            f"delegated: the numbers of the result of {design_id} did not hold, "
+            "so a delegated conclusion is not written: write a new judgment and "
+            "set it aside with design_io not-used-yet, with this reason as it "
+            f"is: {reason}"
+        )
 
 
 def _require_a_review_that_passed(judgment: DelegatedJudgment, design_id: str) -> None:

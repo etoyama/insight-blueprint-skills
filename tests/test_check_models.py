@@ -43,6 +43,7 @@ EVERY_SUBJECT = [
     "figures",
     "criterion",
     "cells",
+    "invariants",
 ]
 
 
@@ -69,17 +70,18 @@ def _check(items: list[dict] | None = None, **fields: object) -> DesignCheck:
 
 
 class TestTheSubjectsAndResultsAreTheOnesOfTheDecision:
-    def test_the_subjects_are_the_nine(self) -> None:
+    def test_the_subjects_are_the_nine_and_the_invariants(self) -> None:
         assert [s.value for s in CheckSubject] == EVERY_SUBJECT
 
     def test_a_result_is_one_of_three(self) -> None:
         assert [r.value for r in CheckResult] == ["agrees", "differs", "not_checkable"]
 
-    def test_the_code_looks_at_metrics_figures_and_cells(self) -> None:
+    def test_the_code_looks_at_metrics_figures_cells_and_invariants(self) -> None:
         assert set(CODE_SUBJECTS) == {
             CheckSubject.metrics,
             CheckSubject.figures,
             CheckSubject.cells,
+            CheckSubject.invariants,
         }
 
     def test_a_check_is_read_by_a_check_agent_or_the_same_session(self) -> None:
@@ -120,23 +122,44 @@ class TestADifferenceSaysWhatDiffersAndWhere:
         )
         assert item.cell is None
 
+    def test_a_difference_in_the_invariants_names_no_cell(self) -> None:
+        # Epic 41 US-1 AC 2: a run that is not on record was read in no cell.
+        item = CheckItem.model_validate(
+            {"subject": "invariants", "result": "differs", "note": "no run"}
+        )
+        assert item.cell is None
+
     def test_an_item_not_checkable_says_why(self) -> None:
         with pytest.raises(ValidationError, match="note"):
             CheckItem.model_validate({"subject": "grain", "result": "not_checkable"})
 
 
 class TestACheckHoldsEachSubjectOnce:
-    def test_all_nine_make_a_check(self) -> None:
+    def test_all_ten_make_a_check(self) -> None:
         assert [i.subject.value for i in _check().items] == EVERY_SUBJECT
 
     def test_a_check_without_the_criterion_is_one_of_an_exploration(self) -> None:
         check = _check(_items(without=("criterion",)))
         assert CheckSubject.criterion not in {i.subject for i in check.items}
 
-    @pytest.mark.parametrize("missing", [s for s in EVERY_SUBJECT if s != "criterion"])
+    @pytest.mark.parametrize(
+        "missing", [s for s in EVERY_SUBJECT if s not in ("criterion", "invariants")]
+    )
     def test_any_other_subject_left_out_is_refused(self, missing: str) -> None:
         with pytest.raises(ValidationError, match=missing):
             _check(_items(without=(missing,)))
+
+    def test_a_record_saved_before_the_invariants_reads_without_them(self) -> None:
+        # Epic 41 US-3 AC 4: a record read back is given no judges.
+        check = _check(_items(without=("invariants",)))
+        assert CheckSubject.invariants not in {i.subject for i in check.items}
+
+    @pytest.mark.parametrize("judges", [True, False])
+    def test_a_check_written_now_holds_the_invariants(self, judges: bool) -> None:
+        # Epic 41 judgment C: every new record holds the item of the invariants.
+        without = ("invariants",) if judges else ("invariants", "criterion")
+        with pytest.raises(ValidationError, match="invariants"):
+            _check(_items(without=without), judges=judges)
 
     def test_a_subject_given_twice_is_refused(self) -> None:
         with pytest.raises(ValidationError, match="grain"):
@@ -263,6 +286,18 @@ class TestACheckRemembersTheVerdictAndTheDesignItChecked:
         check = _check(notebook_digest=None)
         assert check.is_current(b"{}", DESIGN, None)
         assert not check.is_current(b"{}", DESIGN, NOTEBOOK)
+
+    def test_it_is_not_current_once_a_run_was_added(self) -> None:
+        check = _check(run_number=2)
+        assert check.ran_as_now(2)
+        assert not check.ran_as_now(3)
+        assert not check.ran_as_now(None)
+
+    def test_a_record_without_the_invariants_does_not_read_the_runs(self) -> None:
+        # Epic 41 US-3 AC 4: a record saved before Epic 41 names no run.
+        check = _check(_items(without=("invariants",)))
+        assert not check.reads_the_runs
+        assert check.ran_as_now(3)
 
     def test_a_record_without_the_digest_of_its_notebook_is_refused(self) -> None:
         """A record written before the notebook was remembered is no check."""

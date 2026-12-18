@@ -91,13 +91,14 @@ starts with its docstring.
 | `analysis` | `results` | Methodology-**dependent** analysis. Build `results` in the shape of the design's form (see "`results` shape" below) |
 | `viz` | `figure_manifest` | Plots; **save each figure** to `.insight/notebooks/{id}_fig{NN:02d}.png`, close it, and build `figure_manifest` (see figures below) |
 | `verdict` | `verdict` | Build `verdict` dict (include `figures=figure_manifest`) and **persist it** to `.insight/notebooks/{id}_verdict.json` (the skill reads this) |
-| `lineage` | — | `export_lineage_as_mermaid(session, project_path=".")` → `.insight/lineage/{id}.mmd` |
+| `lineage` | — | `export_lineage_as_mermaid(session, project_path=".")` → `.insight/lineage/{id}.mmd`, then `session.close(raw_df=raw_df, df_clean=df_clean, results=results)` as its last line (see "Lineage calls") |
 
 ## Lineage calls
 
-Call `LineageSession` and `tracked_pipe` exactly as below. `tracked_pipe` takes the step function
-first, then `reason` and `session` as **keyword-only** arguments, and returns a function of one
-DataFrame — pass it to `.pipe()`. It never takes the DataFrame itself, and it has no `name`.
+Call `LineageSession`, `tracked_pipe` and the three calls on the session exactly as below.
+`tracked_pipe` takes the step function first, then `reason` and `session` as **keyword-only**
+arguments, and returns a function of one DataFrame — pass it to `.pipe()`. It never takes the
+DataFrame itself, and it has no `name`.
 
 ```python
 # %% data_load
@@ -108,8 +109,57 @@ session = LineageSession(name="{id}-analysis", design_id="{id}")
 def drop_nulls(df):
     return df.dropna()
 
-df_clean = raw_df.pipe(tracked_pipe(drop_nulls, reason="drop rows with nulls", session=session))
+def add_branch(df):
+    return session.merge(df, branches, on="branch_id", expect="m:1", how="left")
+
+df_clean = raw_df.pipe(
+    tracked_pipe(drop_nulls, reason="drop rows with nulls", session=session)
+).pipe(tracked_pipe(add_branch, reason="add the branch of each row", session=session))
+session.mark("denominator")
+
+# %% lineage
+session.close(raw_df=raw_df, df_clean=df_clean, results=results)
 ```
+
+- **A join goes through `session.merge`**, inside a step function. It takes the two tables, then
+  `on` (a column or a list of columns), `expect` and `how` (default `"inner"`) by keyword.
+  `expect` says how the keys should match: `"1:1"`, `"m:1"` (the right table holds each key once)
+  or `"m:m"`. It counts the rows of the join and the rows whose key repeats on each side, and it
+  never raises a `MergeError`: a join that does not match its `expect` is recorded and read after
+  the run, so never pass `validate=` to make it stop.
+- **A step says its table and whether it adds rows.** A step on a table other than the one that
+  becomes `df_clean` (a second source being cleaned before a join) passes `table=` with a short
+  name of that table, so its rows are not read as rows of the main table. A step that may return
+  more rows than it took (a one-to-many join, an explode, a concat) passes `expands=True`.
+- **Drop missing values and duplicates in `data_prep`, through `tracked_pipe`.** A `dropna`, a
+  `drop_duplicates` or a filter that decides which rows the analysis counts is a step of
+  `data_prep`, never a bare call in the `analysis` cell: the checks count the rows the steps
+  of `data_prep` dropped (and those of a cell this contract does not name, or of `data_load` once
+  `raw_df` is made), so rows dropped later change the denominator with no record. When
+  the analysis has to narrow the rows itself, that is a `tracked_pipe` step too, and the
+  `"denominator"` mark goes after it.
+- **Name only the denominator step.** Call `session.mark("denominator")` right after the step whose
+  rows are the denominator of the primary metric (often the last step of `data_prep`; a step of the
+  `analysis` cell when the analysis narrows the rows first). `"denominator"` is the only name it
+  takes. An analysis that measures no share calls no `mark`.
+- **Close the session** with `session.close(raw_df=raw_df, df_clean=df_clean, results=results)`, as
+  the last line of the `lineage` cell and never in a `try`. Pass the three names as they are: the
+  call takes no key, no column and no other table, because what it checks comes from the
+  `data_scope` of the design (`grain_keys`, the period, `ranges`, `max_dropped_share`,
+  `denominator_count`) and nowhere else. It reads only the tables the notebook already holds and
+  the step records; it reads no data source.
+- **A break is recorded; it does not stop the run.** The closing call hands the step records, the
+  joins and the result of each declared check to `design_io run`, which writes them to the record
+  of the runs. A check the design does not declare is recorded as not checkable, not as a break. A
+  declared column that `df_clean` does not hold, and a declared `denominator_count` with no
+  `"denominator"` step and no single figure to count from (no `material`, or metrics whose
+  `material` name different denominators), are breaks. So is a closing call that is handed a
+  table other than the notebook's own `raw_df` or `df_clean`. A notebook that never reaches
+  the closing call is recorded as a run that was not closed.
+- The period column is best a datetime column. A text column is read as ISO 8601
+  (`2026-01-31`, `2026-01-31 23:59:00`); a value in another form counts as outside the period.
+  A moment is held to the period by its own wall clock: an offset (`+09:00`, `Z`) is not converted.
+- Run by hand (without `design_io run`), the three calls still work and hand nothing over.
 
 ## `results` shape (`analysis` cell)
 
@@ -134,6 +184,7 @@ results = {
             "effect_size": {"kind": "cohens_d", "value": 0.42},
             "interval": {"kind": "confidence", "level": 0.95, "lower": 0.9, "upper": 1.9},
             "sample_size": 1200,
+            "material": {"aggregation": "mean", "total": 1680.0, "count": 1200},
         },
         # secondary or guardrail — one threshold and whether it passed
         "missing_rate": {"value": 0.01, "threshold": 0.05, "pass": True},
@@ -240,7 +291,7 @@ written.
 
 ## Optional metric items (`analysis` cell) — effect size, interval, sample size (ADR-0013, ADR-0052)
 
-Each entry of `results["metrics"]`, and each row of its `groups`, may carry three **optional**
+Each entry of `results["metrics"]`, and each row of its `groups`, may carry four **optional**
 items, so a reader of the report can tell how large and how certain an effect is, not only how it
 was judged. The notebook (the producer) computes them; the analysis note and the report
 (`tree_io render` and `tree_io report`, read-only consumers) only lay them out and never
@@ -251,7 +302,36 @@ compute a missing one ([ADR-0013](../../../docs/adr/0013-verdict-metric-optional
 | `effect_size` | `{"kind": str, "value": float}` | Standardized size of the effect. `kind` names the measure (`cohens_d`, `r`, `odds_ratio`, …) — an open string, because the measure depends on the method |
 | `interval` | `{"kind": str, "level": float, "lower": float, "upper": float}` | Interval of **this metric's `value`** (not of the effect size). `kind` names the interval (`confidence`, `hdi`, `eti`, …) — an open string, because the interval depends on the method. `level` is a proportion (`0.95`), `lower <= value <= upper` |
 | `sample_size` | `int` | Number of observations the metric was computed from (after data_prep) |
+| `material` | `{"aggregation": str, "numerator": float, "denominator": float, "total": float, "count": int}` | The figures `value` was computed from, so a check can compute `value` again. `aggregation` is `ratio`, `mean`, `sum` or `count`; the other keys are the ones that kind needs (below) |
 
+- `material` holds the figures of the aggregation, by kind: a `ratio` holds `numerator` and
+  `denominator` (`value` = `numerator` / `denominator`), a `mean` holds `total` and `count`
+  (`value` = `total` / `count`), a `sum` holds `total`, and a `count` holds `count`. `count` is a
+  whole number of 0 or more; every figure is a finite number. A key the kind does not need may be
+  held (a `ratio` may hold the `count` of its rows). Write every key the kind needs: a `material` that lacks one cannot be computed again.
+- Write `material` only for a metric that is one of these four aggregations, and write it from the
+  same data as `value`, in the same cell. A metric no figure of this shape makes (a regression
+  coefficient, a test statistic) has no `material`: never write one, and never fill it with
+  made-up figures.
+- A metric that holds `material` writes its `value` as computed; never round it. `design_io run`
+  computes the value again from the `material` and compares the two up to the error of a float, so
+  a rounded `value` counts as another number.
+- Groups that split the whole (each row of the whole falls in exactly one group) each write a
+  `material` of the whole's kind, and their figures add up to the whole's. Their `sample_size` is
+  checked to add up only when every row (the whole and each group) writes one. Groups that
+  overlap, or that leave rows of the whole out, write no `material`: their figures do not add up to
+  the whole's. When the whole or any group has no `material` of the whole's kind, the sums are not
+  checked.
+- A metric measured per group holds `groups` and no `value` of the whole, so it writes the
+  whole's `material` beside its `groups` with no `value`: its figures are the ones the groups add
+  up to, and the denominator compared with the step. The whole's `material` is not computed again
+  into a value, but it is read, and its kind is compared with the design's `aggregation`.
+- The denominator of the primary metric's `material` (`denominator` of a `ratio`, `count` of a
+  `mean` or a `count`) is the rows of the last step marked `"denominator"`: narrow the rows in
+  that step, not after it. A `sum` has no denominator, so its `material` is not compared with
+  the step. When the `material` of the metrics name a denominator of more than one value (a share
+  of visits and a mean per order), the denominator is not compared with the step; it is not a
+  break.
 - **Each item is independent and optional.** Some methods define no effect size or no interval —
   then leave that key out. Never write `null`, `0`, or a placeholder for an item you cannot compute.
 - **An item is all-or-nothing.** `effect_size` without `kind`, or `interval` without `kind` or
@@ -362,35 +442,50 @@ package, list only that package in the file.
 
 The plugin env (`${CLAUDE_PLUGIN_ROOT}`) is a **read-only distributed artifact** — do not mutate it, and
 a plugin update would drop any in-place `uv add`. The packages of the default allowlist above already
-ship in the plugin env, so never pass a default-allowlist package such as `insight_blueprint` to `--with`
-(`--with insight-blueprint-lineage` would layer a published copy over the plugin's own source). A
-methodology-specific package of the file that is in neither the `notebook` extra nor the default allowlist
-is supplied **ephemerally at run time** with `--with <pip-name>`, which layers it onto the run without
-touching the cached env:
+ship in the plugin env. `design_io run` reads `.insight/rules/package_allowlist.yaml` and passes
+`--with <pip-name>` itself for each package of the file that the notebook imports, which layers it
+onto the run without touching the cached env. It never passes a default-allowlist package such as
+`insight_blueprint` (`--with insight-blueprint-lineage` would layer a published copy over the plugin's
+own source). Your part is only to have the package in the file; pass no `--with` yourself, and never
+run the notebook another way. Packages used by *every* analysis belong in the `notebook` extra of
+`pyproject.toml` instead (a repo change), not in the file.
 
-```bash
-# e.g. a notebook that imports sklearn (allowlisted as sklearn: scikit-learn)
-uv run --project "${CLAUDE_PLUGIN_ROOT}" --extra notebook --with scikit-learn \
-  python .insight/notebooks/{id}.py
-```
+## What an agent may fix on its own
 
-Pass one `--with` per extra pip name (repeatable). Packages used by *every* analysis belong in the
-`notebook` extra of `pyproject.toml` instead (a repo change), not in per-run `--with`.
+When a run records a break, the agent that wrote the notebook may change the notebook, and only in the
+three kinds below. `design_io run` compares the notebook of the run with the notebook of the base run
+(the first run that showed a break and wrote its verdict) and prints every kind it finds in `diff_from_base`. The command, not
+the agent, tells the kind: a difference that is none of the three is `outside`. The command reads the
+joins the way the check of the computation does, so the rules below are the ones it applies.
+
+| Kind | What may change | Rule |
+|---|---|---|
+| F1 | The check of a join: add `validate="1:1"` or `validate="m:1"` (pandas also reads `"one_to_one"` and `"many_to_one"`) to `df.merge` or `pd.merge`, or change `expect` of `session.merge` to `"1:1"` or `"m:1"`. Replacing a `merge` of the first two forms with `session.merge(left, right, on=..., expect=..., how=...)` is F1 too; replacing a `session.merge` with a pandas `merge`, or calling it on another session, is `outside` | The tables, every key (`on`, `left_on`, `right_on`) and `how` stay as they are. Write `"1:1"` or `"m:1"` as a constant, never `"m:m"` or an expression. The run counts as F1 only when the closing call was reached and no join it records has a `duplicated_right_keys` other than 0 or a row count after the join other than the rows of the left table. A repeated key needs a decision about which row stays, so it is `outside` |
+| F2 | A seed: add a constant integer seed to a call that uses random numbers (`random_state=`, `numpy.random.default_rng(...)`, or a `numpy.random.seed(...)` or `random.seed(...)` statement of its own, outside any function, loop or `if`). It applies to only the calls the invariant `seeded_random` counts as draws; a `random_state=` added to another call is `outside` | A seed is added where there was none and never changes: a seed that is already there, a seed taken out, and a seed that is no integer constant are `outside` (a seed is not searched for a value that passes). A seed statement is added only when the notebook has none for that module (`numpy.random` or `random`), and it goes above every statement that draws from that module (a function that draws counts from its `def`): a seed below a draw seeds nothing the draw used |
+| F3 | A field that was put in the wrong place, in a dict written out where `results` or `verdict` is assigned (`results = {...}`) in the `analysis` and `verdict` cells: `lower` and `upper` of an interval swapped, `p_value` taken from the wrong name, `level` | `lower`, `upper` and `p_value` take a name, an attribute chain, an index by constant, or one of these inside `float(...)`, `int(...)` or `round(..., <constant>)`; a value with arithmetic, another call or a number written in it is `outside`. `level` written as a percent, a number over 1 and under 100, becomes the fraction (`95` to `0.95`); any other change of `level` is `outside`. Every other field keeps its value, and no statement is added. F3 is only a field nothing else can read: its key is written nowhere else in the notebook as a constant (an index, a `get`, a column of the same name), and `results` and `verdict` are read only in the `verdict` and `lineage` cells. A notebook that prints `results` in the `analysis` cell, or draws a figure from it, has no F3: the change is `outside`. A dict assigned inside a function is no field, and neither is an item written after the dict was made (`results["metrics"]["m"]["p_value"] = p`): a change there is `outside` |
+
+What is always `outside`: the extraction, a filter, the handling of missing values, removing
+duplicates, join keys, the lines of the verdict (`support_line`, `reject_line`, `threshold`),
+`judgment`, `value`, `sample_size`, a declaration of the design (`data_scope`, ADR-0064), `expands=True`
+on a step, and moving code between cells. A difference of the design itself (its digest differs from
+that of the base run) is `outside` too, even when the notebook is the same.
 
 ## Execution (non-interactive)
 
-The notebook is a plain script, so one command runs it from top to bottom:
+One command runs the notebook from top to bottom:
 
 ```bash
-# Run from the project directory; the plugin env supplies pandas, matplotlib, numpy and insight_blueprint.
-uv run --project "${CLAUDE_PLUGIN_ROOT}" --extra notebook \
-  python .insight/notebooks/{id}.py
+# Run from the project directory; the command runs the cells in the plugin env, which supplies
+# pandas, matplotlib, numpy and insight_blueprint.
+design_io run --id {id}
 ```
 
 The run executes the cells in file order, so the verdict cell writes
 `.insight/notebooks/{id}_verdict.json` and the lineage cell writes `.insight/lineage/{id}.mmd`.
-The skill then reads `{id}_verdict.json` to build journal events. When the run stops, the
-traceback names the line; fix the cell that holds it and run the same command again.
+The command prints one JSON object on stdout and appends one run to `.insight/designs/{id}_runs.yaml`.
+The skill then reads `{id}_verdict.json` to build journal events. When the notebook stops on an
+exception, the traceback is on stderr and names the line; Step 5 of the skill says what to fix and
+when.
 
 ## verdict → journal events
 

@@ -28,7 +28,7 @@ MARKDOWN = [rel for rel in SHOWN_FILES if ".md" in rel]
 REFLECTION = REPO_ROOT / "skills/analysis-reflection/references"
 # The sentences for the analyst in the shared code of no file of the list. Words split
 # off a listed file go to a file listed too, or they are read nowhere and this grows.
-UNLISTED_SHARED_TEXTS = 325
+UNLISTED_SHARED_TEXTS = 289
 
 
 def _read(rel: str) -> str:
