@@ -159,7 +159,8 @@ _READ_AS_IT_IS = (
 )
 # What a break of layer D comes of (the table of the layers of the DesignDoc).
 _EVERY_RUN_OTHERWISE = (
-    "種を渡していない乱数や、行の並び順に頼った計算があると、実行するたびに数が変わる。"
+    "種を渡していない乱数や、行の並び順、今日の日付や時刻に頼った計算があると、"
+    "実行するたびに数が変わる。"
 )
 # The same words as design_note_check.INVARIANT_RESULT_WORDS[not_checkable]:
 # this one opens the list in the note, that one is the result of the row.
