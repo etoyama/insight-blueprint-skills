@@ -200,6 +200,46 @@ class TestHooksAreInstalledFromTheMainCheckout:
         assert "<main>/.venv/bin/pre-commit install" in setup
 
 
+class TestTheLocalPythonMatchesTheCiPython:
+    """Epic 41 (#462): a venv left on 3.14.0 let a test pass that failed on CI's 3.14.4.
+    CI and the contributor both take the newest patch uv distributes, of one minor."""
+
+    def _setup(self) -> str:
+        return unwrap(section(_read("CONTRIBUTING.md"), "## Setup"))
+
+    def _python_job(self) -> dict:
+        from ruamel.yaml import YAML
+
+        workflow = YAML(typ="safe").load(_read(".github/workflows/ci.yml"))
+        return workflow["jobs"]["python"]
+
+    def _ci_minor(self) -> str:
+        steps = self._python_job()["steps"]
+        (uv,) = [step for step in steps if "setup-uv" in step.get("uses", "")]
+        return str(uv["with"]["python-version"])
+
+    def test_ci_takes_only_the_python_uv_distributes(self) -> None:
+        assert self._python_job()["env"]["UV_PYTHON_PREFERENCE"] == "only-managed"
+
+    def test_the_setup_upgrades_the_minor_ci_runs(self) -> None:
+        minor = self._ci_minor()
+        assert re.fullmatch(r"3\.\d+", minor)
+        setup = self._setup()
+        assert f"uv python upgrade {minor}" in setup
+        assert re.search(
+            rf"CI の `python` ジョブは[^。]*Python {re.escape(minor)} ", setup
+        )
+
+    def test_a_venv_tied_to_one_patch_is_made_again_in_every_checkout(self) -> None:
+        setup = self._setup()
+        assert "pyvenv.cfg" in setup
+        assert re.search(
+            rf"rm -rf \.venv[^`]*uv sync --all-extras --python {re.escape(self._ci_minor())}(?![\d.])",
+            setup,
+        )
+        assert re.search(r"ワークツリー[^。]*\.venv[^。]*作り直す", setup)
+
+
 class TestPullRequestsFromOutside:
     """#378: a first-time contributor's fix covered half of its issue and checked half of
     its input. What a maintainer asks for is written where GitHub shows it to the author."""
