@@ -76,7 +76,12 @@ whole = {
     "numerator": float(data["hit"].sum()),
     "denominator": float(len(data)),
 }
-by_group_metric = {"by": ["group"], "material": whole, "groups": groups}
+by_group_metric = {
+    "by": ["group"],
+    "sample_size": len(data),
+    "material": whole,
+    "groups": groups,
+}
 results = {
     "hypothesis_direction": judgment,
     "metrics": {
@@ -127,15 +132,18 @@ _EXPLORATION = {
     "metrics": [{**_BY_GROUP, "tier": "primary"}],
 }
 
-# The exploration shape of the results: the metric measured per group, and no
-# judgment or line.
+# The exploration shape of the results, in place of the confirmation's: the
+# metric measured per group, and no judgment or line.
+_CONFIRMATION_RESULTS = NOTEBOOK[
+    NOTEBOOK.index("results = {") : NOTEBOOK.index("}  # RESULTS") + len("}  # RESULTS")
+]
 _EXPLORATION_RESULTS = (
-    "}  # RESULTS",
-    "}\nresults = {\n"
+    _CONFIRMATION_RESULTS,
+    "results = {\n"
     '    "observed_direction": "o",\n'
     '    "confidence_level": "low",\n'
     '    "metrics": {"hit_share_by_group": by_group_metric},\n'
-    "}",
+    "}  # RESULTS",
 )
 
 
