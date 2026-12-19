@@ -1,6 +1,9 @@
 """``design_io run`` reads the steps, the joins and the material of a closed notebook (Epic 41, Story 41.5).
 
 Each notebook is the same share of hits by group, with one thing done wrong.
+A confirmation judges the share of the whole and writes the share of each group
+as a metric of its own; an exploration whose primary metric is measured per
+group is where the groups are checked to add up (notebook-contract).
 Skipped when the optional ``notebook`` extra (pandas) is not installed.
 """
 
@@ -68,6 +71,12 @@ groups = [
 ]
 value = float(data["hit"].sum() / len(data))  # VALUE
 judgment = "supported" if value >= 0.5 else "rejected" if value < 0.2 else "inconclusive"
+whole = {
+    "aggregation": "ratio",
+    "numerator": float(data["hit"].sum()),
+    "denominator": float(len(data)),
+}
+by_group_metric = {"by": ["group"], "material": whole, "groups": groups}
 results = {
     "hypothesis_direction": judgment,
     "metrics": {
@@ -77,15 +86,11 @@ results = {
             "reject_line": 0.2,
             "judgment": judgment,
             "sample_size": len(data),
-            "material": {
-                "aggregation": "ratio",
-                "numerator": float(data["hit"].sum()),
-                "denominator": float(len(data)),
-            },
-            "groups": groups,
-        }
+            "material": whole,
+        },
+        "hit_share_by_group": by_group_metric,
     },
-}
+}  # RESULTS
 
 # %% viz
 figure_manifest = []
@@ -99,27 +104,52 @@ session.close(raw_df=raw_df, df_clean=df_clean, results=results)
 """
 
 
-@pytest.fixture
-def insight(tmp_path: Path) -> Path:
+_BY_GROUP = {"target": "hit_share_by_group", "aggregation": "ratio"}
+
+_CONFIRMATION = {
+    "hypothesis_statement": "Half of the visits hit",
+    "hypothesis_background": "A synthetic notebook",
+    "metrics": [
+        {
+            "target": "hit_share",
+            "tier": "primary",
+            "aggregation": "ratio",
+            "comparison": "supported at 0.5 or more, rejected under 0.2",
+        },
+        {**_BY_GROUP, "tier": "secondary"},
+    ],
+}
+
+_EXPLORATION = {
+    "analysis_intent": "exploratory",
+    "exploration_question": "How do the hits split by group?",
+    "exploration_background": "A synthetic notebook",
+    "metrics": [{**_BY_GROUP, "tier": "primary"}],
+}
+
+# The exploration shape of the results: the metric measured per group, and no
+# judgment or line.
+_EXPLORATION_RESULTS = (
+    "}  # RESULTS",
+    "}\nresults = {\n"
+    '    "observed_direction": "o",\n'
+    '    "confidence_level": "low",\n'
+    '    "metrics": {"hit_share_by_group": by_group_metric},\n'
+    "}",
+)
+
+
+def _insight(tmp_path: Path, design: dict) -> Path:
     base = tmp_path / ".insight"
     for folder in ("designs", "notebooks", "lineage"):
         (base / folder).mkdir(parents=True)
     made = design_io.create_design(
         theme_id="LIB",
         title="Hits",
-        hypothesis_statement="Half of the visits hit",
-        hypothesis_background="A synthetic notebook",
         methodology={"method": "share"},
-        metrics=[
-            {
-                "target": "hit_share",
-                "tier": "primary",
-                "aggregation": "ratio",
-                "comparison": "supported at 0.5 or more, rejected under 0.2",
-            }
-        ],
         data_scope={"population": "visits", "grain": "visit", "denominator": "visits"},
         base_dir=base,
+        **design,
     )
     (base / "designs" / f"{made['id']}_hypothesis.yaml").unlink()
     atomic_write_yaml(
@@ -127,6 +157,16 @@ def insight(tmp_path: Path) -> Path:
     )
     design_io.transition_status(DESIGN_ID, "analyzing", base)
     return base
+
+
+@pytest.fixture
+def insight(tmp_path: Path) -> Path:
+    return _insight(tmp_path, _CONFIRMATION)
+
+
+@pytest.fixture
+def exploration(tmp_path: Path) -> Path:
+    return _insight(tmp_path, _EXPLORATION)
 
 
 def _run(insight: Path, *edits: tuple[str, str]) -> dict[tuple[str, str], dict]:
@@ -161,7 +201,11 @@ def test_a_sound_notebook_holds_every_invariant_of_the_steps_and_the_material(
     insight: Path,
 ) -> None:
     rows = _run(insight, _EVERY_GROUP)
-    assert set(_outcomes(rows).values()) == {"held"}
+    # The primary metric of a confirmation holds no groups (#496), so the sums
+    # are checked in an exploration below.
+    outcomes = _outcomes(rows)
+    del outcomes[("E", "groups_add_up")]
+    assert set(outcomes.values()) == {"held"}
     assert rows[("E", "denominator_rows")]["observed"] == {
         "rows_after": 9,
         "count": 9.0,
@@ -182,13 +226,6 @@ def test_a_mean_of_the_group_shares_in_place_of_the_share_breaks(
     )
     assert rows[("E", "material_value")]["outcome"] == "broken"
     assert rows[("E", "material_value")]["observed"]["mismatched"] == 1
-
-
-def test_a_group_the_groupby_drops_unseen_breaks(insight: Path) -> None:
-    # Branch 3 has no group: groupby leaves its rows out of every group.
-    rows = _run(insight)
-    assert rows[("E", "groups_add_up")]["outcome"] == "broken"
-    assert rows[("E", "material_value")]["outcome"] == "held"
 
 
 def test_a_filter_at_load_is_not_a_break_of_the_steps(insight: Path) -> None:
@@ -234,18 +271,7 @@ def test_a_drop_in_the_analysis_cell_breaks_the_denominator(insight: Path) -> No
 def test_a_metric_with_no_material_is_not_checkable(insight: Path) -> None:
     text_edits = (
         _EVERY_GROUP,
-        (
-            '            "material": {\n                "aggregation": "ratio",\n'
-            '                "numerator": float(data["hit"].sum()),\n'
-            '                "denominator": float(len(data)),\n            },\n',
-            "",
-        ),
-        (
-            '        "material": {\n            "aggregation": "ratio",\n'
-            '            "numerator": float(row["sum"]),\n'
-            '            "denominator": float(row["count"]),\n        },\n',
-            "",
-        ),
+        ('            "material": whole,\n', ""),
     )
     rows = _run(insight, *text_edits)
     assert {rows[("E", kind)]["outcome"] for _, kind in _STEPS_AND_MATERIAL[3:]} == {
@@ -253,28 +279,15 @@ def test_a_metric_with_no_material_is_not_checkable(insight: Path) -> None:
     }
 
 
-# The contract's shape for a metric measured per group: `by`, `groups` and the
-# whole's `material`, and no `value` or line of the whole (notebook-contract).
-_PER_GROUP = (
-    '            "value": value,\n'
-    '            "support_line": 0.5,\n'
-    '            "reject_line": 0.2,\n'
-    '            "judgment": judgment,\n',
-    '            "by": ["group"],\n',
-)
-
-
 def test_a_metric_measured_per_group_in_the_contract_shape_is_checked(
-    insight: Path,
+    exploration: Path,
 ) -> None:
-    rows = _run(insight, _EVERY_GROUP, _PER_GROUP)
-    assert {key: rows[key]["outcome"] for key in _STEPS_AND_MATERIAL[3:]} == {
-        ("E", "material_value"): "held",
-        ("E", "groups_add_up"): "held",
-        ("E", "denominator_rows"): "held",
-    }
+    rows = _run(exploration, _EVERY_GROUP, _EXPLORATION_RESULTS)
+    assert set(_outcomes(rows).values()) == {"held"}
 
 
-def test_a_group_dropped_unseen_breaks_in_the_contract_shape(insight: Path) -> None:
-    rows = _run(insight, _PER_GROUP)
+def test_a_group_the_groupby_drops_unseen_breaks(exploration: Path) -> None:
+    # Branch 3 has no group: groupby leaves its rows out of every group.
+    rows = _run(exploration, _EXPLORATION_RESULTS)
     assert rows[("E", "groups_add_up")]["outcome"] == "broken"
+    assert rows[("E", "material_value")]["outcome"] == "held"
