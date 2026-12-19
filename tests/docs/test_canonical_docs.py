@@ -200,6 +200,22 @@ class TestHooksAreInstalledFromTheMainCheckout:
         assert "<main>/.venv/bin/pre-commit install" in setup
 
 
+class TestTheLocalPythonFollowsTheNewestPatch:
+    """Epic 41 (#462): CI's python job runs the newest Python uv finds, while a venv
+    left on 3.14.0 let a test that leaned on its recursion limit pass only here."""
+
+    def _setup(self) -> str:
+        return unwrap(section(_read("CONTRIBUTING.md"), "## Setup"))
+
+    def test_the_setup_upgrades_the_python_uv_installed(self) -> None:
+        assert "uv python upgrade" in self._setup()
+
+    def test_a_venv_tied_to_one_patch_is_made_again_once(self) -> None:
+        setup = self._setup()
+        assert "rm -rf .venv && uv sync --all-extras" in setup
+        assert "pyvenv.cfg" in setup
+
+
 class TestPullRequestsFromOutside:
     """#378: a first-time contributor's fix covered half of its issue and checked half of
     its input. What a maintainer asks for is written where GitHub shows it to the author."""

@@ -38,6 +38,22 @@ hook は、入れたときの venv の python を覚える。ワークツリー�
 <main>/.venv/bin/pre-commit install
 ```
 
+CI の `python` ジョブは、uv が見つける最も新しい Python で走る。手元の Python が古いパッチ版のままだと、
+CI だけで落ちるテストを手元で見逃す（Epic 41 では、3.14.0 と 3.14.4 で `json.loads` が読める入れ子の深さが違った）。
+uv が入れた Python は、ときどき最新のパッチ版に上げる。
+
+```bash
+uv python upgrade
+```
+
+上げた後の Python は、パッチ版を指さない venv だけが使う。`.venv/pyvenv.cfg` の `home` が
+`cpython-3.14.0-…` のようにパッチ版を指していたら、venv を1回作り直す。作り直した後は `cpython-3.14-…` を指し、
+次からは上げるだけで新しいパッチ版を使う。hook が覚えているのは `.venv/bin/python3` のパスなので、入れ直さなくてよい。
+
+```bash
+rm -rf .venv && uv sync --all-extras
+```
+
 ## Common Commands
 
 ```bash
