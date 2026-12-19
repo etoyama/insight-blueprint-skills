@@ -222,13 +222,21 @@ class TestTheLocalPythonMatchesTheCiPython:
         assert self._python_job()["env"]["UV_PYTHON_PREFERENCE"] == "only-managed"
 
     def test_the_setup_upgrades_the_minor_ci_runs(self) -> None:
-        assert re.fullmatch(r"3\.\d+", self._ci_minor())
-        assert f"uv python upgrade {self._ci_minor()}" in self._setup()
+        minor = self._ci_minor()
+        assert re.fullmatch(r"3\.\d+", minor)
+        setup = self._setup()
+        assert f"uv python upgrade {minor}" in setup
+        assert re.search(
+            rf"CI の `python` ジョブは[^。]*Python {re.escape(minor)} ", setup
+        )
 
     def test_a_venv_tied_to_one_patch_is_made_again_in_every_checkout(self) -> None:
         setup = self._setup()
         assert "pyvenv.cfg" in setup
-        assert re.search(r"rm -rf \.venv[^`]*uv sync --all-extras", setup)
+        assert re.search(
+            rf"rm -rf \.venv[^`]*uv sync --all-extras --python {re.escape(self._ci_minor())}",
+            setup,
+        )
         assert re.search(r"ワークツリー[^。]*\.venv[^。]*作り直す", setup)
 
 

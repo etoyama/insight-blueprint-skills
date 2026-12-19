@@ -41,9 +41,11 @@ hook は、入れたときの venv の python を覚える。ワークツリー�
 CI の `python` ジョブは、uv が配る Python 3.14 の最新のパッチ版で走る（`.github/workflows/ci.yml`）。
 手元の Python が古いパッチ版のままだと、CI だけで落ちるテストを手元で見逃す
 （Epic 41 では、3.14.0 と 3.14.4 で `json.loads` が読める入れ子の深さが違った）。
-uv が入れた Python 3.14 を、ときどき最新のパッチ版に上げる。
+uv が入れた Python 3.14 を、ときどき最新のパッチ版に上げる。配られるパッチ版は uv 本体の版で変わるので、
+先に uv を上げる（Homebrew などで入れた uv は、その道具で上げる）。
 
 ```bash
+uv self update
 uv python upgrade 3.14
 ```
 
@@ -52,13 +54,13 @@ uv python upgrade 3.14
 次からは上げるだけで新しいパッチ版を使う。hook が覚えているのは `.venv/bin/python3` のパスなので、入れ直さなくてよい。
 
 ```bash
-rm -rf .venv && uv sync --all-extras
+rm -rf .venv && uv sync --all-extras --python 3.14
 ```
 
 今あるワークツリーの `.venv` もそれぞれの `pyvenv.cfg` を見て、同じ命令で作り直す。ワークツリーで commit すると、
 検査はそのワークツリーの `.venv` で走るからだ。ワークツリーの `.venv` を作り直しても、hook は本体の `.venv` を指したままなので止まらない。
 
-CI のマイナー版を上げるときは、`ci.yml` とこの節の命令を同じ PR で変える。3.15 には、2026-12 の時点で `scipy` の wheel が無く、`uv sync` が失敗した。
+`--python 3.14` を付けるのは、uv が入れた 3.15 があると venv が 3.15 で作られるからだ。CI のマイナー版を上げるときは、`ci.yml` とこの節の命令を同じ PR で変える。3.15 には、2026-12 の時点で `scipy` の wheel が無く、`uv sync` が失敗した。
 
 ## Common Commands
 
