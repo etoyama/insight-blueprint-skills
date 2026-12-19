@@ -42,3 +42,4 @@
 | [0027](0027-story-review-checks-the-text-decides-nothing-the-output-decides.md) | Story のレビューで、文がコードの出力に無い条件で出し分けていないかを見る | Accepted |
 | [0028](0028-move-an-ac-in-the-stories-table.md) | AC を後の Story に渡すときは、DesignDoc の Stories 表を同じコミットで書き換える | Accepted |
 | [0029](0029-story-review-adds-code-quality.md) | Story のレビューに、コード品質の観点を足す | Accepted |
+| [0030](0030-review-test-inputs-docs-outside-diff-and-loosened-guards.md) | Story と Epic のゲートのレビューで、テストの入力、diff の外の文書、緩めた守りの検査を見る | Accepted |

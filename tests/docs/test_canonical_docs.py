@@ -1802,6 +1802,64 @@ class TestMovingAnAcFlow:
         assert "渡す Story と受ける Story の両方の行で、同じコミットで書き換え" in brief
 
 
+class TestReviewViewpointsFlow:
+    """FLOW-0030: the Story review and the Epic gate review look at test inputs against
+    the contract, docs outside the diff, and loosened guards fed wrong values (Epic 41,
+    #462: all three slipped through eleven Stories to the gate)."""
+
+    FLOW = "0030-review-test-inputs-docs-outside-diff-and-loosened-guards.md"
+    SKILL = ".claude/skills/pm-session/SKILL.md"
+
+    def test_the_flow_copy_is_kept_and_indexed(self) -> None:
+        copy = (REPO_ROOT / "docs/adr/flow" / self.FLOW).read_text(encoding="utf-8")
+        assert copy.startswith("# FLOW-0030: ")
+        assert "ADR-00" not in copy
+        assert f"]({self.FLOW})" in _read("docs/adr/flow/README.md")
+
+    def test_the_flow_copy_links_resolve(self) -> None:
+        copy = REPO_ROOT / "docs/adr/flow" / self.FLOW
+        targets = _LINK.findall(copy.read_text(encoding="utf-8"))
+        assert all((copy.parent / t).is_file() for t in targets if "://" not in t)
+
+    def _says_the_three_viewpoints(self, text: str) -> None:
+        assert "FLOW-0030" in text
+        assert "テストの入力が契約" in text
+        assert "diff の外にある" in text
+        assert "直しを外すとそのテストが落ちる" in text
+
+    def test_the_brief_and_the_gate_name_the_three_viewpoints(self) -> None:
+        skill = _read(self.SKILL)
+        brief = section(skill, "## 4.")
+        self._says_the_three_viewpoints(unwrap(brief))
+        assert said_together(brief, "同じ値を出す所", "変える振る舞いを書いた文書")
+        assert said_together(
+            brief, "Story の完了の条件", "上の一覧に挙げた文書", "diff の外"
+        )
+        gate = unwrap(section(skill, "## 7."))
+        self._says_the_three_viewpoints(gate)
+        assert "文書と契約" in gate
+        assert "PM 自身の直しを含む" in gate
+
+    def test_the_story_review_and_the_gate_each_name_the_three_viewpoints(
+        self,
+    ) -> None:
+        workflow = unwrap(section(_read("docs/WORKFLOW.md"), "## 4."))
+        story, gate = workflow.split("5. Epic 完了", 1)
+        for part in (story, gate):
+            self._says_the_three_viewpoints(part)
+        assert "文書と契約" in gate
+        assert "PM 自身の直しを含む" in gate
+
+    def test_the_review_in_claude_md_runs_the_documents_and_contract_viewpoint(
+        self,
+    ) -> None:
+        review = unwrap(section(_read("CLAUDE.md"), "## 9."))
+        assert "文書と契約" in review
+        assert "FLOW-0030" in review
+        assert "テストの入力が契約" in review
+        assert "diff の外にある" in review
+
+
 class TestStoryReviewCodeQualityFlow:
     """FLOW-0029: each Story runs a code-quality review alongside the bug and
     security review, looking at the size of the files it touched and the

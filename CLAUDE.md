@@ -107,6 +107,8 @@ Epic PR を開く前に、次の手順でレビューする。
 
 1. `pstack:thermos` を回す（バグ・セキュリティとコード品質の2観点）。
    pstack が入っていない環境では、代わりに Claude Code 同梱の `/code-review` を回す。
+   並べて、文書と契約の観点のレビューも回す。テストの入力が契約に沿うかと、diff の外にある、
+   変えた振る舞いを書いた文書がその振る舞いと合うかを見る（[FLOW-0030](docs/adr/flow/0030-review-test-inputs-docs-outside-diff-and-loosened-guards.md)）。
 2. テストカバレッジと AC は、Epic PR の作者が DesignDoc の User Stories と Test Design Matrix に照らして確かめ、
    結果を PR 説明に書く。
 3. レビューの出力は PR のコメントに残し、ファイルとしてコミットしない。直す指摘は Story のコミットで直し、
