@@ -234,7 +234,7 @@ class TestTheLocalPythonMatchesTheCiPython:
         setup = self._setup()
         assert "pyvenv.cfg" in setup
         assert re.search(
-            rf"rm -rf \.venv[^`]*uv sync --all-extras --python {re.escape(self._ci_minor())}",
+            rf"rm -rf \.venv[^`]*uv sync --all-extras --python {re.escape(self._ci_minor())}(?![\d.])",
             setup,
         )
         assert re.search(r"ワークツリー[^。]*\.venv[^。]*作り直す", setup)
