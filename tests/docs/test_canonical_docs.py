@@ -1829,16 +1829,26 @@ class TestReviewViewpointsFlow:
 
     def test_the_brief_and_the_gate_name_the_three_viewpoints(self) -> None:
         skill = _read(self.SKILL)
-        self._says_the_three_viewpoints(unwrap(section(skill, "## 4.")))
+        brief = section(skill, "## 4.")
+        self._says_the_three_viewpoints(unwrap(brief))
+        assert said_together(brief, "同じ値を出す所", "変える振る舞いを書いた文書")
+        assert said_together(
+            brief, "Story の完了の条件", "上の一覧に挙げた文書", "diff の外"
+        )
         gate = unwrap(section(skill, "## 7."))
         self._says_the_three_viewpoints(gate)
         assert "文書と契約" in gate
         assert "PM 自身の直しを含む" in gate
 
-    def test_the_workflow_names_the_three_viewpoints(self) -> None:
+    def test_the_story_review_and_the_gate_each_name_the_three_viewpoints(
+        self,
+    ) -> None:
         workflow = unwrap(section(_read("docs/WORKFLOW.md"), "## 4."))
-        self._says_the_three_viewpoints(workflow)
-        assert "文書と契約" in workflow
+        story, gate = workflow.split("5. Epic 完了", 1)
+        for part in (story, gate):
+            self._says_the_three_viewpoints(part)
+        assert "文書と契約" in gate
+        assert "PM 自身の直しを含む" in gate
 
     def test_the_review_in_claude_md_runs_the_documents_and_contract_viewpoint(
         self,
@@ -1846,6 +1856,8 @@ class TestReviewViewpointsFlow:
         review = unwrap(section(_read("CLAUDE.md"), "## 9."))
         assert "文書と契約" in review
         assert "FLOW-0030" in review
+        assert "テストの入力が契約" in review
+        assert "diff の外にある" in review
 
 
 class TestStoryReviewCodeQualityFlow:
