@@ -201,10 +201,11 @@ def test_a_sound_notebook_holds_every_invariant_of_the_steps_and_the_material(
     insight: Path,
 ) -> None:
     rows = _run(insight, _EVERY_GROUP)
-    # The primary metric of a confirmation holds no groups (#496), so the sums
-    # are checked in an exploration below.
+    # The primary metric of a confirmation holds no groups and layer E reads
+    # primary metrics only, so the sums are not checkable here (#496); they are
+    # checked in an exploration below.
     outcomes = _outcomes(rows)
-    del outcomes[("E", "groups_add_up")]
+    assert outcomes.pop(("E", "groups_add_up")) == "not_checkable"
     assert set(outcomes.values()) == {"held"}
     assert rows[("E", "denominator_rows")]["observed"] == {
         "rows_after": 9,
