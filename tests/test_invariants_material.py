@@ -150,27 +150,28 @@ class TestTheValueAgreesWithItsMaterial:
         assert result.outcome is broken
 
     def test_each_group_is_computed_again_and_counted(self) -> None:
-        metric = _row(
-            0.2,
-            60,
-            300,
-            groups=[
+        metric = {
+            "by": ["branch"],
+            "material": _ratio(60, 300),
+            "groups": [
                 _row(0.5, 50, 100, group=["a"]),
                 _row(0.9, 10, 200, group=["b"]),  # 10 / 200 is 0.05
             ],
-        )
+        }
         result = _one(_layer_e({"rate": metric}), "material_value")
         assert result.outcome is broken
         assert result.observed["materials"] == 3
         assert result.observed["mismatched"] == 1
 
     def test_a_ratio_over_no_rows_holds_when_it_states_no_value(self) -> None:
-        metric = _row(
-            0.5,
-            50,
-            100,
-            groups=[{"group": ["a"], "value": float("nan"), "material": _ratio(0, 0)}],
-        )
+        metric = {
+            "by": ["branch"],
+            "material": _ratio(50, 100),
+            "groups": [
+                {"group": ["a"], "value": float("nan"), "material": _ratio(0, 0)},
+                _row(0.5, 50, 100, group=["b"]),
+            ],
+        }
         assert _one(_layer_e({"rate": metric}), "material_value").outcome is held
 
     def test_a_ratio_over_no_rows_breaks_when_it_states_a_value(self) -> None:
@@ -283,7 +284,11 @@ class TestWhatIsNotChecked:
         assert {r.label for r in results} == {"rate"}
 
     def test_a_name_of_the_verdict_is_never_a_label(self) -> None:
-        metric = _row(0.3, 30, 100, groups=[_row(0.3, 30, 100, group=["秘密の支店"])])
+        metric = {
+            "by": ["branch"],
+            "material": _ratio(30, 100),
+            "groups": [_row(0.3, 30, 100, group=["秘密の支店"])],
+        }
         results = _layer_e({"rate": metric})
         assert {r.label for r in results} == {"rate"}
 
@@ -292,26 +297,33 @@ class TestTheGroupsAddUpToTheWhole:
     """US-5 AC 2: groups that split the whole add up to it."""
 
     def _metric(self, *groups: dict, **whole: Any) -> dict:
-        # The contract's shape: a metric holds `groups`, never a `value` beside
-        # them, and the whole's figures stand in its `material`.
-        return {"material": _ratio(60, 300), "groups": list(groups), **whole}
+        # The contract's shape: a metric holds `by` and `groups`, never a
+        # `value` beside them, and the whole's figures stand in its `material`.
+        return {
+            "by": ["branch"],
+            "material": _ratio(60, 300),
+            "groups": list(groups),
+            **whole,
+        }
 
     def test_groups_that_add_up_hold(self) -> None:
-        metric = self._metric(_row(0.5, 50, 100), _row(0.05, 10, 200))
+        metric = self._metric(
+            _row(0.5, 50, 100, group=["a"]), _row(0.05, 10, 200, group=["b"])
+        )
         result = _one(_layer_e({"rate": metric}), "groups_add_up")
         assert result.outcome is held
         assert result.observed == {"groups": 2, "sums_off": 0}
 
     def test_a_group_dropped_unseen_breaks(self) -> None:
-        metric = self._metric(_row(0.5, 50, 100))
+        metric = self._metric(_row(0.5, 50, 100, group=["a"]))
         result = _one(_layer_e({"rate": metric}), "groups_add_up")
         assert result.outcome is broken
         assert result.observed == {"groups": 1, "sums_off": 2}
 
     def test_sample_sizes_that_do_not_add_up_break(self) -> None:
         metric = self._metric(
-            _row(0.5, 50, 100, sample_size=100),
-            _row(0.05, 10, 200, sample_size=150),
+            _row(0.5, 50, 100, group=["a"], sample_size=100),
+            _row(0.05, 10, 200, group=["b"], sample_size=150),
             sample_size=300,
         )
         result = _one(_layer_e({"rate": metric}), "groups_add_up")
@@ -320,33 +332,46 @@ class TestTheGroupsAddUpToTheWhole:
 
     def test_float_sums_hold_within_rounding(self) -> None:
         design = _design({"target": "rate", "aggregation": "sum"})
-        metric = {
-            "value": 0.3,
-            "material": {"aggregation": "sum", "total": 0.3},
-            "groups": [
-                {"value": 0.1, "material": {"aggregation": "sum", "total": 0.1}},
-                {"value": 0.2, "material": {"aggregation": "sum", "total": 0.2}},
-            ],
-        }
+        metric = self._metric(
+            {
+                "group": ["a"],
+                "value": 0.1,
+                "material": {"aggregation": "sum", "total": 0.1},
+            },
+            {
+                "group": ["b"],
+                "value": 0.2,
+                "material": {"aggregation": "sum", "total": 0.2},
+            },
+            material={"aggregation": "sum", "total": 0.3},
+        )
         assert _one(_layer_e({"rate": metric}, design), "groups_add_up").outcome is held
 
     @pytest.mark.parametrize(
         "metric",
         [
-            {"value": 0.2, "groups": [_row(0.5, 50, 100)]},  # the whole writes none
-            _row(0.2, 60, 300, groups=[_row(0.5, 50, 100), {"value": 0.05}]),
+            # the whole writes none
+            {"by": ["branch"], "groups": [_row(0.5, 50, 100, group=["a"])]},
+            {
+                "by": ["branch"],
+                "material": _ratio(60, 300),
+                "groups": [
+                    _row(0.5, 50, 100, group=["a"]),
+                    {"group": ["b"], "value": 0.05},
+                ],
+            },
             _row(0.2, 60, 300),  # no groups
-            _row(
-                0.2,
-                60,
-                300,
-                groups=[
+            {
+                "by": ["branch"],
+                "material": _ratio(60, 300),
+                "groups": [
                     {
+                        "group": ["a"],
                         "value": 2.5,
                         "material": {"aggregation": "mean", "total": 5.0, "count": 2},
                     }
                 ],
-            ),
+            },
         ],
     )
     def test_groups_without_material_of_the_same_kind_are_not_checkable(
