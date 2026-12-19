@@ -12,6 +12,8 @@ on:
 jobs:
   python:
     runs-on: ubuntu-latest
+    env:
+      UV_PYTHON_PREFERENCE: only-managed
     steps:
       - uses: actions/checkout@v7.0.1
 
