@@ -115,8 +115,8 @@ flowchart LR
    Domain Model 図を追加・修正したら、PR 説明に変更を書いて人間の承認を得る。
    Story を完了にする前に、次の3つを行う（決定: [FLOW-0007](adr/flow/0007-story-done-includes-release-note-and-bug-review.md)）。
    - 利用者に効く変更があれば、リリースノートに1行書く。このリポジトリでは CHANGELOG の `[Unreleased]` に書く。
-   - Story の差分に、バグ・セキュリティの観点のレビューを1本回す。文がコードの出力に無い条件で出し分けていないかも見る（決定: [FLOW-0027](adr/flow/0027-story-review-checks-the-text-decides-nothing-the-output-decides.md)）。直すものは Story の中で直す。
-   - 同じ差分に、コード品質の観点のレビューを並べて回す。触ったファイルの大きさと層の向きを必ず見る（決定: [FLOW-0029](adr/flow/0029-story-review-adds-code-quality.md)）。直すものは Story の中で直す。Epic のゲートの2観点のレビューは残す。
+   - Story の差分に、バグ・セキュリティの観点のレビューを1本回す。文がコードの出力に無い条件で出し分けていないかも見る（決定: [FLOW-0027](adr/flow/0027-story-review-checks-the-text-decides-nothing-the-output-decides.md)）。次の3つも見る（決定: [FLOW-0030](adr/flow/0030-review-test-inputs-docs-outside-diff-and-loosened-guards.md)）。テストの入力が契約（入出力の約束を書いた文書）に沿うか。diff の外にある、変えた振る舞いを書いた文書（例: 構成図とシーケンス図、README、skill の description）が、その振る舞いと合うか。守りの検査を緩めた直しに、緩めた所へ誤った値を入れて誤りとして拒まれることを確かめるテストがあり、直しを外すとそのテストが落ちるか。直すものは Story の中で直す。
+   - 同じ差分に、コード品質の観点のレビューを並べて回す。触ったファイルの大きさと層の向きを必ず見る（決定: [FLOW-0029](adr/flow/0029-story-review-adds-code-quality.md)）。直すものは Story の中で直す。Epic のゲートのレビューは残す（§4 の5）。
 
    利用者が読む画面（HTML、レポート、CLI の出力など、利用者が言葉を読む所）を変える Epic では、
    画面を初めて変える Story が入った後に、**人間が実物の画面を読む**
@@ -127,6 +127,7 @@ flowchart LR
    - 画面に言葉を出す後の Story は、この段の後に始める。言葉を出さない Story は待たない。
    - 利用者が読む画面を変えない Epic には置かない。
 5. Epic 完了: Test Design Matrix 全✓ が Epic PR のレビューゲート。PR を開く前に §8 の推敲を行う。
+   ゲートの全体のレビューは、バグ・セキュリティ、コード品質、文書と契約の3観点で並べて回す。文書と契約の観点では、テストの入力が契約（入出力の約束を書いた文書）に沿うかと、Epic の diff の外にある、Epic で変えた振る舞いを書いた文書（例: 構成図とシーケンス図、README、skill の description）が、その振る舞いと合うかを見る。ゲートで守りの検査を緩める直し（PM 自身の直しを含む）を出したら、緩めた所へ誤った値を入れて誤りとして拒まれることを確かめるテストを足し、直しを外すとそのテストが落ちることを確かめる（決定: [FLOW-0030](adr/flow/0030-review-test-inputs-docs-outside-diff-and-loosened-guards.md)）。
    Story をまたぐ流れ（複数の Story の命令をつないで動く流れ）を足す Epic では、最後の波の後、ゲートの前に、
    合成のテーマで流れを端から端まで通すテストを置き、Test Design Matrix に行を足す
    （決定: [ADR-0090](adr/0090-run-a-flow-across-stories-end-to-end-before-the-gate.md)）。
